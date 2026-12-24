@@ -17,7 +17,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 
 | Change | Start here | Check |
 | --- | --- | --- |
-| Identity, permissions, startup | [Module worlds](ModuleWorlds.md) | One type has two valid prices. |
+| Identity, merging, permissions, startup | [Module worlds](ModuleWorlds.md) | Two aliases of one type share a definition. Separate worlds can give different prices. |
 | Applicability, inference, scalar domains | [Checking](Checking.md) | Strict implication decides owner specificity. |
 | Defaults, callable values, composition | [Calls](Calls.md) | A default can locate the caller. |
 | Results, effects, loops and cleanup | [Control flow](ControlFlow.md) | A callback can leave its supplier. |

@@ -13,9 +13,11 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 
 ## Prohibitions
 
+**Reject the “external module” mental model in both compilers.** “Which source module's implementation should this use pick?” assumes the wrong operation. Ask where the contributions merge. In one module world [all aliases of a type see one effective definition](design/ModuleWorlds.md#one-world-two-aliases). Even a checker with no origin flag can get this wrong if its caller picks a method by import path.
+
 | During this work | Rule to enforce |
 | --- | --- |
-| [Resolution](design/ModuleWorlds.md) | Never give a module an identity. Never register a world's interpretation globally. Only world formation may distinguish local from imported declarations. |
+| [World formation](design/ModuleWorlds.md#end-the-distinction-at-world-formation) | Only here may local and imported declarations be distinguished. Never give a module an identity or register a world's interpretation globally. |
 | [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
