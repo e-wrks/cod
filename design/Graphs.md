@@ -13,13 +13,13 @@ A reader rebuilds the same declaration key after two fields exchange positions. 
 
 ### One publication call across platforms
 
-Preserve the [two-argument form in CoD v0.8.4](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Regions.md#publishing-a-private-graph). For the [planned platform options](https://github.com/e-wrks/cod-lang/blob/main/design/ConstructionAndAcquisition.md#platform-options-for-publication), use one parameter list with defaults. Accept options for multiple operating systems together. Never filter the signature or argument checks by build host or target, including during a cross-build.
+Preserve [`publish(region, filename)` in CoD v0.8.5](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#publishing-a-private-graph). The [working specification](https://github.com/e-wrks/cod-lang/blob/main/spec/Regions.md#publishing-a-private-graph) names three optional `bool` parameters. Accept `linux_fsync_parent`, `macos_full_fsync` and `windows_write_through` together in one signature on every target. Never filter the signature or argument checks by build host or target, including during a cross-build.
 
-Prepare every explicit argument [once in written order](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Calls.md#argument-binding-and-defaults). Only the native provider selects which values govern its operations. For example, an expression supplying a Windows option can fail on Linux before the call takes the owner. Omitting its evaluation could install a graph instead. Keep platform-specific guarantees with the corresponding operation.
+Prepare every explicit argument [once in written order](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults). Only the native provider selects which values govern its operations. On Linux, [`choose_policy() -> windows_write_through`](https://github.com/e-wrks/cod-lang/blob/main/design/ConstructionAndAcquisition.md#platform-options-for-publication) can fail before the call takes the owner. Omitting its evaluation could install a graph instead. Keep the native guarantees separate. The defaults remain open.
 
 ### When publication succeeds and synchronization fails
 
-Use the successful atomic installation of the fresh name as the publication point. Follow the [working publication specification](https://github.com/e-wrks/cod-lang/blob/main/spec/Regions.md#publishing-a-private-graph) and [standard exception catalog](https://github.com/e-wrks/cod-lang/blob/main/spec/BuiltinModules.md#standard-exceptions-and-output) for this addition to the v0.8.4 baseline.
+CoD v0.8.5 defines [successful atomic installation of the fresh name](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#publishing-a-private-graph) as the publication point. Use that outcome to select the [standard exception](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#standard-exceptions-and-output).
 
 | A native operation reports the same quota refusal | Required outcome |
 | --- | --- |
