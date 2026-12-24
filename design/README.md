@@ -7,6 +7,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 | Change | Start here | Check |
 | --- | --- | --- |
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
+| Lean seed parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | The first compiler can identify its own log sites. |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
@@ -38,4 +39,4 @@ Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.
 
 [Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. [Historical bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
 
-Chapter boundaries organize review. The source tree, intermediate representation, pass count and scheduling algorithm remain open. Keep a rule with the operation that needs it. Link related callers and distinguish the open choices from delivery evidence.
+Chapter boundaries organize review. The production compiler's intermediate representation, source tree, pass count and scheduling algorithm remain open. Keep a rule with the operation that needs it. Link related callers and distinguish the open choices from delivery evidence.

@@ -26,6 +26,6 @@ Write the seed from scratch. Let the production compiler's own source and librar
 
 For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
 
-Production owns full soundness checking, diagnostics, execution preparation and native code generation. The production pcl and LLVM decisions leave the Lean seed's parser, representations and backend open. Formal verification is optional during CoD¹.
+Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Lean seed decisions](LeanSeed.md) for parsing, typed operations, C emission and compiler log origins. Formal verification is optional during CoD¹.
 
 Keep [cod-seed](https://github.com/e-wrks/cod-seed) for historical evidence, workloads and counterexamples. Neither its C++ seed nor its CoD booter is a build prerequisite.
