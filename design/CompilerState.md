@@ -14,7 +14,7 @@ Consider the [two aliases of `Parcel`](ModuleWorlds.md#one-world-two-aliases). T
 - [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Source.md#reference-identity) requires static proof of that shared owner. For example, give a helper that compares local targets two inputs `in W`. Declaration UUIDs can agree across publications without making local references interchangeable.
 - Keep the region live through its last dependent use, including suspended checks. Releasing it invalidates its local references. Review what later consumers still need before release.
 
-The [Lean seed](LeanSeed.md) must preserve the same isolation. How Lean represents it remains open.
+The [Lean seed](LeanSeed.md#interleave-work-on-isolated-module-worlds) isolates each world's local references with a separate abstract type. Interdependent worlds can take turns inside one `runST`.
 
 ## What has to stay live?
 

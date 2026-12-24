@@ -44,7 +44,7 @@ Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blo
 
 ## End the distinction at world formation
 
-Only world formation may distinguish local and imported declarations. `using` and `import` incorporate published contributions into the receiving world by declaration identity. In the CoD compiler this happens in [that world's own region](CompilerState.md#one-region-per-module-world). Even during formation, never compare the internal objects of two worlds or put them in one candidate set.
+Only world formation may distinguish local and imported declarations. `using` and `import` incorporate published contributions into the receiving world by declaration identity. The CoD compiler uses [that world's own region](CompilerState.md#one-region-per-module-world). The Lean seed uses [a separate local reference type](LeanSeed.md#interleave-work-on-isolated-module-worlds). Even during formation, never compare the internal objects of two worlds or put them in one candidate set.
 
 Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
 

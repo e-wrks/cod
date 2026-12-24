@@ -18,7 +18,7 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 | During this work | Rule to enforce |
 | --- | --- |
 | [World formation](design/ModuleWorlds.md#end-the-distinction-at-world-formation) | Only here may local and imported declarations be distinguished. Never give a module an identity or register a world's interpretation globally. |
-| [World isolation](design/CompilerState.md#one-region-per-module-world) | In production give each module world an independent region. In both compilers keep local objects confined to their world, including during formation. |
+| [World isolation](design/CompilerState.md#one-region-per-module-world) | Give each world its own region in CoD and its own abstract reference type in the [Lean seed](design/LeanSeed.md#interleave-work-on-isolated-module-worlds). Keep local objects confined to their world even during formation. |
 | [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |

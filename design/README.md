@@ -7,7 +7,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 | Change | Start here | Check |
 | --- | --- | --- |
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
-| Lean seed parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | The first compiler can identify its own log sites. |
+| Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
