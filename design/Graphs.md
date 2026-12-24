@@ -11,6 +11,12 @@ A reader rebuilds the same declaration key after two fields exchange positions. 
 - [Publishing a private graph](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#publishing-a-private-graph) consumes the builder at entry. Finish checks, checksum and required flush, end writable access and atomically install at a fresh name. Never overwrite an existing reader's version. Release the consumed builder once on success or ordinary failure. Respect [acquisition modes](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#dbmr-acquisition-modes). Apply these guarantees to [package images](Packages.md#decide-whether-a-result-still-applies).
 - For [migration](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#migrating-a-dbmr-between-stable-branches), select the historical and current package views. Open the old data with the matching schema and publish a separately converted graph. Independent branches can coexist. A new layout cannot reinterpret old bytes merely because the spelling agrees.
 
+### One publication call across platforms
+
+Preserve the [two-argument form in CoD v0.8.4](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Regions.md#publishing-a-private-graph). For the [planned platform options](https://github.com/e-wrks/cod-lang/blob/main/design/ConstructionAndAcquisition.md#platform-options-for-publication), use one parameter list with defaults. Accept options for multiple operating systems together. Never filter the signature or argument checks by build host or target, including during a cross-build.
+
+Prepare every explicit argument [once in written order](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Calls.md#argument-binding-and-defaults). Only the native provider selects which values govern its operations. For example, an expression supplying a Windows option can fail on Linux before the call takes the owner. Omitting its evaluation could install a graph instead. Keep platform-specific guarantees with the corresponding operation.
+
 ## What does transfer change?
 
 [Select the operation](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Transfer.md#selecting-the-operation) from the caller's operands. Evaluate the destination once before the source. Retain both places across later effects and backing changes. A bits transfer, a reference binding, an ownership transfer and a graph transfer have different permissions and outcomes. A native byte copy proves none of these permissions.
