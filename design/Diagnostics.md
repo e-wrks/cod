@@ -19,7 +19,7 @@ An illegal duplicate field still fails its own check. Suppressing an optional tr
 
 The compiler's logging origin and the user's diagnostic span belong to different sources. Keep the latter tied to the [actual input revision](CompilerState.md). For a resolved alias show the written spelling and canonical fully qualified name. Follow the [method identity rule](ModuleWorlds.md#explaining-a-selection) in compiler and source-linked runtime errors.
 
-The [fixed source location](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#building-the-compiler-before-locations-are-available) allowance names the C++ seed and CoD booter. How the [Lean seed](Bootstrap.md) handles compiler log origins remains open. Even the first production compiler must emit actual [locations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/BuiltinModules.md#source-locations) for client programs. Two calls in different files must show their respective filenames. Check [caller-context defaults](Calls.md#when-is-a-default-evaluated) separately.
+The [fixed source location](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#building-the-compiler-before-locations-are-available) allowance names the C++ seed and CoD booter. The [Lean seed](LeanSeed.md#preserve-real-source-locations) supplies real locations for the compiler's own logs from the first use. Even the first production compiler must emit actual [locations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/BuiltinModules.md#source-locations) for client programs. Two calls in different files must show their respective filenames. Check [caller-context defaults](Calls.md#when-is-a-default-evaluated) separately.
 
 ## Delivery
 
