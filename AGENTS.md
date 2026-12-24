@@ -17,6 +17,7 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 
 | During this work | Rule to enforce |
 | --- | --- |
+| [Every HLVM](design/Execution.md#keep-hlvm-program-meaning-in-the-graph-and-its-operations) | Reject any second language or controller that supplies program meaning missing from the typed graph and its domain operations. Even a driver written in CoD can invent a dependency between independent expressions. |
 | [World formation](design/ModuleWorlds.md#end-the-distinction-at-world-formation) | Only here may local and imported declarations be distinguished. Never give a module an identity or register a world's interpretation globally. |
 | [World isolation](design/CompilerState.md#one-region-per-module-world) | Give each world its own region in CoD and its own abstract reference type in the [Lean seed](design/LeanSeed.md#interleave-work-on-isolated-module-worlds). Keep local objects confined to their world even during formation. |
 | [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
