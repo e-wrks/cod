@@ -4,6 +4,37 @@
 
 A maintainer has the [pinned Lean toolchain](../lean-toolchain) and the production compiler's CoD sources. The seed must translate those trusted sources faithfully. Their actual uses drive coverage. The examples below show how to preserve meaning when a form is needed.
 
+## Interleave work on isolated module worlds
+
+In the [declaration cycle](https://github.com/e-wrks/cod-lang/blob/v0.8.4/design/ModuleWorlds.md#declaration-only-cycles), `even` calls `odd` and `odd` calls `even`. Establish both declarations, public aliases and independently available signatures before checking either body. Each world keeps its local state while the other makes progress.
+
+**Share one outer [`runST`](https://github.com/leanprover/lean4/blob/v4.37.1/src/Init/System/ST.lean#L154-L160) for interdependent work. Hide a separate abstract type `X` for local references in each world.** The shared `σ` lets the driver sequence operations. It cannot distinguish two worlds' references.
+
+Here is one way to expose the steps. Each `start` opens a local scope once. Its operations close over the same state and `X` for their whole lifetime.
+
+```lean
+structure Pending (σ : Type) where
+  published : Sig
+  receive   : Sig → ST σ Unit
+  checkBody : ST σ Bool
+
+def cycle (arity : Nat) :=
+  runST fun σ => do
+    let a : Pending σ ← start "even" "odd" 1
+    let b ← start "odd" "even" arity
+    a.receive b.published
+    b.receive a.published
+    let okA ← a.checkBody
+    let okB ← b.checkBody
+    return (okA, okB)
+```
+
+In this sketch each body passes one argument. `cycle 1` gives `(true, true)`. With `cycle 2`, only the call inside `even` fails. Returning to a world uses its saved references and [continues the work](CompilerState.md#never-restart-a-pass-from-entry).
+
+In this example the local scope takes a callback of type `∀ {X : Type}, Build σ X → ST σ R`, with `R` fixed outside the scope to `Pending σ`. Keep the representation private. Even if both declarations occupy row zero, a view accepting `X` must reject a read or comparison using another scope's `Y`. Exposing a raw row number or a common type such as `ST.Ref σ Row` as the local reference loses that distinction.
+
+Only [formation](ModuleWorlds.md#end-the-distinction-at-world-formation) receives published contributions. Merge them by declaration identity in the [receiving world](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#a-type-in-the-receiving-module-world). Keep local references out of publications. Give checking a read-only view of the established facts. The example leaves the operation names, table layout and scheduling algorithm open.
+
 ## Read the expression in its caller's world
 
 Use recursive descent with small parser combinators in Lean. Compose repeated grammar patterns and use a Pratt loop for expression precedence. Read a leading form, then extend it with trailing forms according to their binding powers. Use the fixity of the operator family selected in the [caller’s module world](ModuleWorlds.md#end-the-distinction-at-world-formation).
