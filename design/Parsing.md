@@ -11,7 +11,7 @@ For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar mu
 | 1450 | `2 * (3 + 4)` | 14 |
 | 1550 | `(2 * 3) + 4` | 10 |
 
-Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed bootstrap vocabulary loses this distinction.
+Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
 
 Use pcl for the lexer and parser in both commands. Production carries its own pcl sources initially. A common home remains open. Use combinators where they express the grammar clearly and ordinary CoD procedures, loops or recursion in the same session when appropriate. Share [transactional state](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/libraries/Parser.md#transactional-parsing-state), commitment and recovery.
 
@@ -35,6 +35,6 @@ In the [manifest reader](https://github.com/e-wrks/cod-lang/blob/main/design/Pro
 
 The [type-level HLVM](https://github.com/e-wrks/cod-lang/blob/main/design/TypeLevelProgramming.md#bootstrap-and-production-compilers) runs CoD functors from quoted programs against the graph of definitions available during compilation. Selection can contribute to the receiving world. Keep the [effective option](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#compile-time-selection-of-ordinary-statements) consistent through a generic library specialization and [cache reuse](Packages.md#decide-whether-a-result-still-applies).
 
-For a vector of logical length one with a spare backing slot, the enabled guard must reject index one at runtime. Evaluate the guard at compilation. A fixed bootstrap treatment cannot determine production behavior. The grouping of forms into functors remains open.
+For a vector of logical length one with a spare backing slot, the enabled guard must reject index one at runtime. Evaluate the guard at compilation. A fixed treatment in `cod-seed` cannot determine production behavior. The grouping of forms into functors remains open.
 
 Follow [diagnostic reporting](Diagnostics.md) after recovery selects its findings.

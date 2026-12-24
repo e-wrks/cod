@@ -1,11 +1,12 @@
 # Production engineering decisions
 
-Start with the operation you are changing. Each chapter gives a caller, the governing decision and the evidence that distinguishes a plausible mistake. These are production requirements. Implementation has yet to begin.
+Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. Implementation has yet to begin.
 
 ## Build and read a program
 
 | Change | Start here | Check |
 | --- | --- | --- |
+| Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
@@ -33,8 +34,8 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 
 ## What counts as a decision
 
-Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/README.md) for program meaning. This collection records the human-confirmed engineering constraints on how production preserves that meaning. See the [route decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041139020). The [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone) sets milestones. [Contributor guidance](../AGENTS.md) explains what to do when a question is open.
+Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/README.md) for program meaning. This collection records the human-confirmed engineering constraints on how production preserves that meaning. See the [greenfield decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041139020) and [revised bootstrap](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041599240). The [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone) sets milestones. [Contributor guidance](../AGENTS.md) explains what to do when a question is open.
 
-[Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. [Bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
+[Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. [Historical bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
 
 Chapter boundaries organize review. The source tree, intermediate representation, pass count and scheduling algorithm remain open. Keep a rule with the operation that needs it. Link related callers and distinguish the open choices from delivery evidence.
