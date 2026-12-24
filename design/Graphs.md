@@ -17,6 +17,19 @@ Preserve the [two-argument form in CoD v0.8.4](https://github.com/e-wrks/cod-lan
 
 Prepare every explicit argument [once in written order](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Calls.md#argument-binding-and-defaults). Only the native provider selects which values govern its operations. For example, an expression supplying a Windows option can fail on Linux before the call takes the owner. Omitting its evaluation could install a graph instead. Keep platform-specific guarantees with the corresponding operation.
 
+### When publication succeeds and synchronization fails
+
+Use the successful atomic installation of the fresh name as the publication point. Follow the [working publication specification](https://github.com/e-wrks/cod-lang/blob/main/spec/Regions.md#publishing-a-private-graph) and [standard exception catalog](https://github.com/e-wrks/cod-lang/blob/main/spec/BuiltinModules.md#standard-exceptions-and-output) for this addition to the v0.8.4 baseline.
+
+| A native operation reports the same quota refusal | Required outcome |
+| --- | --- |
+| The private image flush or the installation itself fails | Raise unchecked `DiskSpaceExhaustedError`. This attempt installed nothing. |
+| Installation succeeded and the following directory sync fails | Raise checked `PostPublishSyncException`, a subtype of `IOException`. Preserve the installed image. |
+
+Classify **every** synchronization failure after successful installation by this rule, including space exhaustion and ordinary I/O faults. Capture the original native error information, including its code when supplied, before cleanup can overwrite it. Release the consumed builder once. Leave an installed image in place. A later lookup cannot tell which competing writer installed it.
+
+At delivery, exercise both failure points with the same native error. Verify the specific handler sees the original error, a general `IOException` handler also covers the subtype, and another reader can open the complete image after the sync failure. Keep private staging cleanup failures separate.
+
 ## What does transfer change?
 
 [Select the operation](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Transfer.md#selecting-the-operation) from the caller's operands. Evaluate the destination once before the source. Retain both places across later effects and backing changes. A bits transfer, a reference binding, an ownership transfer and a graph transfer have different permissions and outcomes. A native byte copy proves none of these permissions.
