@@ -7,7 +7,8 @@ Respond in English unless the user explicitly requests another language. Use the
 Find the affected operation in the [decision index](design/README.md). Identify the outcome its caller needs and an implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. For each additional pass, proof or gate, explain which obligation the simplest faithful implementation would miss.
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
-- Build [independently](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development). Do not extract the booter or require a bootstrap cleanup before starting. Use `cod-seed/design/` to spot missing questions. Neither a bootstrap note nor passing bootstrap tests authorizes a production decision.
+- Follow the [bootstrap decision](design/Bootstrap.md). Write the seed from scratch in Lean 4 and the production compiler in idiomatic CoD. Apply the same engineering principles and prohibitions to both. Limit trusted-source translation to what the production sources need. Production owns full soundness checks, diagnostics, execution preparation and native code generation.
+- Do not extract the booter or depend on `cod-seed` to build either implementation. Use `cod-seed/design/` only to spot missing questions. Historical results cannot authorize production decisions.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
 ## Prohibitions
@@ -22,7 +23,7 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 
 ## Before handing off
 
-Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
+Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
 
 Use the default pointer width unless representation affects the result. Vary the actual owner's width where it matters. Change `--ptr-bits` only for lexical pointer width.
 

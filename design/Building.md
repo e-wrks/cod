@@ -27,10 +27,10 @@ Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](http
 
 ## What establishes readiness
 
-- Use the CoD booter to build both production entries. Report a missing compiler or library feature at the caller that requires it. The trusted-source C++ seed builds the booter. Its acceptance cannot establish production correctness.
+- Build both entries with the [Lean seed](Bootstrap.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.
 - Parse production's own sources with [pcl](Parsing.md). Check damaged inputs and independent tree ownership. Measure grammar construction separately from parsing, including time and peak memory after an edit.
-- Resolve, check, lower and run representative multi-module clients through production. Compare immediate and saved behavior after a local edit and a dependency revision change. Preserve [different interpretations](ModuleWorlds.md) and operator groupings. Diagnose unsupported forms at their uses. Never silently delegate to the booter.
-- Report production self-hosting separately. The first milestone requires neither complete bootstrap feature parity nor a parallel self-build.
+- Resolve, check, lower and run representative multi-module clients through production. Compare immediate and saved behavior after a local edit and a dependency revision change. Preserve [different interpretations](ModuleWorlds.md) and operator groupings. Diagnose unsupported forms at their uses. Never silently delegate to a seed or the old booter.
+- Report [independent self-hosting](Bootstrap.md#what-each-build-establishes) separately. The first milestone requires neither parity with `cod-seed` nor a parallel self-build.
 
 Use the planned [graded workloads](https://github.com/e-wrks/cod-lang/blob/main/README.md#planned-production-tools) to connect positive results, rejection and resource lifetimes. The [scientific data explorer](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#basic-juliacod) and the compiler itself drive further coverage.
 
