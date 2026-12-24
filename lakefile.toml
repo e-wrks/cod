@@ -1,0 +1,9 @@
+name = "cod"
+defaultTargets = ["cod-lean"]
+
+[[lean_lib]]
+name = "Seed"
+
+[[lean_exe]]
+name = "cod-lean"
+root = "Main"
