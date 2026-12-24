@@ -4,7 +4,7 @@
 
 ## Preserve the checked choice
 
-A caller selects a reader directly and through a re-export. The two names can designate one definition with the same interpretation. Emission cannot change the argument check or owner merely because one spelling took a longer path. Conversely, preserve [different interpretations](ModuleWorlds.md) even with a shared UUID.
+A caller selects a reader directly and through a re-export. The two names can designate one definition with the same interpretation. Emission cannot change the argument check or owner merely because one spelling took a longer path. When [two bodies in different worlds](ModuleWorlds.md#reject-global-registration) use the same type UUID, preserve each body's checked operations.
 
 | Operation | Required inputs |
 | --- | --- |

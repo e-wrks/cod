@@ -6,7 +6,7 @@ Two otherwise aligned fixed overloads accept readonly arguments. One requires th
 
 ## What proves the choice?
 
-1. Establish the [visible contracts](ModuleWorlds.md#end-the-distinction-at-world-formation) independently of body shape and demand for code. Name the judgment and which parameters may be solved. Preserve binder correspondence through scope changes. A new spelling alone supplies no equation.
+1. Start with the [contracts in this module world](ModuleWorlds.md#end-the-distinction-at-world-formation). Never recover candidates from an alias's supplier. Keep visibility independent of body shape and demand for code. Name the judgment and which parameters may be solved. Preserve binder correspondence through scope changes. A new spelling alone supplies no equation.
 2. Check each candidate against call facts, including valid branch facts. With no proof of sharing, only the independent-owner overload applies. Runtime coincidence cannot supply a static proof.
 3. Compare [declared owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#specificity-of-input-owner-equalities) at corresponding input positions after closure. `(O,O)` implies `(L,R)` and the reverse fails. Distinguish admissible requirements by strict implication under their mandatory consequences. Equivalent demands add no distinction. Leave incomparable best candidates ambiguous.
 4. Keep mandatory constraint reduction, fallback implementation and ranking distinct. For requirement strength, never use counts of constraints, proof paths, private implementations, expected results, runtime tests or source order. Bring a new distinction or a priority between kinds of requirement to design review.

@@ -1,18 +1,37 @@
-# Which declaration can this caller use?
+# Which definition does this module world provide?
 
-[Decision index](README.md) · [CoD v0.8.3 modules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md) · [Resolver rationale](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#global-registration-anti-pattern)
+[Decision index](README.md) · [CoD v0.8.3 receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#a-type-in-the-receiving-module-world) · [Parcel declarations](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#combining-the-same-type-through-two-selections)
 
-An adapter adds a private `Handling` conformance to `Parcel` and exports `policy`. Its call to `Parcel::minimum()` gives **130**. A client selecting `policy` from the adapter and `Parcel` from Shipment gets **100** for its own call. The two uses have one type UUID.
+## One world, two aliases
+
+Two adapters publish the same `Parcel`. One adds `Handling` with a minimum of 130 cents. The other adds `Peak` with a minimum of 200 cents. A client selects both.
+
+```cod
+using "./Handling.cod" Parcel as Packed
+using "./Peak.cod" Parcel as Timed
+using symbol "std:io" @print;
+
+behave @print(Packed::minimum());  # 130
+behave @print(Timed::minimum());   # 130
+```
+
+**Reject cross-module semantics.** “Each use gets its own interpretation. `Timed` came from Peak, so follow that path to find its implementation.” This reasoning predicts **130, 200**. The alias names the type. It cannot choose a supplier's method.
+
+Both names resolve to the same `Parcel` UUID. The client forms **one effective definition per type identity**. The independent parents merge in written order into `[Handling, Peak]`. [C3](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#c3-for-type-qualified-calls) gives `Parcel, Handling, Peak, BaseRate` for both calls. Reverse just the two selections and **both calls give 200**. Replacing either or both `using` selections with `import` preserves the result for that order.
+
+Respect subtype constraints and each contribution's internal order. Report contradictory orders at composition. Choosing a supplier at the call would conceal the conflict.
 
 ## Reject global registration
 
-Caching one answer under that UUID makes the first caller decide both prices. Even two correct prices would fail to show the error if both rates happened to be 100. Trace the selection through reuse. [Check the resolver’s reasoning even when prices agree](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question).
+In a [separate example](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#global-registration-anti-pattern), Shipment publishes `Parcel` with a base minimum of **100**. An adapter adds a private `Handling` conformance and exports only `policy`. Inside `policy`, `Parcel::minimum()` gives **130**. The client selects `policy` and Shipment's `Parcel`. Its own call gives **100**. Selecting `policy` leaves the private conformance in the adapter's world.
+
+Caching one answer globally under the type UUID makes the first body checked decide both prices. [Inspect the reasoning even when prices agree](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question).
 
 | Question | Evidence to follow |
 | --- | --- |
 | Which entity? | The [defining key](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#stable-uuid-derivation) and opaque declaration UUID. Distinguish method families and their individual definitions. |
-| Who sees it? | Scope, shadowing, the selected path, published view and effective permissions. Knowing a UUID grants no binding. |
-| Which meaning? | The [receiving world's contributions](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#a-type-in-the-receiving-module-world) in their specified order. A selected body keeps the world in which its uses were resolved. |
+| Who sees it? | Establish bindings and permissions during world formation from scope, shadowing and published views. Knowing a UUID grants no binding. |
+| Which meaning? | Each body retains its module world's interpretation through reuse, including in the fused world. |
 
 **Never assign identity to a module.** This holds even during world formation. A visit can schedule work. Neither it nor a filename is a module identifier.
 
@@ -23,11 +42,16 @@ Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blo
 
 ## End the distinction at world formation
 
-Only world formation can distinguish local and imported declarations. Merge contributions to one type in a world for all its aliases. Do not mutate the supplying world.
+Only world formation may distinguish local and imported declarations. Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
 
 For [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-knowhow-implementations), `import` can supply an implementation grant. `using` alone cannot. Check the head and required operations before adding a client selector. For `Bounds[T]` declaring `low` and `high`, supplying only `low` still fails.
 
-By type, give [checking](Checking.md) only the selected facts, identities and permissions. Give [execution](Execution.md) only checked operations and prepared inputs. Exclude route flags, special local row numbers, access to both declaration tables and helpers that recover origin. Apply this to bodies, generic instantiations and delayed completion. Keep selected interpretations distinct in the fused world.
+Restrict [checking](Checking.md) by type to facts, identities and permissions in this world. Restrict [execution](Execution.md) to checked operations and prepared inputs. Exclude route flags, special local row numbers and tables or helpers that reveal origin. Apply this to bodies, generic instantiations and delayed completion.
+
+**Review the producer as well as the consumer.**
+
+- Where did the contributions merge? Handing the checker a method chosen by import path hides the error even if the path itself is gone. Borrowing or copying that result cannot fix the choice.
+- Can the [array initializer](Construction.md#an-inline-fill) ask “Is `Entry` local or external?” If so, it can skip the ordinary constructor check for one case. Give it the concrete element type and the same check in both cases.
 
 ## Explaining a selection
 
