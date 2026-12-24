@@ -11,7 +11,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
-| Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. |
+| Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. A failed [diagnostic flush](Diagnostics.md#delivery) gives exit status 74. |
 
 ## Establish the meaning
 

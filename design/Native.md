@@ -21,4 +21,4 @@ In the [production I/O plan](https://github.com/e-wrks/cod-lang/blob/main/design
 
 A mapped reader requires the opened file object to remain stable. Take no file locks. A sequential writer exposes late failures. A file builder can fill a header after writing the rows. End writable loans before installation and preserve the destination on abandonment. Reopen the export to check its row count and B's value.
 
-[File receiver forms and checked I/O departures](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#first-production-review) remain open. So does the [logger's write failure policy](Diagnostics.md#delivery). Cross-release provider binary compatibility needs a separate decision.
+The standalone compiler commands [exit with status 74](Diagnostics.md#delivery) on a failed diagnostic write or final flush. [File receiver forms and checked I/O departures](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#first-production-review) remain open. Cross-release provider binary compatibility needs a separate decision.

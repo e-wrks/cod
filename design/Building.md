@@ -17,6 +17,8 @@ behave @print(rate())
 | `cod` | Compile for this host and run immediately. Print 42 once. Leave installed executables alone. | Never launch a previous build. |
 | `cfe` | Save the executable. Print nothing from the program during the build. A later launch prints 42 once. | Preserve the previous executable. |
 
+Both commands finish [diagnostic delivery](Diagnostics.md#delivery) before launch or publication. A failed write or final flush stops the command with status 74 even when compilation succeeded.
+
 Build both entries from the start. Keep inputs, diagnostics and outputs explicit for later interactive use. Only `cfe` will offer cross-builds as targets become available. There is no `cfe --run`.
 
 The [production plan](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone) targets experimental `cfe` availability in the first release and formal support in 2.0.

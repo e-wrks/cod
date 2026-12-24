@@ -10,7 +10,7 @@ Collect before reporting. Omit alternatives abandoned by the parser. Preserve la
 
 | Legal source with an advisory | Required report |
 | --- | --- |
-| [Dotted call that can select a free implementation](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#member-selection-and-receiver-access) | Warn by default. The option permits info. Identify the written member, canonical free callable and affected generic receiver. Suggest a rewrite only if it preserves meaning. |
+| [Dotted call that can select a free implementation](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Calls.md#named-dotted-calls) | Warn by default. The option permits info. Identify the written member, canonical free callable and affected generic receiver. Suggest a rewrite only if it preserves meaning. |
 | [Stored field shadowing an ancestor](https://github.com/e-wrks/cod-lang/blob/main/design/DomainLanguageDesign.md#production-diagnostic-for-a-shadowed-stored-field) | Warn once at the child declaration with the nearest hidden declaration. Info and error settings also exist in the plan. Error fails compilation. |
 
 An illegal duplicate field still fails its own check. Suppressing an optional trace cannot change acceptance.
@@ -25,4 +25,17 @@ The [fixed source location](https://github.com/e-wrks/cod-lang/blob/main/design/
 
 Deliver structured findings through the current `@logger`. Install the command logger on borrowed stderr, keep required reports visible even with `--log=off` and restore the previous binding before launching the program. Retain structured evidence for tools.
 
-The command's behavior on a failed diagnostic write or final flush remains [open](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#first-production-review). Do not infer a decision from the proposed failure policy.
+**A failed diagnostic write or final flush ends the standalone command with status 74.** Stop when the writer reports failure. A prefix may already be visible. Do not retry, replay the prefix, switch destinations or log the failure recursively. Complete diagnostic delivery, including the final flush, before `cod` launches a program or `cfe` publishes an executable.
+
+For example, a valid `n.score()` selects a free `score(n)` and requires a warning by default. The logger may accept the warning into its buffer and fail only on flush. The source is still valid. Both commands exit with 74. `cod` prints no program result and `cfe` preserves the previous executable. If writing the second initializer error fails, both findings remain available to tools even if the user saw only the first.
+
+In the example below, `command_status()` returns `74:Int32` on delivery failure. Its scope restores the prior logger, ends the stderr borrow and discards temporary outputs. Only the CLI entry calls [`exit`](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/BuiltinModules.md#host-modules). Calling it inside the logger could terminate an embedding application. Keep required cleanup in the returning scope because process exit skips CoD frames and pending module defers.
+
+```cod
+using "os" { exit }
+
+proc run() -> void {
+    val status <- command_status()
+    if (status != 0:Int32) { exit(status) }
+}
+```
