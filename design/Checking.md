@@ -1,0 +1,36 @@
+# Checking a use
+
+[Decision index](README.md) · [Argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#argument-binding-and-defaults) · [Generic terminology](https://github.com/e-wrks/cod-lang/blob/main/docs/Glossary.md#generic-calls-and-implementations)
+
+Two overloads accept readonly arguments. One requires the same actual owner for both. The other permits independent owners. A caller with two targets in the same region can use the stricter overload even when their storage layouts differ.
+
+## What proves the choice?
+
+1. Establish the [visible contracts](ModuleWorlds.md#end-the-distinction-at-world-formation) independently of body shape and demand for code. Name the judgment and which parameters may be solved. Preserve binder correspondence through scope changes. A new spelling alone supplies no equation.
+2. Check each candidate against call facts, including valid branch facts. With no proof of sharing, the stricter owner's requirement is unsatisfied. Runtime coincidence cannot supply a static proof.
+3. Compare [declared owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#specificity-of-input-owner-equalities) at corresponding input positions after closure. `(O,O)` implies `(L,R)` and the reverse fails. Distinguish admissible requirements by strict implication under their mandatory consequences. Equivalent demands add no distinction. Leave incomparable best candidates ambiguous.
+4. Keep mandatory constraint reduction, fallback implementation and ranking distinct. For requirement strength, never use counts of constraints, proof paths, private implementations, expected results, runtime tests or source order. Bring a new distinction or a priority between kinds of requirement to design review.
+
+The separate [default rule](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#argument-binding-and-defaults) applies ordinary specificity before fewest used defaults. A remaining tie is ambiguous. Counting defaults cannot prove a stronger owner requirement.
+
+A pending result or body proof can delay checking. It cannot silently remove a candidate, justify fallback or establish `void`. For one source revision, interpretation and target, use the same semantic facts across commands. Additional evidence may block delivery. It cannot reinterpret a completed selection.
+
+## Receive each argument under its formal
+
+Keep the selected formal's [argument and default contract](Calls.md) through [invocation and cleanup](ControlFlow.md). A [readonly indexed argument](Construction.md#borrowing-a-row) uses ordinary operand checks and reference receipt. A named intermediate cannot be required just because the slot contains a reference.
+
+## What can be solved?
+
+At a call to `compare_pair(shipping.parcel, warehouse.limit)`, match the formal inputs to these two fixed targets. Solving for the comparison's two input types and owners does not supply the required comparison operation. Find that operation in the selected interpretation.
+
+For [implementation checking](https://github.com/e-wrks/cod-lang/blob/main/design/ParameterUnification.md#what-may-the-checker-solve), keep the requirement's independent owners fixed. Solve only the implementation's flexible roles.
+
+For a requirement `C(L,R)` and an offer `C(S,T)` with private binder order `[T,S]`, the correspondence `S = L` and `T = R` gives private order `[R,L]`. Renaming in order would miss that solution. A body requiring one shared owner cannot fulfill the independent-owner promise.
+
+## Keep scalar domains intact
+
+A declared result supplies context to every delivery. Preserve [numeric conversion rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#numeric-conversions), exactness, units and nominal identity. The same bits in unrelated brands cannot justify a match.
+
+For [enum cases](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#typed-enum-domains), resolve members and coverage against the completed subject domain. An alias of an existing code adds no case. Preserve borrow semantics. Give a dynamic assertion that same domain, its backing and the assertion site for failure.
+
+Keep future [fixed-width fractions](https://github.com/e-wrks/cod-lang/blob/main/design/FixedWidthFractions.md) compatible when reviewing syntax, promotion, dispatch, layout, borrowing, transfer and formatting. Preserve the `//` reservation and `#` line comments. Fraction implementation remains deferred.

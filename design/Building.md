@@ -1,0 +1,35 @@
+# Building and running a program
+
+[Decision index](README.md) · [First production milestone](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone)
+
+A developer edits a billing program and wants the new rate immediately. A colleague needs an executable they can run tomorrow. Both start with the [same selected sources](Packages.md).
+
+```cod
+using "billing" { rate }
+symbol from "std:io" @print
+behave @print(rate())
+```
+
+## One compiler, two entries
+
+| Command | With `rate()` returning 42 | If compilation fails |
+| --- | --- | --- |
+| `cod` | Compile for this host and run immediately. Print 42 once. Leave installed executables alone. | Never launch a previous build. |
+| `cfe` | Save the executable. Print nothing from the program during the build. A later launch prints 42 once. | Preserve the previous executable. |
+
+Build both entries from the start. Keep inputs, diagnostics and outputs explicit for later interactive use. Only `cfe` will offer cross-builds as targets become available. There is no `cfe --run`. Revisit `codp` and `ffe` as package and formatting workloads require them.
+
+Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone). Distinguish the [charter's targets](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则). Measure host edit-to-entry time for `cod`. For `cfe` weigh build cost, executable size and repeated execution time. Compare cold and cached production runs on the actual application before tuning either path.
+
+## What establishes readiness
+
+- Use the CoD booter to build both production entries. Report a missing compiler or library feature at the caller that requires it. The trusted-source C++ seed builds the booter. Its acceptance cannot establish production correctness.
+- Parse production's own sources with [pcl](Parsing.md). Check damaged inputs and independent tree ownership. Measure grammar construction separately from parsing, including time and peak memory after an edit.
+- Resolve, check, lower and run representative multi-module clients through production. Compare immediate and saved behavior after a local edit and a dependency revision change. Preserve [different interpretations](ModuleWorlds.md) and operator groupings. Diagnose unsupported forms at their uses. Never silently delegate to the booter.
+- Report production self-hosting separately. The first milestone requires neither complete bootstrap feature parity nor a parallel self-build.
+
+Use the planned [graded workloads](https://github.com/e-wrks/cod-lang/blob/main/README.md#planned-production-tools) to connect positive results, rejection and resource lifetimes. The [scientific data explorer](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#basic-juliacod) and the compiler itself drive further coverage.
+
+## Execution order
+
+Start serially. Allow for multiple LLVM modules and independent analysis and checking from the outset. Make dependencies explicit. A source module world determines interpretation. Code generation can partition work independently. Preserve both selection and diagnostic order across partitions. [Parallel self-compilation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#bootstrap-output-and-production-parallelism) waits for the [swarm runtime](Graphs.md#launch-and-transfer).

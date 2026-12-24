@@ -1,0 +1,40 @@
+# Owners, targets and layout
+
+[Decision index](README.md) · [Binding and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#binding-access-and-placement) · [Backing movement](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#graph-edges-and-backing-movement)
+
+A caller lends an inline row and a separately stored target from the same region. Proving one actual owner permits a shared-owner call. Reusing the first target's access path for the second can read the wrong field. Conversely, two owners can use the same storage controller.
+
+## Keep four facts separate
+
+| Fact | What it decides |
+| --- | --- |
+| Actual owner | Identity, lifetime and required sharing. Controller equality cannot establish it. |
+| Selected position | Which target a loan names. Preserve the managed offset through forwarding, capture and return. |
+| Physical layout | How to access this target, including field width, alignment and edge representation. |
+| Slot permission | Whether a binding can change. It grants no additional access to the target. |
+
+Enforce the distinctions through the consumer's input types. After substitution, give layout selection only the concrete representation and actual storage conditions. Exclude module information, visibility, the array axis as a storage policy and the slot's rebinding permission. Preserve target-specific access even under one owner. Keep actual owner constraints and the layout required by the declared pointer type through null initialization, assignment and forwarding.
+
+## No early managed address
+
+A managed payload address serves the immediate read or write only. Never retain one across another operation, even when movement looks unlikely. **Never recover a managed offset from an address**, even with an unchanged base.
+
+Preserve offsets from the reservation, stored edge or checked relative selection. Carry a live slot when the operation needs to observe its current binding. Restrict consumer input types so an address cannot stand in for an offset.
+
+[Initialization and indexed receipt](Construction.md) and [branch results](ControlFlow.md) obey the same rule. A reference identity comparison uses actual owner and selected position for present managed targets. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
+
+## Live binding or saved reference?
+
+A callback capturing a live binding observes later rebinding. A saved reference keeps the selected target and can observe later writes to it. Distinguish those cases by type.
+
+For a [lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#lexical-records), project a `val` component from the live record slot. A borrowed component needs its actual target owner. Resolve the view type consistently for annotations, results and forwarding. Bind declared owner positions at the call. Distinct positions may share one owner.
+
+## Growth and replacement
+
+Keep regional edges relative through growth without rewriting them. Respect the actual backing's pointer width. Check the exclusive end without wrapping at 2³² bytes for a 32-bit graph. Pair each allocation with the responsible allocator and release operation.
+
+[Explicit resize](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#graph-edges-and-backing-movement) consumes the input at entry. Argument failure before entry leaves an existing named input unconsumed by that call. After entry the callee owns cleanup, even on failure. If cleanup prevents delivery of a selected owning result, release it once. Successful completion delivers one owning result.
+
+## Before CoD 2.0
+
+[Do not develop or enable optimizations that depend on escape analysis](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#deciding-how-much-analysis-to-implement). This includes arrays, other storage, both commands and optimized builds. Retain required proofs of access, lifetime and ownership.

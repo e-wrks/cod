@@ -1,0 +1,34 @@
+# Results, departures and cleanup
+
+[Decision index](README.md) · [CoD v0.8.3 results](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md) · [Iteration](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Iteration.md)
+
+## Which invocation receives the result?
+
+A single-braced `here` body returning 7 can return from its supplier. A double-braced body with a local return can deliver 7 to its caller, which then adds 1 and returns 8. Trace [the destination](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#direct-lexical-access) through the callback and any cleanup. A local loop transfer inside a callback or deferred block keeps its own destination.
+
+Separate a reached transfer, the destination after cleanup and proof of normal completion. Preserve `continue`, `break`, [feedback and empty paths](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Iteration.md#completion-and-feedback) for the loop that owns them. A bottom path has no normal successor. A return intercepted by cleanup cannot establish a delivery that never happens.
+
+## Join only delivered results
+
+An [established result](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#establishing-a-callable-result) gives every arm of `if`, `case` and `try` the same context. Otherwise infer from independent normal completions and check remaining paths against the result. Unresolved recursion supplies no evidence. Distinguish pending, proven `void` and a delivered payload. Diagnose a missing required result.
+
+Use the unique least common admissible result. Widen independent numbers only by whole-type lossless compatibility. Borrowed results retain a live compatible target, actual owner, offset, layout and access along every delivery. Keep [lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#lexical-record-results) fresh through labelled returns and forwarding.
+
+Make discard and reception exclusive. In a [void context](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context), evaluate once and preserve effects, failures and cleanup. An unused rebind must perform the binding without reading back the target. Discard grants no conversion or overload preference.
+
+## Prove supply at the use
+
+Track each canonical symbol and kind separately through scopes and actual control flow. Keep proof of availability distinct by type from the active binding or activation. Two branches may both supply a symbol with different handlers. A missing supply on one reaching path cannot be repaired by the other.
+
+Before 2.0, [check incoming requirements family-wide](https://github.com/e-wrks/cod-lang/blob/main/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20). Discharge supplies at each use on its own path. Union outstanding reads, touches and called-family requirements across the visible methods in that interpretation. Even a known dictionary call can require `@audit` if an inventory method in its family needs it. Check compiled entries including module initialization against the completed requirements. A [single-braced `here` callback](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#effect-installations-in-here-callbacks) cannot install effects directly.
+
+For [explicit tail transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#explicit-tail-transfer), prepare the call once. Run the departing scope's cleanup and restore bindings. Enter the prepared call only if the transfer survives. Its receiver and loans must remain valid.
+
+## Drain the owning scope
+
+| Form | At registration | At the owning drain |
+| --- | --- | --- |
+| `defer f(args)` | Save the callable and prepare arguments once. Prove supplies for that work. | Invoke with the saved inputs. Check execution supplies and receive every allowed outcome, including callback departures. |
+| `defer { … }` | Register the block. | Evaluate its body with valid live slots and supplies. |
+
+Track pending registrations through branches, loops, transfers and `finally`. Repetition changes how many actions run. The full scope that owns them determines when to drain. Drain in reverse registration order while resources remain live. Preserve the body exception separately from deferred failures in arrival order. Apply the [residual failure rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#deferred-failures-and-return-state) before delivering a retained result or entering an explicit tail transfer.

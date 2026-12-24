@@ -1,0 +1,40 @@
+# Production engineering decisions
+
+Start with the operation you are changing. Each chapter gives a caller, the governing decision and the evidence that distinguishes a plausible mistake. These are production requirements. Implementation has yet to begin.
+
+## Build and read a program
+
+| Change | Start here | Check |
+| --- | --- | --- |
+| Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
+| Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
+| Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
+| Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. |
+
+## Establish the meaning
+
+| Change | Start here | Check |
+| --- | --- | --- |
+| Identity, permissions, startup | [Module worlds](ModuleWorlds.md) | One type has two valid prices. |
+| Applicability, inference, scalar domains | [Checking](Checking.md) | Strict implication decides owner specificity. |
+| Defaults, callable values, composition | [Calls](Calls.md) | A default can locate the caller. |
+| Results, effects, loops and cleanup | [Control flow](ControlFlow.md) | A callback can leave its supplier. |
+| Compiler storage and reuse | [Compiler state](CompilerState.md) | Each tree retains the right revision. |
+
+## Preserve the result at execution
+
+| Change | Start here | Check |
+| --- | --- | --- |
+| Storage layout, movement, permission | [Ownership](Ownership.md) | A shared owner can serve different layouts. |
+| Arrays, initialization and rebinding | [Construction](Construction.md) | A saved target yields 23, a fresh read 41. |
+| Transfer, images, swarms | [Graphs](Graphs.md) | Matching UUIDs can hide incompatible layouts. |
+| Native specialization and dispatch | [Execution](Execution.md) | Several bodies can serve one method. |
+| C providers, files and streams | [Native boundaries](Native.md) | A byte of 2 can be data or an error. |
+
+## What counts as a decision
+
+Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/README.md) for program meaning. This collection records the human-confirmed engineering constraints on how production preserves that meaning. The [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone) sets milestones. [Contributor guidance](../AGENTS.md) explains what to do when a question is open.
+
+[Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. [Bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
+
+The chapter boundaries organize review. They prescribe no source tree, pass count, intermediate representation or scheduling algorithm. Keep an open choice distinct from a rule and the evidence for a particular implementation.
