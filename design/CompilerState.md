@@ -4,6 +4,18 @@
 
 A parser produces trees for two source revisions. The client releases one owner while the other tree still needs its spans. The same byte interval can designate different names in the two revisions. A diagnostic must still show the correct original name.
 
+## One region per module world
+
+**The production compiler written in CoD gives each module world its own independent region.** Keep that world's semantic objects and their local connections there. This governs compiler storage. It gives no identity to a module and imposes no region layout on the compiled program.
+
+Consider the [two aliases of `Parcel`](ModuleWorlds.md#one-world-two-aliases). The client incorporates the published contributions into its own region. Both names reach the same local definition. A supplier's graph might have a declaration at exactly the same offset. That coincidence must never let a client follow or compare the supplier's reference.
+
+- [Stored `ref` and `ptr` fields](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Storage.md#stored-fields) connect objects in one actual owner. A reference into a supplying region cannot populate a client edge.
+- [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Source.md#reference-identity) requires static proof of that shared owner. For example, give a helper that compares local targets two inputs `in W`. Declaration UUIDs can agree across publications without making local references interchangeable.
+- Keep the region live through its last dependent use, including suspended checks. Releasing it invalidates its local references. Review what later consumers still need before release.
+
+The [Lean seed](LeanSeed.md) must preserve the same isolation. How Lean represents it remains open.
+
 ## What has to stay live?
 
 These are review questions about a CoD program that happens to be a compiler. Apply the same [ownership](Ownership.md) and [publication](Graphs.md) rules as for its clients.
@@ -23,7 +35,7 @@ While checking a caller, one branch calls a method whose incoming effects are st
 
 1. Separate collection from use for each kind of fact. Record facts and [dependencies](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#bootstrap-output-and-production-parallelism) for the revision. Propagate new requirements over the recorded relationships. A later decision reads completed evidence without modifying it.
 2. Make a restart unreachable from consumers, callbacks, fallbacks, notifications and scheduled work, including indirect calls. One run that happened to visit each body once cannot prove this.
-3. Share graph storage. Keep each traversal's navigation private and the edges it traverses stable. Give independent checks separate walks unless start sites, order, branches and stopping conditions coincide by construction. An identity lookup and an overload search can stop at different points.
+3. Share graph storage across traversals within the same module world. Keep each traversal's navigation private and the edges it traverses stable. Give independent checks separate walks unless start sites, order, branches and stopping conditions coincide by construction. An identity lookup and an overload search can stop at different points.
 4. Introduce rescheduling only for a concrete outcome that direct traversal or ordered passes cannot meet. Restrict each work item to the required operation. The scheduling algorithm and data representation remain open.
 
 Across edits, use recorded dependencies to refresh affected facts where reuse is permitted. Follow the [package policy](Packages.md). A new invocation still reads, parses and checks current project and manual dependency sources afresh.

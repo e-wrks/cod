@@ -28,4 +28,4 @@ For example, if those sources use the [inline array fill](Construction.md#an-inl
 
 Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Lean seed decisions](LeanSeed.md) for parsing, typed operations, C emission and compiler log origins. Formal verification is optional during CoD¹.
 
-Keep [cod-seed](https://github.com/e-wrks/cod-seed) for historical evidence, workloads and counterexamples. Neither its C++ seed nor its CoD booter is a build prerequisite.
+Keep [cod-seed](https://github.com/e-wrks/cod-seed) for historical evidence, workloads and counterexamples. Neither its C++ seed nor its CoD booter is a build prerequisite. Leave the booter unchanged for the [v0.8.4 reference identity correction](Ownership.md#check-the-owner-before-comparing-targets). Its [earlier behavior](https://github.com/e-wrks/cod-seed/pull/15) cannot establish the new static check.

@@ -1,6 +1,6 @@
 # Which definition does this module world provide?
 
-[Decision index](README.md) · [CoD v0.8.3 receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#a-type-in-the-receiving-module-world) · [Parcel declarations](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#combining-the-same-type-through-two-selections)
+[Decision index](README.md) · [CoD v0.8.4 receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#a-type-in-the-receiving-module-world) · [Parcel declarations](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#combining-the-same-type-through-two-selections)
 
 ## One world, two aliases
 
@@ -17,7 +17,7 @@ behave @print(Timed::minimum());   # 130
 
 **Reject cross-module semantics.** “Each use gets its own interpretation. `Timed` came from Peak, so follow that path to find its implementation.” This reasoning predicts **130, 200**. The alias names the type. It cannot choose a supplier's method.
 
-Both names resolve to the same `Parcel` UUID. The client forms **one effective definition per type identity**. The independent parents merge in written order into `[Handling, Peak]`. [C3](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#c3-for-type-qualified-calls) gives `Parcel, Handling, Peak, BaseRate` for both calls. Reverse just the two selections and **both calls give 200**. Replacing either or both `using` selections with `import` preserves the result for that order.
+Both names resolve to the same `Parcel` UUID. The client forms **one effective definition per type identity**. The independent parents merge in written order into `[Handling, Peak]`. [C3](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Calls.md#c3-for-type-qualified-calls) gives `Parcel, Handling, Peak, BaseRate` for both calls. Reverse just the two selections and **both calls give 200**. Replacing either or both `using` selections with `import` preserves the result for that order.
 
 Respect subtype constraints and each contribution's internal order. Report contradictory orders at composition. Choosing a supplier at the call would conceal the conflict.
 
@@ -25,11 +25,13 @@ Respect subtype constraints and each contribution's internal order. Report contr
 
 In a [separate example](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#global-registration-anti-pattern), Shipment publishes `Parcel` with a base minimum of **100**. An adapter adds a private `Handling` conformance and exports only `policy`. Inside `policy`, `Parcel::minimum()` gives **130**. The client selects `policy` and Shipment's `Parcel`. Its own call gives **100**. Selecting `policy` leaves the private conformance in the adapter's world.
 
+An ordinary call to `policy` uses its established interpretation. Dynamic invocation of an installed handler through [`perform` or `behave`](ControlFlow.md#prove-supply-at-the-use) follows the typed TLS binding. Installation gives no access to the installing world's semantic graph.
+
 Caching one answer globally under the type UUID makes the first body checked decide both prices. [Inspect the reasoning even when prices agree](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question).
 
 | Question | Evidence to follow |
 | --- | --- |
-| Which entity? | The [defining key](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#stable-uuid-derivation) and opaque declaration UUID. Distinguish method families and their individual definitions. |
+| Which entity? | The [defining key](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#stable-uuid-derivation) and opaque declaration UUID. Distinguish method families and their individual definitions. |
 | Who sees it? | Establish bindings and permissions during world formation from scope, shadowing and published views. Knowing a UUID grants no binding. |
 | Which meaning? | Each body retains its module world's interpretation through reuse, including in the fused world. |
 
@@ -38,13 +40,15 @@ Caching one answer globally under the type UUID makes the first body checked dec
 - A top-level nominal type uses the defining package UUID, the `type` tag, the original package-relative filename and the declared name. A new named declaration nested under another declaration uses that enclosing declaration's UUID with the applicable kind and name.
 - Recreating a defining key restores the UUID. Renaming or re-exporting one definition preserves it. Independent top-level declarations with identical text in different files stay distinct.
 
-Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#values-and-member-types) after substitution. Verify [layout compatibility](Graphs.md#opening-and-publishing) independently.
+Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Storage.md#values-and-member-types) after substitution. Verify [layout compatibility](Graphs.md#opening-and-publishing) independently.
 
 ## End the distinction at world formation
 
-Only world formation may distinguish local and imported declarations. Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
+Only world formation may distinguish local and imported declarations. `using` and `import` incorporate published contributions into the receiving world by declaration identity. In the CoD compiler this happens in [that world's own region](CompilerState.md#one-region-per-module-world). Even during formation, never compare the internal objects of two worlds or put them in one candidate set.
 
-For [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-knowhow-implementations), `import` can supply an implementation grant. `using` alone cannot. Check the head and required operations before adding a client selector. For `Bounds[T]` declaring `low` and `high`, supplying only `low` still fails.
+Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
+
+For [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#selecting-knowhow-implementations), `import` can supply an implementation grant. `using` alone cannot. Check the head and required operations before adding a client selector. For `Bounds[T]` declaring `low` and `high`, supplying only `low` still fails.
 
 Restrict [checking](Checking.md) by type to facts, identities and permissions in this world. Restrict [execution](Execution.md) to checked operations and prepared inputs. Exclude route flags, special local row numbers and tables or helpers that reveal origin. Apply this to bodies, generic instantiations and delayed completion.
 
@@ -55,8 +59,8 @@ Restrict [checking](Checking.md) by type to facts, identities and permissions in
 
 ## Explaining a selection
 
-Preserve provenance for [diagnostics](Diagnostics.md#which-source-location). Report a resolved alias with the written spelling and canonical fully qualified name. When identifying a [method](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#method-identities-in-error-reports), give both namespaces and spellings and the full UUID of the family or definition being reported. This includes runtime errors tied to a named source use.
+Preserve provenance for [diagnostics](Diagnostics.md#which-source-location). Report a resolved alias with the written spelling and canonical fully qualified name. When identifying a [method](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#method-identities-in-error-reports), give both namespaces and spellings and the full UUID of the family or definition being reported. This includes runtime errors tied to a named source use.
 
 ## Startup
 
-[Visibility and readiness](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#entry-and-lifetime) differ. Establish namespaces, then host facilities and eligible entry installations on fresh TLS. Order dependency prefixes and explicit `postpon` blocks by readiness, respecting each source's order. Run the entry body only after successful initialization. Drain module defers in reverse registration order across modules on normal shutdown.
+[Visibility and readiness](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#entry-and-lifetime) differ. Establish namespaces, then host facilities and eligible entry installations on fresh TLS. Order dependency prefixes and explicit `postpon` blocks by readiness, respecting each source's order. Run the entry body only after successful initialization. Drain module defers in reverse registration order across modules on normal shutdown.
