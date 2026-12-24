@@ -6,6 +6,8 @@ A maintainer has the sources and Lean 4, with no working CoD compiler. How can t
 
 **Lean 4 → CoD seed written in Lean → production compiler written in CoD → self-hosted production compiler**
 
+The initial [seed toolchain](../lean-toolchain) is [Lean 4.37.1](https://github.com/leanprover/lean4/releases/tag/v4.37.1). Pin the exact version so a new stable release leaves existing builds unchanged. Upgrade deliberately when the seed benefits.
+
 ## What each build establishes
 
 | Builder | Input and result | What remains to show |
