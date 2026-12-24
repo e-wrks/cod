@@ -15,13 +15,19 @@ A caller lends an inline row and a separately stored target from the same region
 
 Enforce the distinctions through the consumer's input types. After substitution, give layout selection only the concrete representation and actual storage conditions. Exclude module information, visibility, the array axis as a storage policy and the slot's rebinding permission. Preserve target-specific access even under one owner. Keep actual owner constraints and the layout required by the declared pointer type through null initialization, assignment and forwarding.
 
+## Check the owner before comparing targets
+
+The [working specification](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#reference-identity) tightens [v0.8.3](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#symbolic-tokens-and-operations). For reference `a is b` and `a is not b`, require static proof of one actual owner. Reject a mismatch or missing proof in production. No runtime owner comparison or constant result can discharge that obligation. The Lean seed preserves the meaning of admitted uses in its trusted sources.
+
+With independent owners L and R, `L is R && a is b` checks the owners first. The reached right operand can compare the targets. Two distinct targets in one owner give false. For `p is null` the bare null takes p's owner. For `p is null in R` require proof that p belongs to R even when p is empty. [Decision #160](https://github.com/e-wrks/cod-lang/issues/160)
+
 ## No early managed address
 
 A managed payload address serves the immediate read or write only. Never retain one across another operation, even when movement looks unlikely. **Never recover a managed offset from an address**, even with an unchanged base.
 
 Preserve offsets from the reservation, stored edge or checked relative selection. Carry a live slot when the operation needs to observe its current binding. Restrict consumer input types so an address cannot stand in for an offset.
 
-Apply this rule during [initialization and indexed receipt](Construction.md) and when [joining results](ControlFlow.md#join-only-delivered-results). A reference identity comparison uses actual owner and selected position for present managed targets. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
+Apply this rule during [initialization and indexed receipt](Construction.md) and when [joining results](ControlFlow.md#join-only-delivered-results). For admitted identity comparisons preserve each selected position in the proven owner across operand evaluation. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
 
 ## Live binding or saved reference?
 
