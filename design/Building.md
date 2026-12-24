@@ -17,7 +17,11 @@ behave @print(rate())
 | `cod` | Compile for this host and run immediately. Print 42 once. Leave installed executables alone. | Never launch a previous build. |
 | `cfe` | Save the executable. Print nothing from the program during the build. A later launch prints 42 once. | Preserve the previous executable. |
 
-Build both entries from the start. Keep inputs, diagnostics and outputs explicit for later interactive use. Only `cfe` will offer cross-builds as targets become available. There is no `cfe --run`. Revisit `codp` and `ffe` as package and formatting workloads require them.
+Build both entries from the start. Keep inputs, diagnostics and outputs explicit for later interactive use. Only `cfe` will offer cross-builds as targets become available. There is no `cfe --run`.
+
+The [production plan](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone) targets experimental `cfe` availability in the first release and formal support in 2.0.
+
+Plan for the [production distribution](https://github.com/e-wrks/cod-lang/blob/main/README.md#toolchain-distribution-and-editor-integrations) with [LLVM components managed by `codup`](https://github.com/complyue/cod-project/blob/c58a5efd025d03b26c21a077c28f0a9cabdac35a/AGENTS.md#compiler-design-target). User-selectable performance tuning belongs to `cfe`. Let actual package and formatting needs drive `codp` and `ffe`.
 
 Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone). Distinguish the [charter's targets](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则). Measure host edit-to-entry time for `cod`. For `cfe` weigh build cost, executable size and repeated execution time. Compare cold and cached production runs on the actual application before tuning either path.
 

@@ -4,18 +4,19 @@ Respond in English unless the user explicitly requests another language. Use the
 
 ## Start with the caller
 
-Read the [decision index](design/README.md) and the topic for your change. Identify the source operation, the outcome its caller needs and a plausible implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. Keep the smallest implementation that preserves the confirmed contract.
+Find the affected operation in the [decision index](design/README.md). Identify the outcome its caller needs and an implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. For each additional pass, proof or gate, explain which obligation the simplest faithful implementation would miss.
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
 - Build [independently](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development). Do not extract the booter or require a bootstrap cleanup before starting. Use `cod-seed/design/` to spot missing questions. Neither a bootstrap note nor passing bootstrap tests authorizes a production decision.
-- Bring new design questions, conflicts and material choices of algorithm or representation to the design mainline for the human user's decision. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Never settle a conflict by copying an implementation. Get human confirmation before creating an issue.
+- Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
 ## Prohibitions
 
 | During this work | Rule to enforce |
 | --- | --- |
 | [Resolution](design/ModuleWorlds.md) | Never give a module an identity. Never register a world's interpretation globally. Only world formation may distinguish local from imported declarations. |
-| [Checks and emission](design/Checking.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
+| [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
+| [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 

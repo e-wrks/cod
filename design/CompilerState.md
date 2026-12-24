@@ -17,10 +17,17 @@ These are review questions about a CoD program that happens to be a compiler. Ap
 
 The required outcomes leave the table organization, source retention strategy and navigation mechanism open.
 
+## Never restart a pass from entry
+
+While checking a caller, one branch calls a method whose incoming effects are still being established. A change to that callee must never send the caller back through its prefix, unaffected sibling and suffix. The [project rule for production](https://github.com/complyue/cod-project/blob/c58a5efd025d03b26c21a077c28f0a9cabdac35a/AGENTS.md#passes-and-dependency-changes) applies to the interfaces themselves.
+
+1. Separate collection from use for each kind of fact. Record facts and [dependencies](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#bootstrap-output-and-production-parallelism) for the revision. Propagate new requirements over the recorded relationships. A later decision reads completed evidence without modifying it.
+2. Make a restart unreachable from consumers, callbacks, fallbacks, notifications and scheduled work, including indirect calls. One run that happened to visit each body once cannot prove this.
+3. Share graph storage. Keep each traversal's navigation private and the edges it traverses stable. Give independent checks separate walks unless start sites, order, branches and stopping conditions coincide by construction. An identity lookup and an overload search can stop at different points.
+4. Introduce rescheduling only for a concrete outcome that direct traversal or ordered passes cannot meet. Restrict each work item to the required operation. The scheduling algorithm and data representation remain open.
+
+Across edits, use recorded dependencies to refresh affected facts where reuse is permitted. Follow the [package policy](Packages.md). A new invocation still reads, parses and checks current project and manual dependency sources afresh.
+
 ## What justifies more work?
 
-For a given revision, make [dependencies](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#bootstrap-output-and-production-parallelism) explicit. Identify the fact a consumer needs and what changes when it becomes available. An unresolved recursive result cannot be used as independent evidence. A check for one declaration's identity and a search for the best overload can have different stopping conditions.
-
-Use the [analysis guideline](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-to-defer-stronger-analysis). Preserve promised inference, rejection, cleanup and diagnostics. A small checked producer declaration can express a guarantee the client needs. Revisit the cost when real callers are blocked or keep writing the same workaround. Measure the decision that would change before adding complexity.
-
-Within a build, reuse only applicable results. Across invocations follow the [package policy](Packages.md). Neither a specific work queue nor a permanent compiler graph format has been selected.
+For each traversal, proof or snapshot, identify the decision, diagnostic or emitted behavior that depends on it. Keep proofs needed solely for an optional optimization with that optimization. Apply the [analysis guideline](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-to-defer-stronger-analysis). Preserve promised inference, rejection, cleanup and diagnostics. Revisit deferred analysis when real callers are blocked or repeatedly pay for the same workaround.

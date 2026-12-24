@@ -20,7 +20,11 @@ Make discard and reception exclusive. In a [void context](https://github.com/e-w
 
 Track each canonical symbol and kind separately through scopes and actual control flow. Keep proof of availability distinct by type from the active binding or activation. Two branches may both supply a symbol with different handlers. A missing supply on one reaching path cannot be repaired by the other.
 
+At compile time determine the [typed symbol bindings](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#architecture-implementation-boundaries). A runtime installation changes the active binding and restores its predecessor on exit. It cannot edit method sets. A normal call or `behave` uses current supplies. For `perform`, follow the installed handler's captured supplies. The [physical TLS representation](https://github.com/e-wrks/cod-lang/blob/main/design/AheadOfTimeExecutionPreparation.md#selected-worlds-and-required-dynamic-context) remains open.
+
 Before 2.0, [check incoming requirements family-wide](https://github.com/e-wrks/cod-lang/blob/main/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20). Discharge supplies at each use on its own path. Union outstanding reads, touches and called-family requirements across the visible methods in that interpretation. Even a known dictionary call can require `@audit` if an inventory method in its family needs it. Check compiled entries including module initialization against the completed requirements. A [single-braced `here` callback](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#effect-installations-in-here-callbacks) cannot install effects directly.
+
+## Tail transfer
 
 For [explicit tail transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#explicit-tail-transfer), prepare the call once. Run the departing scope's cleanup and restore bindings. Enter the prepared call only if the transfer survives. Its receiver and loans must remain valid.
 

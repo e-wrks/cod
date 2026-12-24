@@ -35,6 +35,10 @@ Keep regional edges relative through growth without rewriting them. Respect the 
 
 [Explicit resize](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Regions.md#graph-edges-and-backing-movement) consumes the input at entry. Argument failure before entry leaves an existing named input unconsumed by that call. After entry the callee owns cleanup, even on failure. If cleanup prevents delivery of a selected owning result, release it once. Successful completion delivers one owning result.
 
+[Bounded reuse of lexical spans](https://github.com/e-wrks/cod-lang/blob/main/design/RegionalAndLexicalStorageRefactor.md#reusing-spans-after-lexical-cleanup) starts only after cleanup and owner exit. A new activation gets a fresh owner. Reuse cannot extend a loan or skip initialization.
+
+**Future work.** [Per-site reservation profiling](https://github.com/e-wrks/cod-lang/blob/main/design/RegionalAndLexicalStorageRefactor.md#future-e-wrkscod-reservation-profiling) may inform initial sizes. An initial capacity hint cannot relax a hard backing limit. The profiling mechanism remains open.
+
 ## Before CoD 2.0
 
 [Do not develop or enable optimizations that depend on escape analysis](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#deciding-how-much-analysis-to-implement). This includes arrays, other storage, both commands and optimized builds. Retain required proofs of access, lifetime and ownership.

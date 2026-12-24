@@ -2,12 +2,12 @@
 
 [Decision index](README.md) · [Argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#argument-binding-and-defaults) · [Generic terminology](https://github.com/e-wrks/cod-lang/blob/main/docs/Glossary.md#generic-calls-and-implementations)
 
-Two overloads accept readonly arguments. One requires the same actual owner for both. The other permits independent owners. A caller with two targets in the same region can use the stricter overload even when their storage layouts differ.
+Two otherwise aligned fixed overloads accept readonly arguments. One requires the same actual owner for both. The other permits independent owners. A caller with two targets in the same region can use the stricter overload even when their storage layouts differ.
 
 ## What proves the choice?
 
 1. Establish the [visible contracts](ModuleWorlds.md#end-the-distinction-at-world-formation) independently of body shape and demand for code. Name the judgment and which parameters may be solved. Preserve binder correspondence through scope changes. A new spelling alone supplies no equation.
-2. Check each candidate against call facts, including valid branch facts. With no proof of sharing, the stricter owner's requirement is unsatisfied. Runtime coincidence cannot supply a static proof.
+2. Check each candidate against call facts, including valid branch facts. With no proof of sharing, only the independent-owner overload applies. Runtime coincidence cannot supply a static proof.
 3. Compare [declared owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#specificity-of-input-owner-equalities) at corresponding input positions after closure. `(O,O)` implies `(L,R)` and the reverse fails. Distinguish admissible requirements by strict implication under their mandatory consequences. Equivalent demands add no distinction. Leave incomparable best candidates ambiguous.
 4. Keep mandatory constraint reduction, fallback implementation and ranking distinct. For requirement strength, never use counts of constraints, proof paths, private implementations, expected results, runtime tests or source order. Bring a new distinction or a priority between kinds of requirement to design review.
 
@@ -29,7 +29,7 @@ For a requirement `C(L,R)` and an offer `C(S,T)` with private binder order `[T,S
 
 ## Keep scalar domains intact
 
-A declared result supplies context to every delivery. Preserve [numeric conversion rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#numeric-conversions), exactness, units and nominal identity. The same bits in unrelated brands cannot justify a match.
+A [declared result](ControlFlow.md#join-only-delivered-results) supplies context to every delivery. Preserve [numeric conversion rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#numeric-conversions), exactness, units and nominal identity. The same bits in unrelated brands cannot justify a match.
 
 For [enum cases](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#typed-enum-domains), resolve members and coverage against the completed subject domain. An alias of an existing code adds no case. Preserve borrow semantics. Give a dynamic assertion that same domain, its backing and the assertion site for failure.
 

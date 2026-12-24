@@ -27,15 +27,19 @@ Carry the original managed reservation through initialization to reference recei
 
 Failed initialization cannot install a new reference over the previous binding. Preserve cleanup of reached work. See [typed reservations](https://github.com/e-wrks/cod-lang/blob/main/design/ConstructionAndAcquisition.md#typed-reservation-and-completed-construction) and [growth versus explicit resize](Ownership.md#growth-and-replacement).
 
+**Reuse manager.** A collection keeps the [manager](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/BuiltinModules.md#intrinsic-storage-reuse) it selected at construction. Rebinding a root changes subsequent selections. It cannot direct an existing collection's returns to a different manager. `by noreuse` grants no allocation authority.
+
 ## Borrowing a row
 
 For a reference array, `entries[1]` selects `item`, initially 17.
 
-The caller passes `entries[coord()]` to a readonly reference formal. The coordinate prints 71 and returns 1. A later argument prints 73, rebinds the slot to `other` worth 41, grows the region and writes 23 to `item`. Print the reader's result and a fresh indexed read of slot 1.
+The first argument of `read` is `entries[coord()]` for `r:const Entry in A`. The coordinate prints 71 and returns 1. The second argument is a block that prints 73, rebinds slot 1 to `other` worth 41, grows the region and writes 23 to `item`.
+
+The reader returns `r.n`. Print that result on success, then print `entries[1].n` after the call or its handler.
 
 | Variation | Output | What must survive |
 | --- | --- | --- |
-| Reference slot | 71 73 23 41 | The first selection keeps `item`. A copy would give 17 and another slot read would give 41. |
+| Reference slot | 71 73 23 41 | The first selection keeps `item`. A copy gives 17. Reading the slot again gives 41. |
 | Inline row, second argument transfers 41 into that row | 71 73 41 41 | The loan observes the changed row. |
 | Index 2 in a two-element array, handler prints 81 | 71 81 17 | Skip the later argument and call. The original slot remains unchanged. |
 
