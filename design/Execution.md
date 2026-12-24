@@ -2,6 +2,14 @@
 
 [Decision index](README.md) · [Production commands](Building.md) · [Native C contracts](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/NativeInterop.md)
 
+## Keep HLVM program meaning in the graph and its operations
+
+Apply the [HLVM rule](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#where-an-hlvm-program-gets-its-meaning) to every interpreter of a typed program graph. The graph selects and connects the operations. Their interpreter supplies their meaning. Reject a second language or an extra controller that supplies rules for order, results or failures absent from those two sources.
+
+Ask what would happen if a compatible HLVM executed the graph directly with the same inputs and effects. Trace each observable decision back to a connection or an operation. If a required behavior has no such explanation, raise the missing rule with the domain's designers. Writing the controller in CoD still leaves the rule outside the graph and its vocabulary.
+
+Share storage, implementation code and execution machinery where the behavior stays intact. For example, [two vector guards](Parsing.md#which-statements-enter-the-method) can use the same implementation of `unless`. A grammar interpreter can reuse a choice implementation but must respect [where that choice ends](Parsing.md#group-with-the-selected-vocabulary).
+
 ## Preserve the checked choice
 
 A caller selects a reader directly and through a re-export. The two names can designate one definition with the same interpretation. Emission cannot change the argument check or owner merely because one spelling took a longer path. When [two bodies in different worlds](ModuleWorlds.md#reject-global-registration) use the same type UUID, preserve each body's checked operations.

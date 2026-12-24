@@ -17,6 +17,8 @@ Use pcl for the lexer and parser in both commands. Production carries its own pc
 
 Start with a lexical grammar graph. Use an owned region with a grammar root when it must outlive the scope. Persisting a grammar image is optional.
 
+If a [grammar HLVM](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#packaged-production-parser) executes the graph, keep [choice](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/libraries/Parser.md#backtracking-at-choice) in the grammar. In `(p <|> q) *> r`, once `p` succeeds a later rejection by `r` cannot make the driver retry `q`.
+
 ## Recover in the expected role
 
 ```cod
@@ -33,8 +35,10 @@ In the [manifest reader](https://github.com/e-wrks/cod-lang/blob/main/design/Pro
 
 ## Which statements enter the method?
 
-The [type-level HLVM](https://github.com/e-wrks/cod-lang/blob/main/design/TypeLevelProgramming.md#bootstrap-and-production-compilers) runs CoD functors from quoted programs against the graph of definitions available during compilation. Selection can contribute to the receiving world. Keep the [effective option](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#compile-time-selection-of-ordinary-statements) consistent through a generic library specialization and [cache reuse](Packages.md#decide-whether-a-result-still-applies).
+The [type-level HLVM](https://github.com/e-wrks/cod-lang/blob/main/design/TypeLevelProgramming.md#type-evaluation-engine) runs CoD functors from quoted programs against the graph of definitions available during compilation. Selection can contribute to the receiving world. Keep the [effective option](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#compile-time-selection-of-ordinary-statements) consistent through a generic library specialization and [cache reuse](Packages.md#decide-whether-a-result-still-applies).
 
-For a vector of logical length one with a spare backing slot, the enabled guard must reject index one at runtime. Evaluate the guard at compilation. A fixed treatment in `cod-seed` cannot determine production behavior. The grouping of forms into functors remains open.
+Each complete quoted expression can execute independently. In a vector's indexed read and indexed value transfer the same guard text surrounds two different ordinary blocks. Each block is a `CodeBlock` operand with its own source locations. Both guards can share the implementation of `unless`. Reject a [second semantic language](Execution.md#keep-hlvm-program-meaning-in-the-graph-and-its-operations) such as a compiler-invented `Group` that makes either guard depend on the other.
+
+Evaluate the guard at compilation. With checks enabled, a vector of logical length one must reject index one at runtime even with a spare backing slot. The bootstrap treatment in `cod-seed` cannot determine production behavior.
 
 Follow [diagnostic reporting](Diagnostics.md) after recovery selects its findings.
