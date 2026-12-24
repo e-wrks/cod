@@ -21,4 +21,8 @@ In the [production I/O plan](https://github.com/e-wrks/cod-lang/blob/main/design
 
 A mapped reader requires the opened file object to remain stable. Take no file locks. A sequential writer exposes late failures. A file builder can fill a header after writing the rows. End writable loans before installation and preserve the destination on abandonment. Reopen the export to check its row count and B's value.
 
-The standalone compiler commands [exit with status 74](Diagnostics.md#delivery) on a failed diagnostic write or final flush. [File receiver forms and checked I/O departures](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#first-production-review) remain open. Cross-release provider binary compatibility needs a separate decision.
+Use checked [`IOException`](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/BuiltinModules.md#standard-exceptions-and-output) for host I/O failures in concrete file operations. A CSV exporter can handle a failed write, flush or explicit completion in one place. A buffered write may succeed before completion fails. Keep the existing [`Utf8StreamOut.writeUtf8` contract](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/libraries/String.md#building-and-rendering) when rendering through a stream. It has no checked departure and uses `Utf8WriteError` for terminal write failure.
+
+Apply this guidance directly when designing [file APIs](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#first-production-review). Seek human review only when a real caller exposes competing requirements. Receiver spelling remains open.
+
+The standalone compiler commands [exit with status 74](Diagnostics.md#delivery) on a failed diagnostic write or final flush. Cross-release provider binary compatibility needs a separate decision.
