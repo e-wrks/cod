@@ -21,7 +21,7 @@ A managed payload address serves the immediate read or write only. Never retain 
 
 Preserve offsets from the reservation, stored edge or checked relative selection. Carry a live slot when the operation needs to observe its current binding. Restrict consumer input types so an address cannot stand in for an offset.
 
-[Initialization and indexed receipt](Construction.md) and [branch results](ControlFlow.md) obey the same rule. A reference identity comparison uses actual owner and selected position for present managed targets. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
+Apply this rule during [initialization and indexed receipt](Construction.md) and when [joining results](ControlFlow.md#join-only-delivered-results). A reference identity comparison uses actual owner and selected position for present managed targets. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
 
 ## Live binding or saved reference?
 

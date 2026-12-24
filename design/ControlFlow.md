@@ -12,7 +12,13 @@ Separate a reached transfer, the destination after cleanup and proof of normal c
 
 An [established result](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#establishing-a-callable-result) gives every arm of `if`, `case` and `try` the same context. Otherwise infer from independent normal completions and check remaining paths against the result. Unresolved recursion supplies no evidence. Distinguish pending, proven `void` and a delivered payload. Diagnose a missing required result.
 
-Use the unique least common admissible result. Widen independent numbers only by whole-type lossless compatibility. Borrowed results retain a live compatible target, actual owner, offset, layout and access along every delivery. Keep [lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#lexical-record-results) fresh through labelled returns and forwarding.
+Use the unique least common admissible result. Widen independent numbers only by whole-type lossless compatibility. Every present borrow needs a live compatible target and owner. Preserve access and layout on every delivery.
+
+- For a [managed target](Ownership.md#no-early-managed-address), carry its owner-relative offset through the join.
+- For a [native loan](Native.md#what-crossed-the-c-boundary), retain the lender or allocation and its permitted lifetime.
+- A null pointer retains its declared owner and access constraints. Do not resolve a target.
+
+Keep [lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#lexical-record-results) fresh through labelled returns and forwarding.
 
 Make discard and reception exclusive. In a [void context](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context), evaluate once and preserve effects, failures and cleanup. An unused rebind must perform the binding without reading back the target. Discard grants no conversion or overload preference.
 

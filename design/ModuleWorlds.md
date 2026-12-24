@@ -6,7 +6,7 @@ An adapter adds a private `Handling` conformance to `Parcel` and exports `policy
 
 ## Reject global registration
 
-Caching one answer under that UUID makes the first caller decide both prices. Even two correct prices would fail to show the error if both rates happened to be 100. Trace the selection through reuse. [Tests cannot establish the resolver's mental model](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question).
+Caching one answer under that UUID makes the first caller decide both prices. Even two correct prices would fail to show the error if both rates happened to be 100. Trace the selection through reuse. [Check the resolver’s reasoning even when prices agree](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question).
 
 | Question | Evidence to follow |
 | --- | --- |
