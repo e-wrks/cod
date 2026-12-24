@@ -21,7 +21,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 | Applicability, inference, scalar domains | [Checking](Checking.md) | Strict implication decides owner specificity. |
 | Defaults, callable values, composition | [Calls](Calls.md) | A default can locate the caller. |
 | Results, effects, loops and cleanup | [Control flow](ControlFlow.md) | A callback can leave its supplier. |
-| Compiler storage, passes, dependencies | [Compiler state](CompilerState.md) | A changed callee cannot restart a caller's pass. |
+| Compiler storage, passes, dependencies | [Compiler state](CompilerState.md) | [One region per module world](CompilerState.md#one-region-per-module-world). A changed callee cannot restart a caller's pass. |
 
 ## Preserve the result at execution
 

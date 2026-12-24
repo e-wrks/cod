@@ -17,7 +17,7 @@ Enforce the distinctions through the consumer's input types. After substitution,
 
 ## Check the owner before comparing targets
 
-The [working specification](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#reference-identity) tightens [v0.8.3](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#symbolic-tokens-and-operations). For reference `a is b` and `a is not b`, require static proof of one actual owner. Reject a mismatch or missing proof in production. No runtime owner comparison or constant result can discharge that obligation. The Lean seed preserves the meaning of admitted uses in its trusted sources.
+[CoD v0.8.4](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Source.md#reference-identity) tightens [v0.8.3](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#symbolic-tokens-and-operations). For reference `a is b` and `a is not b`, require static proof of one actual owner. Reject a mismatch or missing proof in production. No runtime owner comparison or constant result can discharge that obligation. The Lean seed preserves the meaning of admitted uses in its trusted sources.
 
 With independent owners L and R, `L is R && a is b` checks the owners first. The reached right operand can compare the targets. Two distinct targets in one owner give false. For `p is null` the bare null takes p's owner. For `p is null in R` require proof that p belongs to R even when p is empty. [Decision #160](https://github.com/e-wrks/cod-lang/issues/160)
 
