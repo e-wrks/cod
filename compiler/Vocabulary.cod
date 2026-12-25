@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (+), (-), (*), (<), (==) }
 using "pcl" { Associativity, SourceBytes, ParseSession, Fixity, Fixities, InfixTable, infix_table }
-using "./Formation.cod" { Bindings, Binding }
+using "./Formation.cod" { Operators, Operator }
 
 # Formation copied significant digits. Compare length first, then bytes.
 func lower(left:const SourceBytes in N, right:const SourceBytes in N) -> bool ∀[const owner N] {
@@ -15,14 +15,14 @@ func lower(left:const SourceBytes in N, right:const SourceBytes in N) -> bool �
 }
 
 # Only order and equality enter the pcl table. This ordinal fits its row count.
-func ordinal(scope:const Bindings in N, binding:const Binding in N) -> UInt64 ∀[const owner N] {
+func ordinal(scope:const Operators in N, binding:const Operator in N) -> UInt64 ∀[const owner N] {
     val count <- 0:UInt64
-    ptr cursor:const Binding in N = scope.first
+    ptr cursor:const Operator in N = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref other:const Binding in N -> {
+            ref other:const Operator in N -> {
                 if (lower(other.digits, binding.digits)) { count <- count + 1 }
                 cursor = other.next
             }
@@ -41,18 +41,18 @@ func below(digits:const SourceBytes in N, boundary:UInt64) -> bool ∀[const own
     return true
 }
 
-export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref prefix_rank:UInt64 in R, ref postfix_rank:UInt64 in R)
+export func vocabulary(scope:const Operators in N, run:ParseSession in P, ref prefix_rank:UInt64 in R, ref postfix_rank:UInt64 in R)
     -> ref const InfixTable in P ∀[const owner N, owner P, const owner R] {
     val count <- 0:UInt64
     val bytes <- 0:UInt64
     prefix_rank <- 0
     postfix_rank <- 0
-    ptr cursor:const Binding in N = scope.first
+    ptr cursor:const Operator in N = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref binding:const Binding in N -> {
+            ref binding:const Operator in N -> {
                 count <- count + 1
                 if (below(binding.digits, 1800)) { prefix_rank <- prefix_rank + 1 }
                 if (below(binding.digits, 1900)) { postfix_rank <- postfix_rank + 1 }
@@ -70,7 +70,7 @@ export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref pre
     for (row in 0:UInt64 .. count) {
         case cursor of {
             null -> { assert false };
-            ref item:const Binding in N -> {
+            ref item:const Operator in N -> {
                 rows[row].first <- next
                 for (i in 0:UInt64 .. item.spelling.size) {
                     names[next] <- item.spelling[i]

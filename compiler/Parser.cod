@@ -593,6 +593,7 @@ proc member(decl:TypeDeclaration in N, source:const SourceBytes in I, run:ParseS
 proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val array_decl <- spells(source, token, "array")
     val product <- spells(source, token, "data")
     val enumeration <- spells(source, token, "enum")
     advance(source, run, token)
@@ -600,11 +601,19 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     const ref decl = make TypeDeclaration in N {
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        base = null; members = null; last_member = null; next = null
+        axis = null; base = null; members = null; last_member = null; next = null
     }
     if (!product) {
-        if (enumeration) {
-            decl.form <- Enumeration:TypeForm
+        if (array_decl) {
+            decl.form <- NamedArray:TypeForm
+            expect("[", source, run, issue, token)
+            val index <- name(source, run, issue, token)
+            const ref axis = make ByteSpan in N { first <- index.first; past <- index.past }
+            decl.axis = axis
+            expect("]", source, run, issue, token)
+        }
+        if (array_decl || enumeration) {
+            if (enumeration) { decl.form <- Enumeration:TypeForm }
             expect(":", source, run, issue, token)
         } else {
             if (spells(source, token, "=:")) {
@@ -641,7 +650,8 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
 
 func type_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "type") || spells(source, token, "data") || spells(source, token, "enum")
+    return spells(source, token, "type") || spells(source, token, "data") ||
+        spells(source, token, "enum") || spells(source, token, "array")
 }
 
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
@@ -816,7 +826,7 @@ export proc parse_source(here request_file(ref path:const SourceBytes in N) -> v
     case pending.latest of { null -> { return scope }; _ -> {} }
     val prefix_rank <- 0:UInt64
     val postfix_rank <- 0:UInt64
-    const ref table = vocabulary(scope, run, prefix_rank, postfix_rank)
+    const ref table = vocabulary(scope.operators, run, prefix_rank, postfix_rank)
     ptr cursor:Chain in N = pending.latest
     val more <- true
     while (more) {

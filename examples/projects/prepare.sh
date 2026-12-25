@@ -23,3 +23,11 @@ export func (⊗)(x:UInt64, y:UInt64) -> UInt64 { return x }
 infix left 80 (⊙)
 export func (⊙)(x:UInt64, y:UInt64) -> UInt64 { return y }
 COD
+
+# Preserve the logical paths and exact source bytes of the real storage children.
+mkdir -p "$work/types"
+cp examples/projects/types/*.cod "$work/types/"
+for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod; do
+    mkdir -p "$work/types/${file%/*}"
+    cp "bundled/$file" "$work/types/$file"
+done

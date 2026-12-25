@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io }
+using "./Read.cod" { check, reports, check_io, storage }
 using "string/Builder.cod" StringBuilder
 symbol from "std:io" @print
 
@@ -21,3 +21,17 @@ reports("examples/projects/graph", "Relative.cod", false,
     "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
 reports("shadow-tree", "Standard.cod", true,
     "Standard.cod: warning: project/cod/operators/__modu__.cod shadows bundled/cod/operators/__modu__.cod\n")
+
+reports("types", "Use.cod", true, "")
+reports("types", "Conflict.cod", false,
+    "Conflict.cod:2:46: error\n  using \\\"os/path/PathStorage.cod\\\" PathBytes as Content\n  conflicting type Content from bytes/Storage.cod Bytes and os/path/PathStorage.cod PathBytes\n")
+reports("types", "Marks.cod", false,
+    "Marks.cod:2:31: error\n  using \\\"./Brand.cod\\\" Cursor as Mark\n  conflicting type Mark from pcl/State.cod GrammarMark and Brand.cod Cursor\n")
+storage("bytes/Storage.cod", "array Bytes[UInt64]:UInt8\n")
+storage("os/file/Storage.cod", "type FileBytes:Bytes\n")
+storage("os/path/PathStorage.cod", "array PathBytes[UInt64]:UInt8\n")
+reports("types", "Reverse.cod", true, "")
+reports("types", "Other.cod", false,
+    "Other.cod:2:32: error\n  using \\\"./Expose.cod\\\" Octets as Content\n  conflicting type Content from os/path/PathStorage.cod PathBytes and bytes/Storage.cod Bytes\n")
+reports("types", "Unresolved.cod", false,
+    "Unresolved.cod:1:23: error\n  export type Content = Unknown\n  unexpected \"Unknown\"\n  expected label \"declared or selected nominal type\"\n")
