@@ -64,15 +64,46 @@ outer parenthesis stops at the closing brace. None publishes a closed routine.
 See CoD v0.8.5 [call matching](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md)
 and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
 
+## Group after reading the declarations
+
+The [infix observer](Infix.cod) supplies a routine containing `a ⊗ b ⊕ c`
+before either local family or its fixity declaration. It prints the root
+operator's first byte. With `⊗` ranked one below `⊕`, the root is `⊗`
+at 58. Moving it one above makes `⊕` at 64 the root. All three written
+ranks exceed UInt64. See [CoD v0.8.5 user-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
+
+The reader saves operands and complete operator spans. Each group or call
+argument has its own expression boundary. Only a closed routine contributes
+chains to the unit. The [local vocabulary](../../compiler/Vocabulary.cod)
+compares significant decimal digits and counts strictly lower ranks for
+each pcl table row. Thus `001500` ties `1500`. Numeric rank and written
+span remain distinct. [Grouping](../../compiler/Grouping.cod) visits each
+chain once, pushing and popping operators using that table. It can report
+a missing spelling or incompatible tie without resetting any input cursor.
+
+The controls cover a rightward tie, a nonassociative conflict, a direction
+conflict, explicit grouping and an unavailable whole `⊗+` in `甲⊗+乙`.
+An attempted infix declaration for the fixed transfer `<-:+` fails.
+The longer `<-:++` remains an ordinary spelling.
+
+The seed now permits a required `const ref result:Expression` in a chain.
+The fixed edge keeps the same destination across growth. The writable
+target receives the final span and operation. Readonly access through
+either the base or target still forbids writing. See [CoD v0.8.5 binding
+access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
+
 ## Current scope
 
 This first path accepts a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, decimal
-digits, explicit groups and positional calls.
-The confirmed clarification after v0.8.5 allows one trailing comma in a
+digits, explicit groups, positional calls and locally declared infix families.
+The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
-Only an explicitly terminated missing initializer recovers. Other unsupported
-forms stop with a located finding. General literals, labeled arguments, grouping
-under a module vocabulary, file input and command delivery remain ahead.
+An explicitly terminated missing initializer recovers. Failed grouping
+leaves an ungrouped expression with a finding. A call on the immediate
+right of a family ranked 1900 or higher needs explicit parentheses in
+this stage. Other unsupported grammar stops with a located finding.
+Module selections, general literal syntax, labeled arguments, wider
+recovery, file input and command delivery remain ahead.

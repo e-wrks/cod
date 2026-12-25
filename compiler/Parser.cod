@@ -3,12 +3,15 @@ default {}
 
 using "cod/operators" { (+), (-), (==) }
 using "pcl" {
-    SourceBytes, SourceLines, ByteSpan, ParseSession, ParseOutcome, Diagnostic, Expectation,
+    SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind, Argument }
+using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind, Argument, InfixDeclaration, Operation }
+using "./Vocabulary.cod" local_table
+using "./Grouping.cod" { Chain, append_operand, group_chain }
+using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
     -> ⊥ ∀[owner P, const owner T] {
@@ -70,7 +73,10 @@ proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
     return make ByteSpan { first <- first; past <- past }
 }
 
+data Pending { ptr latest:Chain }
+
 data Draft {
+    ptr latest:Chain,
     ptr parameters:Parameter, ptr tail:Parameter,
     ptr last:Statement,
 }
@@ -135,7 +141,7 @@ proc calls(callee:const Expression in N, draft:Draft in N, source:const SourceBy
     expect(")", source, run, issue, token)
     const ref call = make Expression in N {
         kind <- Call:ExpressionKind; first <- callee.first; past <- past
-        child = callee; arguments = args.first
+        child = callee; arguments = args.first; operation = null
     }
     const ref result = calls(call, draft, source, run, issue, token)
     return result
@@ -152,7 +158,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         past <- token.past
         expect(")", source, run, issue, token)
         const ref group = make Expression in N {
-            kind <- Group:ExpressionKind; first <- first; past <- past; child = inner; arguments = null
+            kind <- Group:ExpressionKind; first <- first; past <- past; child = inner; arguments = null; operation = null
         }
         return group
     }
@@ -166,8 +172,24 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
     }
     advance(source, run, issue, token)
-    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; child = null; arguments = null }
+    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; child = null; arguments = null; operation = null }
     return leaf
+}
+
+proc operand(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref base = primary(draft, source, run, issue, token)
+    const ref result = calls(base, draft, source, run, issue, token)
+    return result
+}
+
+proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val spelling <- operator_span(source, run, issue, token)
+    const ref right = operand(draft, source, run, issue, token)
+    append_operand(chain, spelling.first, spelling.past, right)
 }
 
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -179,13 +201,24 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
         run.register_diagnostic(issue)
         const ref missing = make Expression in N {
-            kind <- MissingInitializer:ExpressionKind; first <- first; past <- first; child = null; arguments = null
+            kind <- MissingInitializer:ExpressionKind; first <- first; past <- first; child = null; arguments = null; operation = null
         }
         return missing
     }
-    const ref operand = primary(draft, source, run, issue, token)
-    const ref applied = calls(operand, draft, source, run, issue, token)
-    return applied
+    const ref left = operand(draft, source, run, issue, token)
+    if (token.kind != (Symbolic:TokenKind)) return left
+    const ref result = make Expression in N {
+        kind <- Ungrouped:ExpressionKind; first <- left.first; past <- left.past
+        child = null; arguments = null; operation = null
+    }
+    const ref chain = make Chain in N {
+        result = result; value = left; first = null; last = null; top = null; previous = draft.latest
+    }
+    draft.latest = chain
+    while (token.kind == (Symbolic:TokenKind)) {
+        continuation(chain, draft, source, run, issue, token)
+    }
+    return result
 }
 
 proc statement(routine:Routine in N, draft:Draft in N, source:const SourceBytes in I,
@@ -221,18 +254,119 @@ proc statement(routine:Routine in N, draft:Draft in N, source:const SourceBytes 
     draft.last = current
 }
 
-proc declaration(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
+# Match the entire spelling. Fixed grammatical markers have no user
+# infix family, even when a longer spelling sharing the prefix does.
+func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val length <- token.past - token.first
+    if (length == 1) {
+        return spells(source, token, ":") || spells(source, token, "=") ||
+            spells(source, token, ".") || spells(source, token, "!") ||
+            spells(source, token, "|")
+    }
+    if (length == 2) {
+        return spells(source, token, "//") || spells(source, token, "::") ||
+            spells(source, token, "->") || spells(source, token, "<-") ||
+            spells(source, token, "=>") || spells(source, token, ":=") ||
+            spells(source, token, "=:") || spells(source, token, "<:") ||
+            spells(source, token, "..") || spells(source, token, "&&") ||
+            spells(source, token, "||") || spells(source, token, "!=") ||
+            spells(source, token, "!>") || spells(source, token, "<!") ||
+            spells(source, token, "$>") || spells(source, token, "<$") ||
+            spells(source, token, "|>") || spells(source, token, "<|")
+    }
+    if (length == 3) {
+        return spells(source, token, "..=") || spells(source, token, "<=>") ||
+            spells(source, token, "<->")
+    }
+    if (length == 4) {
+        return spells(source, token, "<-:+") || spells(source, token, "<-:-") ||
+            spells(source, token, "<-:*") || spells(source, token, "<-:/") ||
+            spells(source, token, "<-:%")
+    }
+    return false
+}
+
+proc operator_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (token.kind != (Symbolic:TokenKind)) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "operator")
+        behave Parsing::@reject()
+    }
+    if (fixed_symbol(source, token)) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "infix family spelling")
+        behave Parsing::@reject()
+    }
+    val first <- token.first
+    val past <- token.past
+    advance(source, run, issue, token)
+    return make ByteSpan { first <- first; past <- past }
+}
+
+proc routine_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (!spells(source, token, "(")) return name(source, run, issue, token)
+    advance(source, run, issue, token)
+    val spelling <- operator_span(source, run, issue, token)
+    expect(")", source, run, issue, token)
+    return make ByteSpan { first <- spelling.first; past <- spelling.past }
+}
+
+proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
+    advance(source, run, issue, token)
+    val direction <- Leftward:Associativity
+    if (spells(source, token, "right")) {
+        direction <- Rightward:Associativity
+    } else {
+        if (spells(source, token, "nonassoc")) {
+            direction <- Nonassociative:Associativity
+        } else {
+            require("left", source, run, issue, token)
+        }
+    }
+    advance(source, run, issue, token)
+    if (token.kind != (Decimal:TokenKind)) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "infix rank")
+        behave Parsing::@reject()
+    }
+    val start <- token.first
+    val end <- token.past
+    advance(source, run, issue, token)
+    expect("(", source, run, issue, token)
+    val spelling <- operator_span(source, run, issue, token)
+    require(")", source, run, issue, token)
+    const ref decl = make InfixDeclaration in N {
+        first <- first; past <- token.past; direction <- direction
+        spelling <- make ByteSpan { first <- spelling.first; past <- spelling.past }
+        digits <- make ByteSpan { first <- start; past <- end }
+        next = null
+    }
+    case unit.last_fixity of {
+        null -> { unit.fixities = decl };
+        ref last:InfixDeclaration in N -> { last.next = decl }
+    }
+    unit.last_fixity = decl
+    run.state.published <- run.state.published + 1
+    advance(source, run, issue, token)
+}
+
+proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    val published <- spells(source, token, "export")
+    if (published) { advance(source, run, issue, token) }
     val procedure <- spells(source, token, "proc")
     if (!procedure && !spells(source, token, "func")) {
         reject_token(run, source, issue, token.past - token.first, Label:Expectation, "routine declaration")
         behave Parsing::@reject()
     }
     advance(source, run, issue, token)
-    val label <- name(source, run, issue, token)
+    val operator_name <- spells(source, token, "(")
+    val label <- routine_name(source, run, issue, token)
     expect("(", source, run, issue, token)
-    const ref draft = make Draft in N { parameters = null; tail = null; last = null }
+    const ref draft = make Draft in N { latest = pending.latest; parameters = null; tail = null; last = null }
     comma_list(source, run, issue, token) {{
         parameter(draft, source, run, issue, token)
     }}
@@ -241,6 +375,7 @@ proc declaration(unit:Unit in N, source:const SourceBytes in I, run:ParseSession
     val result <- name(source, run, issue, token)
     expect("{", source, run, issue, token)
     const ref routine = make Routine in N {
+        published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- token.first
         name <- make ByteSpan { first <- label.first; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
@@ -256,17 +391,22 @@ proc declaration(unit:Unit in N, source:const SourceBytes in I, run:ParseSession
         ref prior:Routine in N -> { prior.next = routine }
     }
     unit.last = routine
+    pending.latest = draft.latest
     run.state.published <- run.state.published + 1
     # A lexical error after the closing brace belongs to the next item.
     advance(source, run, issue, token)
 }
 
-proc declarations(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     look(source, run, issue, token)
     while (token.kind != (End:TokenKind)) {
-        declaration(unit, source, run, issue, token)
+        if (spells(source, token, "infix")) {
+            fixity(unit, source, run, issue, token)
+        } else {
+            declaration(unit, pending, source, run, issue, token)
+        }
         if (spells(source, token, ";")) { advance(source, run, issue, token) }
     }
     end_of_input(run, issue, source)
@@ -274,7 +414,27 @@ proc declarations(unit:Unit in N, source:const SourceBytes in I, run:ParseSessio
 
 export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    const ref pending = make Pending in N { latest = null }
     during(source, lines, run, issue) {{
-        item() {{ declarations(unit, source, run, issue) }}
+        item() {{ declarations(unit, pending, source, run, issue) }}
     }}
+    case pending.latest of {
+        null -> { case unit.fixities of { null -> { return }; _ -> {} } };
+        _ -> {}
+    }
+    # Preserve a terminal syntax failure while registering grouping findings.
+    const ref scratch = diagnostic_scratch(issue)
+    val call_rank <- 0:UInt64
+    const ref table = local_table(unit, source, run, scratch, call_rank)
+    ptr cursor:Chain in N = pending.latest
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref chain:Chain in N -> {
+                group_chain(chain, table, call_rank, source, run, scratch)
+                cursor = chain.previous
+            }
+        }
+    }
 }

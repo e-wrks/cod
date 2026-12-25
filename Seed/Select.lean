@@ -265,10 +265,15 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
     let f ← member base label
     match f.kind with
     | .embedded shape => embedded base shape f.offset
-    | .edge target false writable (some kind) =>
-      let id ← fresh fun i => .readEdge i base f.offset
-      return ⟨.array target.head kind, base.owner, base.writable && writable, .temporary id⟩
-    | _ => throw (label.error "expected an embedded record or required array")
+    | .edge target false _ kind =>
+      let layout ← match kind with
+        | some element => pure (.array target.head element)
+        | none => do
+          unless target.arguments.isEmpty do throw (label.error "unsupported applied record path")
+          nodeType view label target.head
+      let ref ← edge base label
+      return ⟨layout, ref.owner, ref.writable, ref.operand⟩
+    | _ => throw (label.error "expected an embedded record or required reference")
   | _ => throw ((exprSite e).error "expected a record or array")
 
 private def object (view : View X) (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do

@@ -33,7 +33,7 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     { val count <- } := copy_source(input, source)
     const ref lines = make SourceLines(count, 0) in N
     index_lines(source, lines)
-    const ref unit = make Unit in N { first = null; last = null }
+    const ref unit = make Unit in N { first = null; last = null; fixities = null; last_fixity = null }
     parse_unit(unit, source, lines, run, issue)
     const ref bundle = run.finish_diagnostics(issue)
     val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)

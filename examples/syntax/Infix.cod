@@ -1,0 +1,73 @@
+"""Observe the root operator and both operands after the parse session ends."""
+default {}
+
+using "cod/operators" { (+), (<=), (==) }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "compiler/SourcePosition.cod" index_lines
+using "compiler/Parser.cod" parse_unit
+using "compiler/Syntax.cod" { Unit, Routine, Statement, Expression, ExpressionKind, Operation }
+using "pcl" { SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
+
+func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
+    assert value.kind == (Binary:ExpressionKind)
+    case value.operation of {
+        null -> { assert false };
+        ref op:const Operation in N -> {
+            assert value.first == op.left.first && op.left.past <= op.first
+            assert op.past <= op.right.first && op.right.past == value.past
+            return op.first
+        }
+    }
+    return 0:UInt64
+}
+
+func root(unit:const Unit in N) -> UInt64 ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            case routine.body of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { return operation(stmt.value) }
+            }
+        }
+    }
+    return 0:UInt64
+}
+
+proc parse(unit:Unit in N, bytes:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P, expected:UInt64, first:UInt64, past:UInt64)
+    -> void ∀[owner N, const owner I, owner P] {
+    parse_unit(unit, bytes, lines, run, issue)
+    const ref reports = run.finish_diagnostics(issue)
+    assert reports.size == expected
+    reports.visit() (failure) => {
+        assert failure.offset == first && failure.unexpected_past == past
+    }
+    if (expected == 0) { assert run.state.offset == bytes.size }
+}
+
+proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:UInt64, past:UInt64)
+    -> void ∀[owner N, const owner T] {
+    const ref bytes = make SourceBytes(utf8_size(text), 0)
+    val count <- 1:UInt64
+    for (i in 0:UInt64 .. bytes.size) {
+        bytes[i] <- utf8_byte(text, i)
+        if (bytes[i] == 10) { count <- count + 1 }
+    }
+    const ref lines = make SourceLines(count, 0)
+    index_lines(bytes, lines)
+    own region run:ParseRun <- fresh_run(64)
+    parse(unit, bytes, lines, run.session, run.issue, expected, first, past)
+}
+
+export proc grouped_at(text:const String in T) -> UInt64 ∀[const owner T] {
+    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null }
+    read(unit, text, 0, 0, 0)
+    return root(unit)
+}
+
+export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
+    -> void ∀[const owner T] {
+    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null }
+    read(unit, text, 1, first, past)
+}

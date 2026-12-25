@@ -1,0 +1,131 @@
+"""Reduce a saved chain with the complete vocabulary. No reader state is needed."""
+default {}
+
+using "cod/operators" { (-), (<), (==) }
+using "pcl" { SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation }
+
+# Each step is visited in source order on next. While stacked it also
+# remembers the left operand and the operator below it.
+data Step {
+    first:UInt64, past:UInt64, const ref operand:const Expression, ptr next:Step,
+    row:UInt64, ptr left:const Expression, ptr below:Step,
+}
+
+export data Chain {
+    const ref result:Expression, ptr value:const Expression,
+    ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
+}
+
+export func append_operand(chain:Chain in N, first:UInt64, past:UInt64, right:const Expression in N)
+    -> void ∀[owner N] {
+    const ref step = make Step in N {
+        first <- first; past <- past; operand = right; next = null
+        row <- 0; left = null; below = null
+    }
+    case chain.last of {
+        null -> { chain.first = step };
+        ref last:Step in N -> { last.next = step }
+    }
+    chain.last = step
+    chain.result.past <- right.past
+}
+
+func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:const Expression in N)
+    -> void ∀[owner N] {
+    const ref op = make Operation in N {
+        first <- step.first; past <- step.past; left = left; right = right
+    }
+    const ref node = make Expression in N {
+        kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
+        child = null; arguments = null; operation = op
+    }
+    chain.value = node
+    chain.top = step.below
+}
+
+func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
+    case step.left of {
+        null -> { assert false };
+        ref left:const Expression in N -> {
+            case chain.value of {
+                null -> { assert false };
+                ref right:const Expression in N -> { reduce(chain, step, left, right) }
+            }
+        }
+    }
+}
+
+func push(chain:Chain in N, step:Step in N, table:const InfixTable in G)
+    -> bool ∀[owner N, const owner G] {
+    val rank <- table.rows[step.row].rank
+    val direction <- table.rows[step.row].associativity
+    val ready <- false
+    while (!ready) {
+        case chain.top of {
+            null -> { ready <- true };
+            ref top:Step in N -> {
+                if (table.rows[top.row].rank == rank) {
+                    if (direction == (Nonassociative:Associativity) ||
+                        direction != table.rows[top.row].associativity) return false
+                    ready <- direction == (Rightward:Associativity)
+                } else {
+                    ready <- table.rows[top.row].rank < rank
+                }
+                if (!ready) { pop(chain, top) }
+            }
+        }
+    }
+    step.left = chain.value
+    step.below = chain.top
+    chain.top = step
+    chain.value = step.operand
+    return true
+}
+
+export func group_chain(chain:Chain in N, table:const InfixTable in G, call_rank:UInt64, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner G, const owner I, owner P] {
+    ptr cursor:Step in N = chain.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref step:Step in N -> {
+                step.row <- table.infix_at(source, step.first, step.past)
+                if (step.row == table.count) {
+                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                        "visible infix operator")
+                    run.register_diagnostic(issue)
+                    return
+                }
+                if (step.operand.kind == (Call:ExpressionKind) && !(table.rows[step.row].rank < call_rank)) {
+                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                        "explicit parentheses for this infix and call")
+                    run.register_diagnostic(issue)
+                    return
+                }
+                if (!push(chain, step, table)) {
+                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                        "explicit parentheses")
+                    run.register_diagnostic(issue)
+                    return
+                }
+                cursor = step.next
+            }
+        }
+    }
+    more <- true
+    while (more) {
+        case chain.top of {
+            null -> { more <- false };
+            ref top:Step in N -> { pop(chain, top) }
+        }
+    }
+    case chain.value of {
+        null -> { assert false };
+        ref done:const Expression in N -> {
+            chain.result.operation = done.operation
+            chain.result.kind <- Binary:ExpressionKind
+        }
+    }
+}
