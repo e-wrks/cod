@@ -64,3 +64,9 @@ reports("types", "Unrelated.cod", false,
     "Unrelated.cod:2:56: error\n  using \\\"pcl/OtherStorage.cod\\\" locate_source_position as locate\n  conflicting family locate from pcl/SourceStorage.cod locate_source_position and pcl/OtherStorage.cod locate_source_position\n")
 reports("types", "NotType.cod", false,
     "NotType.cod:2:17: error\n  type Position = locate\n  unexpected \"locate\"\n  expected label \"declared or selected nominal type\"\n")
+
+reports("types", "Public.cod", true, "")
+reports("types", "MissingProduct.cod", false,
+    "MissingProduct.cod:1:23: error\n  using \\\"./Product.cod\\\" data\n  unexpected \"data\"\n  expected label \"published name\"\n")
+reports("types", "MissingAlias.cod", false,
+    "MissingAlias.cod:1:21: error\n  using \\\"./Alias.cod\\\" default\n  unexpected \"default\"\n  expected label \"published name\"\n")

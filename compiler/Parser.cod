@@ -948,8 +948,8 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
 # Look only past a possible declaration prefix. A name like "using"
 # can also name the new routine in "export func using(x:T) ...".
 # Consult the opening token before treating it as the next declaration.
-proc standalone(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> bool ∀[const owner I, owner P, const owner L] {
+func standalone(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return false
     val selection <- spells(source, token, "using") || spells(source, token, "import")
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
@@ -960,7 +960,6 @@ proc standalone(source:const SourceBytes in I, run:ParseSession in P, issue:Diag
     if (!declaration_start(source, next)) return false
     if (selection) return true
     val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
-    val defaults <- spells(source, next, "default")
     scan(source, next.past, source.size, next)
     if (routine) {
         if (!spells(source, next, "(")) return true
@@ -969,16 +968,7 @@ proc standalone(source:const SourceBytes in I, run:ParseSession in P, issue:Diag
         scan(source, next.past, source.size, next)
         return next.kind == (Symbolic:TokenKind)
     }
-    if (spells(source, token, "data")) {
-        if (defaults && spells(source, next, "{")) {
-            scan(source, next.past, source.size, next)
-            if (spells(source, next, "}")) {
-                fail_at(run, issue, token.first, "ambiguous export data default group is not yet supported")
-            }
-            return false
-        }
-        return !spells(source, next, "{")
-    }
+    if (spells(source, token, "data")) return !spells(source, next, "{")
     if (spells(source, token, "array")) return !spells(source, next, "[")
     if (spells(source, token, "enum")) return !spells(source, next, ":")
     return !spells(source, next, "=") && !spells(source, next, "=:")
@@ -1013,7 +1003,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val published <- spells(source, token, "export")
     if (published) {
         advance(source, run, token)
-        if (standalone(source, run, issue, token)) {
+        if (standalone(source, token)) {
             export_name(unit, pending, first, source, run, issue, token)
             return
         }
