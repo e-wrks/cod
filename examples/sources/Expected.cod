@@ -52,7 +52,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data ExportName first:UInt64 name:ByteSpan ptr next:ExportName\n")
     expected.append("data Qualification cap_name:ByteSpan separator:ByteSpan suffix:ByteSpan assertion:bool ptr next:Qualification\n")
     expected.append("data CapMember first:UInt64 past:UInt64 published:bool name:ByteSpan ptr view_type:const TypeUse ptr owners:Binder ptr callback:const HereInput ptr next:CapMember\n")
-    expected.append("data Cap first:UInt64 past:UInt64 published:bool name:ByteSpan ptr members:CapMember ptr last:CapMember ptr next:Cap\n")
+    expected.append("data Cap first:UInt64 past:UInt64 published:bool name:ByteSpan short:bool ptr members:CapMember ptr last:CapMember ptr next:Cap\n")
     expected.append("data RefSymbol first:UInt64 past:UInt64 published:bool name:ByteSpan const ref target:const TypeUse ptr owners:Binder ptr next:RefSymbol\n")
     expected.append("data KnowhowOperation first:UInt64 past:UInt64 published:bool name:ByteSpan inputs:ByteSpan ptr parameters:Parameter arrow:ByteSpan result_mode:ByteSpan const ref result:const ActionContract clause:ByteSpan ptr binders:Binder ptr uses:Qualification ptr block:const Block ptr next:KnowhowOperation\n")
     expected.append("data Knowhow first:UInt64 past:UInt64 published:bool name:ByteSpan ptr cap_mode:const ByteSpan parameter:ByteSpan ptr operations:KnowhowOperation ptr last:KnowhowOperation ptr next:Knowhow\n")

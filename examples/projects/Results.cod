@@ -452,6 +452,11 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     out.append("cap ")
     out.append(utf8_slice(text, decl.name.first, decl.name.past))
     out.append("\n")
+    if (decl.short) {
+        assert utf8_byte(text, decl.past - 1) == 59
+        case decl.members of { null -> {}; _ -> { assert false } }
+        out.append(";\n")
+    }
     ptr cursor:const CapMember in N = decl.members
     val past <- decl.name.past
     val more <- true
@@ -580,7 +585,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         ref variable:const ByteSpan in N -> {
             if (item.kind == (ActionBinding:StatementKind)) {
                 case item.qualification of {
-                    null -> { assert false };
+                    null -> { out.append("action ") };
                     ref use:const Qualification in N -> {
                         assert use.assertion && use.cap_name.first == item.first && use.suffix.past <= variable.first
                         out.append(utf8_slice(text, use.cap_name.first, use.cap_name.past))
