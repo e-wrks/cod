@@ -11,6 +11,7 @@ using "compiler/Syntax.cod" { FieldMode, Selection, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member }
+using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
 proc parse(doc:Document in N, text:const String in T, removed:UInt64, run:ParseSession in P, issue:Diagnostic in P)
@@ -90,6 +91,12 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
 
 func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner N] {
     assert rev.complete && parsed_cleanly(rev) == (removed == 0)
+    assert rev.lines.size == 14 && rev.lines[6] == 149 - removed
+    assert rev.lines[12] == 341 - removed && rev.lines[13] == rev.source.size
+    const ref position = make SourcePosition { line <- 0; byte_column <- 0 }
+    locate_source_position(rev.source, rev.lines, 136, position)
+    assert position.line == 6 && position.byte_column == 13
+    assert rev.source[136] == (if (removed == 0) { 71:UInt8 } else { 44:UInt8 })
     case rev.syntax.doclet of {
         null -> { assert false };
         ref doc:const ByteSpan in N -> { assert doc.first == 0 && doc.past == 52 }
@@ -134,7 +141,7 @@ func compare(out:const StringBuilder in D, want:const String in E) -> void ∀[c
     }
 }
 
-func size(doc:const Document in N, removed:UInt64) -> UInt64 ∀[const owner N] {
+export func retained_size(doc:const Document in N, removed:UInt64) -> UInt64 ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> { return inspect(rev, removed) }
@@ -149,7 +156,11 @@ export proc verify(text:const String in T) -> { original:UInt64, damaged:UInt64,
     read(original.root, text, 0)
     read(damaged.root, text, 11)
     read(repaired.root, text, 0)
-    return { size(original.root, 0) -> original, size(damaged.root, 11) -> damaged, size(repaired.root, 0) -> repaired }
+    return {
+        retained_size(original.root, 0) -> original,
+        retained_size(damaged.root, 11) -> damaged,
+        retained_size(repaired.root, 0) -> repaired,
+    }
 }
 
 func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:UInt64) -> void ∀[owner P] {
@@ -157,7 +168,7 @@ func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:UInt6
     assert reports.size == 0 && session.state.offset == limit
 }
 
-proc discover(source:const SourceBytes in N, lines:const SourceLines in N)
+export proc discover(source:const SourceBytes in N, lines:const SourceLines in N)
     -> ref const Outline in N ∀[owner N] {
     own region run:ParseRun <- fresh_run(64)
     const ref outline = read_outline(source, lines, run.session, run.issue)
@@ -225,6 +236,11 @@ export proc outline_of(text:const String in T, expected:const String in E)
     }
     const ref lines = source_lines(source) where [here -> B]
     const ref outline = discover(source, lines)
+    check_outline(outline, expected)
+}
+
+export func check_outline(outline:const Outline in N, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     describe(out, outline)
     compare(out, expected)

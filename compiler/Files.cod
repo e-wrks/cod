@@ -1,0 +1,38 @@
+"""Acquire editable input through the shared file library."""
+default {}
+
+using "std:exceptions" IOException
+using "std:text-storage" { utf8_byte, utf8_size }
+using "os/path/PathStorage.cod" PathBytes
+using "os/file/Input.cod" read_if_present
+using "pcl" { Diagnostic, DiagnosticBundle, ParseSession }
+using "./SourcePosition.cod" { SourceBytes, source_lines }
+using "./Formation.cod" { Sources, SourceRole }
+using "./Revision.cod" { Document, read_module }
+
+# Filesystem spelling is independent of the package-relative defining filename.
+export proc read_bytes(filename:const String in T) -> ptr const SourceBytes in N
+    throws IOException ∀[const owner T, owner N] {
+    const ref path = make PathBytes(utf8_size(filename), 0)
+    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(filename, i) }
+    ptr source:const SourceBytes in N = read_if_present(path) where [N -> B]
+    return source
+}
+
+# Supply dependencies before their clients. A present source returns its
+# diagnostics, including an empty bundle on success. Absence leaves the
+# fresh document, run and supplied publications untouched.
+export proc read_file(filename:const String in F, path:const String in T, role:SourceRole,
+    dest:Document in N, run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D)
+    -> ptr const DiagnosticBundle in P throws IOException
+    ∀[const owner F, const owner T, owner N, owner P, owner D] {
+    ptr candidate:const SourceBytes in N = read_bytes(filename) where [N -> N]
+    case candidate of {
+        null -> { return null in P };
+        ref source:const SourceBytes in N -> {
+            const ref lines = source_lines(source) where [N -> B]
+            const ref reports = read_module(dest, source, lines, run, issue, sources, path, role)
+            return reports
+        }
+    }
+}

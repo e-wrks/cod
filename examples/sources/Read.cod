@@ -1,0 +1,94 @@
+"""Retain parsed files beyond both input completion and the parser session."""
+default {}
+
+using "cod/operators" (==)
+using "std:exceptions" IOException
+using "pcl" { SourceBytes, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
+using "compiler/Files.cod" { read_bytes, read_file }
+using "compiler/SourcePosition.cod" source_lines
+using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
+using "compiler/Formation.cod" { Sources, SourceRole }
+using "examples/declarations/Check.cod" { retained_size, discover, check_outline }
+
+proc checkpoint(filename:const String in F, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
+    damaged:bool) -> void throws IOException ∀[const owner F, owner N, owner P] {
+    const ref sources = make Sources { first = null }
+    ptr result:const DiagnosticBundle in P =
+        read_file(filename, "pcl/State.cod", ProjectFile:SourceRole, doc, run, issue, sources)
+    case result of {
+        null -> { assert false };
+        ref reports:const DiagnosticBundle in P -> {
+            assert reports.size == (if (damaged) { 1:UInt64 } else { 0:UInt64 })
+            assert run.state.published == 6
+            reports.visit() (error) => {
+                assert error.offset == 136 && error.unexpected_past == 137
+            }
+        }
+    }
+}
+
+proc read(filename:const String in F, doc:Document in N, damaged:bool)
+    -> void throws IOException ∀[const owner F, owner N] {
+    own region run:ParseRun <- fresh_run(32)
+    checkpoint(filename, doc, run.session, run.issue, damaged)
+}
+
+proc edited() -> UInt64 throws IOException {
+    own region original:SyntaxTree <- new_tree(64)
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
+    read("bundled/pcl/State.cod", original.root, false)
+    read("编辑/State.cod", damaged.root, true)
+    read("bundled/pcl/State.cod", repaired.root, false)
+    assert retained_size(original.root, 0) == 437
+    assert retained_size(damaged.root, 11) == 426
+    return retained_size(repaired.root, 0)
+}
+
+export proc check_edits() -> UInt64 {
+    try { return edited() } catch (failure:const IOException) { assert false }
+    return 0:UInt64
+}
+
+proc outline(expected:const String in E) -> UInt64 throws IOException ∀[const owner E] {
+    ptr input:const SourceBytes in here = read_bytes("compiler/Syntax.cod") where [here -> N]
+    case input of {
+        null -> { assert false };
+        ref source:const SourceBytes in here -> {
+            const ref lines = source_lines(source) where [here -> B]
+            const ref result = discover(source, lines)
+            check_outline(result, expected)
+            return source.size
+        }
+    }
+    return 0:UInt64
+}
+
+export proc check_syntax(expected:const String in E) -> UInt64 ∀[const owner E] {
+    try { return outline(expected) } catch (failure:const IOException) { assert false }
+    return 0:UInt64
+}
+
+proc unavailable(filename:const String in F, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
+    failed:bool) -> void ∀[const owner F, owner N, owner P] {
+    const ref project = make Sources { first = null }
+    val caught <- false
+    try {
+        ptr candidate:const DiagnosticBundle in P =
+            read_file(filename, "Missing.cod", ProjectFile:SourceRole, doc, run, issue, project)
+        case candidate of { null -> {}; _ -> { assert false } }
+    } catch (failure:const IOException) {
+        caught <- true
+    }
+    assert caught == failed
+    case doc.revision of { null -> {}; _ -> { assert false } }
+    case project.first of { null -> {}; _ -> { assert false } }
+    assert run.state.offset == 0 && run.state.published == 0
+}
+
+export proc check_unavailable() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    unavailable("编辑/absent.cod", tree.root, run.session, run.issue, false)
+    unavailable("编辑", tree.root, run.session, run.issue, true)
+}

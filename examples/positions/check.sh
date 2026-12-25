@@ -27,6 +27,14 @@ run_case() {
     diff -u "$work/expected" "$work/actual"
 }
 
+run_file_case() {
+    "$seed" "$work" "examples/$1/__main__.cod" > "$work/$build-$1.c"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 -D_POSIX_C_SOURCE=200809L \
+        -include "$work/$build-$1.c" "$work/bundled/os/file/InputPosix.c" -o "$work/$build-$1"
+    (cd "$2" && "$work/$build-$1") > "$work/actual"
+    diff -u "$work/expected" "$work/actual"
+}
+
 indexed=examples/indexed/__main__.cod
 revisions=examples/revisions/__main__.cod
 runes=examples/runes/__main__.cod
@@ -61,7 +69,7 @@ rules=examples/rules/__main__.cod
 syntax=examples/syntax/__main__.cod
 worlds=examples/worlds/__main__.cod
 declarations=examples/declarations/__main__.cod
-# Keep the supplied module byte-identical until file-backed reads land.
+# Keep the in-memory revision identical to the file-backed caller’s input.
 checkpoint_text=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$declarations" | sed 's/\\"/"/g')
 printf '%b' "$checkpoint_text" > "$work/checkpoint"
 cmp bundled/pcl/State.cod "$work/checkpoint"
@@ -70,7 +78,8 @@ catalog=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$worlds")
 printf '%b' "$catalog" > "$work/catalog"
 cmp bundled/cod/operators/__modu__.cod "$work/catalog"
 cp -R examples bundled compiler "$work/"
-mkdir "$work/input"
+mkdir "$work/input" "$work/编辑"
+sed 's/visible:GrammarMark/visible:/' bundled/pcl/State.cod > "$work/编辑/State.cod"
 printf 'a\000界🚀\r\n' > "$work/input/图.bin"
 : > "$work/input/empty"
 for build in first second; do
@@ -148,15 +157,13 @@ for build in first second; do
     run_case "$build-worlds" "$worlds"
     printf '%s\n' 437 426 437 > "$work/expected"
     run_case "$build-declarations" "$declarations"
-    "$seed" "$work" examples/files/__main__.cod > "$work/$build-files.c"
-    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 -D_POSIX_C_SOURCE=200809L \
-        -include "$work/$build-files.c" "$work/bundled/os/file/InputPosix.c" -o "$work/$build-files"
-    (cd "$work/input" && "$work/$build-files") > "$work/actual"
     printf '%s\n' 0 0 1 2 2 2 > "$work/expected"
-    diff -u "$work/expected" "$work/actual"
+    run_file_case files "$work/input"
+    printf '%s\n' 437 2742 > "$work/expected"
+    run_file_case sources "$work"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
