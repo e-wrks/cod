@@ -24,5 +24,12 @@ The seed checks the allocation grant separately from access to the slot.
 
 The seed currently supports one UInt64 value input to a `here` body,
 or the existing reference inputs. It prepares the magnitude before
-invocation. The [recovery client](../choice/README.md) also uses the
+invocation. The trailing body receives the count, remembers the cursor
+and uses `continue_with` and `optional` to read the exclamation mark.
+The innermost body still sees the magnitude and the caller's live
+destination. The caller checks the `Present` result and the single
+byte of advancement. This is the nesting needed by
+[optional_token](../../bundled/pcl/Parsing.cod).
+
+The [recovery client](../choice/README.md) also uses the
 child's byte count and tests the continuation hint on a failing delimiter.

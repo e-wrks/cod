@@ -47,7 +47,7 @@ def checkSupply (definitions : List Definition) (writers : List Writer)
   -- A body has one supplying call. Join its needs with unsupplied
   -- invocations in either discovery order, including recursive forwarding.
   let mut known : Std.HashMap (BodyKey × Nat) (List Need) := {}
-  let mut invoked : Std.HashSet (BodyKey × Nat) := {}
+  let mut invoked : Std.HashMap (BodyKey × Nat) BodyKey := {}
   while let (site, symbol, need) :: rest := pending do
     pending := rest
     let key := (site, symbol.index)
@@ -55,7 +55,7 @@ def checkSupply (definitions : List Definition) (writers : List Writer)
     if seen.contains need then continue
     known := known.insert key (need :: seen)
     if site.body.isSome then
-      if invoked.contains key then pending := (⟨site.callable, none⟩, symbol, need) :: pending
+      if let some parent := invoked[key]? then pending := (parent, symbol, need) :: pending
       continue
     for edge in callers.getD site.callable [] do
       if edge.supplied.contains symbol then continue
@@ -68,7 +68,7 @@ def checkSupply (definitions : List Definition) (writers : List Writer)
         | some (.body index) =>
           let body := (BodyKey.mk edge.site.callable (some index), symbol.index)
           if invoked.contains body then continue
-          invoked := invoked.insert body
+          invoked := invoked.insert body edge.site
           for item in known.getD body [] do pending := (edge.site, symbol, item) :: pending
 
   for use in entry.reverse do

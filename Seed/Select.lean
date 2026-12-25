@@ -38,11 +38,11 @@ private structure Context where
   scopeId : Option Nat := none
   supplier : Option Link := none
   observers : Array HereBody := #[]
-  captures : Array (String × SlotKind × Slot) := #[]
-  capturedBits : Array (String × Value) := #[]
-  capturedCallbacks : Array (String × Callback) := #[]
+  captures : Array (Token × SlotKind) := #[]
+  capturedBits : Array Token := #[]
+  capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
-  capturedLoans : Array (String × Loan) := #[]
+  capturedLoans : Array Token := #[]
   allocators : List (String × Operand) := []
   next : Nat := 0
   steps : Array Step := #[]
@@ -86,28 +86,28 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     throw (n.error "unsupported capture in here body")
   if let some (.outerLoan l canAllocate) := binding then
     let refs := (← get).capturedLoans
-    let i ← if let some i := refs.findIdx? (·.1 == n.text) then pure i else do
-      modify fun s => { s with capturedLoans := refs.push (n.text, l) }
+    let i ← if let some i := refs.findIdx? (·.text == n.text) then pure i else do
+      modify fun s => { s with capturedLoans := refs.push n }
       pure refs.size
     let target := Operand.captured i
     captureOwner l.owner canAllocate target
     return some (.loan { l with operand := target })
   if let some (.outerBits v) := binding then
     let values := (← get).capturedBits
-    let i ← if let some i := values.findIdx? (·.1 == n.text) then pure i else do
-      modify fun s => { s with capturedBits := values.push (n.text, v) }
+    let i ← if let some i := values.findIdx? (·.text == n.text) then pure i else do
+      modify fun s => { s with capturedBits := values.push n }
       pure values.size
     return some (.bits ⟨v.kind, .capturedBits i⟩)
   if let some (.outerCallback cb inputs) := binding then
     let callbacks := (← get).capturedCallbacks
-    let i ← if let some i := callbacks.findIdx? (·.1 == n.text) then pure i else do
-      modify fun s => { s with capturedCallbacks := callbacks.push (n.text, cb) }
+    let i ← if let some i := callbacks.findIdx? (·.text == n.text) then pure i else do
+      modify fun s => { s with capturedCallbacks := callbacks.push n }
       pure callbacks.size
-    return some (.observer (.captured i) inputs)
+    return some (.observer (.captured i cb.formal) inputs)
   let some (.outer kind slot canAllocate) := binding | return binding
   let captures := (← get).captures
-  let i ← if let some i := captures.findIdx? (·.1 == n.text) then pure i else do
-    modify fun s => { s with captures := captures.push (n.text, kind, slot) }
+  let i ← if let some i := captures.findIdx? (·.1.text == n.text) then pure i else do
+    modify fun s => { s with captures := captures.push (n, kind) }
     pure captures.size
   if kind matches .word then captureOwner slot.owner canAllocate (.capturedWordOwner i)
   return some (.slot kind.valueType (.captured i kind slot.owner))
@@ -273,16 +273,6 @@ private def returned (site : Token) (sig : Signature) (result : Nat × List (Str
   let some owner := result.2.lookup binder | throw (site.error "unbound result owner")
   return ⟨layout, owner, writable, .temporary result.1⟩
 
-/-- A capture index locates the runtime argument. Its lexical formal
-    determines which incoming callback this use invokes or forwards. -/
-private def hereFormal (site : Token) (cb : Callback) : Build Nat := do
-  match cb with
-  | .parameter i => return i
-  | .captured i =>
-    let some (_, .parameter formal) := (← get).capturedCallbacks[i]?
-      | throw (site.error "expected a captured here parameter")
-    return formal
-
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -367,7 +357,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   let mut actuals := []
   for arg in prepared, i in [:prepared.length] do
     match arg with
-    | .forward cb => actuals := (i, HereSource.forwarded (← hereFormal callee cb)) :: actuals
+    | .forward cb => actuals := (i, HereSource.forwarded cb.formal) :: actuals
     | .observer _ index .. => actuals := (i, .body index) :: actuals
     | _ => pure ()
   let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
@@ -870,8 +860,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let binding ← localBinding env callee
         if let some (.observer cb inputs) := binding then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
-          let formal ← hereFormal callee cb
-          modify fun s => { s with demands := .invoke callee formal s.supplied :: s.demands }
+          modify fun s => { s with demands := .invoke callee cb.formal s.supplied :: s.demands }
           if inputs matches [.word] then
             let [.expression e] := args | throw (callee.error "expected a UInt64 input")
             emit (.observeWord cb (← read e .word))
@@ -1103,12 +1092,14 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     (owners : List (String × Owner)) : Build Argument := do
   let ctx ← get
   let some supplier := ctx.supplier
-    | throw (callee.error "seed expects a single here level inside a callable")
+    | throw (callee.error "seed needs a here supplier inside a callable")
   if names.length != inputs.length then throw (callee.error "wrong here parameter count")
   let granted := fun (owner : Owner) => match owner with
     | .parameter role => (ctx.allocators.lookup role).isSome
     | _ => false
   let outer := env.map fun (key, arg) => match arg with
+    | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
+    | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target false)
     | .slot .word target => (key, Binding.outer .word target (granted target.owner))
     | .slot .boolean target => (key, Binding.outer .boolean target false)
     | .observer cb inputs => (key, Binding.outerCallback cb inputs)
@@ -1130,12 +1121,24 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
       if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
     scope ← bind scope name (.loan l)
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-    { caller := ctx.caller, allocators })
-  let index := ctx.observers.size
-  modify fun s => { s with observers := s.observers.push ⟨inputs, state.demands, state.steps⟩ }
-  pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
-    (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd)
-    (state.capturedBits.toList.map Prod.snd))
+    { caller := ctx.caller, allocators, supplier := some supplier, observers := ctx.observers })
+  -- Form children first. Only the bindings a child actually uses need a
+  -- route through its immediate supplier. An outer slot remains a loan.
+  let index := state.observers.size
+  modify fun s => { s with observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
+  let slots ← state.captures.toList.mapM fun (key, kind) => do
+    let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
+    return (kind, target)
+  let loans ← state.capturedLoans.toList.mapM fun key => do
+    let some (.loan l) ← localBinding env key | throw (key.error "expected an enclosing loan")
+    return l
+  let callbacks ← state.capturedCallbacks.toList.mapM fun key => do
+    let some (.observer cb _) ← localBinding env key | throw (key.error "expected an enclosing callback")
+    return cb
+  let bits ← state.capturedBits.toList.mapM fun key => do
+    let some (.bits v) ← localBinding env key | throw (key.error "expected enclosing bits")
+    return v
+  return .observer supplier index slots loans callbacks bits
 
 end
 
