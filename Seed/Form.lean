@@ -182,13 +182,22 @@ private def Selections.checkExtension (selected : Selections) (name : Token) (ty
     Except String Unit := do
   let selectedType := selected.visible.any fun (_, fact) => match fact with
     | .type other _ => other.sameType ty
+    | .schema head _ => match ty with
+      | .record shape => shape.link == head.link
+      | _ => false
     | _ => false
   if selectedType && !selected.imports.contains name.text then
     throw (name.error "extending a selected type requires import")
 
+private def typeView? (types : Bindings) (ty : Layout) : Option TypeView :=
+  types.findSome? fun (_, row) => match row with
+    | .type other members => if other.sameType ty then some members else none
+    | _ => none
+
 private def addType (types : Bindings) (name : Token) (ty : Layout) : Except String Bindings := do
   if (types.lookup name.text).isSome then throw (name.error "duplicate type")
-  return (name.text, .type ty {}) :: types
+  -- A fresh spelling can denote an already formed application.
+  return (name.text, .type ty ((typeView? types ty).getD {})) :: types
 
 private def arrayElement (types : Bindings) (element : Token) : Except String ArrayElement := do
   match element.text with
@@ -848,9 +857,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
   | _ => pure ()
   let .type ty additions := fact | return rows
   -- Combine with the existing view once, then share it through every spelling.
-  let some prior := visible.findSome? (fun (_, row) => match row with
-      | .type other members => if other.sameType ty then some members else none
-      | _ => none) | return rows
+  let some prior := typeView? visible ty | return rows
   let mut heads := prior.methods
   for (name, sig) in additions.methods do
     heads ← addMethod t name sig heads
