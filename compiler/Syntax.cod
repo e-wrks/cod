@@ -1,7 +1,7 @@
 """Located source syntax. All offsets refer to the unmodified UTF-8 revision."""
 default {}
 
-using "pcl" { ByteSpan, Associativity }
+using "pcl" { ByteSpan, SourceBytes, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary }
 export data Expression {
@@ -37,7 +37,17 @@ export data InfixDeclaration {
     ptr next:InfixDeclaration,
 }
 
+export data Selection { original:ByteSpan, local:ByteSpan, ptr next:Selection }
+
+export data Request {
+    path:ByteSpan, extend:bool, published:bool,
+    ptr first:Selection, ptr last:Selection, ptr next:Request,
+    # A project file shadows the same resolved path in the bundled tree.
+    ptr shadow:const SourceBytes,
+}
+
 export data Unit {
+    ptr selections:Request, ptr last_selection:Request,
     ptr first:Routine, ptr last:Routine,
     ptr fixities:InfixDeclaration, ptr last_fixity:InfixDeclaration,
 }

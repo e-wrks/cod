@@ -1,0 +1,72 @@
+"""Supply a project one source at a time and retire each parse session immediately."""
+default {}
+
+using "cod/operators" { (+), (==) }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "pcl" {
+    SourceBytes, SourceLines, ParseSession, ParseRun, fresh_run,
+    Diagnostic, DiagnosticBundle, CustomMessage,
+}
+using "compiler/SourcePosition.cod" index_lines
+using "compiler/Formation.cod" { Sources, SourceRole }
+using "compiler/Revision.cod" { Document, SyntaxTree, new_tree, read_module }
+
+func message(bytes:const SourceBytes in P, expected:const String in E)
+    -> void ∀[const owner P, const owner E] {
+    assert bytes.size == utf8_size(expected)
+    for (i in 0:UInt64 .. bytes.size) { assert bytes[i] == utf8_byte(expected, i) }
+}
+
+func failure(issue:const Diagnostic in P, expected:const String in E, first:UInt64, past:UInt64)
+    -> void ∀[const owner P, const owner E] {
+    assert issue.offset == first && issue.unexpected_past == past
+    case issue.custom of {
+        null -> { assert utf8_size(expected) == 0 };
+        ref custom:const CustomMessage in P -> { message(custom.bytes, expected) }
+    }
+}
+
+proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
+    doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
+    errors:UInt64, first:UInt64, past:UInt64, expected:const String in E)
+    -> void ∀[owner D, const owner T, const owner S, owner N, owner P, const owner E] {
+    const ref bytes = make SourceBytes(utf8_size(text), 0) in N
+    val count <- 1:UInt64
+    for (i in 0:UInt64 .. bytes.size) {
+        bytes[i] <- utf8_byte(text, i)
+        if (bytes[i] == 10) { count <- count + 1 }
+    }
+    const ref lines = make SourceLines(count, 0) in N
+    index_lines(bytes, lines)
+    const ref reports = read_module(doc, bytes, lines, run, issue, sources, path, role)
+    assert reports.size == errors
+    reports.visit() (saved) => { failure(saved, expected, first, past) }
+}
+
+export proc load(sources:Sources in D, path:const String in T, text:const String in S, doc:Document in N)
+    -> void ∀[owner D, const owner T, const owner S, owner N] {
+    own region run:ParseRun <- fresh_run(32)
+    read(sources, path, ProjectFile:SourceRole, text, doc, run.session, run.issue, 0, 0, 0, "")
+}
+
+export proc supply(sources:Sources in D, path:const String in T, text:const String in S)
+    -> void ∀[owner D, const owner T, const owner S] {
+    own region tree:SyntaxTree <- new_tree(64)
+    load(sources, path, text, tree.root)
+}
+
+export proc catalog(sources:Sources in D, text:const String in S) -> void ∀[owner D, const owner S] {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    read(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, text, tree.root,
+        run.session, run.issue, 0, 0, 0, "")
+}
+
+export proc rejected(sources:Sources in D, path:const String in T, text:const String in S,
+    first:UInt64, past:UInt64, expected:const String in E)
+    -> void ∀[owner D, const owner T, const owner S, const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    read(sources, path, ProjectFile:SourceRole, text, tree.root,
+        run.session, run.issue, 1, first, past, expected)
+}

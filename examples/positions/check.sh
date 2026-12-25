@@ -59,6 +59,11 @@ results=examples/results/__main__.cod
 actions=examples/actions/__main__.cod
 rules=examples/rules/__main__.cod
 syntax=examples/syntax/__main__.cod
+worlds=examples/worlds/__main__.cod
+# The supplied catalog is a literal in the caller until shared file input lands.
+catalog=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$worlds")
+printf '%b' "$catalog" > "$work/catalog"
+cmp bundled/cod/operators/__modu__.cod "$work/catalog"
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -131,9 +136,11 @@ for build in first second; do
     run_case "$build-rules" "$rules"
     printf '%s\n' 76 77 78 62 58 64 > "$work/expected"
     run_case "$build-syntax" "$syntax"
+    printf '%s\n' 14 10 > "$work/expected"
+    run_case "$build-worlds" "$worlds"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

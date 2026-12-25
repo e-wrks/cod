@@ -61,13 +61,13 @@ proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:UInt64,
 }
 
 export proc grouped_at(text:const String in T) -> UInt64 ∀[const owner T] {
-    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null }
+    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
     read(unit, text, 0, 0, 0)
     return root(unit)
 }
 
 export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     -> void ∀[const owner T] {
-    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null }
+    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
     read(unit, text, 1, first, past)
 }

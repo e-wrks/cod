@@ -105,5 +105,6 @@ An explicitly terminated missing initializer recovers. Failed grouping
 leaves an ungrouped expression with a finding. A call on the immediate
 right of a family ranked 1900 or higher needs explicit parentheses in
 this stage. Other unsupported grammar stops with a located finding.
-Module selections, general literal syntax, labeled arguments, wider
+The [supplied project](../worlds/README.md) also selects published infix
+operators across files. General literal syntax, labeled arguments, wider
 recovery, file input and command delivery remain ahead.
