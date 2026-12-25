@@ -186,8 +186,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut builders := []
   let mut conformances := []
   let mut writers := []
+  let mut views := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .lexical name roles fields =>
+        if d.published then publish := name :: publish
+        views := (name, roles, fields) :: views
+        continue
       | .writer name ty =>
         if d.published then publish := name :: publish
         writers := (name, ty) :: writers
@@ -295,6 +300,19 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | throw (target.error "expected a declared type")
     types := (name.text, fact) :: types
 
+  for (name, roles, fields) in views do
+    if (types.lookup name.text).isSome then throw (name.error "duplicate type")
+    ofExcept (unique roles)
+    ofExcept (unique (fields.map (·.name)))
+    if fields.isEmpty then throw (name.error "empty lexical record")
+    let components ← ofExcept (fields.mapM fun field => do
+      unless roles.any (·.text == field.owner.text) do throw (field.owner.error "undeclared view owner")
+      let ty ← layout types field.ty
+      unless ty.target?.isSome do throw (field.ty.error "expected a record or array component")
+      return Component.mk field.name.text ty field.owner.text field.writable)
+    let shape : LexicalRecord := ⟨← fresh next, components⟩
+    types := (name.text, .lexical (roles.map (·.text)) shape) :: types
+
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
@@ -308,6 +326,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun result => do
       match result with
+      | .lexical t args =>
+        let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
+        if roles.length != args.length then throw (t.error "wrong number of view owners")
+        for role in args do
+          unless owners.any (·.text == role.text) do throw (role.error "undeclared result owner")
+        let subst := roles.zip args
+        let components ← shape.components.mapM fun part => do
+          let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
+          return { part with owner := role.text }
+        return .lexical { shape with components }
       | .region t =>
         let .region roots ← layout types t | throw (t.error "expected a region schema")
         return Single.region roots
@@ -383,6 +411,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
