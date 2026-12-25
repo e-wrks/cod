@@ -195,7 +195,9 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (RegionSchema:TypeForm)) { out.append("region ") }
     if (decl.form == (Handle:TypeForm)) { out.append("handle type ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
+    if (decl.operator_name) { out.append("(") }
     append(out, source, decl.name.first, decl.name.past)
+    if (decl.operator_name) { out.append(")") }
     ptr roles:const Binder in N = decl.binders
     val pending <- true
     while (pending) {

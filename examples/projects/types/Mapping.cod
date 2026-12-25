@@ -1,0 +1,4 @@
+using "./monad/__modu__.cod" { (<$>), (<&>) }
+
+func forward() -> T { return mapper <$> source <&> finish }
+func reverse() -> T { return source <&> mapper <$> next }

@@ -879,10 +879,11 @@ ordinary call path. An empty cap written with a semicolon retains that
 form separately from a braced declaration.
 
 [Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
-and supplies a limited project entry for `monad`. It takes the re-export
-through the `either` call operator from the [library entry](../../bundled/monad/__modu__.cod).
-The five fixity declarations above that range belong to families later
-in the file. Those families are outside this read. The preparation
+and supplies a limited project entry for `monad`. It takes the two
+mapping fixities and the re-export through the mapped call operator
+from the [library entry](../../bundled/monad/__modu__.cod).
+The other three fixities belong to families later in the file.
+Those families are outside this read. The preparation
 changes the relative request to the logical `monad/Operations.cod` so
 both implementations reach the same installed child. The project
 entry shadows the installed entry and the observer expects one warning.
@@ -927,6 +928,23 @@ keeps its name available during formation. Determining constructor and
 factory roles, checking calls and inferring requirements remain open.
 See CoD v0.8.5 [Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#operation-families)
 and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+## Two operators return one mapped receiver
+
+The two factories take the mapper and the source in opposite orders.
+The mapper's written function type retains the checked ceiling and
+the owner. Both results and both constructions use the same symbolic
+product `(<$>)`. Formation keeps a separate local table for symbolic
+products, so the call method can resolve its receiver independently
+of the two infix declarations. The product's written publication mark
+stays in the syntax. Selecting a symbolic product as a type in another
+world and resolving constructors remain open.
+
+[Mapping.cod](types/Mapping.cod) selects the two operator families.
+In both orders `<$>` at 700 binds more tightly than `<&>` at 500.
+Only the selected family supplies an infix spelling. See CoD v0.8.5
+[One mapped receiver family](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#one-mapped-receiver-family)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
 
 ## Locate a typed catch
 

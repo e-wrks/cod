@@ -1889,6 +1889,10 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             }
         }
     }
+    # A symbolic product and an infix family can have the same spelling.
+    # Local receivers need the product. Operator selection and grouping
+    # consume only the ordinary scope and its published families.
+    const ref products = bindings() where [N -> B]
     const ref aliases = make Synonyms in N { first = null }
     ptr types:const TypeDeclaration in N = unit.types
     more <- true
@@ -1896,7 +1900,11 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         case types of {
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
-                collect_type(aliases, scope, file, package, source, decl, run, issue)
+                if (decl.operator_name) {
+                    collect_type(aliases, products, file, package, source, decl, run, issue)
+                } else {
+                    collect_type(aliases, scope, file, package, source, decl, run, issue)
+                }
                 types = decl.next
             }
         }
@@ -1981,7 +1989,10 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                         if (first.kind == (NarrowMode:BinderKind)) {
                             case first.prefix of {
                                 null -> { assert false };
-                                ref mode:const ByteSpan in N -> { specialize(scope, source, decl, mode, run, issue) }
+                                ref mode:const ByteSpan in N -> {
+                                    if (decl.operator_name) { specialize(products, source, decl, mode, run, issue) }
+                                    else { specialize(scope, source, decl, mode, run, issue) }
+                                }
                             }
                         }
                     }
@@ -2021,7 +2032,8 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 case routine.receiver of {
                     null -> {};
                     ref receiver:const TypeUse in N -> {
-                        check_receiver(scope, receiver, source, run, issue)
+                        if (receiver.operator_name) { check_receiver(products, receiver, source, run, issue) }
+                        else { check_receiver(scope, receiver, source, run, issue) }
                     }
                 }
                 case routine.uses of {

@@ -73,9 +73,9 @@ export data Statement {
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 
-export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan }
+export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan, ptr exits:const ContractSet }
 export data TypeUse {
-    type_name:ByteSpan, past:UInt64, ptr arguments:const Argument,
+    operator_name:bool, type_name:ByteSpan, past:UInt64, ptr arguments:const Argument,
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
@@ -159,7 +159,7 @@ export data Variant {
 }
 
 export data TypeDeclaration {
-    form:TypeForm, published:bool, first:UInt64, past:UInt64,
+    form:TypeForm, operator_name:bool, published:bool, first:UInt64, past:UInt64,
     name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
