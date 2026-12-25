@@ -1308,10 +1308,16 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 ### Entry coverage
 
 With the repository as project root and `bundled` as library root,
-35 of 39 example entries read cleanly, including the nested predicate
-entry. The four remaining projects use a trailing comma in a static
-array literal. That question remains open. These locations are the
-closing brackets after the commas.
+all 39 example entries read cleanly, including the nested predicate
+entry. Each of the 53 ordinary modules at `examples/*/*.cod`, excluding
+entries, also reads cleanly as a separate entry. These are production
+source reads. The Lean seed separately builds and runs all 39 clients.
+
+The [common comma rule](https://github.com/e-wrks/cod-lang/pull/182)
+allows a single final comma in a nonempty list without adding a slot.
+The seven sites below were present in the [earlier sample](../../compiler/Inventory.md#coverage-samples-at-the-same-revision).
+The four projects now read with their original bytes, including all
+four literals in the manifest. Locations identify the closing brackets.
 
 | Entry | Source locations |
 | --- | --- |
@@ -1320,11 +1326,12 @@ closing brackets after the commas.
 | [render](../render/__main__.cod) | [Report.cod](../render/Report.cod) at 59:5 |
 | [stream](../stream/__main__.cod) | 11:1 |
 
-The manifest read stops at the first such bracket. The other three are
-additional written sites. A separate read of each ordinary module at
-`examples/*/*.cod`, excluding entries, accepts 52 of 53. Only
-`render/Report.cod` stops. These are source reads. The Lean seed still
-builds and runs all 39 entry clients.
+A trailing comma may also end the action inputs before `->`, including
+a final pack expansion, or the two-part argument contract before `]`.
+The contract retains its written quantifier when present. Both spellings
+follow [View and argument contract binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#view-and-argument-contract-binders)
+in the supported operation signatures. A single array axis, a condition
+and a catch binding each remain one item without a separator.
 
 ## Limits
 

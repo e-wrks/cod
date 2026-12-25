@@ -194,8 +194,17 @@ data Draft {
     ptr binders:Binder,
 }
 
+# Only after a real item. The enclosing list owns the close.
+func another(close:const String in T, source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> bool ∀[const owner T, const owner I, const owner P, const owner L] {
+    if (!spells(source, token, ",")) return false
+    advance(source, run, token)
+    return !spells(source, token, close)
+}
+
 # Look to the first distinction in a run of comma-separated names.
-# On true, word starts the last item and after is the token following it.
+# On true, after is the token following the last item. A type list
+# may have its closing bracket immediately after a final comma.
 # On false, word holds the token in a name position, possibly a closer.
 func name_run(modes:bool, source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
@@ -207,6 +216,12 @@ func name_run(modes:bool, source:const SourceBytes in I, start:UInt64, word:Lexe
         }
         if (!spells(source, after, ",")) return true
         scan(source, after.past, source.size, word)
+        if (modes && spells(source, word, "]")) {
+            after.kind <- word.kind
+            after.first <- word.first
+            after.past <- word.past
+            return true
+        }
     }
     return false
 }
@@ -290,6 +305,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val input <- name(source, run, issue, token)
+    if (spells(source, token, ",")) { advance(source, run, token) }
     expect(")", source, run, issue, token)
     val first <- token.first
     val past <- token.past
@@ -499,6 +515,7 @@ proc signature_input(list:ActionInputs in N, source:const SourceBytes in I, run:
             const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
             item.ellipsis = mark
             advance(source, run, token)
+            if (spells(source, token, ",")) { advance(source, run, token) }
             require("->", source, run, issue, token)
         }
     }
@@ -516,8 +533,7 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
     const ref inputs = make ActionInputs in N { first = null; last = null }
     if (!spells(source, token, "->")) {
         signature_input(inputs, source, run, issue, token)
-        while (spells(source, token, ",")) {
-            advance(source, run, token)
+        while (another("->", source, run, token)) {
             signature_input(inputs, source, run, issue, token)
         }
     }
@@ -567,8 +583,13 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
 proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ArgumentDemand in N ∀[const owner I, owner P, const owner L, owner N] {
     val first <- token.first
-    val end <- token.past
-    advance(source, run, token)
+    # Both spellings introduce the same list. An unwritten quantifier
+    # has an empty extent immediately before the opening bracket.
+    val end <- first
+    if (spells(source, token, "∃")) {
+        end <- token.past
+        advance(source, run, token)
+    }
     expect("[", source, run, issue, token)
     expect("arg", source, run, issue, token)
     val binder <- name(source, run, issue, token)
@@ -578,6 +599,7 @@ proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue
     val right <- token.past
     expect("->", source, run, issue, token)
     val formal <- name(source, run, issue, token)
+    if (spells(source, token, ",")) { advance(source, run, token) }
     val past <- token.past
     expect("]", source, run, issue, token)
     const ref demand = make ArgumentDemand in N {
@@ -603,7 +625,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
         }
     }
     ptr demand:const ArgumentDemand in N = null
-    if (operation && spells(source, token, "∃")) {
+    if (operation && (spells(source, token, "∃") || spells(source, token, "["))) {
         const ref written = argument_demand(source, run, issue, token) where [N -> N]
         demand = written
         if (!spells(source, token, "action") || !followed_by_name(source, token)) {
@@ -752,7 +774,10 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         name <- make ByteSpan { first <- label.first; past <- label.past }
         prefix = prefix; modes = modes; pack = null; fallback = null; next = null
     }
-    if (kind == (ModeParameter:BinderKind) || kind == (NarrowMode:BinderKind)) { require("]", source, run, issue, token) }
+    if (kind == (ModeParameter:BinderKind) || kind == (NarrowMode:BinderKind)) {
+        if (spells(source, token, ",")) { advance(source, run, token) }
+        require("]", source, run, issue, token)
+    }
     if (kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
         const ref suffix = make ByteSpan in N { first <- token.first; past <- token.past }
         current.pack = suffix
@@ -785,8 +810,7 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
     expect("[", source, run, issue, token)
     binder(site, list, source, run, issue, token)
-    while (spells(source, token, ",")) {
-        advance(source, run, token)
+    while (another("]", source, run, token)) {
         binder(site, list, source, run, issue, token)
     }
     list.past <- token.past
@@ -802,11 +826,7 @@ proc comma_list(here element() -> void, close:const String in T, source:const So
     val more <- !spells(source, token, close)
     while (more) {
         element()
-        more <- spells(source, token, ",")
-        if (more) {
-            advance(source, run, token)
-            more <- !spells(source, token, close)
-        }
+        more <- another(close, source, run, token)
     }
 }
 
@@ -956,8 +976,7 @@ proc type_arguments(args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     name_argument(false, args, source, run, issue, token)
-    while (spells(source, token, ",")) {
-        advance(source, run, token)
+    while (another("]", source, run, token)) {
         name_argument(false, args, source, run, issue, token)
     }
 }
@@ -1091,6 +1110,7 @@ proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes
     val end <- token.past
     expect("->", source, run, issue, token)
     val label <- name(source, run, issue, token)
+    if (spells(source, token, ",")) { advance(source, run, token) }
     val past <- token.past
     expect("]", source, run, issue, token)
     if (claim_clause(draft, source, token)) {
@@ -1234,8 +1254,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         type_arguments(args, source, run, issue, token)
     } else {
         value_argument(args, draft, source, run, issue, token)
-        while (spells(source, token, ",")) {
-            advance(source, run, token)
+        while (another("]", source, run, token)) {
             value_argument(args, draft, source, run, issue, token)
         }
     }
@@ -2570,9 +2589,8 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
     # This group owns its new request until it closes. The checkpoint
     # at item entry can only reach the earlier requests.
     if (grouped) {
-        while (spells(source, token, ",")) {
-            advance(source, run, token)
-            if (!spells(source, token, "}")) { selector(list, source, run, issue, token, grouped, identity, nested) }
+        while (another("}", source, run, token)) {
+            selector(list, source, run, issue, token, grouped, identity, nested)
         }
         require("}", source, run, issue, token)
     }
@@ -3218,6 +3236,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         advance(source, run, token)
     }
     val param <- name(source, run, issue, token)
+    if (spells(source, token, ",")) { advance(source, run, token) }
     expect("]", source, run, issue, token)
     expect("{", source, run, issue, token)
     const ref head = make Knowhow in N {

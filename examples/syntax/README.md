@@ -148,8 +148,11 @@ Missing initializers recover at a semicolon or their closing brace. Failed group
 leaves an ungrouped expression with a finding. A bare prefix without an
 operand stops at the missing expression. Postfixes include calls, fields,
 nonempty bracket lists and annotations with a simple name and optional
-list of named type arguments. Empty or trailing-comma bracket lists,
-nested type arguments and other type forms are outside this slice.
+list of named type arguments. The [common comma rule](https://github.com/e-wrks/cod-lang/pull/182)
+also applies to these lists. The observer compares the number and
+order of operands in an indexed read, static literal, annotation and
+labeled call clause. Empty bracket lists, nested type arguments and
+other type forms remain outside this slice.
 The [file-backed result caller](../projects/README.md#keep-each-result-list-in-source-order)
 also checks structural fields, named returns and fresh `val` receptions.
 An empty reception is valid. A doubled final comma in each of the three
