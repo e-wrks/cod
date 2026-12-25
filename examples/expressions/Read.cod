@@ -1,19 +1,22 @@
 """Parse one indexed source line and observe its result beyond the run."""
 default {}
 
-using "cod/operators" { (==) }
+using "cod/operators" { (+), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "pcl" {
     SourceBytes, SourceLines, try_line_past, OperatorSpan, ResultSlot,
-    ParseRun, fresh_run, ParseOutcome, ParseSession, Diagnostic, render_diagnostic,
+    ParseRun, fresh_run, DiagnosticBundle, ParseOutcome, ParseSession, Diagnostic, render_diagnostic,
     Fixity, Fixities, InfixTable, Associativity, infix_table,
 }
 using "./Recursive.cod" { line, trivia }
+using "./Iterative.cod" { iterative, simple, phrase }
 using "./Tree.cod" { Node, Root, SyntaxTree, new_tree, show }
 
-proc parse(root:Root in N, session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+export enum Grammar:UInt8 { Recursive, Calls, Terms, Delimited }
+
+proc parse(grammar:Grammar, root:Root in N, session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
     lines:const SourceLines in S, table:const InfixTable in G, out:StringBuilder in O)
     -> void ∀[owner N, owner P, const owner S, const owner G, owner O] {
     val past <- 0:UInt64
@@ -24,30 +27,40 @@ proc parse(root:Root in N, session:ParseSession in P, issue:Diagnostic in P, sou
     }
     const ref output = make ResultSlot[Node] in N { node = null }
     trivia(session, source)
-    if (line(output, session, issue, token, table, source, past)) {
+    val ok <- false
+    if (grammar == (Recursive:Grammar)) { ok <- line(output, session, issue, token, table, source, past) }
+    if (grammar == (Calls:Grammar)) { ok <- iterative(output, session, issue, token, table, source, past, out) }
+    if (grammar == (Terms:Grammar)) { ok <- simple(output, session, issue, token, table, source, past) }
+    if (grammar == (Delimited:Grammar)) { ok <- phrase(output, session, issue, token, table, source) }
+    if (ok) {
         assert session.state.offset == source.size
         case output.node of { null -> { assert false }; _ -> {} }
         root.tree = output.node
     } else {
         assert session.outcome == (ConsumedFailure:ParseOutcome)
         assert session.error.offset == issue.offset
-        case output.node of { null -> {}; _ -> { assert false } }
-        assert render_diagnostic(out, issue, source, lines)
+        if (grammar == (Recursive:Grammar)) {
+            case output.node of { null -> {}; _ -> { assert false } }
+        }
     }
+    const ref bundle = session.finish_diagnostics(issue)
+    val terminal <- if (ok) { 0:UInt64 } else { 1:UInt64 }
+    assert bundle.size == session.state.registered + terminal
+    bundle.visit() (saved) => { assert render_diagnostic(out, saved, source, lines) }
 }
 
-proc read(root:Root in N, source:const SourceBytes in S, lines:const SourceLines in S,
+proc read(grammar:Grammar, root:Root in N, source:const SourceBytes in S, lines:const SourceLines in S,
     table:const InfixTable in G, out:StringBuilder in O, width:UInt64)
     -> void ∀[owner N, const owner S, const owner G, owner O] {
     own region run:ParseRun <- fresh_run(width)
-    parse(root, run.session, run.issue, source, lines, table, out)
+    parse(grammar, root, run.session, run.issue, source, lines, table, out)
 }
 
-proc observe(source:const SourceBytes in S, lines:const SourceLines in S,
+proc observe(grammar:Grammar, source:const SourceBytes in S, lines:const SourceLines in S,
     table:const InfixTable in G, out:StringBuilder in O, width:UInt64, tree_width:UInt64)
     -> void ∀[const owner S, const owner G, owner O] {
     own region result:SyntaxTree <- new_tree(tree_width)
-    read(result.root, source, lines, table, out, width)
+    read(grammar, result.root, source, lines, table, out, width)
     display(result.root, source, out)
 }
 
@@ -59,7 +72,7 @@ func display(root:const Root in N, source:const SourceBytes in S, out:StringBuil
     }
 }
 
-export proc check(input:const array[UInt8, UInt64] in B, vocabulary:const array[UInt8, UInt64] in V,
+export proc check(grammar:Grammar, input:const array[UInt8, UInt64] in B, vocabulary:const array[UInt8, UInt64] in V,
     expected:const String in E, width:UInt64, tree_width:UInt64)
     -> UInt64 ∀[const owner B, const owner V, const owner E] {
     const ref source = make SourceBytes(input.size, 0)
@@ -81,7 +94,7 @@ export proc check(input:const array[UInt8, UInt64] in B, vocabulary:const array[
     rows[2].associativity <- Nonassociative:Associativity
     const ref table = infix_table(names, rows, rows.size)
     const ref out = make StringBuilder()
-    observe(source, lines, table, out, width, tree_width)
+    observe(grammar, source, lines, table, out, width, tree_width)
     const ref text = make String(out)
     assert utf8_size(text) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(text)) {

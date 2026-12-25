@@ -12,6 +12,8 @@ using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage
 using "./Expressions.cod" {
     ResultSlot, OperatorSpan, classify_operator, expression_exit, expression_end, expression_arguments,
     parenthesized_expression, infix_expression, infix_expression_line, infix_phrase,
+    ExpressionStep, ExpressionDrafts, open_call, missing_argument,
+    build_terms, build_arguments, expression_phrase, expression_line, expression_line_sites,
 }
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
@@ -57,6 +59,15 @@ export parenthesized_expression
 export infix_expression
 export infix_expression_line
 export infix_phrase
+export ExpressionStep
+export ExpressionDrafts
+export open_call
+export missing_argument
+export build_terms
+export build_arguments
+export expression_phrase
+export expression_line
+export expression_line_sites
 export Associativity
 export Fixity
 export Fixities

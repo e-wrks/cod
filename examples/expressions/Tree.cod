@@ -6,7 +6,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ResultSlot, OperatorSpan, SourceBytes }
 
-enum Kind:UInt8 { Name, Group, Binary, Call, Argument }
+enum Kind:UInt8 { Name, Group, Binary, Call, Argument, Hole }
 
 export data Node {
     kind:Kind, first:UInt64, past:UInt64, name_past:UInt64,
@@ -29,6 +29,14 @@ export proc name(first:UInt64, past:UInt64, output:ResultSlot[Node] in N) -> voi
         left = null; right = null
     }
     output.node = leaf
+}
+
+export proc hole(at:UInt64, output:ResultSlot[Node] in N) -> void ∀[owner N] {
+    const ref missing = make Node in N {
+        kind <- Hole:Kind; first <- at; past <- at; name_past <- at
+        left = null; right = null
+    }
+    output.node = missing
 }
 
 export proc group(child:const Node in N, first:UInt64, past:UInt64, output:ResultSlot[Node] in N)
@@ -69,6 +77,7 @@ export proc call(list:const Arguments in N, first:UInt64, name_past:UInt64, past
 # Print infix nodes in prefix order so tree shape is observable after the run.
 export func show(node:const Node in N, source:const SourceBytes in S, out:StringBuilder in O)
     -> void ∀[const owner N, const owner S, owner O] {
+    if (node.kind == (Hole:Kind)) { out.append("_"); return }
     if (node.kind == (Name:Kind)) {
         assert try_append_utf8_span(out, source, node.first, node.past)
         return

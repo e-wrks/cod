@@ -1,0 +1,131 @@
+"""Build terms and argument lists with reusable frames in the result owner."""
+default {}
+
+using "cod/operators" { (==), (<) }
+using "pcl" {
+    SourceBytes, ByteSpan, ParseSession, Diagnostic, OperatorSpan, InfixTable, ResultSlot,
+    ExpressionStep, ExpressionDrafts, match_chunk, build_terms, build_arguments,
+    missing_argument, open_call, expression_line, expression_line_sites, expression_phrase,
+    expression_exit, expression_end,
+}
+using "pcl/Expressions.cod" { ExpressionDrafts, build_terms, build_arguments }
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" { UInt64, var @sout }
+using "examples/operators/Scan.cod" scan
+using "./Tree.cod" { Node, Arguments, name, hole, binary, group, append, call }
+using "./Recursive.cod" { identifier, trivia }
+
+proc atom(step:ExpressionStep in P, output:ResultSlot[Node] in N, session:ParseSession in P,
+    issue:Diagnostic in P, source:const SourceBytes in S, calls:bool)
+    -> void ∀[owner P, owner N, const owner S] {
+    if (!identifier(session, issue, source)) { return }
+    val past <- session.state.offset
+    if (calls && past < source.size && source[past] == 40) {
+        assert match_chunk(session, source, "(")
+        open_call(step, past, false)
+    } else {
+        name(step.first, past, output)
+        trivia(session, source)
+    }
+}
+
+proc terms(slots:ExpressionDrafts[Node,D] in N, output:ResultSlot[Node] in N,
+    session:ParseSession in P, issue:Diagnostic in P, step:ExpressionStep in P,
+    token:OperatorSpan in P, source:const SourceBytes in S, calls:bool)
+    -> void ∀[D, owner N, owner P, const owner S] {
+    build_terms(
+        (at, draft) => { atom(at, draft, session, issue, source, calls) },
+        (child, span, draft) => { group(child, span.first, span.past, draft) },
+        (left, right, op, draft) => { binary(left, right, op, draft) },
+        slots, output, step, token
+    )
+}
+
+# A sibling can reuse the mutable head. All argument links are immutable.
+proc start(slots:ExpressionDrafts[Node,Arguments] in N) -> void ∀[owner N] {
+    case slots.draft of {
+        null -> {
+            const ref list = make Arguments in N { last = null }
+            slots.draft = list
+        };
+        ref list:Arguments in N -> { list.last = null }
+    }
+}
+
+proc build(slots:ExpressionDrafts[Node,Arguments] in N, output:ResultSlot[Node] in N,
+    session:ParseSession in P, issue:Diagnostic in P, step:ExpressionStep in P,
+    token:OperatorSpan in P, source:const SourceBytes in S)
+    -> void ∀[owner N, owner P, const owner S] {
+    if (missing_argument(step)) {
+        # A comma may stand after an omitted argument. A closer may not.
+        if (source[step.first] == 44) {
+            hole(step.first, output)
+            step.ready <- true
+        }
+        return
+    }
+    terms(slots, output, session, issue, step, token, source, true)
+    build_arguments(
+        (next) => { start(next) },
+        (list, item) => { append(list, item) },
+        (list, draft, span) => { call(list, span.first, span.name_past, span.past, draft) },
+        slots, output, step
+    )
+}
+
+proc site(first:UInt64, past:UInt64, out:StringBuilder in O) -> void ∀[owner O] {
+    effect @sout = out
+    out.append("[")
+    first.emitStr()
+    out.append(",")
+    past.emitStr()
+    out.append(")")
+}
+
+export proc iterative(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64,
+    out:StringBuilder in O) -> bool ∀[owner N, owner P, const owner G, const owner S, owner O] {
+    const ref slots = make ExpressionDrafts[Node,Arguments] in N { first = null; active = null; draft = null }
+    const ref prior = make ByteSpan { first <- 0; past <- 0 }
+    val ok <- expression_line_sites(
+        (step) => { build(slots, output, session, issue, step, token, source) },
+        () => { trivia(session, source) },
+        (op, rules) => { scan(source, op, rules) },
+        session, issue, token, table, source, past, "line end", prior
+    )
+    if (prior.first != prior.past) {
+        assert !ok
+        site(prior.first, prior.past, out)
+        out.append(" and ")
+        site(token.first, token.past, out)
+        out.append("\n")
+    }
+    return ok
+}
+
+export proc simple(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64)
+    -> bool ∀[owner N, owner P, const owner G, const owner S] {
+    const ref slots = make ExpressionDrafts[Node] in N { first = null; active = null; draft = null }
+    return expression_line(
+        (step) => { terms(slots, output, session, issue, step, token, source, false) },
+        () => { trivia(session, source) },
+        (op, rules) => { scan(source, op, rules) },
+        session, issue, token, table, source, past, "line end"
+    )
+}
+
+export proc phrase(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S)
+    -> bool ∀[owner N, owner P, const owner G, const owner S] {
+    const ref slots = make ExpressionDrafts[Node,Arguments] in N { first = null; active = null; draft = null }
+    const ref exit = expression_exit(issue)
+    val ready <- expression_phrase(
+        (step) => { build(slots, output, session, issue, step, token, source) },
+        () => { trivia(session, source) },
+        (op, rules) => { scan(source, op, rules) },
+        session, issue, token, table, source, exit, false, 0, "line end"
+    )
+    if (ready) { assert exit.offset == session.state.offset }
+    return expression_end(source, session, issue, exit, ";", "semicolon", false)
+}
