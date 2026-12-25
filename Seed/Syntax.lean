@@ -86,7 +86,7 @@ inductive Command where
   | deliver (site : Token) (value : Expr)
   | presence (subject : Expr) (binding : Option Pattern) (absent present : List Command)
   | cases (site : Token) (subject : Expr)
-      (arms : List (Token × List (Token × Token) × List Command))
+      (arms : List (Token × List (Token × Token) × Option Expr × List Command))
   | check (site : Token) (condition : Expr)
   | branch (condition : Expr) (yes no : List Command)
   | range (index : Token) (start stop : Expr) (body : List Command)
@@ -94,7 +94,7 @@ inductive Command where
   deriving Inhabited
 
 inductive ParamType where
-  | number | byte | rune | predicate
+  | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
   | observer (inputs : List Pattern)
   | wordSlot (owner : Token)

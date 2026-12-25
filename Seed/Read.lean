@@ -346,11 +346,11 @@ private def parameter : Parser (Token × ParamType) := do
     if ← accept "Rune" then return (n, .rune)
     if ← accept "func" then
       expect "("
-      expect "Rune"
+      let input ← name
       expect ")"
       expect "->"
       expect "bool"
-      return (n, .predicate)
+      return (n, .predicate input)
   else if ← accept "UInt64" then
     expect "in"
     return (n, .wordSlot (← name))
@@ -499,8 +499,9 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     while !(← accept "}") do
       let ctor ← name
       let fields ← if (← peek).text == "{" then commaList "{" "}" (binding .ordinary) else pure []
+      let test ← if ← accept "|" then pure (some (← expression ops)) else pure none
       expect "->"
-      arms := (ctor, fields, ← block scope) :: arms
+      arms := (ctor, fields, test, ← block scope) :: arms
       discard (accept ";")
     return .cases t subject arms.reverse
   if ← accept "assert" then return .check t (← expression ops)

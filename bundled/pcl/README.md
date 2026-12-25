@@ -14,8 +14,8 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../examples/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
 | `pcl/RuneInput.cod` | [RuneInput.cod](RuneInput.cod) | The [spelling client](../../examples/predicates/README.md) passes separate first and following predicates to `rune_end`. The child also re-exports `RuneRead` and `read_rune`. |
 | `pcl/Characters.cod` | [Characters.cod](Characters.cod) and [CharacterData.cod](CharacterData.cod) | The [Unicode client](../../examples/unicode/README.md) calls `rune_end` with `initial`, `following` and `symbol`. The packed tables supply the class of each decoded scalar. |
-| `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. The child also re-exports the source types and locator. |
-| `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. `try_line_past` forwards the caller's end slot when only the boundary is needed. |
+| `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. `try_line_past` forwards the caller's end slot when only the boundary is needed. The child also re-exports the source types and locator. |
+| `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. |
 | `pcl`, `pcl/State.cod` and `pcl/Session.cod` | [State.cod](State.cod) | The [checkpoint client](../../examples/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
 | `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../examples/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. The [snapshot client](../../examples/snapshots/README.md) uses `Diagnostic.snapshot_failure` to retain two headers and their links. |
 | `pcl` and `pcl/Session.cod` | [Session.cod](Session.cod) | The [registration client](../../examples/registration/README.md) calls `ParseSession.move_cursor`, `restore_choice_entry`, `finish_error` and `register_diagnostic`. The child also supplies `RegisteredDiagnostic` for inspecting a saved history. |
@@ -27,6 +27,8 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
 | `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../examples/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
 | `pcl/Choice.cod` | [Choice.cod](Choice.cod) | `RuleReturn`, `ordered_result` and `resume_result` translate. Actual outward delivery still needs its result suppliers. |
+| `pcl` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
+| `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -47,6 +49,13 @@ changes their defining keys. The entry now also publishes `Expectation`,
 `ExpectedItem`, `CustomMessage` and `UnexpectedKind` from the working
 diagnostic view. The recovery client reads them through the entry.
 
+[ByteStream.cod](ByteStream.cod) re-exports the byte operations from
+[ByteInput.cod](ByteInput.cod), including both heads of `take_byte_run`.
+Moving those unreleased definitions changes their [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
+The helpers for chunk comparison, byte runs and comment boundaries remain
+private. Direct selection through ByteStream still needs its decimal and
+writer dependencies.
+
 ## Sources awaiting seed support
 
 The table lists the verified selections. The [bundled sources](../README.md)
@@ -55,8 +64,8 @@ publish the remaining contracts. Keep direct child selections available to
 their callers.
 
 - **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
-  Use `ByteSpan` with the consuming operations. Check the same indexed line
-  boundaries in [rendering](Diagnostics.cod) and [recovery](ByteStream.cod).
+  Check the indexed line boundaries used for [recovery](ByteInput.cod)
+  in [rendering](Diagnostics.cod).
 - **Run and rendering.** Exercise `during`,
   `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
@@ -64,8 +73,9 @@ their callers.
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
   together with `render_diagnostic` and its [StringBuilder](../string/__modu__.cod) writer.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
-  in `pcl/Parsing.cod`, and the free chunk, keyword, byte-run, bounded byte,
-  line trivia, line recovery and bounded decimal families from the entry.
+  in `pcl/Parsing.cod`. Exercise the bounded decimal readers, byte counts
+  and continuations from [ByteStream.cod](ByteStream.cod), including
+  formatting an oversized byte count with the scoped writer.
 - **Composition and recovery.** Exercise `cut()` in the actual `Parsing`
   context and the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. The [focused client](../../examples/choice/README.md)

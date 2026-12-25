@@ -127,7 +127,7 @@ inductive Formal where
   | bits (kind : ValueType)
   | observer (inputs : List HereInput)
   | wordSlot (owner : String)
-  | predicate
+  | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 inductive Single where
@@ -149,7 +149,7 @@ inductive Fact where
   | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
   | decodeUtf8 | utf8Byte | utf8Size
-  | function (signature : Signature)
+  | family (heads : List Signature)
 
 inductive Operand where
   | captured (index : Nat)
@@ -185,7 +185,7 @@ structure StoredRef where
   operand : Operand
   deriving Inhabited
 
-/-- The closed signature func(Rune) -> bool needed for predicate scans. -/
+/-- The prepared function accepts one scalar and returns bool. -/
 inductive Predicate where
   | declared (link : Link)
   | parameter (index : Nat)
