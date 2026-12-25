@@ -4,7 +4,7 @@ default {}
 using "cod/operators" { (+), (-), (==) }
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
-    Parsing, during, reject_token, end_of_input,
+    Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
@@ -84,7 +84,52 @@ proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
     return make ByteSpan { first <- first; past <- past }
 }
 
-data Pending { ptr latest:Chain }
+data Pending {
+    ptr latest:Chain,
+    ptr newest:Request, depth:UInt64,
+}
+
+# Only the visible request prefix belongs to this parse. A restored pcl
+# mark can hide requests even when the cursor has not moved.
+func trim(pending:Pending in N, run:const ParseSession in P) -> void ∀[const owner N, const owner P] {
+    while (pending.depth != run.state.visible:UInt64) {
+        case pending.newest of {
+            null -> { assert false };
+            ref request:Request in N -> {
+                pending.newest = request.next
+                pending.depth <- pending.depth - 1
+            }
+        }
+    }
+}
+
+func stage(pending:Pending in N, request:Request in N, run:ParseSession in P)
+    -> void ∀[const owner N, const owner P] {
+    trim(pending, run)
+    request.next = pending.newest
+    pending.newest = request
+    pending.depth <- pending.depth + 1
+    run.state.visible <- pending.depth:GrammarMark
+}
+
+# Only after the final checkpoint retires can the links be turned into
+# source order. Formation never sees rejected requests or parse marks.
+func finish_requests(unit:Unit in N, pending:Pending in N, run:const ParseSession in P)
+    -> void ∀[const owner N, const owner P] {
+    trim(pending, run)
+    unit.last_selection = pending.newest
+    while (pending.depth != 0) {
+        case pending.newest of {
+            null -> { assert false };
+            ref request:Request in N -> {
+                pending.newest = request.next
+                pending.depth <- pending.depth - 1
+                request.next = unit.selections
+                unit.selections = request
+            }
+        }
+    }
+}
 
 data Draft {
     ptr latest:Chain,
@@ -407,9 +452,10 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
     list.last = selected
 }
 
-proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
+proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, published:bool) -> void
     ∀[owner N, const owner I, owner P, const owner L] {
+    if (token.first != run.state.offset) { look(source, run, token) }
     val extend <- spells(source, token, "import")
     if (published && !extend) { fail_at(run, issue, token.first, "expected import after export") }
     advance(source, run, token)
@@ -422,8 +468,14 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
     }
     advance(source, run, token)
     val grouped <- spells(source, token, "{")
-    if (grouped) { advance(source, run, token) }
+    if (grouped) {
+        advance(source, run, token)
+        cut()
+    }
     selector(list, source, run, issue, token)
+    stage(pending, list, run)
+    # This group owns its new request until it closes. The checkpoint
+    # at item entry can only reach the earlier requests.
     if (grouped) {
         while (spells(source, token, ",")) {
             advance(source, run, token)
@@ -431,13 +483,50 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
         }
         require("}", source, run, issue, token)
     }
-    case unit.last_selection of {
-        null -> { unit.selections = list };
-        ref last:Request in N -> { last.next = list }
-    }
-    unit.last_selection = list
     run.state.published <- run.state.published + 1
     if (grouped) { advance(source, run, token) }
+}
+
+func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "using") || spells(source, token, "import") ||
+        spells(source, token, "export") || spells(source, token, "infix") ||
+        spells(source, token, "func") || spells(source, token, "proc")
+}
+
+func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:UInt64)
+    -> void ∀[owner P] {
+    const ref finding = diagnostic_scratch(original)
+    finding.custom_failure(at, "malformed UTF-8")
+    run.register_diagnostic(finding)
+}
+
+# Synchronize only a committed selector group. Leave a following item
+# for its own rule. A quoted token or comment cannot close this group.
+func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
+    original:const Diagnostic in P, token:Lexeme in L) -> void ∀[const owner I, owner P, const owner L] {
+    if (run.cuts == 0) {
+        run.outcome <- EmptyFailure:ParseOutcome
+        return
+    }
+    if (token.first != run.state.offset) { look(source, run, token) }
+    val depth <- 0:UInt64
+    while (token.kind != (End:TokenKind)) {
+        if (depth == 0 && (spells(source, token, "}") || spells(source, token, ";") ||
+            declaration_start(source, token))) {
+            run.register_diagnostic(original)
+            if (spells(source, token, ";")) { advance(source, run, token) }
+            if (spells(source, token, "}")) { advance(source, run, token) }
+            return
+        }
+        if (token.kind == (Malformed:TokenKind) && token.first != original.offset) {
+            report_malformed(run, original, token.first)
+        }
+        if (spells(source, token, "{")) { depth <- depth + 1 }
+        if (spells(source, token, "}")) { depth <- depth - 1 }
+        advance(source, run, token)
+    }
+    run.outcome <- EmptyFailure:ParseOutcome
 }
 
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -446,7 +535,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
     if (spells(source, token, "using") || spells(source, token, "import")) {
-        selection(unit, source, run, issue, token, published)
+        with_recovery(
+            () => {{ item() {{ selection(pending, source, run, issue, token, published) }} }},
+            (original) => {{ item() {{ recover_selection(source, run, original, token) }} }},
+            run, issue
+        )
+        if (run.outcome == (ConsumedFailure:ParseOutcome) || run.outcome == (EmptyFailure:ParseOutcome)) {
+            behave Parsing::@reject()
+        }
         return
     }
     val procedure <- spells(source, token, "proc")
@@ -506,10 +602,11 @@ proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes
 export proc parse_source(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, sources:const Sources in D, path:const String in T, role:SourceRole)
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
-    const ref pending = make Pending in N { latest = null }
+    const ref pending = make Pending in N { latest = null; newest = null; depth <- 0 }
     during(source, lines, run, issue) {{
         item() {{ declarations(unit, pending, source, run, issue) }}
     }}
+    finish_requests(unit, pending, run)
     # Preserve a terminal syntax failure while forming bindings and grouping.
     const ref scratch = diagnostic_scratch(issue)
     const ref scope = form(sources, path, role, unit, source, run, scratch)

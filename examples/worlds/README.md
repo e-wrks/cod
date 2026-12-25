@@ -46,10 +46,48 @@ receives an ordinary pcl table with no lookup path.
   request still records the project shadow of the bundled path, once for
   the group. A failed project source blocks fallback and publishes no entries.
 
+## Recover a selection before formation
+
+The [damaged project](Read.cod) supplies this unit with LF between lines.
+
+```cod
+using "cod/operators" (+)
+using "low/Math.cod" { (⊗) as (⊙), (⊗), , (⊗) }
+using "high/Math.cod" (⊗)
+func score(a:T,b:T,c:T)->T { return a ⊗ b + c }
+func lost(a:T,b:T)->T { return a ⊙ b }
+```
+
+The second comma at [72,73) rejects the group. The earlier addition
+survives, and the following selection supplies the only `⊗`, so the
+[observer](Score.cod) gets 10. The tentative alias `⊙` remains unavailable
+at [193,196). Both findings survive in order. The tree reaches EOF with
+two requests and two routines. It fails `parsed_cleanly` and contributes
+no public definitions.
+
+The [reader](../../compiler/Parser.cod) gives each selector item its own
+[pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
+Opening the group commits the item. After the first complete selector,
+the session mark includes its request. The item extends only its new
+request. On rejection pcl restores the previous mark. Before another
+request or the final publication, the reader discards hidden links.
+Only after parsing ends does it put the surviving requests in source
+order for formation. The mark counts requests independently of the
+cursor and the number of completed declarations.
+
+The [raw byte client](../syntax/__main__.cod) places a malformed byte
+at 23 in a quoted token containing `} func fake()->T {return y}`.
+The [observer](../syntax/Check.cod) sees only `real` at byte 60, returning
+`x` at 78. With an earlier empty selector, an escaped quote and a second
+damaged byte, it sees the comma at 21 and the first malformed byte at 25.
+Both inputs discard the whole request. The scanner keeps the quote opaque
+through its unescaped closing delimiter, physical line end or input limit.
+
 ## Current limits
 
 These are supplied bytes. The shared file path, package discovery, cycles
 and persistent declaration identifiers remain open. This stage covers
 explicit operator selectors, grouping, renaming and `export import`.
-Defaults, wildcard and ordinary named selections, broader grammar recovery,
-transactional vocabulary changes and command reporting remain ahead.
+A damaged operator group can resume at a closing brace, explicit terminator
+or recognized following declaration. Defaults, wildcard and ordinary named
+selections, broader grammar recovery and command reporting remain ahead.
