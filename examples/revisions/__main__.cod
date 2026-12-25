@@ -2,10 +2,10 @@ using "pcl" { SourcePosition }
 using "./Compare.cod" { compare_revisions }
 symbol from "std:io" @print
 
-const ref start = make SourcePosition { line <- 0, byte_column <- 0 }
-const ref finish = make SourcePosition { line <- 0, byte_column <- 0 }
-const ref later_start = make SourcePosition { line <- 0, byte_column <- 0 }
-const ref later_finish = make SourcePosition { line <- 0, byte_column <- 0 }
+const ref start = make SourcePosition { line <- 0; byte_column <- 0 }
+const ref finish = make SourcePosition { line <- 0; byte_column <- 0 }
+const ref later_start = make SourcePosition { line <- 0; byte_column <- 0 }
+const ref later_finish = make SourcePosition { line <- 0; byte_column <- 0 }
 
 # Move LF from offset 5 to offset 0, preserving the byte count and the first span.
 { val first_line <-, val first_column <-, val past_line <-, val past_column <- } :=

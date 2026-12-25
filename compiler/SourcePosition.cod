@@ -78,8 +78,8 @@ func locate_input(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt
 export func diagnostic_span(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt64)
     -> { first_line:UInt64, first_column:UInt64, past_line:UInt64, past_column:UInt64 }
     ∀[const owner B] {
-    const ref start = make SourcePosition { line <- 0, byte_column <- 0 }
-    const ref finish = make SourcePosition { line <- 0, byte_column <- 0 }
+    const ref start = make SourcePosition { line <- 0; byte_column <- 0 }
+    const ref finish = make SourcePosition { line <- 0; byte_column <- 0 }
     locate_input(input, first, past, start, finish)
     return {
         start.line -> first_line, start.byte_column -> first_column,

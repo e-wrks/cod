@@ -14,7 +14,7 @@ export func excerpt(input:const array[UInt8, UInt64] in B, offset:UInt64)
     const ref lines = make SourceLines(count, 0)
     index_lines(source, lines)
 
-    const ref position = make SourcePosition { line <- 0, byte_column <- 0 }
+    const ref position = make SourcePosition { line <- 0; byte_column <- 0 }
     const ref span = make ByteSpan { first <- offset; past <- offset }
     val end <- offset
     if (try_locate_line(source, lines, offset, position, end)) {
