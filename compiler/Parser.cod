@@ -971,7 +971,11 @@ proc standalone(source:const SourceBytes in I, run:ParseSession in P, issue:Diag
     }
     if (spells(source, token, "data")) {
         if (defaults && spells(source, next, "{")) {
-            fail_at(run, issue, token.first, "ambiguous export data default group is not yet supported")
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "}")) {
+                fail_at(run, issue, token.first, "ambiguous export data default group is not yet supported")
+            }
+            return false
         }
         return !spells(source, next, "{")
     }
