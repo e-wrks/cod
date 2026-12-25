@@ -35,6 +35,13 @@ are removed on exit.
 - Select the function under an alias in a file with a CRLF before the selection and
   `位置` in the module path. The seed cannot translate this selection yet. It must
   fail at `as` on line 2, byte column 47, without delivering any C.
+- With an offset before the line start, the second call fails at the subtraction.
+  Even when the filename contains the C11 trigraph `??=`, the runtime report must
+  preserve `compiler/Mark??=v2.cod:7:45`. Only the first pair reaches stdout.
+- The translator returns 0 after delivering C and 1 after delivering a diagnostic.
+  A failed command write or final flush takes precedence and returns
+  [74](../../design/Diagnostics.md#delivery). Where available, `/dev/full` exercises
+  both streams, including usage and file-read errors.
 - To inspect the generated executable on Linux, run
   `readelf -d "$work/positions" | grep NEEDED` inside the build subshell.
   The program uses the host C library. Only the translator needs Lean.

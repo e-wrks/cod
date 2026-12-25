@@ -13,7 +13,8 @@ private def arithmetic (site : Site) (i : Nat) (a b : U64) (add : Bool) : String
   let y := scalar b
   let op := if add then "+" else "-"
   let fails := if add then s!"{x} > UINT64_MAX - {y}" else s!"{x} < {y}"
-  let location := (site.describe.replace "\\" "\\\\").replace "\"" "\\\""
+  -- C11 replaces trigraphs before it recognizes string literals.
+  let location := ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
   s!"    if ({fails}) \{\n" ++
   s!"        fputs(\"{location}: UInt64 {op} out of range\\n\", stderr);\n" ++
    "        exit(EXIT_FAILURE);\n    }\n" ++

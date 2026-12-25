@@ -63,18 +63,28 @@ private def translate (root entry : String) : Load Program := do
   let cmds ← parse body (Read.commands ops)
   ofExcept (Form.translate libraries cmds)
 
-def main (args : List String) : IO UInt32 := do
-  let [root, entry] := args | do
-    IO.eprintln "usage: cod-lean ROOT path/to/__main__.cod"
-    return 1
+private def prepare (args : List String) : IO (Except String Program) := do
+  let [root, entry] := args
+    | return .error "usage: cod-lean ROOT path/to/__main__.cod"
   try
-    match ← (translate root entry).run with
+    (translate root entry).run
+  catch e =>
+    return .error e.toString
+
+def main (args : List String) : IO UInt32 := do
+  let result ← prepare args
+  -- Delivery may fail after a prefix has reached the stream. Never report it again.
+  try
+    match result with
     | .ok program =>
-      IO.print (Emit.program program)
+      let out ← IO.getStdout
+      out.putStr (Emit.program program)
+      out.flush
       return 0
     | .error msg =>
-      IO.eprintln msg
+      let err ← IO.getStderr
+      err.putStrLn msg
+      err.flush
       return 1
-  catch e =>
-    IO.eprintln e
-    return 1
+  catch _ =>
+    return 74
