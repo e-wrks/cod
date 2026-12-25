@@ -57,6 +57,7 @@ inductive Command where
 
 inductive ParamType where
   | number | rune | predicate
+  | wordSlot (owner : Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool)
 

@@ -33,19 +33,20 @@ private def layout (types : Bindings) (name : Token) : Except String Layout := d
 
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     Except String Formal := do
-  let borrow := fun (t : Layout) (o : Token) (w : Bool) => do
+  let owner := fun (o : Token) => do
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
-    pure (Formal.borrow t o.text w)
+    pure o.text
   match ty with
   | .number => return .bits .word
   | .rune => return .bits .rune
   | .predicate => return .predicate
-  | .bytes o => borrow .bytes o false
+  | .wordSlot o => return .wordSlot (← owner o)
+  | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w =>
     if t.text == "String" then
       if w then throw (t.error "expected a readonly String")
-      borrow .text o false
-    else borrow (← layout types t) o w
+      return .borrow .text (← owner o) false
+    else return .borrow (← layout types t) (← owner o) w
 
 private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   let n ← next.get

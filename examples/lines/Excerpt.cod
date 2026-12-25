@@ -1,0 +1,32 @@
+"""Select a diagnostic line and optionally extend the excerpt by one context line."""
+default {}
+
+using "cod/operators" { (+), (-), (<) }
+using "pcl" { ByteSpan, SourceBytes, SourceLines, SourcePosition }
+using "pcl/IndexedSource.cod" { try_locate_line, try_line_past }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+export func excerpt(input:const array[UInt8, UInt64] in B, offset:UInt64)
+    -> { line:UInt64, column:UInt64, first:UInt64, past:UInt64, context_past:UInt64 }
+    ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+
+    const ref position = make SourcePosition { line <- 0, byte_column <- 0 }
+    const ref span = make ByteSpan { first <- offset; past <- offset }
+    val end <- offset
+    if (try_locate_line(source, lines, offset, position, end)) {
+        span.first <- lines[position.line - 1]
+        span.past <- end
+        if (end < source.size) {
+            val extended <- try_line_past(source, lines, end + 1, end)
+            assert extended
+        }
+    }
+    return {
+        position.line -> line, position.byte_column -> column,
+        span.first -> first, span.past -> past, end -> context_past,
+    }
+}

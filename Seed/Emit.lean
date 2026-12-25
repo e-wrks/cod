@@ -7,7 +7,11 @@ private def operand : Operand → String
   | .literal n => s!"UINT64_C({n})"
   | .parameter i => s!"p{i}"
   | .temporary i => s!"v{i}"
+
+private def slot : Slot → String
+  | .localVal i => s!"v{i}"
   | .field call i => s!"v{call}.f{i}"
+  | .forwarded i _ => s!"*p{i}"
 
 private def scalar (v : Value) := operand v.operand
 
@@ -80,6 +84,8 @@ private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String 
   let n := sig.link.index
   let params := args.map fun
     | .bits v => scalar v
+    | .slot _ (.forwarded i _) => s!"p{i}"
+    | .slot _ target => s!"&{slot target}"
     | .predicate f => predicate f
     | .loan l => operand l.operand
   let (decl, actuals) := match resultType sig with
@@ -122,7 +128,8 @@ private partial def steps (ops : Array Step) : String := Id.run do
         let args := s!"&v{target}, {scalar first}, {scalar limit}, {operand src.operand}, &v{i}"
         s!"uint64_t v{i};\n" ++ failure s!"!decode_utf8({args})" site "invalid UTF-8 input bounds"
       | .localVal i v => s!"{cType v.kind} v{i} = {scalar v};\n"
-      | .assign i v => s!"v{i} = {scalar v};\n"
+      | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
+      | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
       | .array i site kind size fill =>
         let args := s!"{scalar size}, {width kind}, {scalar fill}, &v{i}"
@@ -154,6 +161,7 @@ private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
     match param with
     | .bits k => s!"{cType k} p{i}"
+    | .wordSlot _ => s!"uint64_t *p{i}"
     | .borrow .. => s!"Ref p{i}"
     | .predicate => s!"int (*p{i})(uint32_t, bool *)"
   let n := sig.link.index

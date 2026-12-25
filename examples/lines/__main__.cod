@@ -1,0 +1,11 @@
+using "./Excerpt.cod" excerpt
+symbol from "std:io" @print
+
+# Mark the LF of 界\r\n🚀!\n. Show its line and the following context.
+{ val line <-, val column <-, val first <-, val past <-, val context_past <- } :=
+    excerpt(UInt8[231, 149, 140, 13, 10, 240, 159, 154, 128, 33, 10], 4)
+behave @print(line)
+behave @print(column)
+behave @print(first)
+behave @print(past)
+behave @print(context_past)
