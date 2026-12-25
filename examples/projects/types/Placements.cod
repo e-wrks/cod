@@ -1,0 +1,12 @@
+proc place() -> void {
+    const ref first = make Y(1)
+    in(1)
+    const ref second = make Y() in[1] <- 42
+    const ref third = make Y(3) in here
+    in(3)
+    const ref placed = outer(inner() where [here -> W]) where # named actual
+        [N -> D]
+    where(placed)
+    where[i] <- first
+    return f() where [X -> A](second) where [Y -> B]
+}
