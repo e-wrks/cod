@@ -1,8 +1,78 @@
-using "cod/operators" { (+), (-) }
+using "cod/operators" { (+), (-), (/), (<), (<=), (==) }
 
 # The line index and both UTF-8 offsets are zero-based in the same source revision.
 # The caller supplies the start of the line containing offset.
 export func source_position(line_index:UInt64, line_start:UInt64, offset:UInt64)
     -> { line:UInt64, byte_column:UInt64 } {
     return { line_index + 1 -> line, offset - line_start + 1 -> byte_column }
+}
+
+array SourceOctets[UInt64]:UInt8
+export type SourceBytes = SourceOctets
+export array SourceLines[UInt64]:UInt64
+
+export data SourcePosition {
+    line:UInt64,
+    byte_column:UInt64,
+}
+
+# Find the last line start at or before offset. EOF is a valid span endpoint.
+export func locate_source_position(source:const SourceBytes in S, lines:const SourceLines in S,
+    offset:UInt64, result:SourcePosition in R) -> void ∀[const owner S, const owner R] {
+    assert offset <= source.size
+    val low <- 0:UInt64
+    val high <- lines.size
+    val middle <- low
+    while (low + 1 < high) {
+        middle <- low + (high - low) / 2
+        if (lines[middle] <= offset) {
+            low <- middle
+        } else {
+            high <- middle
+        }
+    }
+    { val line <-, val byte_column <- } := source_position(low, lines[low], offset)
+    result.line <- line
+    result.byte_column <- byte_column
+}
+
+# Acquire one immutable revision for both endpoints of [first, past).
+func locate_span(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt64,
+    start:SourcePosition in R, finish:SourcePosition in R) -> void ∀[const owner B, const owner R] {
+    assert first <= past
+    assert past <= input.size
+    const ref source = make SourceBytes(input.size, 0)
+    val count <- 1:UInt64
+    val i <- 0:UInt64
+    while (i < input.size) {
+        source[i] <- input[i]
+        if (source[i] == 10) { count <-:+ 1 }
+        i <-:+ 1
+    }
+
+    # The first start is zero. LF ends both LF and CRLF lines.
+    const ref lines = make SourceLines(count, 0)
+    val next <- 1:UInt64
+    i <- 0
+    while (i < source.size) {
+        if (source[i] == 10) {
+            lines[next] <- i + 1
+            next <-:+ 1
+        }
+        i <-:+ 1
+    }
+    locate_source_position(source, lines, first, start)
+    locate_source_position(source, lines, past, finish)
+}
+
+export func diagnostic_span(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt64)
+    -> { first_line:UInt64, first_column:UInt64, past_line:UInt64, past_column:UInt64 }
+    ∀[const owner B] {
+    const ref start = make SourcePosition { line <- 0, byte_column <- 0 }
+    const ref finish = make SourcePosition { line <- 0, byte_column <- 0 }
+    locate_span(input, first, past, start, finish)
+    return {
+        start.line -> first_line, start.byte_column -> first_column,
+        finish.line -> past_line, finish.byte_column -> past_column,
+    }
 }

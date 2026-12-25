@@ -122,8 +122,12 @@ private def vocabulary : Parser Vocabulary := do
     let some n := rank.text.toNat? | throw (rank.error "expected a decimal rank")
     let op ← operatorName
     let family ← match op.text with
-      | "+" => pure Arithmetic.add
-      | "-" => pure Arithmetic.sub
+      | "+" => pure Operator.add
+      | "-" => pure Operator.sub
+      | "/" => pure Operator.div
+      | "<" => pure Operator.lt
+      | "<=" => pure Operator.le
+      | "==" => pure Operator.eq
       | _ => throw (op.error "unsupported intrinsic operator")
     if ops.lookup op.text |>.isSome then throw (op.error "duplicate fixity")
     ops := (op.text, Infix.mk family n) :: ops
@@ -154,7 +158,16 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       let t ← pop
       unless t.isName || t.text.toNat?.isSome do
         throw (t.error "expected a name or decimal integer")
-      pure (Expr.atom t)
+      if t.text == "UInt8" && (← peek).text == "[" then
+        pure (Expr.bytes t (← commaList "[" "]" pop))
+      else if ← accept "[" then
+        let index ← expression ops 0
+        expect "]"
+        pure (Expr.index t index)
+      else if ← accept "." then
+        pure (Expr.field t (← name))
+      else
+        pure (Expr.atom t)
   repeat
     let t ← peek
     let some op := ops.lookup t.text | break
@@ -171,30 +184,14 @@ private def scalar : Parser Token := do
     throw ((← peek).error "seed supports only UInt64 here")
   return t
 
-private def functions (ops : Vocabulary) : Parser (List Function) := do
-  let mut fs := []
-  while !(← peek).text.isEmpty do
-    expect "export"
-    unless ← accept "func" do
-      throw ((← peek).error "seed supports only exported functions here")
-    let fn ← name
-    let params ← commaList "(" ")" scalar
-    expect "->"
-    let fields ← commaList "{" "}" scalar
-    if fields.isEmpty then throw (fn.error "expected a structural result")
-    expect "{"
-    expect "return"
-    let results ← commaList "{" "}" do
-      let e ← expression ops
-      expect "->"
-      return (e, ← name)
-    discard (accept ";")
-    expect "}"
-    fs := ⟨fn, params, fields, results⟩ :: fs
-  return fs.reverse
+private def checkDeclaration (inLoop : Bool) (t : Token) : Parser Unit := do
+  if inLoop then throw (t.error "declaration in an ordinary loop body")
 
-private def binding : Parser (Token × Token) := do
+private def binding (inLoop : Bool) : Parser (Token × Token) := do
+  let t ← peek
+  if t.text == "{" then throw (t.error "seed does not yet support explicit full scopes")
   expect "val"
+  checkDeclaration inLoop t
   let localName ← name
   expect "<-"
   if (← peek).isName then return (localName, ← name)
@@ -205,6 +202,151 @@ private def printSymbol : Parser Token := do
   let t ← pop
   unless t.text == "print" do throw (t.error "expected @print")
   return t
+
+private def parameter : Parser (Token × ParamType) := do
+  let n ← name
+  expect ":"
+  if ← accept "UInt64" then return (n, .number)
+  let readonly ← accept "const"
+  if ← accept "array" then
+    unless readonly do throw (n.error "seed needs readonly input bytes")
+    expect "["
+    expect "UInt8"
+    expect ","
+    expect "UInt64"
+    expect "]"
+    expect "in"
+    return (n, .bytes (← name))
+  let ty ← name
+  expect "in"
+  return (n, .borrow ty (← name) (!readonly))
+
+private def construct (ops : Vocabulary) : Parser Command := do
+  expect "ref"
+  let n ← name
+  expect "="
+  expect "make"
+  let ty ← name
+  if ← accept "(" then
+    let size ← expression ops
+    expect ","
+    let fill ← expression ops
+    expect ")"
+    return .makeArray n ty size fill
+  let fields ← commaList "{" "}" do
+    let field ← name
+    expect "<-"
+    return (field, ← expression ops)
+  return .makeRecord n ty fields
+
+private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
+    (inLoop : Bool := false) : Parser Command := do
+  let t ← peek
+  if t.text == "{" then
+    let bindings ← commaList "{" "}" (binding inLoop)
+    expect ":="
+    let fn ← name
+    return .receive bindings fn (← commaList "(" ")" (expression ops))
+  if ← accept "const" then
+    checkDeclaration inLoop t
+    return ← construct ops
+  if ← accept "val" then
+    checkDeclaration inLoop t
+    let n ← name
+    expect "<-"
+    let e ← expression ops
+    if let some lit := e.bareNumeral? then
+      expect ":"
+      expect "UInt64"
+      return .localVal n (.word lit)
+    return .localVal n e
+  if ← accept "assert" then return .check t (← expression ops)
+  if ← accept "while" then
+    expect "("
+    let test ← expression ops
+    expect ")"
+    return .loop test (← block true)
+  if ← accept "if" then
+    expect "("
+    let test ← expression ops
+    expect ")"
+    let yes ← block inLoop
+    let no ← if ← accept "else" then block inLoop else pure []
+    return .branch test yes no
+  let dest ← expression ops
+  if let .atom n := dest then
+    if (← peek).text == "(" then
+      return .invoke n (← commaList "(" ")" (expression ops))
+    if (← peek).text == "<-:+" then
+      let op ← pop
+      let some add := ops.lookup "+" | throw (op.error "addition is unavailable")
+      return .store dest (.binary op add.family dest (← expression ops))
+  expect "<-"
+  return .store dest (← expression ops)
+
+private partial def block (ops : Vocabulary) (inLoop : Bool) : Parser (List Command) := do
+  expect "{"
+  let mut body := []
+  while !(← accept "}") do
+    body := (← statement ops (block ops) inLoop) :: body
+    discard (accept ";")
+  return body.reverse
+
+private def function (ops : Vocabulary) : Parser Function := do
+  let fn ← name
+  let params ← commaList "(" ")" parameter
+  expect "->"
+  let fields ← if ← accept "void" then pure [] else do
+    let fields ← commaList "{" "}" scalar
+    if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
+    pure fields
+  let mut owners := []
+  if ← accept "∀" then
+    owners ← commaList "[" "]" do
+      expect "const"
+      expect "owner"
+      name
+  expect "{"
+  let mut body := []
+  while (← peek).text != "}" && (← peek).text != "return" do
+    body := (← statement ops (block ops)) :: body
+    discard (accept ";")
+  let mut results := []
+  unless fields.isEmpty do
+    expect "return"
+    results ← commaList "{" "}" do
+      let e ← expression ops
+      expect "->"
+      return (e, ← name)
+    discard (accept ";")
+  expect "}"
+  return ⟨fn, params, owners, fields, body.reverse, results⟩
+
+private def declaration (ops : Vocabulary) : Parser Item := do
+  if ← accept "func" then return .function (← function ops)
+  if ← accept "array" then
+    let n ← name
+    expect "["
+    expect "UInt64"
+    expect "]"
+    expect ":"
+    return .array n (← name)
+  if ← accept "type" then
+    let n ← name
+    expect "="
+    return .synonym n (← name)
+  if ← accept "data" then
+    let n ← name
+    return .record n (← commaList "{" "}" scalar)
+  throw ((← peek).error "unsupported seed declaration")
+
+private def declarations (ops : Vocabulary) : Parser (List Declaration) := do
+  let mut items := []
+  while !(← peek).text.isEmpty do
+    let published ← accept "export"
+    items := ⟨published, ← declaration ops⟩ :: items
+    discard (accept ";")
+  return items.reverse
 
 private def commands (ops : Vocabulary) : Parser (List Command) := do
   let mut hasPrint := false
@@ -224,11 +366,7 @@ private def commands (ops : Vocabulary) : Parser (List Command) := do
       expect ")"
       cmds := Command.print t arg :: cmds
     else
-      let bindings ← commaList "{" "}" binding
-      expect ":="
-      let fn ← name
-      let args ← commaList "(" ")" (expression ops)
-      cmds := Command.receive bindings fn args :: cmds
+      cmds := (← statement ops (block ops)) :: cmds
     discard (accept ";")
   return cmds.reverse
 
@@ -245,7 +383,7 @@ private def afterHeader (body : Vocabulary → Parser (List α)) (file : String)
 
 def entry := afterHeader commands
 
-def library := afterHeader functions
+def library := afterHeader declarations
 
 def catalog (file : String) (bytes : ByteArray) : Except String Vocabulary := do
   vocabulary.run' (← start file bytes)
