@@ -407,7 +407,7 @@ func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
     return !identifier(source, next)
 }
 
-func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, token:const Lexeme in L)
+func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
         # A field still needs its owner. Only a formal can end here.
@@ -428,6 +428,9 @@ func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, 
     # "X | from from F". Otherwise leave "from F" for the next clause.
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
+    # A bar can follow a first term named from. After the second
+    # slot it belongs to a new incoming clause with a missing term.
+    if (spells(source, next, "|")) return !first
     if (!term_name(source, next) || (action && owner_tail(source, next))) return false
     if (!spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
@@ -438,7 +441,7 @@ func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, 
 proc contract_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if ((first && spells(source, token, "|")) || missing_term(site, ceiling, source, token)) {
+    if ((first && spells(source, token, "|")) || missing_term(site, ceiling, first, source, token)) {
         issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "identifier")
         run.register_diagnostic(issue)
         return make ByteSpan { first <- token.first; past <- token.first }
