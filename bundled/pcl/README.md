@@ -26,7 +26,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../examples/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
 | `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
 | `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../examples/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
-| `pcl/Choice.cod` | [Choice.cod](Choice.cod) | `RuleReturn`, `ordered_result` and `resume_result` translate. Actual outward delivery still needs its result suppliers. |
+| `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [setting reader](../../examples/results/README.md) uses `RuleReturn` with `ordered_result` and `resume_result` through Parsing. |
 | `pcl`, `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
 | `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
 | `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../examples/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
@@ -34,6 +34,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [setting reader](../../examples/results/README.md) exercises `begin_result`, `combine_result` and `continue_result` through live Boolean and UInt64 returns, a restored grammar mark and a committed failure. |
 | `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
 | `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../examples/groups/README.md) replaces a leaf with its parent through the same slot. |
 | `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../examples/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
@@ -81,10 +82,6 @@ below still need translation and native client checks before the entry can
 publish the remaining contracts. Keep direct child selections available to
 their callers.
 
-- **Grammar selections.** The seed translates every [Parsing.cod](Parsing.cod)
-  body. Check `begin_result`, `combine_result` and
-  `continue_result` with actual outward delivery, typed result slots and
-  [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types.
 

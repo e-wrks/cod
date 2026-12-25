@@ -1,0 +1,117 @@
+"""Read a feature switch and an optional limit after '='."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ParseSession, ParseOutcome, ParseRun, fresh_run, GrammarMark, during, cut,
+    Diagnostic, Expectation, ExpectedItem, SourceBytes, SourceLines }
+using "pcl/Parsing.cod" { item, token, offset, end_line, combine_result, begin_result, continue_result }
+using "pcl/Choice.cod" RuleReturn
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+proc enabled(session:ParseSession in P) -> bool ∀[const owner P] {
+    session.state.visible <- 1:GrammarMark
+    token("on")
+    cut()
+    token("!")
+    return true
+}
+
+proc disabled(session:const ParseSession in P) -> bool ∀[const owner P] {
+    assert session.state.visible:UInt64 == 0 && offset() == 0
+    token("off")
+    return false
+}
+
+proc feature(session:ParseSession in P) -> bool ∀[const owner P] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- true }
+    combine_result(() => {
+        return {{
+            val value <- disabled(session)
+            pending.delivered <- true
+            value
+        }}
+    }, pending) {
+        return {{
+            val value <- enabled(session)
+            pending.delivered <- true
+            value
+        }}
+    }
+}
+
+proc limit() -> UInt64 {
+    const ref pending = make RuleReturn { delivered <- false; outward <- true }
+    combine_result(() => {
+        pending.delivered <- true
+        return 0:UInt64
+    }, pending) {
+        token("all")
+        pending.delivered <- true
+        return 18446744073709551615:UInt64
+    }
+}
+
+proc assignment() -> UInt64 {
+    val entry <- begin_result()
+    token("=")
+    const ref pending = make RuleReturn { delivered <- false; outward <- true }
+    continue_result(entry, pending) {
+        return {{
+            val value <- limit()
+            pending.delivered <- true
+            value
+        }}
+    }
+}
+
+proc check_hint(session:const ParseSession in P, value:UInt64) -> void ∀[const owner P] {
+    if (value == 0) {
+        assert session.hints.offset == offset()
+        case session.continuation of {
+            null -> { assert false };
+            ref hint:const ExpectedItem in P -> {
+                assert hint.kind == (Token:Expectation) && hint.bytes.size == 3
+                assert hint.bytes[0:UInt64] == 97 && hint.bytes[1:UInt64] == 108 && hint.bytes[2:UInt64] == 108
+                case hint.next of { null -> {}; _ -> { assert false } }
+            }
+        }
+    }
+}
+
+proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, expected:bool, amount:UInt64, committed:bool)
+    -> UInt64 ∀[owner P, const owner S] {
+    val done <- false
+    during(source, lines, session, issue) {{
+        item() {{
+            val flag <- feature(session)
+            assert !committed && flag == expected
+            assert session.outcome == (ConsumedSuccess:ParseOutcome)
+            val value <- assignment()
+            assert value == amount
+            assert session.outcome == (ConsumedSuccess:ParseOutcome)
+            check_hint(session, value)
+            end_line()
+            done <- true
+        }}
+    }}
+    assert session.cuts == 0
+    if (committed) {
+        assert !done && session.outcome == (ConsumedFailure:ParseOutcome)
+        assert session.state.visible:UInt64 == 0 && issue.offset == 2
+    } else {
+        assert done && session.outcome == (ConsumedSuccess:ParseOutcome)
+        assert session.state.offset == source.size
+    }
+    return session.state.offset
+}
+
+export proc setting(input:const array[UInt8, UInt64] in B, expected:bool, amount:UInt64,
+    committed:bool, width:UInt64) -> UInt64 ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    return read(run.session, run.issue, source, lines, expected, amount, committed)
+}

@@ -496,7 +496,8 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   let fields ← recordFields ops
   return .makeRecord n ty args owner fields
 
-private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
+private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
+    (statementCall := false) :
     Parser (List Actual) := do
   let callback := do
     let inputs ← commaList "(" ")" name
@@ -506,8 +507,9 @@ private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List
     if ← callbackAhead then callback
     else pure (.expression (← expression ops))
   if ← callbackAhead then return (← callback) :: args
+  if ← receiptAhead then return args
   let cursor ← get
-  if (← peek).text == "{" && cursor.tokens[cursor.next + 1]?.any (·.text == "{") then
+  if (← peek).text == "{" && (statementCall || cursor.tokens[cursor.next + 1]?.any (·.text == "{")) then
     return .callback [] (← block .observer) :: args
   return args
 
@@ -620,6 +622,23 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .localVal n e
   if ← accept "return" then
     let cursor ← get
+    if (← peek).text == "{" && cursor.tokens[cursor.next + 1]?.any (·.text == "{") then
+      expect "{"
+      expect "{"
+      let mut setup := []
+      repeat
+        let here ← get
+        if (← peek).isName && here.tokens[here.next + 1]?.any (·.text == "}") then break
+        let atSite ← peek
+        let cmd ← statement ops block .group
+        unless cmd matches .localVal .. | .store .. | .check .. do
+          throw (atSite.error "unsupported result block statement")
+        setup := cmd :: setup
+        discard (accept ";")
+      let result ← name
+      expect "}"
+      expect "}"
+      return .returnBlock t setup.reverse (.atom result)
     if (← peek).text == "make" && cursor.tokens[cursor.next + 1]?.any (·.text == "region") then
       expect "make"
       expect "region"
@@ -687,7 +706,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   let cursor ← get
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(") then
     let fn ← name
-    let args ← arguments ops block
+    let args ← arguments ops block true
     if ← accept ":" then
       expect "void"
       return .discardCall fn args
@@ -755,11 +774,6 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
   return body.reverse
 
 end
-
-private partial def delivers : Command → Bool
-  | .exit .. | .deliver .. | .returnView .. | .returnRegion .. | .returnNull .. => true
-  | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
-  | _ => false
 
 private def binders : Parser (List Token × List (Token × Bool)) := do
   expect "∀"
@@ -833,8 +847,6 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  if single.isSome && !body.head?.any delivers then
-    throw (fn.error "seed needs a final value return")
   return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
