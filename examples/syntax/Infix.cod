@@ -7,7 +7,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" parse_unit
 using "compiler/Syntax.cod" { Unit, Routine, Statement, Expression, ExpressionKind, Operation, Argument }
-using "pcl" { SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
+using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
     assert value.kind == (Binary:ExpressionKind)
@@ -109,10 +109,28 @@ func show(out:StringBuilder in D, text:const String in T, value:const Expression
                 out.append("]")
                 return
             }
-            if (kind == (Call:ExpressionKind)) {
-                assert value.first == child.first
+            if (kind == (Call:ExpressionKind) || kind == (Brackets:ExpressionKind) ||
+                kind == (Field:ExpressionKind) || kind == (Annotation:ExpressionKind)) {
+                assert value.first == child.first && child.past <= value.past
                 show(out, text, child)
-                out.append("(")
+                case value.label of {
+                    null -> { assert kind == (Call:ExpressionKind) || kind == (Brackets:ExpressionKind) };
+                    ref label:const ByteSpan in N -> {
+                        assert child.past <= label.first && label.past <= value.past
+                        if (kind == (Field:ExpressionKind)) { out.append(".") }
+                        else { assert kind == (Annotation:ExpressionKind) out.append(":") }
+                        out.append(utf8_slice(text, label.first, label.past))
+                        case value.arguments of {
+                            null -> { assert label.past == value.past return };
+                            _ -> { assert kind == (Annotation:ExpressionKind) }
+                        }
+                    }
+                }
+                if (kind == (Call:ExpressionKind)) { out.append("(") }
+                else {
+                    if (kind == (Annotation:ExpressionKind)) { out.append("<") }
+                    else { out.append("[") }
+                }
                 ptr cursor:const Argument in N = value.arguments
                 val more <- true
                 while (more) {
@@ -125,7 +143,11 @@ func show(out:StringBuilder in D, text:const String in T, value:const Expression
                         }
                     }
                 }
-                out.append(")")
+                if (kind == (Call:ExpressionKind)) { out.append(")") }
+                else {
+                    if (kind == (Annotation:ExpressionKind)) { out.append(">") }
+                    else { out.append("]") }
+                }
                 return
             }
             assert value.past == child.past

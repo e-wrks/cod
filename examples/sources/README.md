@@ -22,7 +22,7 @@ lake build
 )
 ```
 
-The program prints `437` and `2742` on separate lines.
+The program prints `437` and the byte count of [Syntax.cod](../../compiler/Syntax.cod) on separate lines.
 
 * The two exclamation marks in `a界!\r\n界🚀!` occupy [4,5) and [14,15).
   CR and LF remain at offsets 5 and 6. The second line begins at 7.

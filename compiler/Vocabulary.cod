@@ -41,12 +41,12 @@ func below(digits:const SourceBytes in N, boundary:UInt64) -> bool ∀[const own
     return true
 }
 
-export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref prefix_rank:UInt64 in R, ref call_rank:UInt64 in R)
+export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref prefix_rank:UInt64 in R, ref postfix_rank:UInt64 in R)
     -> ref const InfixTable in P ∀[const owner N, owner P, const owner R] {
     val count <- 0:UInt64
     val bytes <- 0:UInt64
     prefix_rank <- 0
-    call_rank <- 0
+    postfix_rank <- 0
     ptr cursor:const Binding in N = scope.first
     val more <- true
     while (more) {
@@ -55,7 +55,7 @@ export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref pre
             ref binding:const Binding in N -> {
                 count <- count + 1
                 if (below(binding.digits, 1800)) { prefix_rank <- prefix_rank + 1 }
-                if (below(binding.digits, 1900)) { call_rank <- call_rank + 1 }
+                if (below(binding.digits, 1900)) { postfix_rank <- postfix_rank + 1 }
                 bytes <- bytes + binding.spelling.size
                 cursor = binding.next
             }
