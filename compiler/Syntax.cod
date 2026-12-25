@@ -55,7 +55,7 @@ export data CaseArm {
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Installation, Loop, Iteration, Branch, Match, Deferred, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, Assertion, Installation, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
