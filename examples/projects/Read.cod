@@ -103,10 +103,10 @@ export proc storage(path:const String in T, expected:const String in E)
     check_declarations(tree.root, expected)
 }
 
-export proc builder_contract(types:const String in T, methods:const String in M)
-    -> void ∀[const owner T, const owner M] {
+export proc declarations_and_routines(path:const String in F, types:const String in T, methods:const String in M)
+    -> void ∀[const owner F, const owner T, const owner M] {
     own region tree:SyntaxTree <- new_tree(32)
-    try { read("types", "string/Builder.cod", tree.root) } catch (failure:const IOException) { assert false }
+    try { read("types", path, tree.root) } catch (failure:const IOException) { assert false }
     check_declarations(tree.root, types)
     results(tree.root, methods)
 }
