@@ -2,7 +2,7 @@ import Std
 
 namespace Seed
 
-/-- Keep the logical name relative to the defining source root. -/
+/-- Use the stable display spelling for diagnostics. Resolution keeps its own root-relative name. -/
 structure Site where
   file : String
   offset : Nat := 0
