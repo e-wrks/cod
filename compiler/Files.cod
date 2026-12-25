@@ -4,17 +4,27 @@ default {}
 using "std:exceptions" IOException
 using "std:text-storage" { utf8_byte, utf8_size }
 using "os/path/PathStorage.cod" PathBytes
-using "os/file/Input.cod" read_if_present
+using "os/file/Input.cod" { read_if_present, regular_file_present }
 using "pcl" { Diagnostic, DiagnosticBundle, ParseSession }
 using "./SourcePosition.cod" { SourceBytes, source_lines }
 using "./Formation.cod" { Sources, SourceRole }
 using "./Revision.cod" { Document, read_module }
 
 # Filesystem spelling is independent of the package-relative defining filename.
+func host_path(filename:const String in T) -> ref const PathBytes in B ∀[const owner T, owner B] {
+    const ref path = make PathBytes(utf8_size(filename), 0) in B
+    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(filename, i) }
+    return path
+}
+
+export proc file_present(filename:const String in T) -> bool throws IOException ∀[const owner T] {
+    const ref path = host_path(filename) where [here -> B]
+    return regular_file_present(path)
+}
+
 export proc read_bytes(filename:const String in T) -> ptr const SourceBytes in N
     throws IOException ∀[const owner T, owner N] {
-    const ref path = make PathBytes(utf8_size(filename), 0)
-    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(filename, i) }
+    const ref path = host_path(filename) where [here -> B]
     ptr source:const SourceBytes in N = read_if_present(path) where [N -> B]
     return source
 }

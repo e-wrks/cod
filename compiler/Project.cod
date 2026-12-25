@@ -2,14 +2,15 @@
 default {}
 
 using "std:exceptions" IOException
-using "std:text-storage" try_append_utf8_span
+using "cod/operators" (==)
+using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, ParseSession, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic }
-using "./Files.cod" read_bytes
+using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic }
+using "./Files.cod" { read_bytes, file_present }
 using "./Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" source_lines
-using "./Formation.cod" { Sources, SourceRole, note_project }
+using "./Formation.cod" { Sources, SourceRole, Demand, FileRequest, note_source, report_path }
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
@@ -17,19 +18,43 @@ func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     assert copied
 }
 
-# Only the normalized spelling crosses into the acquisition operation.
-# Complete each dependency in its own world before using its publication.
-proc request(name:const SourceBytes in K, root:const String in R,
-    sources:Sources in D, messages:StringBuilder in M) -> void throws IOException
-    ∀[const owner K, const owner R, owner D, owner M] {
-    const ref text = make StringBuilder()
-    append_path(text, name)
-    const ref path = make String(text)
-    own region child:SyntaxTree <- new_tree(32)
-    val ready <- load(root, path, child.root, sources, messages)
+func host_file(text:StringBuilder in F, root:const String in R, bundled:const String in B, path:const String in T, demand:Demand)
+    -> void ∀[owner F, const owner R, const owner B, const owner T] {
+    if (demand == (ReadProject:Demand)) { text.append(root) }
+    else { text.append(bundled) }
+    text.append("/")
+    text.append(path)
 }
 
-func shadows(rev:const Revision in N, path:const String in T, messages:StringBuilder in M)
+# Only the acquisition demand and normalized spelling cross this boundary.
+proc request(query:const FileRequest in K, root:const String in R, bundled:const String in B,
+    sources:Sources in D, messages:StringBuilder in M) -> void throws IOException
+    ∀[const owner K, const owner R, const owner B, owner D, owner M] {
+    const ref text = make StringBuilder()
+    append_path(text, query.path)
+    const ref path = make String(text)
+    if (query.demand == (ProbeBundled:Demand)) {
+        const ref joined = make StringBuilder()
+        host_file(joined, root, bundled, path, query.demand)
+        const ref filename = make String(joined)
+        val present <- file_present(filename)
+        note_source(sources, path, query.demand, present)
+        return
+    }
+    own region child:SyntaxTree <- new_tree(32)
+    val ready <- load(root, bundled, path, query.demand, child.root, sources, messages)
+}
+
+func installed_role(path:const String in T, catalog:const String in C)
+    -> SourceRole ∀[const owner T, const owner C] {
+    if (utf8_size(path) != utf8_size(catalog)) return BundledFile:SourceRole
+    for (i in 0:UInt64 .. utf8_size(path)) {
+        if (utf8_byte(path, i) != utf8_byte(catalog, i)) return BundledFile:SourceRole
+    }
+    return OperatorCatalog:SourceRole
+}
+
+func shadows(rev:const Revision in N, path:const String in T, role:SourceRole, messages:StringBuilder in M)
     -> void ∀[const owner N, const owner T, owner M] {
     ptr cursor:const Request in N = rev.syntax.selections
     val more <- true
@@ -40,7 +65,7 @@ func shadows(rev:const Revision in N, path:const String in T, messages:StringBui
                 case selection.shadow of {
                     null -> {};
                     ref name:const SourceBytes in N -> {
-                        messages.append(path)
+                        report_path(messages, path, role != (ProjectFile:SourceRole))
                         messages.append(": warning: project/")
                         append_path(messages, name)
                         messages.append(" shadows bundled/")
@@ -54,15 +79,18 @@ func shadows(rev:const Revision in N, path:const String in T, messages:StringBui
     }
 }
 
-proc analyze(source:const SourceBytes in N, dest:Document in N, run:ParseSession in P, issue:Diagnostic in P,
-    path:const String in T, role:SourceRole, root:const String in R, sources:Sources in D, messages:StringBuilder in M)
-    -> bool throws IOException ∀[owner N, owner P, const owner T, const owner R, owner D, owner M] {
+proc analyze(source:const SourceBytes in N, dest:Document in N,
+    path:const String in T, role:SourceRole, root:const String in R, bundled:const String in B,
+    sources:Sources in D, messages:StringBuilder in M)
+    -> bool throws IOException ∀[owner N, const owner T, const owner R, const owner B, owner D, owner M] {
+    own region run:ParseRun <- fresh_run(64)
     const ref lines = source_lines(source) where [N -> B]
-    const ref reports = read_module((name) => { request(name, root, sources, messages) },
-        dest, source, lines, run, issue, sources, path, role)
+    const ref reports = read_module((query) => { request(query, root, bundled, sources, messages) },
+        dest, source, lines, run.session, run.issue, sources, path, role)
     val rendered <- false
+    val installed <- role != (ProjectFile:SourceRole)
     reports.visit() (error) => {
-        messages.append(path)
+        report_path(messages, path, installed)
         messages.append(":")
         rendered <- render_diagnostic(messages, error, source, lines)
         assert rendered
@@ -70,65 +98,47 @@ proc analyze(source:const SourceBytes in N, dest:Document in N, run:ParseSession
     case dest.revision of {
         null -> { assert false };
         ref revision:const Revision in N -> {
-            shadows(revision, path, messages)
+            shadows(revision, path, role, messages)
             return parsed_cleanly(revision)
         }
     }
     return false
 }
 
-proc load(root:const String in R, path:const String in T, dest:Document in N,
-    sources:Sources in D, messages:StringBuilder in M)
-    -> bool throws IOException ∀[const owner R, const owner T, owner N, owner D, owner M] {
-    const ref text = make StringBuilder()
-    text.append(root)
-    text.append("/")
-    text.append(path)
-    const ref filename = make String(text)
+proc load(root:const String in R, bundled:const String in B, path:const String in T,
+    demand:Demand, dest:Document in N, sources:Sources in D, messages:StringBuilder in M)
+    -> bool throws IOException ∀[const owner R, const owner B, const owner T, owner N, owner D, owner M] {
+    const ref joined = make StringBuilder()
+    host_file(joined, root, bundled, path, demand)
+    const ref filename = make String(joined)
     ptr bytes:const SourceBytes in N = read_bytes(filename) where [N -> N]
-    own region run:ParseRun <- fresh_run(64)
     case bytes of {
         null -> {
-            note_project(sources, path, false)
+            note_source(sources, path, demand, false)
             return false
         };
         ref source:const SourceBytes in N -> {
-            note_project(sources, path, true)
-            return analyze(source, dest, run.session, run.issue, path, ProjectFile:SourceRole,
-                root, sources, messages)
+            note_source(sources, path, demand, true)
+            val role <- ProjectFile:SourceRole
+            if (demand == (ReadBundled:Demand)) {
+                role <- installed_role(path, "cod/operators/__modu__.cod")
+            }
+            return analyze(source, dest, path, role,
+                root, bundled, sources, messages)
         }
     }
 }
 
-proc catalog(filename:const String in F, dest:Document in N, root:const String in R,
-    sources:Sources in D, messages:StringBuilder in M)
-    -> bool throws IOException ∀[const owner F, owner N, const owner R, owner D, owner M] {
-    ptr bytes:const SourceBytes in N = read_bytes(filename) where [N -> N]
-    own region run:ParseRun <- fresh_run(64)
-    case bytes of {
-        null -> {
-            messages.append("missing operator catalog\n")
-            return false
-        };
-        ref source:const SourceBytes in N -> {
-            return analyze(source, dest, run.session, run.issue, "cod/operators/__modu__.cod",
-                OperatorCatalog:SourceRole, root, sources, messages)
-        }
-    }
-}
-
-# Use a fresh destination and acquisition set for each request. The driver
-# supplies the installed catalog separately from the project root.
-export proc read_project(root:const String in R, entry:const String in T, operators:const String in F,
+# Use a fresh destination and acquisition set for each request. Both roots
+# are supplied by the caller. Even the catalog is read only on demand.
+export proc read_project(root:const String in R, entry:const String in T, bundled:const String in B,
     dest:Document in N, messages:StringBuilder in M)
-    -> bool throws IOException ∀[const owner R, const owner T, const owner F, owner N, owner M] {
+    -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M] {
     const ref sources = make Sources { first = null }
-    own region builtins:SyntaxTree <- new_tree(32)
-    if (!catalog(operators, builtins.root, root, sources, messages)) return false
-    val clean <- load(root, entry, dest, sources, messages)
+    val clean <- load(root, bundled, entry, ReadProject:Demand, dest, sources, messages)
     case dest.revision of {
         null -> {
-            messages.append(entry)
+            report_path(messages, entry, false)
             messages.append(": missing entry\n")
         };
         _ -> {}

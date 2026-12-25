@@ -40,6 +40,11 @@ received. Interrupted reads retry. Early EOF, an extra byte or a changed
 length at completion fails the request. Concurrent changes can escape these
 checks. This operation provides no atomic snapshot.
 
+[regular_file_present](../../bundled/os/file/Input.cod) opens the same kind of
+file, checks its size and finishes the handle. It reads no content. Only
+absence yields false. [Project lookup](../projects/README.md) uses this
+operation for a shadow warning. A later read can see a changed file.
+
 The caller chooses the backing for [FileBytes](../../bundled/os/file/Storage.cod).
 The reader allocates once after measuring the opened file, lends the writable
 range for a synchronous read, then finishes the file before returning a

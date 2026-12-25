@@ -7,8 +7,10 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName }
 
-# Only the separately supplied operator catalog contributes intrinsic fixities.
-export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
+# Only the operator catalog contributes intrinsic fixities.
+export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog }
+export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
+export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
 # Vocabulary consumes only the operator rows. A type has no rank.
 export data Operator {
@@ -41,11 +43,11 @@ func bindings() -> ref Bindings in B ∀[owner B] {
     return scope
 }
 
-enum Availability:UInt8 { Absent, Reading, Complete }
+enum Availability:UInt8 { Absent, Present, Reading, Complete }
 
 data Publication {
     state:Availability,
-    catalog:bool, const ref path:const SourceBytes, ptr entries:const Bindings,
+    package:Package, const ref path:const SourceBytes, ptr entries:const Bindings,
     ptr next:Publication,
 }
 
@@ -153,16 +155,32 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
     dest.first = item
 }
 
-# Once the file call completes, record absence or mark this project file
-# active before visiting any of its own requests.
-export func note_project(sources:Sources in D, path:const String in T, present:bool)
+func file_package(role:SourceRole) -> Package {
+    if (role == (ProjectFile:SourceRole)) return Project:Package
+    return Bundled:Package
+}
+
+# A successful presence check justifies a warning. A later relative
+# selection still needs one full read before the file can supply names.
+export func note_source(sources:Sources in D, path:const String in T, demand:Demand, present:bool)
     -> void ∀[owner D, const owner T] {
     const ref filename = text_bytes(path) where [D -> W]
-    ptr prior:Publication in D = find(sources, filename, false)
-    case prior of { null -> {}; _ -> { assert false } }
+    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    val state <- Absent:Availability
+    if (present) {
+        state <- if (demand == (ProbeBundled:Demand)) { Present:Availability } else { Reading:Availability }
+    }
+    ptr prior:Publication in D = find(sources, filename, package)
+    case prior of {
+        null -> {};
+        ref earlier:Publication in D -> {
+            assert earlier.state == (Present:Availability) && demand == (ReadBundled:Demand)
+            earlier.state <- state
+            return
+        }
+    }
     const ref file = make Publication in D {
-        state <- if (present) { Reading:Availability } else { Absent:Availability }
-        catalog <- false; path = filename; entries = null; next = sources.first
+        state <- state; package <- package; path = filename; entries = null; next = sources.first
     }
     sources.first = file
 }
@@ -173,19 +191,19 @@ export func record_source(sources:Sources in D, path:const String in T, role:Sou
     scope:const Bindings in W, clean:bool)
     -> void ∀[owner D, const owner T, const owner W] {
     const ref filename = text_bytes(path) where [D -> W]
-    val catalog <- role == (OperatorCatalog:SourceRole)
+    val package <- file_package(role)
     ptr visible:const Bindings in D = null
     if (clean) {
         const ref entries = bindings() where [D -> B]
         publish(entries, scope)
         visible = entries
     }
-    ptr prior:Publication in D = find(sources, filename, catalog)
+    ptr prior:Publication in D = find(sources, filename, package)
     case prior of {
         null -> {
             const ref file = make Publication in D {
                 state <- Complete:Availability
-                catalog <- catalog; path = filename; entries = visible; next = sources.first
+                package <- package; path = filename; entries = visible; next = sources.first
             }
             sources.first = file
         };
@@ -221,9 +239,25 @@ func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[ow
     assert ok
 }
 
+# Reserve the two display prefixes even when the project itself contains
+# bundled/ or project/. Neither the lookup path nor the defining key changes.
+func append_filename(out:StringBuilder in O, path:const SourceBytes in T, package:Package)
+    -> void ∀[owner O, const owner T] {
+    if (package == (Bundled:Package)) { out.append("bundled/") }
+    if (package == (Project:Package) && (starts_with(path, 0, path.size, "bundled/") ||
+        starts_with(path, 0, path.size, "project/"))) { out.append("project/") }
+    append(out, path)
+}
+
+export func report_path(out:StringBuilder in O, path:const String in T, installed:bool)
+    -> void ∀[owner O, const owner T] {
+    const ref name = text_bytes(path) where [here -> W]
+    val package <- if (installed) { Bundled:Package } else { Project:Package }
+    append_filename(out, name, package)
+}
+
 func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[owner O, const owner W] {
-    if (family.package == (Bundled:Package)) { out.append("bundled/") }
-    append(out, family.filename)
+    append_filename(out, family.filename, family.package)
     case family.fixity of {
         null -> { out.append(" ") append(out, family.original) };
         _ -> { out.append(" (") append(out, family.original) out.append(")") }
@@ -361,7 +395,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     run.register_diagnostic(issue)
 }
 
-func find(sources:Sources in D, path:const SourceBytes in L, catalog:bool)
+func find(sources:Sources in D, path:const SourceBytes in L, package:Package)
     -> ptr Publication in D ∀[const owner D, const owner L] {
     ptr cursor:Publication in D = sources.first
     val more <- true
@@ -369,7 +403,7 @@ func find(sources:Sources in D, path:const SourceBytes in L, catalog:bool)
         case cursor of {
             null -> { more <- false };
             ref item:Publication in D -> {
-                if (item.catalog == catalog && same(item.path, path)) return item
+                if (item.package == package && same(item.path, path)) return item
                 cursor = item.next
             }
         }
@@ -462,8 +496,31 @@ func starts_with(source:const SourceBytes in I, first:UInt64, past:UInt64, text:
     return true
 }
 
-func select_source(here request_file(ref path:const SourceBytes in N) -> void,
-    sources:Sources in D, scope:Bindings in N, file:const SourceBytes in N,
+func obtain(here request_file(ref query:const FileRequest in N) -> void, sources:Sources in D,
+    query:FileRequest in N, demand:Demand) -> ptr const Publication in D ∀[const owner D, owner N] {
+    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    ptr known:const Publication in D = find(sources, query.path, package)
+    case known of {
+        null -> {};
+        ref item:const Publication in D -> {
+            if (item.state == (Absent:Availability)) return null in D
+            if (item.state != (Present:Availability) || demand == (ProbeBundled:Demand)) return item
+        }
+    }
+    query.demand <- demand
+    request_file(query)
+    known = find(sources, query.path, package)
+    case known of {
+        null -> {};
+        ref item:const Publication in D -> {
+            if (item.state != (Absent:Availability)) return item
+        }
+    }
+    return null in D
+}
+
+func select_source(here request_file(ref query:const FileRequest in N) -> void,
+    sources:Sources in D, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     val first <- request.path.first
@@ -477,38 +534,31 @@ func select_source(here request_file(ref path:const SourceBytes in N) -> void,
     if (path_text(out, file, source, first, past, relative)) {
         const ref path = make String(out)
         const ref bytes = text_bytes(path) where [N -> W]
-        ptr candidate:const Publication in D = find(sources, bytes, false)
-        case candidate of {
-            null -> {
-                request_file(bytes)
-                candidate = find(sources, bytes, false)
-            };
-            _ -> {}
-        }
-        case candidate of {
-            null -> {};
-            ref project:const Publication in D -> {
-                if (project.state == (Reading:Availability)) {
-                    issue.custom_failure(first, "cyclic module selection is not yet supported")
-                    issue.unexpected_at(source, first, past - first)
-                    run.register_diagnostic(issue)
-                    return
-                }
-                if (project.state == (Absent:Availability)) { candidate = null }
-            }
-        }
-        if (!relative) {
-            ptr bundled:const Publication in D = find(sources, bytes, true)
-            case candidate of {
-                null -> { candidate = bundled };
-                _ -> {
-                    case bundled of { null -> {}; _ -> { request.shadow = bytes } }
+        const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
+        ptr candidate:const Publication in D = null
+        if (relative && package == (Bundled:Package)) {
+            candidate = obtain(request_file, sources, query, ReadBundled:Demand)
+        } else {
+            candidate = obtain(request_file, sources, query, ReadProject:Demand)
+            if (!relative) {
+                case candidate of {
+                    null -> { candidate = obtain(request_file, sources, query, ReadBundled:Demand) };
+                    _ -> {
+                        ptr other:const Publication in D = obtain(request_file, sources, query, ProbeBundled:Demand)
+                        case other of { null -> {}; _ -> { request.shadow = bytes } }
+                    }
                 }
             }
         }
         case candidate of {
             null -> {};
             ref item:const Publication in D -> {
+                if (item.state == (Reading:Availability)) {
+                    issue.custom_failure(first, "cyclic module selection is not yet supported")
+                    issue.unexpected_at(source, first, past - first)
+                    run.register_diagnostic(issue)
+                    return
+                }
                 case item.entries of {
                     null -> {
                         issue.expected_failure(source, first, past - first, Label:Expectation, "usable module")
@@ -526,7 +576,7 @@ func select_source(here request_file(ref path:const SourceBytes in N) -> void,
     run.register_diagnostic(issue)
 }
 
-func declare(scope:Bindings in W, file:const SourceBytes in W, package:Package, unit:const Unit in N,
+func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, unit:const Unit in N,
     source:const SourceBytes in I, decl:const InfixDeclaration in N, run:ParseSession in P,
     issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- decl.spelling.first
@@ -541,7 +591,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, package:Package, 
         }
     }
     const ref spelling = copy(scope, source, first, past)
-    val found <- package == (Bundled:Package)
+    val found <- role == (OperatorCatalog:SourceRole)
     val exported <- found
     ptr cursor:const Routine in N = unit.first
     val more <- true
@@ -567,7 +617,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, package:Package, 
     const ref digits = copy(scope, source, start, decl.digits.past)
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        spelling = spelling; original = spelling; filename = file; package <- package
+        spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; fixity = row; constructors = null
         published <- exported; extend <- true; next = scope.first
     }
@@ -770,11 +820,11 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
     }
 }
 
-export func form(here request_file(ref path:const SourceBytes in N) -> void,
+export func form(here request_file(ref query:const FileRequest in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const Bindings in N ∀[const owner D, const owner T, owner N, const owner I, owner P] {
-    val package <- if (role == (OperatorCatalog:SourceRole)) { Bundled:Package } else { Project:Package }
+    val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
     const ref file = text_bytes(path) where [N -> W]
     ptr cursor:const InfixDeclaration in N = unit.fixities
@@ -783,7 +833,7 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
         case cursor of {
             null -> { more <- false };
             ref decl:const InfixDeclaration in N -> {
-                declare(scope, file, package, unit, source, decl, run, issue)
+                declare(scope, file, role, unit, source, decl, run, issue)
                 cursor = decl.next
             }
         }
@@ -837,7 +887,7 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
         case request of {
             null -> { more <- false };
             ref select:Request in N -> {
-                select_source(request_file, sources, scope, file, source, select, run, issue)
+                select_source(request_file, sources, scope, file, package, source, select, run, issue)
                 request = select.next
             }
         }

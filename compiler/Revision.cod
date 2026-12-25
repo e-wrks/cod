@@ -6,7 +6,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" Unit
 using "./Parser.cod" { new_unit, parse_unit, parse_source }
-using "./Formation.cod" { Sources, SourceRole, record_source }
+using "./Formation.cod" { Sources, SourceRole, FileRequest, record_source }
 
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
@@ -41,7 +41,7 @@ func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes i
 
 # One fresh tree per resolved package-relative filename and source role.
 # Ask for unresolved dependencies while the private collection stays live.
-export proc read_module(here request_file(ref path:const SourceBytes in N) -> void,
+export proc read_module(here request_file(ref query:const FileRequest in N) -> void,
     dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {

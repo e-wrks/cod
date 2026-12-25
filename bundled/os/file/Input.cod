@@ -17,6 +17,18 @@ proc "C" input_read_exact(handle file:InputFile in H, bytes:FileBytes in D)
 proc "C" input_finish(handle file:InputFile in H)
     -> void throws IOException ∀[const owner H];
 
+# Check that an ordinary candidate opens as a sized regular file. No bytes
+# are read. Completion checks the observed size and closes this handle.
+export proc regular_file_present(path:const PathBytes in T)
+    -> bool throws IOException ∀[const owner T] {
+    own handle file:InputFile <- make own handle InputFile()
+    val present <- input_open(file, path)
+    if (!present) return false
+    val size <- input_size(file)
+    input_finish(file)
+    return true
+}
+
 # The path excludes any native terminator. Only an absent candidate yields null.
 export proc read_if_present(path:const PathBytes in T)
     -> ptr const FileBytes in B throws IOException ∀[const owner T, owner B] {
