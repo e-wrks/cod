@@ -47,10 +47,29 @@ parse run for each input. Visit the ordered bundle before releasing the run.
 The observer reads each of the damaged and repaired trees after releasing
 the other, using both 32- and 64-bit region backings.
 
+## Preserve argument order and explicit grouping
+
+The [call observer](Calls.cod) checks the names and type spans in the first
+routine, both pairs of parentheses and the three positional arguments in
+the second. It prints `62`, the byte offset of the enclosed `b`.
+
+```cod
+func score(a:UInt64, b:UInt64, c:UInt64) -> UInt64 { return ((b)) }
+proc test() -> UInt64 { return score(2, 3, 4) }
+```
+
+The reader handles a nested expression before looking for the next comma.
+An empty interior parameter or argument stops at the second comma. A missing
+outer parenthesis stops at the closing brace. None publishes a closed routine.
+See CoD v0.8.5 [call matching](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md)
+and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
+
 ## Current scope
 
-This first path accepts a sequence of parameterless `func` and `proc` bodies
-with named results, `val` initializers and returns of names or decimal digits.
+This first path accepts a sequence of `func` and `proc` bodies with named
+parameter and result types. Initializers and returns can use names, decimal
+digits, explicit groups and positional calls.
+A trailing comma in either list currently gets a located unsupported finding.
 Only an explicitly terminated missing initializer recovers. Other unsupported
-forms stop with a located finding. General literals, parameter lists, grouping
+forms stop with a located finding. General literals, labeled arguments, grouping
 under a module vocabulary, file input and command delivery remain ahead.

@@ -129,7 +129,7 @@ for build in first second; do
     run_case "$build-actions" "$actions"
     printf '%s\n' 5 4 4 2 0 > "$work/expected"
     run_case "$build-rules" "$rules"
-    printf '%s\n' 76 77 78 > "$work/expected"
+    printf '%s\n' 76 77 78 62 > "$work/expected"
     run_case "$build-syntax" "$syntax"
 done
 cmp "$work/first.c" "$work/second.c"

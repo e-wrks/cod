@@ -1,0 +1,111 @@
+"""Read score and its caller from a single retained revision."""
+default {}
+
+using "cod/operators" { (+), (-), (*), (==) }
+using "pcl" { ParseRun, fresh_run, DiagnosticBundle, SourceBytes }
+using "compiler/Revision.cod" { Document, Revision, read_revision, parsed_cleanly }
+using "compiler/Syntax.cod" { Unit, Routine, Statement, Parameter, Argument, Expression, ExpressionKind }
+
+func grouped(expr:const Expression in N, depth:UInt64) -> UInt64 ∀[const owner N] {
+    assert expr.first == 62 - depth && expr.past == 63 + depth
+    if (depth == 0) {
+        assert expr.kind == (Name:ExpressionKind)
+        return expr.first
+    }
+    assert expr.kind == (Group:ExpressionKind)
+    case expr.child of {
+        null -> { assert false };
+        ref child:const Expression in N -> { return grouped(child, depth - 1) }
+    }
+    return 0:UInt64
+}
+
+func parameters(score:const Routine in N, source:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    ptr current:const Parameter in N = score.parameters
+    for (i in 0:UInt64 .. 3:UInt64) {
+        case current of {
+            null -> { assert false };
+            ref p:const Parameter in N -> {
+                assert p.name.first == 11 + i * 10 && p.name.past == p.name.first + 1
+                assert p.type_name.first == p.name.first + 2 && p.type_name.past == p.name.first + 8
+                assert source[p.name.first]:UInt64 == 97 + i
+                current = p.next
+            }
+        }
+    }
+    case current of { null -> {}; _ -> { assert false } }
+}
+
+func argument(expr:const Expression in N, source:const SourceBytes in N, i:UInt64)
+    -> void ∀[const owner N] {
+    assert expr.kind == (Integer:ExpressionKind) && expr.first == 105 + i * 3
+    assert expr.past == expr.first + 1 && source[expr.first]:UInt64 == 50 + i
+}
+
+func application(expr:const Expression in N, source:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    assert expr.kind == (Call:ExpressionKind) && expr.first == 99 && expr.past == 113
+    case expr.child of {
+        null -> { assert false };
+        ref callee:const Expression in N -> {
+            assert callee.kind == (Name:ExpressionKind) && callee.first == 99 && callee.past == 104
+        }
+    }
+    ptr current:const Argument in N = expr.arguments
+    for (i in 0:UInt64 .. 3:UInt64) {
+        case current of {
+            null -> { assert false };
+            ref arg:const Argument in N -> {
+                argument(arg.value, source, i)
+                current = arg.next
+            }
+        }
+    }
+    case current of { null -> {}; _ -> { assert false } }
+}
+
+func inspect(unit:const Unit in N, source:const SourceBytes in N) -> UInt64 ∀[const owner N] {
+    val position <- 0:UInt64
+    case unit.first of {
+        null -> { assert false };
+        ref score:const Routine in N -> {
+            assert !score.procedure
+            parameters(score, source)
+            case score.body of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { position <- grouped(stmt.value, 2) }
+            }
+        }
+    }
+    case unit.last of {
+        null -> { assert false };
+        ref test:const Routine in N -> {
+            assert test.procedure
+            case test.body of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { application(stmt.value, source) }
+            }
+        }
+    }
+    return position
+}
+
+func observe(doc:const Document in N) -> UInt64 ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev)
+            return inspect(rev.syntax, rev.source)
+        }
+    }
+    return 0:UInt64
+}
+
+export proc score_call(input:const array[UInt8, UInt64] in B) -> UInt64 ∀[const owner B] {
+    const ref dest = make Document { revision = null }
+    own region run:ParseRun <- fresh_run(32)
+    const ref findings = read_revision(input, dest, run.session, run.issue)
+    assert findings.size == 0
+    return observe(dest)
+}
