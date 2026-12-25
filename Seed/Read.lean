@@ -328,7 +328,11 @@ private def construct (ops : Vocabulary) : Parser Command := do
   expect "ref"
   let n ← name
   expect "="
-  expect "make"
+  unless ← accept "make" do
+    let base ← name
+    expect "."
+    let method ← name
+    return .receiveRef n base method (← commaList "(" ")" (expression ops))
   let ty ← name
   if ← accept "(" then
     let size ← expression ops
@@ -336,11 +340,12 @@ private def construct (ops : Vocabulary) : Parser Command := do
     let fill ← expression ops
     expect ")"
     return .makeArray n ty size fill
+  let owner ← if ← accept "in" then pure (some (← name)) else pure none
   let fields ← initializerFields do
     if ← accept "=" then return Initializer.bind (← expression ops)
     expect "<-"
     return Initializer.transfer (← expression ops)
-  return .makeRecord n ty fields
+  return .makeRecord n ty owner fields
 
 private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
     (inLoop : Bool := false) : Parser Command := do
@@ -406,6 +411,14 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     return .branch test yes no
   let grouped ← accept "("
   let dest ← expression ops
+  if let .field base label := dest then
+    if ← accept "=" then
+      let rhs ← expression ops
+      if grouped then
+        expect ")"
+        expect ":"
+        expect "void"
+      return .rebind base label rhs
   if grouped && (← peek).text == "<-" then
     discard pop
     let rhs ← expression ops
@@ -432,10 +445,27 @@ private partial def block (ops : Vocabulary) (inLoop : Bool) : Parser (List Comm
   return body.reverse
 
 private def function (ops : Vocabulary) : Parser Function := do
+  let receiver ← if ← accept "(" then do
+      let readonly ← accept "const"
+      let ty ← name
+      expect "in"
+      let owner ← name
+      expect ")"
+      expect "."
+      pure (some (ty, owner, readonly))
+    else pure none
   let fn ← name
-  let params ← commaList "(" ")" parameter
+  let mut params ← commaList "(" ")" parameter
+  if let some (ty, owner, readonly) := receiver then
+    params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly)) :: params
   expect "->"
-  let single ← if (← accept "val") || ["bool", "UInt64"].contains (← peek).text then
+  let byRef ← accept "ref"
+  if byRef then expect "const"
+  let single ← if byRef || (← accept "val") || ["bool", "UInt64"].contains (← peek).text then
+      pure (some (← name))
+    else pure none
+  let resultOwner ← if byRef then do
+      expect "in"
       pure (some (← name))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
@@ -445,9 +475,9 @@ private def function (ops : Vocabulary) : Parser Function := do
   let mut owners := []
   if ← accept "∀" then
     owners ← commaList "[" "]" do
-      expect "const"
+      let readonly ← accept "const"
       expect "owner"
-      name
+      return (← name, !readonly)
   expect "{"
   let mut body := []
   while (← peek).text != "}" && (fields.isEmpty || (← peek).text != "return") do
@@ -464,7 +494,7 @@ private def function (ops : Vocabulary) : Parser Function := do
   expect "}"
   if single.isSome && !(body.head? matches some (.deliver ..)) then
     throw (fn.error "seed needs a final value return")
-  return ⟨fn, params, owners, fields, single, body.reverse, results⟩
+  return ⟨fn, params, receiver.map (·.1), owners, resultOwner, fields, single, body.reverse, results⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if ← accept "func" then return .function (← function ops)

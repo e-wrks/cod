@@ -1,0 +1,12 @@
+using "./Save.cod" findings
+symbol from "std:io" @print
+
+# Token 界, then the custom text "name".
+{ val first <-, val past <-, val tokens <-, val second <-, val size <-, val current <- } :=
+    findings(UInt8[231, 149, 140], UInt8[110, 97, 109, 101])
+behave @print(first)
+behave @print(past)
+behave @print(tokens)
+behave @print(second)
+behave @print(size)
+behave @print(current)

@@ -22,7 +22,7 @@ func token_bytes(item:const ExpectedItem in P) -> UInt64 ∀[const owner P] {
     return size
 }
 
-func retained(issue:const Diagnostic in P) -> UInt64 ∀[const owner P] {
+export func retained(issue:const Diagnostic in P) -> UInt64 ∀[const owner P] {
     case issue.expected of {
         null -> {};
         ref first:const ExpectedItem in P -> { return token_bytes(first) }

@@ -84,14 +84,20 @@ inductive Formal where
   | predicate
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
+inductive Single where
+  | bits (kind : ValueType)
+  | borrow (layout : Layout) (owner : String)
+
 structure Signature where
   link : Link
   params : List Formal
   fields : List String
-  single : Option ValueType
+  single : Option Single
+  /-- Allocating owner binders and the arguments that supply their backing. -/
+  allocators : List (String × Nat)
 
 inductive Fact where
-  | type (layout : Layout)
+  | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
   | decodeUtf8 | utf8Byte
   | function (signature : Signature)
@@ -156,6 +162,11 @@ structure Place where
   base : Loan
   offset : Operand
 
+inductive Backing where
+  | here
+  | parameter (index : Nat)
+  deriving Inhabited
+
 inductive Step where
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
@@ -166,13 +177,14 @@ inductive Step where
   | apply (id : Nat) (target : Predicate) (arg : Value)
   | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
   | deliver (value : Value)
+  | deliverRef (loan : Loan)
   | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)
   | localVal (id : Nat) (init : Value)
   | readSlot (id : Nat) (kind : ValueType) (target : Slot)
   | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
   | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
-  | record (id : Nat) (site : Site) (size : Nat)
+  | record (id : Nat) (site : Site) (backing : Backing) (size : Nat)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
   | readEdge (id : Nat) (base : Loan) (offset : Nat)

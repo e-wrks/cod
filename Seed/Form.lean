@@ -19,7 +19,11 @@ private def withWorld (bindings : Bindings)
     (use : ∀ {X : Type}, View X → Except String α) : Build σ α := do
   let rows := bindings.toArray
   let find := fun name => rows.findFinIdx? (fun row => row.1 == name)
-  ofExcept (use (X := Fin rows.size) ⟨find, fun i => rows[i].2⟩)
+  let receiver := fun ty => rows.findFinIdx? fun row =>
+    match row.2 with
+    | .type other _ => other.sameType ty
+    | _ => false
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, fun i => rows[i].2⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
@@ -28,7 +32,7 @@ private def unique (names : List Token) : Except String Unit := do
     seen := t.text :: seen
 
 private def layout (types : Bindings) (name : Token) : Except String Layout := do
-  let some (.type ty) := types.lookup name.text | throw (name.error "expected a declared type")
+  let some (.type ty _) := types.lookup name.text | throw (name.error "expected a declared type")
   return ty
 
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
@@ -83,8 +87,26 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
     offset := offset + kind.width
   return .record id placed.reverse (align offset alignment)
 
+/-- Check authority per declared role before any caller can identify two owners.
+    The argument carrying the backing may itself be readonly. -/
+private def allocationInputs (fn : Function) (params : List Formal) :
+    Except String (List (String × Nat)) := do
+  let mut inputs := []
+  for (o, canAllocate) in fn.owners do
+    unless canAllocate do continue
+    let writable := params.any fun
+      | .borrow _ binder true | .wordSlot binder => binder == o.text
+      | _ => false
+    unless writable || fn.resultOwner.any (·.text == o.text) do
+      throw (o.error "allocating owner needs a writable input or a reference result")
+    let some i := params.findIdx? (fun p => match p with
+      | .borrow _ binder _ => binder == o.text
+      | _ => false) | throw (o.error "seed needs a parameter supplying this backing")
+    inputs := (o.text, i) :: inputs
+  return inputs
+
 private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List Declaration) :
-    Build σ (Bindings × Bindings × List Function × List SumShape) := do
+    Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
   let mut types := selected
   let mut publish : List Token := []
   let mut sums := []
@@ -96,7 +118,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
         publish := name :: publish
         continue
       | .function fn =>
-        if d.published then publish := fn.name :: publish
+        if fn.receiver.isSome then
+          unless d.published do throw (fn.name.error "seed expects a public method")
+        else if d.published then publish := fn.name :: publish
         functions := fn :: functions
         continue
       | .array name element => do
@@ -134,42 +158,62 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
         synonyms := (name, target) :: synonyms
         continue
     if (types.lookup n.text).isSome then throw (n.error "duplicate type")
-    types := (n.text, .type ty) :: types
+    types := (n.text, .type ty []) :: types
     if d.published then publish := n :: publish
 
   -- A direct synonym can precede the declaration it names.
   let nominals := types
   for (name, target) in synonyms do
     if (types.lookup name.text).isSome then throw (name.error "duplicate type")
-    let fact := Fact.type (← ofExcept (layout nominals target))
+    let some (fact@(.type ..)) := nominals.lookup target.text
+      | throw (target.error "expected a declared type")
     types := (name.text, fact) :: types
 
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
+  let mut definitions := []
   for fn in functions do
-    if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
+    let owners := fn.owners.map Prod.fst
     ofExcept (unique (fn.params.map Prod.fst))
-    ofExcept (unique fn.owners)
+    ofExcept (unique owners)
     ofExcept (unique fn.fields)
-    let params ← ofExcept (fn.params.mapM fun p => formal types fn.owners p.2)
+    let params ← ofExcept (fn.params.mapM fun p => formal types owners p.2)
+    let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun t => do
-      if t.text == "UInt64" then return .word
-      if t.text == "bool" then return .boolean
+      if let some o := fn.resultOwner then
+        unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
+        return Single.borrow (← layout types t) o.text
+      if t.text == "UInt64" then return .bits .word
+      if t.text == "bool" then return .bits .boolean
       let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
-      return ValueType.sum shape.link)
-    let fact := Fact.function ⟨← fresh next, params, fn.fields.map (·.text), single⟩
-    bindings := (fn.name.text, fact) :: bindings
+      return .bits (.sum shape.link))
+    let sig := Signature.mk (← fresh next) params (fn.fields.map (·.text)) single allocators
+    definitions := (fn, sig) :: definitions
+    if let some receiver := fn.receiver then
+      let ty ← ofExcept (layout types receiver)
+      if selected.any (fun row => match row.2 with
+          | .type other _ => other.sameType ty
+          | _ => false) then throw (receiver.error "seed does not yet extend selected types")
+      bindings ← ofExcept (bindings.mapM fun (key, fact) => do
+        if let .type other methods := fact then
+          if other.sameType ty then
+            if (methods.lookup fn.name.text).isSome then throw (fn.name.error "duplicate method")
+            return (key, .type other ((fn.name.text, sig) :: methods))
+        return (key, fact))
+    else
+      if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
+      bindings := (fn.name.text, .function sig) :: bindings
 
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     exports := (name.text, fact) :: exports
-  return (bindings, exports, functions.reverse, sums.reverse)
+  return (bindings, exports, definitions, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
   | .function f, .function g => f.link == g.link
-  | .type t, .type u => t.sameType u
+  | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte => true
   | _, _ => false
@@ -194,7 +238,7 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String B
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
       visible ← incorporate visible t fact
       for member in item.members do
-        let .type (.sum shape) := fact | throw (t.error "expected a sum type")
+        let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
         let some tag := shape.variants.findIdx? (·.name == member.text)
           | throw (member.error "unknown constructor")
         visible ← incorporate visible member (.constructor shape tag)
@@ -211,7 +255,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     let (bindings, published, functions, shapes) ← collect next selected lib.declarations
     sums := sums ++ shapes
     publications := publications.push published
-    let bodies ← withWorld bindings fun view => functions.mapM (Select.definition view)
+    let bodies ← withWorld bindings fun view => functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
   let visible ← ofExcept (merge publications uses)
   let entry ← withWorld visible fun view => Select.entry view cmds

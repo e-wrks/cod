@@ -35,6 +35,7 @@ unicode=examples/unicode/__main__.cod
 lines=examples/lines/__main__.cod
 state=examples/state/__main__.cod
 expectations=examples/expectations/__main__.cod
+snapshots=examples/snapshots/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -59,11 +60,20 @@ for build in first second; do
     run_case "$build-state" "$state"
     echo 7 > "$work/expected"
     run_case "$build-expectations" "$expectations"
+    printf '%s\n' 1 5 3 9 4 12 > "$work/expected"
+    run_case "$build-snapshots" "$snapshots"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Later writes to the working header leave both saved findings intact.
+save=examples/snapshots/Save.cod
+sed 's/issue.offset <- 12/issue.offset <- 16/;s/issue.unexpected_past <- 12/issue.unexpected_past <- 16/' "$save" > "$work/$save"
+printf '%s\n' 1 5 3 9 4 16 > "$work/expected"
+run_case changed_issue "$snapshots"
+cp "$save" "$work/$save"
 
 # A label contributes no token bytes. An empty list contributes nothing.
 report=examples/expectations/Report.cod
@@ -270,4 +280,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, edits, failures and source locations.'
