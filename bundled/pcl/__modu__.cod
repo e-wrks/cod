@@ -1,10 +1,16 @@
 """Parser clients select the source types and operations used by their grammar."""
 default {}
 
+using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
 using "./IndexedSource.cod" ByteSpan
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 
+export GrammarMark
+export ParseState
+export Hints
+export ParseError
+export ParseOutcome
 export ByteSpan
 export SourceBytes
 export SourceLines

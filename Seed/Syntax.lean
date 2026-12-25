@@ -11,7 +11,6 @@ abbrev Vocabulary := List (String × Infix)
 
 inductive Expr where
   | atom (token : Token)
-  | word (literal : Token)
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
   | call (callee : Token) (args : List Expr)
@@ -76,7 +75,9 @@ inductive Item where
   | array (name element : Token)
   | synonym (name target : Token)
   | sum (name : Token) (variants : List (Token × List (Token × Token)))
-  | record (name : Token) (fields : List Token)
+  | brand (name : Token)
+  | enumeration (name : Token) (members : List Token)
+  | record (name : Token) (fields : List (Token × Token))
 
 structure Declaration where
   published : Bool

@@ -8,17 +8,30 @@ structure Link where
   deriving BEq, Inhabited
 
 inductive ValueType where
+  | brand (id : Link)
+  | enumeration (id : Link)
   | byte | word | boolean | rune | u32 | sum (id : Link)
   deriving BEq, Inhabited
 
 /-- Managed arrays and record fields in the seed store only these elements. -/
 inductive Element where
-  | byte | word
+  | byte | word | brand (id : Link)
   deriving Inhabited
 
 def Element.valueType : Element → ValueType
   | .byte => .byte
   | .word => .word
+  | .brand id => .brand id
+
+def Element.width : Element → Nat
+  | .byte => 1
+  | .word | .brand _ => 8
+
+structure Field where
+  name : String
+  kind : Element
+  offset : Nat
+  deriving Inhabited
 
 def Operator.result : Operator → ValueType
   | .lt | .le | .ge | .eq => .boolean
@@ -35,17 +48,20 @@ structure SumShape where
   deriving Inhabited
 
 inductive Layout where
+  | brand (id : Link)
+  | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (element : Element)
-  | record (id : Link) (fields : List String)
+  | record (id : Link) (fields : List Field) (size : Nat)
   deriving Inhabited
 
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
   | .text, .text | .bytes, .bytes => true
-  | .array a _, .array b _ | .record a _, .record b _ => a == b
+  | .array a _, .array b _ | .record a .., .record b ..
+  | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
   | _, _ => false
 
 inductive Formal where
@@ -133,7 +149,7 @@ inductive Step where
   | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
   | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
-  | record (id : Nat) (site : Site) (fields : Nat)
+  | record (id : Nat) (site : Site) (size : Nat)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
   | load (id : Nat) (place : Place)

@@ -1,0 +1,15 @@
+using "./Checkpoint.cod" checkpoint
+symbol from "std:io" @print
+
+# After 界 and a space, ⊕🚀 has no following name.
+{ val tried <-, val visible <-, val offset <-, val recovery <-, val diagnostic <-,
+  val hint <-, val hint_at <-, val expected <- } :=
+    checkpoint(UInt8[231, 149, 140, 32, 226, 138, 149, 240, 159, 154, 128, 32], 2, 4)
+behave @print(tried)
+behave @print(visible)
+behave @print(offset)
+behave @print(recovery)
+behave @print(diagnostic)
+behave @print(hint)
+behave @print(hint_at)
+behave @print(expected)

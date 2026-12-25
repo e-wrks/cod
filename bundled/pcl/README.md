@@ -16,6 +16,7 @@ client locates both ends of a diagnostic span.
 | `pcl/Characters.cod` | [Characters.cod](Characters.cod) and [CharacterData.cod](CharacterData.cod) | The [Unicode client](../../examples/unicode/README.md) calls `rune_end` with `initial`, `following` and `symbol`. The packed tables supply the class of each decoded scalar. |
 | `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. The child also re-exports the source types and locator. |
 | `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. `try_line_past` forwards the caller's end slot when only the boundary is needed. |
+| `pcl` and `pcl/State.cod` | [State.cod](State.cod) | The [checkpoint client](../../examples/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -33,8 +34,8 @@ their callers.
   Use `ByteSpan` with the consuming operations. Check the same indexed line
   boundaries in [rendering](Diagnostics.cod) and [recovery](ByteStream.cod).
 - **Run and working diagnostics.** Exercise [`fresh_run`](Run.cod), `run_in`, `during`,
-  `Parsing`, `ParseSession` operations, state, outcomes, errors, hints, typed
-  result slots and [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
+  `Parsing`, the [Session.cod](Session.cod) state re-exports and `ParseSession`
+  operations, typed result slots and [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
   Include `Diagnostic`, `DiagnosticBundle.visit`, the members and free helpers of
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
   and `render_diagnostic` with its writer.

@@ -51,9 +51,9 @@ private def loan (env : Env) (name : Token) : Build Loan := do
   return l
 
 private def field (base : Loan) (name : Token) : Build Place := do
-  let .record _ fields := base.layout | throw (name.error "expected a record")
-  let some i := fields.idxOf? name.text | throw (name.error "unknown field")
-  return ⟨.word, base, .literal (8 * i).toUInt64⟩
+  let .record _ fields _ := base.layout | throw (name.error "expected a record")
+  let some member := fields.find? (·.name == name.text) | throw (name.error "unknown field")
+  return ⟨member.kind, base, .literal member.offset.toUInt64⟩
 
 private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
   let kind ← match base.layout with
@@ -68,13 +68,14 @@ private def load (p : Place) : Build Value := do
 
 private def literal (t : Token) (kind : ValueType) : Build Value := do
   let some n := t.text.toNat? | throw (t.error "expected a decimal integer")
+  if kind matches .brand _ then throw (t.error "a branded numeral needs its explicit type")
   if (kind != .byte && kind != .word) || n >= (if kind == .byte then 256 else 2^64) then
     throw (t.error "integer outside its operand type")
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
   | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
-  | .atom t | .word t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
+  | .atom t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
 
 private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
   if let some k := expected then
@@ -147,15 +148,32 @@ private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Bu
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) : Build Value := do
   let v ← match e with
-    | .word t => literal t .word
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
-      let v ← value view env arg none
-      let k ← match v.kind, t.text with
-        | .rune, "UInt32" => pure ValueType.u32
-        | .byte, "UInt64" | .u32, "UInt64" => pure ValueType.word
+      let kind ← match t.text with
+        | "UInt8" => pure ValueType.byte
+        | "UInt32" => pure ValueType.u32
+        | "UInt64" => pure ValueType.word
+        | _ => do
+          match ← ofExcept (resolve view t) with
+          | .type (.brand id) => pure (.brand id)
+          | .type (.enumeration id members) =>
+            let .atom member := arg | throw (t.error "expected an enum member")
+            if (env.lookup member.text).isSome || (view.find member.text).isSome then
+              throw (member.error "seed does not convert a bound value to an enum")
+            let some code := members.idxOf? member.text | throw (member.error "unknown enum member")
+            return ← requireKind e ⟨.enumeration id, .literal code.toUInt64⟩ expected
+          | _ => throw (t.error "unsupported scalar type")
+      if let some number := arg.bareNumeral? then
+        let rep := if kind matches .brand _ then ValueType.word else kind
+        let v ← literal number rep
+        pure { v with kind }
+      else
+        let v ← value view env arg none
+        match v.kind, kind with
+        | .rune, .u32 | .byte, .word | .u32, .word | .word, .brand _ | .brand _, .word =>
+          pure ⟨kind, .temporary (← fresh fun i => .cast i kind v)⟩
         | _, _ => throw (t.error "unsupported conversion")
-      pure ⟨k, .temporary (← fresh fun i => .cast i k v)⟩
     | .negate _ arg => do
       let v ← value view env arg (some .boolean)
       pure ⟨.boolean, .temporary (← fresh fun i => .negate i v)⟩
@@ -251,7 +269,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         else do
           let a ← value view env left none
           pure (a, ← value view env right (some a.kind))
-      if a.kind != .word && !(a.kind == .byte && family.result == .boolean) then
+      let supported : Bool := match a.kind with
+        | .word => true
+        | .byte => family.result == .boolean
+        | .enumeration _ => family == .eq
+        | _ => false
+      unless supported do
         throw (op.error "unsupported operand type")
       let id ← fresh fun i => .binary i op.site family a b
       pure (Value.mk family.result (.temporary id))
@@ -305,16 +328,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let id ← fresh fun i => .array i ty.site kind count init
       env ← bind env n (.loan ⟨layout, .frame, true, .temporary id⟩)
     | .makeRecord n ty fields =>
-      let .type (layout@(.record _ labels)) ← ofExcept (resolve view ty)
+      let .type (layout@(.record _ labels size)) ← ofExcept (resolve view ty)
         | throw (ty.error "expected a record")
-      let id ← fresh fun i => .record i ty.site labels.length
+      let id ← fresh fun i => .record i ty.site size
       let l : Loan := ⟨layout, .frame, true, .temporary id⟩
       let mut seen := []
       for (label, e) in fields do
         if seen.contains label.text then throw (label.error "duplicate initializer")
         seen := label.text :: seen
         let p ← field l label
-        emit (.store p (← value view env e (some .word)))
+        emit (.store p (← value view env e (some p.kind.valueType)))
       if seen.length != labels.length then throw (ty.error "missing field initializer")
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e

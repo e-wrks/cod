@@ -251,11 +251,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
   repeat
     let t ← peek
     if ← accept ":" then
-      let ty ← name
-      if let some lit := lhs.bareNumeral? then
-        unless ty.text == "UInt64" do throw (ty.error "seed expects a UInt64 numeral")
-        lhs := .word lit
-      else lhs := .cast ty lhs
+      lhs := .cast (← name) lhs
       continue
     if t.text == "&&" || t.text == "||" then
       let rank := if t.text == "&&" then 1100 else 1000
@@ -460,8 +456,16 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "]"
     expect ":"
     return .array n (← name)
+  if ← accept "enum" then
+    let n ← name
+    expect ":"
+    expect "UInt8"
+    return .enumeration n (← commaList "{" "}" name)
   if ← accept "type" then
     let n ← name
+    if ← accept "=:" then
+      expect "UInt64"
+      return .brand n
     expect "="
     return .synonym n (← name)
   if ← accept "data" then
@@ -477,7 +481,11 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse
-    return .record n (← commaList "{" "}" scalar)
+    let fields ← commaList "{" "}" do
+      let label ← name
+      expect ":"
+      return (label, ← name)
+    return .record n fields
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
 
