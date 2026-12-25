@@ -15,9 +15,9 @@ sed 's/return x/val a <- ; val b <- ; return x/' "$graph/low/Math.cod" > "$work/
 mkdir -p "$work/unreadable/cod/operators/__modu__.cod"
 cp "$graph/Standard.cod" "$work/unreadable/"
 
-mkdir -p "$work/shadow/cod/operators"
-printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/shadow/Standard.cod"
-cat > "$work/shadow/cod/operators/__modu__.cod" <<'COD'
+mkdir -p "$work/shadow-tree/cod/operators"
+printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/shadow-tree/Standard.cod"
+cat > "$work/shadow-tree/cod/operators/__modu__.cod" <<'COD'
 infix left 70 (⊗)
 export func (⊗)(x:UInt64, y:UInt64) -> UInt64 { return x }
 infix left 80 (⊙)

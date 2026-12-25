@@ -19,5 +19,5 @@ reports("examples/projects/graph", "Loop.cod", false,
     "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:8: error\n  using \\\"Again.cod\\\" (+)\n  unexpected \"Again.cod\"\n  expected label \"usable module\"\n")
 reports("examples/projects/graph", "Relative.cod", false,
     "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
-reports("shadow", "Standard.cod", true,
+reports("shadow-tree", "Standard.cod", true,
     "Standard.cod: warning: project/cod/operators/__modu__.cod shadows bundled/cod/operators/__modu__.cod\n")
