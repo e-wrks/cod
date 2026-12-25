@@ -216,12 +216,12 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     out.append("\n")
 }
 
-func arms(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+func arms(out:StringBuilder in D, text:const String in S, item:const Statement in N, expr:const Expression in N)
     -> void ∀[owner D, const owner S, const owner N] {
     out.append("case ")
-    show(out, text, item.value)
+    show(out, text, expr)
     out.append("\n")
-    val past <- item.value.past
+    val past <- expr.past
     ptr cursor:const CaseArm in N = item.arms
     val more <- true
     while (more) {
@@ -248,19 +248,19 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
     }
 }
 
-func inspect(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+func inspect(out:StringBuilder in D, text:const String in S, item:const Statement in N, expr:const Expression in N)
     -> void ∀[owner D, const owner S, const owner N] {
     if (item.kind == (Match:StatementKind)) {
-        arms(out, text, item)
+        arms(out, text, item, expr)
         return
     }
     if (item.kind == (Return:StatementKind)) {
-        returns(out, text, item.value)
+        returns(out, text, expr)
         return
     }
     if (item.kind == (ExpressionStatement:StatementKind)) {
-        if (item.value.kind == (Discard:ExpressionKind)) { out.append("discard ") }
-        else { assert item.value.kind == (Call:ExpressionKind) out.append("call ") }
+        if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
+        else { assert expr.kind == (Call:ExpressionKind) out.append("call ") }
     }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
     if (item.kind == (Branch:StatementKind)) { out.append("if ") }
@@ -280,12 +280,12 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         ref transfer:const Transfer in N -> {
             assert item.kind == (ValueTransfer:StatementKind)
             assert transfer.destination.first == item.first && transfer.destination.past <= transfer.marker.first
-            assert transfer.marker.past <= item.value.first
+            assert transfer.marker.past <= expr.first
             if (item.first == 1317) {
                 assert transfer.destination.past == 1328
                 assert transfer.marker.first == 1329 && transfer.marker.past == 1331
-                assert item.value.first == 1332
-                if (item.value.kind != (MissingSource:ExpressionKind)) { assert item.value.past == 1336 }
+                assert expr.first == 1332
+                if (expr.kind != (MissingSource:ExpressionKind)) { assert expr.past == 1336 }
             }
             show(out, text, transfer.destination)
             out.append(utf8_slice(text, transfer.marker.first, transfer.marker.past))
@@ -294,20 +294,20 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.receipt of {
         null -> {};
         ref list:const Receipt in N -> {
-            assert item.kind == (Reception:StatementKind) && item.value.kind == (Call:ExpressionKind)
+            assert item.kind == (Reception:StatementKind) && expr.kind == (Call:ExpressionKind)
             receivers(out, text, list)
             out.append(" ")
         }
     }
-    if (item.value.kind == (MissingSource:ExpressionKind)) {
-        assert item.value.first == 1332 && item.value.past == 1332 && item.past == 1333
+    if (expr.kind == (MissingSource:ExpressionKind)) {
+        assert expr.first == 1332 && expr.past == 1332 && item.past == 1333
         case item.next of {
             null -> { assert false };
             ref following:const Statement in N -> { assert following.first == 1338 }
         }
         out.append("?")
     } else {
-        show(out, text, item.value)
+        show(out, text, expr)
     }
     out.append("\n")
     case item.group of {
@@ -337,7 +337,14 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
             null -> { more <- false };
             ref item:const Statement in N -> {
                 assert block.first <= item.first && item.past <= block.past
-                inspect(out, text, item)
+                case item.value of {
+                    null -> {
+                        assert item.kind == (Return:StatementKind)
+                        out.append(utf8_slice(text, item.first, item.past))
+                        out.append("\n")
+                    };
+                    ref expr:const Expression in N -> { inspect(out, text, item, expr) }
+                }
                 cursor = item.next
             }
         }

@@ -9,6 +9,7 @@ using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" check_declarations
 using "./Results.cod" results
+using "./Returns.cod" lexer_returns
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -145,4 +146,10 @@ proc packed(doc:const Document in N) -> void ∀[const owner N] {
     out.append("return if(((point%2:UInt64)==0:UInt64)){(pair/4:UInt64)}else{(pair%4:UInt64)}\n}\n")
     const ref expected = make String(out)
     results(doc, expected)
+}
+
+export proc lexer_source(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { read("types", "compiler/Lexer.cod", tree.root) } catch (failure:const IOException) { assert false }
+    lexer_returns(tree.root, expected)
 }

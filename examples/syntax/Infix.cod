@@ -28,7 +28,12 @@ func root(unit:const Unit in N) -> UInt64 ∀[const owner N] {
         ref routine:const Routine in N -> {
             case routine.block.body of {
                 null -> { assert false };
-                ref stmt:const Statement in N -> { return operation(stmt.value) }
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { return operation(expr) }
+                    }
+                }
             }
         }
     }
@@ -237,7 +242,12 @@ func show_first(out:StringBuilder in D, text:const String in T, unit:const Unit 
         ref routine:const Routine in N -> {
             case routine.block.body of {
                 null -> { assert false };
-                ref stmt:const Statement in N -> { show(out, text, stmt.value) }
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { show(out, text, expr) }
+                    }
+                }
             }
         }
     }

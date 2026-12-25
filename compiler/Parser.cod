@@ -968,7 +968,15 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
         receivers = list
     }
     if (kind == (Return:StatementKind) || kind == (Assertion:StatementKind)) {
+        val end <- token.past
         advance(source, run, token)
+        if (kind == (Return:StatementKind) && (spells(source, token, "}") || spells(source, token, ";"))) {
+            const ref bare = make Statement in N {
+                kind <- kind; first <- first; past <- end; value = null
+                binding = null; receipt = null; transfer = null; group = null; alternative = null; arms = null; next = null
+            }
+            return bare
+        }
     }
     if (kind == (ValueTransfer:StatementKind)) {
         const ref dest = expression(draft, source, run, issue, token, Destination:Edge)

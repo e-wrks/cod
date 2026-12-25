@@ -75,7 +75,12 @@ func inspect(unit:const Unit in N, source:const SourceBytes in N) -> UInt64 ∀[
             parameters(score, source)
             case score.block.body of {
                 null -> { assert false };
-                ref stmt:const Statement in N -> { position <- grouped(stmt.value, 2) }
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { position <- grouped(expr, 2) }
+                    }
+                }
             }
         }
     }
@@ -85,7 +90,12 @@ func inspect(unit:const Unit in N, source:const SourceBytes in N) -> UInt64 ∀[
             assert test.procedure
             case test.block.body of {
                 null -> { assert false };
-                ref stmt:const Statement in N -> { application(stmt.value, source) }
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { application(expr, source) }
+                    }
+                }
             }
         }
     }
