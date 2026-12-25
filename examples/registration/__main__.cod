@@ -1,0 +1,13 @@
+using "./History.cod" history
+symbol from "std:io" @print
+
+{ val count <-, val total <-, val restored <-, val offset <-, val bytes <-,
+  val cursor <-, val diagnostic <-, val expected <- } := history(UInt8[231, 149, 140])
+behave @print(count)
+behave @print(total)
+behave @print(restored)
+behave @print(offset)
+behave @print(bytes)
+behave @print(cursor)
+behave @print(diagnostic)
+behave @print(expected)

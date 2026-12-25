@@ -21,6 +21,7 @@ private def signature (view : View X) (name : Token) : Except String Signature :
 private abbrev Env := List (String × Argument)
 
 private structure Context where
+  caller : CallableKind := .procedure
   allocators : List (String × Nat) := []
   next : Nat := 0
   steps : Array Step := #[]
@@ -53,8 +54,8 @@ private def loan (env : Env) (name : Token) : Build Loan := do
   return l
 
 private def member (base : Loan) (name : Token) : Build Field := do
-  let .record _ fields _ := base.layout | throw (name.error "expected a record")
-  let some f := fields.find? (·.name == name.text) | throw (name.error "unknown field")
+  let .record shape := base.layout | throw (name.error "expected a record")
+  let some f := shape.fields.find? (·.name == name.text) | throw (name.error "unknown field")
   return f
 
 private def field (base : Loan) (name : Token) : Build Place := do
@@ -88,18 +89,32 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
 
 private def exprSite : Expr → Token
   | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
-  | .atom t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
+  | .atom t | .bytes t _ | .field _ t | .index t _ | .binary t .. => t
 
 private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
   if let some k := expected then
     if v.kind != k then throw ((exprSite e).error "incompatible value type")
   return v
 
+private def embedded (base : Loan) (shape : RecordShape) (offset : Nat) : Build Loan := do
+  let id ← fresh fun i => .embedded i base offset
+  return ⟨.record shape, base.owner, base.writable, .temporary id⟩
+
+private def container (env : Env) (e : Expr) : Build Loan := do
+  match e with
+  | .atom n => loan env n
+  | .field parent label =>
+    let base ← container env parent
+    let f ← member base label
+    let .embedded shape := f.kind | throw (label.error "expected an embedded record")
+    embedded base shape f.offset
+  | _ => throw ((exprSite e).error "expected a record or array")
+
 private def reference (env : Env) (e : Expr) (expected : Layout) : Build Loan := do
   match e with
   | .atom n => loan env n
   | .field base name =>
-    let ref ← edge (← loan env base) name
+    let ref ← edge (← container env base) name
     if ref.nullable || expected.target? != some ref.target then
       throw (name.error "expected a matching required reference")
     return ⟨expected, ref.owner, false, ref.operand⟩
@@ -128,7 +143,8 @@ private def predicate (view : View X) (env : Env) (e : Expr) : Build Predicate :
     let .predicate target := arg | throw (name.error "expected a Rune predicate")
     return target
   let sig ← ofExcept (signature view name)
-  unless (sig.params matches [.bits .rune]) && (sig.single matches some (.bits .boolean)) do
+  unless sig.kind == .function && (sig.params matches [.bits .rune]) &&
+      (sig.single matches some (.bits .boolean)) do
     throw (name.error "expected func(Rune) -> bool")
   return .declared sig.link
 
@@ -149,6 +165,8 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
 
 private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Expr) : Build (Nat × List (String × Owner)) := do
+  if (← get).caller == .function && sig.kind == .procedure then
+    throw (callee.error "a function cannot invoke a procedure")
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
@@ -280,7 +298,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
-      let l ← loan env n
+      let l ← container env n
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
       else load (← field l f)
@@ -324,7 +342,7 @@ private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
     return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
-    | .field n f => field (← loan env n) f
+    | .field n f => field (← container env n) f
     | .index n idx => element n.site (← loan env n) (← value view env idx (some .word))
     | _ => throw ((exprSite dest).error "expected a writable destination")
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
@@ -343,7 +361,7 @@ private def linkField (env : Env) (base : Loan) (label : Token) (f : Field) (e :
         let src ← loan env name
         let some id := src.layout.target? | throw (name.error "expected a stored target")
         pure (some (StoredRef.mk id src.owner false src.operand))
-    | .field n fieldName => do pure (some (← edge (← loan env n) fieldName))
+    | .field n fieldName => do pure (some (← edge (← container env n) fieldName))
     | _ => throw ((exprSite e).error "unsupported binding")
   if let some src := source then
     unless src.owner == base.owner && src.target == target && (!src.nullable || nullable) do
@@ -357,6 +375,27 @@ private def method (view : View X) (env : Env) (receiver name : Token) : Build S
   let some sig := methods.lookup name.text | throw (name.error "no selected method")
   return sig
 
+private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
+    (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
+  let mut seen := []
+  for (label, e) in fields do
+    if seen.contains label.text then throw (label.error "duplicate initializer")
+    seen := label.text :: seen
+    let f ← member l label
+    match f.kind, e with
+    | .bits kind, .transfer arg =>
+      let p := Place.mk kind l (.literal f.offset.toUInt64)
+      emit (.store p (← value view env arg (some kind.valueType)))
+    | .embedded child, .transfer (.construct name args) =>
+      let .type (.record actual) _ ← ofExcept (resolve view name)
+        | throw (name.error "expected a record type")
+      if actual.link != child.link then throw (name.error "wrong embedded record type")
+      let part ← embedded l child f.offset
+      initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
+    | .edge .., .bind arg => linkField env l label f arg true
+    | _, _ => throw (label.error "unsupported field initializer")
+  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
+
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option Single) :
     Build Env := do
@@ -368,6 +407,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       for (dest, label) in bindings do
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
         env ← bind env dest (.slot .word (.field id i))
+    | .invokeMethod receiver callee args =>
+      let sig ← method view env receiver callee
+      if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void method")
+      discard (invoke view env (fun e k => value view env e (some k)) callee sig (.atom receiver :: args))
     | .invoke callee args =>
       let (_, sig) ← call view env callee args
       unless sig.fields.isEmpty do throw (callee.error "expected a void call")
@@ -390,28 +433,17 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some owner := owners.lookup binder | throw (name.error "unbound result owner")
       env ← bind env n (.loan ⟨layout, owner, false, .temporary id⟩)
     | .makeRecord n ty placement fields =>
-      let .type (layout@(.record _ labels size)) _ ← ofExcept (resolve view ty)
+      let .type (layout@(.record shape)) _ ← ofExcept (resolve view ty)
         | throw (ty.error "expected a record")
       let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
       let storage ← backing (placement.getD ty) owner
-      let id ← fresh fun i => .record i ty.site storage size
+      let id ← fresh fun i => .record i ty.site storage shape.size
       let l : Loan := ⟨layout, owner, true, .temporary id⟩
-      let mut seen := []
-      for (label, e) in fields do
-        if seen.contains label.text then throw (label.error "duplicate initializer")
-        seen := label.text :: seen
-        let f ← member l label
-        match f.kind, e with
-        | .bits kind, .transfer arg =>
-          let p := Place.mk kind l (.literal f.offset.toUInt64)
-          emit (.store p (← value view env arg (some kind.valueType)))
-        | .edge .., .bind arg => linkField env l label f arg true
-        | _, _ => throw (label.error "unsupported field initializer")
-      if seen.length != labels.length then throw (ty.error "missing field initializer")
+      initializeRecord view env l ty shape fields
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
     | .rebind base label rhs =>
-      let l ← loan env base
+      let l ← container env base
       linkField env l label (← member l label) rhs false
     | .deliver site e =>
       match result with
@@ -425,7 +457,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .presence subject name ty owner absent present =>
       let .field base label := subject | throw ((exprSite subject).error "expected a pointer field")
       let .type layout _ ← ofExcept (resolve view ty) | throw (ty.error "expected a type")
-      let target ← edge (← loan env base) label
+      let target ← edge (← container env base) label
       unless target.nullable && layout.target? == some target.target do
         throw (label.error "expected a matching pointer field")
       unless target.owner == .parameter owner.text do throw (owner.error "expected the field owner")
@@ -496,7 +528,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
     return v
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
-  let (outputs, state) ← (body view sig fn).run { allocators := sig.allocators }
+  let (outputs, state) ← (body view sig fn).run { caller := sig.kind, allocators := sig.allocators }
   return ⟨sig, state.steps, outputs⟩
 
 def entry (view : View X) (cmds : List Command) : Except String (Array Step) := do

@@ -26,5 +26,4 @@ base and the stored offset. See [ownership and growth](../../design/Ownership.md
 
 This client selects the storage child. The [snapshot client](../snapshots/README.md)
 uses the same list reader after changing the working issue. The remaining
-[diagnostic members](../../bundled/pcl/Diagnostics.cod), registration and
-rendering require additional seed support.
+[diagnostic members](../../bundled/pcl/Diagnostics.cod) and rendering require additional seed support.

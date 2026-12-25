@@ -30,6 +30,7 @@ valid. A mutable borrow of the original issue lets the caller change it
 without writing through a saved loan.
 
 The seed currently handles public methods defined with their receiver
-type and readonly reference results. Extending an imported interpretation
-in [Diagnostics.cod](../../bundled/pcl/Diagnostics.cod), session
-registration and completed bundles remain separate steps.
+type and readonly reference results. The [registration client](../registration/README.md)
+uses this method in a session. Extending an imported interpretation in
+[Diagnostics.cod](../../bundled/pcl/Diagnostics.cod) and building completed
+bundles remain separate steps.

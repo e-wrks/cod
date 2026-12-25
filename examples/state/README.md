@@ -36,6 +36,6 @@ the hint and error. [ParseOutcome](https://github.com/e-wrks/cod-lang/blob/v0.8.
 uses the declared order of implicit UInt8 codes.
 
 This client exercises the state records directly. The production
-[choice operations](../../bundled/pcl/Choice.cod) still need ParseSession,
-diagnostic history and grammar callbacks. Their recovery and hint cases
+[choice operations](../../bundled/pcl/Choice.cod) still need grammar
+callbacks with [session history](../registration/README.md). Their recovery and hint cases
 remain separate acceptance work.

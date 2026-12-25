@@ -1,0 +1,106 @@
+"""Inspect a parser history before and after restoring its saved head."""
+default {}
+
+using "cod/operators" { (+), (==) }
+using "pcl" { SourceBytes, GrammarMark, ParseState, ParseSession, ParseError, ParseOutcome, Hints }
+using "pcl/Session.cod" RegisteredDiagnostic
+using "pcl/DiagnosticStorage.cod" { Diagnostic, ExpectedItem, Expectation, UnexpectedKind }
+using "compiler/SourcePosition.cod" copy_source
+using "examples/expectations/Report.cod" retained
+
+func sum_offsets(entry:const RegisteredDiagnostic in P) -> UInt64 ∀[const owner P] {
+    val offset <- 0:UInt64
+    case entry.issue of {
+        null -> { assert false };
+        ref saved:const Diagnostic in P -> { offset <- saved.offset }
+    }
+    case entry.previous of {
+        null -> {};
+        ref older:const RegisteredDiagnostic in P -> { return offset + sum_offsets(older) }
+    }
+    return offset
+}
+
+func history_total(session:const ParseSession in P) -> UInt64 ∀[const owner P] {
+    case session.history of {
+        null -> {};
+        ref head:const RegisteredDiagnostic in P -> { return sum_offsets(head) }
+    }
+    return 0:UInt64
+}
+
+func has_hint(session:const ParseSession in P) -> bool ∀[const owner P] {
+    case session.continuation of {
+        null -> {};
+        ref hint:const ExpectedItem in P -> { return hint.kind == (Token:Expectation) }
+    }
+    return false
+}
+
+proc exercise(session:ParseSession in P, issue:Diagnostic in P, hint:const ExpectedItem in P)
+    -> { count:UInt64, total:UInt64, saved_size:UInt64 } ∀[owner P] {
+    session.move_cursor(4:UInt64)
+    assert has_hint(session)
+    assert session.error.recovery == 0
+    case session.retry of {
+        null -> {};
+        ref stale:const ExpectedItem in P -> { assert false }
+    }
+    session.register_diagnostic(issue)
+    val checkpoint <- session.state.registered
+    val count <- 0:UInt64
+    val total <- 0:UInt64
+    val saved_size <- 0:UInt64
+    case session.history of {
+        null -> { assert false };
+        ref head:const RegisteredDiagnostic in P -> {
+            issue.offset <- 9
+            issue.unexpected_past <- 9
+            issue.expected = null
+            session.register_diagnostic(issue)
+            session.register_diagnostic(issue)
+            count <- session.state.registered
+            total <- history_total(session)
+            session.history = head
+            session.state.registered <- checkpoint
+            case head.issue of {
+                null -> { assert false };
+                ref saved:const Diagnostic in P -> { saved_size <- retained(saved) }
+            }
+        }
+    }
+    session.restore_choice_entry(4:UInt64)
+    assert !has_hint(session)
+    session.continuation = hint
+    session.finish_error(8:UInt8, 11:UInt64)
+    assert !has_hint(session)
+    return { count -> count, total -> total, saved_size -> saved_size }
+}
+
+export proc history(input:const array[UInt8, UInt64] in B)
+    -> { count:UInt64, total:UInt64, restored:UInt64, offset:UInt64, bytes:UInt64,
+         cursor:UInt64, diagnostic:UInt64, expected:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    const ref token = make ExpectedItem { kind <- Token:Expectation; bytes = source; next = null }
+    const ref issue = make Diagnostic {
+        offset <- 2; unexpected <- UnexpectedEnd:UnexpectedKind; unexpected_past <- 2;
+        expected = token; custom = null
+    }
+    const ref session = make ParseSession {
+        cuts <- 0
+        state <- make ParseState { visible <- 0:GrammarMark; offset <- 4; published <- 0; registered <- 0 }
+        history = null
+        hints <- make Hints { expected <- 1:UInt8; offset <- 4 }
+        retry = token
+        continuation = token
+        error <- make ParseError { recovery <- 4; offset <- 0; expected <- 0:UInt8 }
+        outcome <- EmptySuccess:ParseOutcome
+    }
+    { val count <-, val total <-, val saved_size <- } := exercise(session, issue, token)
+    return {
+        count -> count, total -> total, session.state.registered -> restored,
+        history_total(session) -> offset, saved_size -> bytes, session.state.offset -> cursor,
+        session.error.offset -> diagnostic, session.error.expected:UInt64 -> expected,
+    }
+}

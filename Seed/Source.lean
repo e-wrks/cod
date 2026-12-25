@@ -22,6 +22,10 @@ def Token.error (t : Token) (msg : String) : String :=
   let found := if t.text.isEmpty then "end of file" else s!"'{t.text}'"
   s!"{t.site.describe}: {msg}, found {found}"
 
+inductive CallableKind where
+  | function | procedure
+  deriving BEq, Inhabited
+
 inductive Operator where
   | add | sub | mul | div | rem | lt | le | ge | eq
   deriving Inhabited, BEq

@@ -42,6 +42,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     pure o.text
   match ty with
   | .number => return .bits .word
+  | .byte => return .bits .byte
   | .rune => return .bits .rune
   | .predicate => return .predicate
   | .wordSlot o => return .wordSlot (← owner o)
@@ -74,6 +75,7 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
         | _ =>
           match ← layout types ty with
           | .brand link => pure (.bits (.brand link))
+          | .record shape => pure (.embedded shape)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
       | .required | .optional => do
@@ -81,11 +83,11 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           let some target := (← layout types ty).target? | throw (ty.error "expected a stored target")
           pure target
         pure (.edge target (mode matches .optional))
-    offset := align offset kind.width
-    alignment := max alignment kind.width
+    offset := align offset kind.alignment
+    alignment := max alignment kind.alignment
     placed := Field.mk label.text kind offset :: placed
     offset := offset + kind.width
-  return .record id placed.reverse (align offset alignment)
+  return .record ⟨id, placed.reverse, align offset alignment, alignment⟩
 
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
@@ -187,7 +189,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
       if t.text == "bool" then return .bits .boolean
       let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
       return .bits (.sum shape.link))
-    let sig := Signature.mk (← fresh next) params (fn.fields.map (·.text)) single allocators
+    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators
     definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)

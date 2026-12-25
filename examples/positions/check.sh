@@ -36,6 +36,7 @@ lines=examples/lines/__main__.cod
 state=examples/state/__main__.cod
 expectations=examples/expectations/__main__.cod
 snapshots=examples/snapshots/__main__.cod
+registration=examples/registration/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -62,11 +63,20 @@ for build in first second; do
     run_case "$build-expectations" "$expectations"
     printf '%s\n' 1 5 3 9 4 12 > "$work/expected"
     run_case "$build-snapshots" "$snapshots"
+    printf '%s\n' 3 20 1 2 3 11 11 8 > "$work/expected"
+    run_case "$build-registration" "$registration"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Both duplicate registrations see the new offset. The saved head stays at 2.
+history=examples/registration/History.cod
+sed 's/issue.offset <- 9/issue.offset <- 6/;s/issue.unexpected_past <- 9/issue.unexpected_past <- 6/' "$history" > "$work/$history"
+printf '%s\n' 3 14 1 2 3 11 11 8 > "$work/expected"
+run_case duplicate "$registration"
+cp "$history" "$work/$history"
 
 # Later writes to the working header leave both saved findings intact.
 save=examples/snapshots/Save.cod
@@ -280,4 +290,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, edits, failures and source locations.'
