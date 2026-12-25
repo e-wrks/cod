@@ -1,0 +1,8 @@
+export data const { n:UInt64 }
+export data Flags { val:UInt64, ptr:UInt64, ref:UInt64, const:UInt64 }
+export data Reply = Absent {} | Some {
+    val ref:UInt64,
+    ref current:const,
+    const ref previous:const # target is readonly
+        const,
+} | Done { const:UInt64 }

@@ -294,7 +294,12 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             # the type is named in, with an explicit result mode.
             if (spells(source, next, "in")) {
                 scan(source, next.past, source.size, next)
-                qualified <- !type_word(source, next) || spells(source, next, "in")
+                qualified <- !type_word(source, next)
+                if (spells(source, next, "in")) {
+                    # A second in names the owner unless a role follows it.
+                    scan(source, next.past, source.size, next)
+                    qualified <- type_word(source, next)
+                }
             }
             if (qualified) {
                 const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -1108,17 +1113,29 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
 
 data Members { ptr first:Member, ptr last:Member }
 
+# A field qualifier needs another word. A colon ends the label and a
+# comma or closing brace ends the type, including names like ref and const.
+func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    return identifier(source, next)
+}
+
 proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
-    val fixed <- product && spells(source, token, "const")
+    val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
     val mode <- Plain:FieldMode
     if (product) {
         if (spells(source, token, "ref")) { mode <- Required:FieldMode }
         if (spells(source, token, "ptr")) { mode <- Nullable:FieldMode }
         if (spells(source, token, "val")) { mode <- Value:FieldMode }
-        if (mode != (Plain:FieldMode)) { advance(source, run, token) }
+        if (mode != (Plain:FieldMode)) {
+            if (followed_by_name(source, token)) { advance(source, run, token) }
+            else { mode <- Plain:FieldMode }
+        }
     }
     val label <- name(source, run, issue, token)
     const ref entry = make Member in N {
@@ -1128,7 +1145,8 @@ proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:
     }
     if (product) {
         expect(":", source, run, issue, token)
-        if ((mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) && spells(source, token, "const")) {
+        if ((mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) &&
+            spells(source, token, "const") && followed_by_name(source, token)) {
             entry.readonly <- true
             advance(source, run, token)
         }
