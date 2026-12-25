@@ -1,4 +1,4 @@
-using "./Read.cod" { text_literals, entry_sources, missing_operands, missing_requirement, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -382,7 +382,7 @@ fields_source()
 missing_operands()
 reports("types", "Condition.cod", false,
     "Condition.cod:1:34: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected label \"expression\"\nCondition.cod:1:41: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \"{\"\n  expected label \"one condition\"\n")
-missing_requirement()
+missing_signature_parts()
 monad_source()
 installed_client(".", "examples/projects/types/Mapping.cod", 4, 0, 4,
     "forward -> T\n{\nreturn ((mapper<$>source)<&>finish)\n}\nreverse -> T\n{\nreturn (source<&>(mapper<$>next))\n}\nchain -> T\n{\nreturn ((f·(g·h))<$>input)\n}\nbind -> T\n{\nreturn (f$((g·((h\\i)\\j))$k))\n}\n")
