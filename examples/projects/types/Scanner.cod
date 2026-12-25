@@ -1,0 +1,7 @@
+using "ASCII" ASCII { LF, HASH }
+using "./Characters.cod" Control as ASCII { ESC }
+using "cod/operators" (==)
+
+export func in_comment(byte:UInt8, comment:bool) -> bool {
+    return byte != LF && (comment || byte == HASH)
+}

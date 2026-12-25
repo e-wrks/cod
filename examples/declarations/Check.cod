@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType }
+using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModePair, TypeDefault, Argument, Expression, ExpressionKind }
@@ -83,6 +83,17 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
                 append(out, source, entry.name.first, entry.name.past)
+                case entry.code of {
+                    null -> {};
+                    ref code:const EnumCode in N -> {
+                        assert enumeration && entry.name.past <= code.equals.first
+                        assert code.equals.past == code.equals.first + 1 && code.equals.past <= code.value.first
+                        append(out, source, code.equals.first, code.equals.past)
+                        if (code.alias) { out.append("alias ") }
+                        if (code.value.first == code.value.past) { out.append("?") }
+                        else { append(out, source, code.value.first, code.value.past) }
+                    }
+                }
                 case entry.contract of {
                     null -> { assert entry.mode != (StoredAction:FieldMode) };
                     ref contract:const ActionContract in N -> {
@@ -530,7 +541,40 @@ export func check_declarations(doc:const Document in N, expected:const String in
                     declarations(out, rev.source, decl)
                 }
             }
+            ptr groups:const DefaultGroup in N = rev.syntax.defaults
+            val more <- true
+            while (more) {
+                case groups of {
+                    null -> { more <- false };
+                    ref group:const DefaultGroup in N -> {
+                        defaults(out, rev.source, group)
+                        groups = group.next
+                    }
+                }
+            }
         }
     }
     compare(out, expected)
+}
+
+func defaults(out:StringBuilder in D, source:const SourceBytes in N, group:const DefaultGroup in N)
+    -> void ∀[owner D, const owner N] {
+    ptr cursor:const DefaultEntry in N = group.entries
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:const DefaultEntry in N -> {
+                assert group.first < entry.name.first && entry.name.past < group.past
+                out.append("default ")
+                append(out, source, entry.name.first, entry.name.past)
+                case entry.members of {
+                    null -> { assert false };
+                    ref first:const SelectedMember in N -> { names(out, source, first) }
+                }
+                out.append("\n")
+                cursor = entry.next
+            }
+        }
+    }
 }

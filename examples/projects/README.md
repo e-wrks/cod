@@ -401,8 +401,32 @@ request. The next selection independently reports the missing
 constructor at 2:24. A following path also distinguishes a new
 `using` request from a constructor named `using` before a comma or
 closing brace. This stage supports
-named sum alternatives. Wildcards, member aliases, general member
+named sum alternatives and enum members. Wildcards, member aliases, general member
 selection and checking a constructor use remain open.
+
+## Read the ASCII member table
+
+The [client](Read.cod) reads the unchanged [ASCII entry](../../bundled/ASCII/__modu__.cod).
+It compares all 128 names and written codes and the five names in
+`default { ASCII { HT, LF, CR, SPACE, HASH } }`. A separate [enum](types/Status.cod)
+places the default group first. It preserves a negative code,
+an alias, an omitted code and a later explicit code in that order.
+The tree keeps the equals sign and operand as separate spans.
+A missing operand at a comma or close has a zero-width span.
+
+The [scanner](types/Scanner.cod) explicitly selects two names from
+the installed entry and another through [a renamed type](types/Characters.cod).
+Both paths lead to the same original enum. Formation checks named
+defaults against the completed public bindings. A matching name on
+[a different enum](types/WrongMember.cod) cannot supply the member.
+The group itself publishes nothing.
+
+This step checks named member lists. Omitted selectors, wildcard
+expansion, lexical use of the names, alias targets, inferred codes,
+range and value uniqueness remain open. See CoD v0.8.5
+[Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#typed-enum-domains),
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Byte-oriented ASCII names](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#byte-oriented-ascii-names).
 
 ## Read the rune predicate loop
 

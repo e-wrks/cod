@@ -1,0 +1,3 @@
+default { A { LF } }
+export enum A:UInt8 { HASH }
+export enum B:UInt8 { LF }
