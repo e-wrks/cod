@@ -240,7 +240,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         indent (steps handler pending) ++ s!"}\ndone{id}: ;\n"
       | .readAction i base delta =>
         let src := s!"{operand base.operand}, {fieldOffset base delta}"
-        s!"Action v{i} = \{read_edge({src} + 8), read64({src})};\n"
+        s!"Action v{i} = \{read_edge({src} + 8), read64({src})};\n(void)v{i};\n"
       | .writeAction base delta action =>
         let dest := s!"{operand base.operand}, {fieldOffset base delta}"
         let src := operand action.operand
