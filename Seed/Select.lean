@@ -47,6 +47,8 @@ private structure Context where
   depth : Nat := 0
   demands : List Demand := []
   voidReturn : Bool := false
+  outward : Option ValueType := none
+  inObserver : Bool := false
   scopeId : Option Nat := none
   supplier : Option Link := none
   observers : Array HereBody := #[]
@@ -91,7 +93,7 @@ private def nested (work : Build α) : Build (α × Array Step) := do
   modify fun s =>
     { s with
       steps := outer.steps, supplied := outer.supplied, scopeId := outer.scopeId
-      associations := outer.associations, depth := outer.depth }
+      associations := outer.associations, depth := outer.depth, outward := outer.outward }
   return (result, steps)
 
 private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
@@ -830,7 +832,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let supported : Bool := match a.kind with
         | .word => true
         | .byte => family.result == .boolean || family == .sub
-        | .enumeration _ => family == .eq
+        | .boolean | .enumeration _ => family == .eq
         | _ => false
       unless supported do
         throw (op.error "unsupported operand type")
@@ -1039,8 +1041,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .scope body =>
       let owner ← nextId
       let (_, steps) ← nested do
-        modify fun s => { s with scopeId := some owner }
-        commands view env body result .full
+        -- Full scopes own their completion, including any callbacks supplied
+        -- here. The seed admits fallthrough, with no enclosing return grant.
+        modify fun s => { s with scopeId := some owner, outward := none }
+        commands view env body none .full
       emit (.scope steps)
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
@@ -1088,7 +1092,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           continue
         let .family heads := fact | throw (callee.error "expected a declared callable")
         pure (← freeCall view env callee heads args, args)
-      if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void call")
+      unless (sig.single matches none | some .bottom) && sig.fields.isEmpty do
+        throw (callee.error "expected a void or bottom call")
       discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
@@ -1207,6 +1212,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some l := saved.lookup part.name | throw (site.error s!"missing view component '{part.name}'")
         return l
       emit (.returnView fields)
+    | .returnBlock site body e =>
+      let ctx ← get
+      let some kind := ctx.outward | throw (site.error "unsupported return destination")
+      unless ctx.inObserver do throw (site.error "expected an outward result block")
+      let owner ← nextId
+      let (_, block) ← nested do
+        modify fun s => { s with scopeId := some owner, outward := none }
+        let locals ← commands view env body none .full
+        emit (.outward (← value view locals e (some kind)))
+      emit (.scope block)
     | .deliver site e =>
       match result with
       | some .bottom => throw (site.error "bottom callable cannot return normally")
@@ -1222,8 +1237,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })
       | none =>
-        if (← get).supplier.isNone then throw (site.error "seed does not support return from a here body")
-        throw (site.error "expected a single value return context")
+        let ctx ← get
+        unless ctx.inObserver do throw (site.error "expected a single value return context")
+        let some kind := ctx.outward | throw (site.error "unsupported here return destination")
+        emit (.outward (← value view env e (some kind)))
     | .presence subject binding absent present =>
       let (cond, scope) ← presence view env subject binding
       let (_, no) ← nested (commands view env absent result)
@@ -1320,9 +1337,14 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     if let .parameter role := owner then
       if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
     scope ← bind scope name (.loan l)
+  -- A double-braced body has a local return destination. In this slice it
+  -- completes by falling through and cannot supply an outward value.
+  let outward := if body matches [.scope ..] then none else ctx.outward
+  let target := if outward.isNone then ReturnTarget.unavailable
+    else if ctx.inObserver then .enclosing else .localFrame
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
     { caller := ctx.caller, depth := ctx.depth + 1,
-      allocators, supplier := some supplier, observers := ctx.observers })
+      allocators, supplier := some supplier, observers := ctx.observers, outward, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
@@ -1339,7 +1361,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let bits ← state.capturedBits.toList.mapM fun key => do
     let some (.bits v) ← localBinding env key | throw (key.error "expected enclosing bits")
     return v
-  return .observer supplier index slots loans callbacks bits
+  return .observer supplier index slots loans callbacks bits target
 
 end
 
@@ -1364,13 +1386,29 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
     let some v := saved.lookup label | throw (fn.name.error s!"missing result '{label}'")
     return v
 
+-- The result of a statement call is known only after selection. In
+-- particular a bottom call has no normal continuation.
+private partial def completes (steps : Array Step) : Bool :=
+  match steps.back? with
+  | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
+  | some (.deliverPointer ..) | some (.deliverRef ..) => true
+  | some (.invoke _ head _) => (head.single matches some .bottom)
+  | some (.branch _ yes no) => completes yes && completes no
+  | _ => false
+
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
   let allocators := sig.allocators.map fun (role, i) =>
     let source := if sig.params[i]? matches some (.wordSlot _) then Operand.wordOwner i else .parameter i
     (role, source)
+  let outward := match sig.single with
+    | some (.bits .boolean) => some ValueType.boolean
+    | some (.bits .word) => some .word
+    | _ => none
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
-    caller := sig.kind, supplier := some sig.link, allocators
+    caller := sig.kind, supplier := some sig.link, allocators, outward
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
+  if sig.single.isSome && !completes state.steps then
+    throw (fn.name.error "seed needs a final value return or bottom call")
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩
 
 def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand) := do

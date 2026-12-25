@@ -382,10 +382,14 @@ inductive Callback where
 def Callback.formal : Callback → Nat
   | .parameter i | .captured _ i => i
 
+inductive ReturnTarget where
+  | unavailable | localFrame | enclosing
+  deriving Inhabited
+
 inductive Argument where
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
-      (loans : List Loan) (callbacks : List Callback) (values : List Value)
+      (loans : List Loan) (callbacks : List Callback) (values : List Value) (target : ReturnTarget)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -455,6 +459,7 @@ inductive Step where
   | apply (id : Nat) (target : Predicate) (arg : Value)
   | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
   | finish
+  | outward (value : Value)
   | deliver (value : Value)
   | deliverRef (loan : Loan)
   | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)

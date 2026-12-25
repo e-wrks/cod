@@ -1,0 +1,10 @@
+using "./Setting.cod" setting
+symbol from "std:io" @print
+
+# off=, on!=all and on= followed by LF.
+val empty <- setting(UInt8[111,102,102,61,10], false, 0, false, 32)
+val all <- setting(UInt8[111,110,33,61,97,108,108,10], true, 18446744073709551615, false, 64)
+val rejected <- setting(UInt8[111,110,61,10], false, 0, true, 32)
+behave @print(empty)
+behave @print(all)
+behave @print(rejected)

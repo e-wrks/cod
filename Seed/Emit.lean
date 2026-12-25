@@ -146,7 +146,11 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
   let n := sig.link.index
   let params := args.map fun
     | .forward cb => callback cb
-    | .observer supplier i slots loans callbacks values =>
+    | .observer supplier i slots loans callbacks values target =>
+      let destination := match target with
+        | .localFrame => "&frame"
+        | .enclosing => "self->supplier"
+        | .unavailable => "NULL"
       let slotArgs := slots.map fun (k, t) => match k with
         | .word => s!"\{ .word = {wordTarget t} }"
         | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
@@ -157,7 +161,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
       let bits := if values.isEmpty then "NULL" else
         "(uint64_t[]){ " ++ String.intercalate ", " (values.map scalar) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits} }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {destination} }"
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
@@ -169,7 +173,8 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     -- Only a successful call delivers the initialized result to CoD.
     | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
-  decl ++ checked pending call
+  if sig.single matches some .bottom then leave pending call ++ "\n"
+  else decl ++ checked pending call
 
 private def pointer (source : Option StoredRef) : String :=
   (source.map fun r => operand r.operand).getD "(Ref){0}"
@@ -216,6 +221,8 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .finish => if pending then "goto drain;\n" else success
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
       | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
+      | .outward v =>
+        leave pending s!"(Departure)\{.target = self->supplier, .value = {scalar v}}" ++ "\n"
       | .deliver v => s!"*out = {scalar v};\n" ++ success
       | .payload i v tag field k =>
         s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
@@ -397,12 +404,18 @@ private def definition (fn : Definition) : String :=
       "    bool registered = false;\n    Departure status = {0};\n" ++
       indent (steps fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
       indent (indent (steps drain)) ++ "    }\n    return finish(&frame, status);\n"
+  -- A bottom call may be the only exit, leaving the normal result unused.
+  let receipt := if (resultType fn.signature).isSome then "    (void)out;\n" else ""
+  let destination := if fn.observers.isEmpty then "" else match fn.signature.single with
+    | some (.bits .boolean) => "    frame.delivery = out;\n"
+    | some (.bits .word) => "    frame.word_delivery = out;\n"
+    | _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
     -- With no incoming here parameter a function can only supply its own
     -- function-authored callbacks. None has procedural permissions.
     else if !fn.observers.isEmpty then "    Bindings active = {0};\n" else ""
   String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
-  context ++ String.join params ++ run ++ "}\n\n"
+  receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
 private def bindingType (writers : List Writer) (slots : List CapSlot) : String :=
   let fields := writers.map fun writer =>
@@ -438,6 +451,7 @@ struct Observer {
     const Ref *refs;
     const Observer *callbacks;
     const uint64_t *values;
+    Frame *supplier;
 };
 "#
 

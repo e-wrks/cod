@@ -15,6 +15,7 @@ typedef struct Frame {
     uint64_t root;
     struct Frame *owned, *next;
     bool *delivery;
+    uint64_t *word_delivery;
 } Frame;
 
 typedef struct {
@@ -34,15 +35,17 @@ static inline void attach(Frame *frame, Frame *region) {
    Only the destination converts the departure to normal delivery. */
 typedef struct {
     Frame *target;
-    bool value, failed;
+    uint64_t value;
+    bool failed;
 } Departure;
 
 static inline Departure finish(Frame *frame, Departure status) {
     for (Frame *region = frame->owned; region; region = region->next)
         free(region->data);
     free(frame->data);
-    if (status.target == frame) {
-        *frame->delivery = status.value;
+    if (!status.failed && status.target == frame) {
+        if (frame->word_delivery) *frame->word_delivery = status.value;
+        else *frame->delivery = status.value;
         return (Departure){0};
     }
     return status;

@@ -86,6 +86,7 @@ inductive Command where
   | makeRecord (name ty : Token) (args : List Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | finish (site : Token)
+  | returnBlock (site : Token) (body : List Command) (result : Expr)
   | deliver (site : Token) (value : Expr)
   | presence (subject : Expr) (binding : Option Pattern) (absent present : List Command)
   | cases (site : Token) (subject : Expr)

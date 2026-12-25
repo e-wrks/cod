@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -75,7 +75,10 @@ end of a parenthesized name before trailing trivia.
 The [expression client](examples/expressions/README.md) prints
 `29 25 60 80` for recursive parsing and `25 60 96 26 15 66 85 122` for
 [iterative parsing](examples/expressions/README.md#build-with-reusable-drafts),
-including conflict sites and a recovered argument. Run
+including conflict sites and a recovered argument.
+The [setting reader](examples/results/README.md) prints `5 8 2` after
+returning a switch and a limit through parser choices and checking a
+committed failure. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions
