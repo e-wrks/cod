@@ -1,0 +1,11 @@
+using "./Grammar.cod" { Grammar as P, cut, item }
+using "pcl/Parsing.cod" Parsing as P
+
+data Context { label:UInt64 }
+
+export proc rule() -> void {
+    item() {{
+        cut()
+        behave P :: @reject()
+    }}
+}

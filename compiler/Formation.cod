@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName }
+using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, OwnerBinder, Argument, Expression, ExpressionKind }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -19,7 +19,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Variable }
+enum Head:UInt8 { Nominal, Family, Variable, Capability }
 enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A constructor is identified under its original type by its original name.
@@ -31,7 +31,24 @@ data Parent {
     ptr next:Parent,
 }
 
+# The view head is local to the same original package and filename as
+# the cap. Each argument names a binder position in the member contract.
+array Roles[UInt64]:UInt64
+array Restrictions[UInt64]:UInt8
+data ViewContract {
+    const ref original:const SourceBytes,
+    const ref roles:const Roles, const ref readonly:const Restrictions,
+}
+
+# Every member contributes to the ceiling. Only published names travel
+# in the public surface. The only other admitted contract is here () -> ⊥.
+data Requirement {
+    const ref name:const SourceBytes, published:bool,
+    ptr view_type:const ViewContract, ptr next:Requirement,
+}
+
 data Binding {
+    ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator, ptr constructors:const Constructor,
@@ -205,11 +222,12 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
     }
     const ref item = make Binding in W {
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null
+        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
     }
     copy_parents(dest, item, origin)
+    copy_ceiling(dest, item, origin)
     ptr cursor:const Constructor in O = origin.constructors
     val more <- true
     while (more) {
@@ -345,7 +363,10 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
                 if (existing.kind == (Family:Head)) { out.append("conflicting family ") }
                 else {
                     if (existing.kind == (Variable:Head)) { out.append("conflicting symbol ") }
-                    else { out.append("conflicting type ") }
+                    else {
+                        if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
+                        else { out.append("conflicting type ") }
+                    }
                 }
             };
             _ -> { out.append("conflicting operator ") }
@@ -688,7 +709,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null
+        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -711,7 +732,7 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null
+        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null
         published <- published; extend <- true; next = scope.first
     }
     scope.first = item
@@ -962,6 +983,270 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
     }
 }
 
+func copy_contract(dest:Bindings in W, member:Requirement in W, source:const ViewContract in O)
+    -> void ∀[owner W, const owner O] {
+    const ref original = copy(dest, source.original, 0, source.original.size)
+    const ref roles = make Roles(source.roles.size, 0) in W
+    for (i in 0:UInt64 .. roles.size) { roles[i] <- source.roles[i] }
+    const ref readonly = make Restrictions(source.readonly.size, 0) in W
+    for (i in 0:UInt64 .. readonly.size) { readonly[i] <- source.readonly[i] }
+    const ref view_type = make ViewContract in W { original = original; roles = roles; readonly = readonly }
+    member.view_type = view_type
+}
+
+func copy_member(dest:Bindings in W, target:Binding in W, member:const Requirement in O)
+    -> void ∀[owner W, const owner O] {
+    const ref name = copy(dest, member.name, 0, member.name.size)
+    const ref entry = make Requirement in W {
+        name = name; published <- member.published; view_type = null; next = target.ceiling
+    }
+    case member.view_type of {
+        null -> {};
+        ref ty:const ViewContract in O -> { copy_contract(dest, entry, ty) }
+    }
+    target.ceiling = entry
+}
+
+func copy_ceiling(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
+    -> void ∀[owner W, const owner O] {
+    ptr cursor:const Requirement in O = origin.ceiling
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const Requirement in O -> {
+                copy_member(dest, target, member)
+                cursor = member.next
+            }
+        }
+    }
+}
+
+func role_count(first:const OwnerBinder in N) -> UInt64 ∀[const owner N] {
+    ptr cursor:const OwnerBinder in N = first
+    val count <- 0:UInt64
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const OwnerBinder in N -> {
+                count <- count + 1
+                cursor = role.next
+            }
+        }
+    }
+    return count
+}
+
+func record_roles(readonly:Restrictions in W, member:const CapMember in N)
+    -> void ∀[const owner W, const owner N] {
+    ptr cursor:const OwnerBinder in N = member.owners
+    for (i in 0:UInt64 .. readonly.size) {
+        case cursor of {
+            null -> { assert false };
+            ref role:const OwnerBinder in N -> {
+                if (role.readonly) { readonly[i] <- 1 }
+                cursor = role.next
+            }
+        }
+    }
+}
+
+func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:UInt64, end:UInt64)
+    -> bool ∀[const owner I] {
+    if (past - first != end - start) return false
+    for (i in 0:UInt64 .. (past - first)) {
+        if (source[first + i] != source[start + i]) return false
+    }
+    return true
+}
+
+func bind_roles(roles:Roles in N, member:const CapMember in N, ty:const TypeUse in N,
+    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    ptr cursor:const Argument in N = ty.arguments
+    ptr binders:const OwnerBinder in N = null
+    val index <- 0:UInt64
+    val more <- false
+    for (i in 0:UInt64 .. roles.size) {
+        case cursor of {
+            null -> { return false };
+            ref arg:const Argument in N -> {
+                if (arg.value.kind != (Name:ExpressionKind)) return false
+                binders = member.owners
+                index <- 0
+                more <- true
+                while (more) {
+                    case binders of {
+                        null -> { return false };
+                        ref role:const OwnerBinder in N -> {
+                            if (same_word(source, arg.value.first, arg.value.past, role.name.first, role.name.past)) {
+                                roles[i] <- index
+                                more <- false
+                            }
+                            index <- index + 1
+                            binders = role.next
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    case cursor of { null -> { return true }; _ -> {} }
+    return false
+}
+
+func view_contract(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
+    ty:const TypeUse in N, decl:const TypeDeclaration in N, source:const SourceBytes in I)
+    -> bool ∀[owner N, const owner I] {
+    val inputs <- 0:UInt64
+    val owners <- 0:UInt64
+    case decl.owners of { null -> {}; ref first:const OwnerBinder in N -> { inputs <- role_count(first) } }
+    case member.owners of { null -> {}; ref first:const OwnerBinder in N -> { owners <- role_count(first) } }
+    const ref roles = make Roles(inputs, 0) in N
+    if (!bind_roles(roles, member, ty, source)) return false
+    const ref readonly = make Restrictions(owners, 0) in N
+    record_roles(readonly, member)
+    const ref name = copy(scope, source, decl.name.first, decl.name.past)
+    const ref contract = make ViewContract in N { original = name; roles = roles; readonly = readonly }
+    entry.view_type = contract
+    return true
+}
+
+func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
+    ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
+    -> bool ∀[owner N, const owner I] {
+    case ty.readonly of { null -> {}; _ -> { return false } }
+    case ty.owner_name of { null -> {}; _ -> { return false } }
+    case ty.function of { null -> {}; _ -> { return false } }
+    ptr cursor:const TypeDeclaration in N = unit.types
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (LexicalRecord:TypeForm) &&
+                    same_word(source, ty.type_name.first, ty.type_name.past, decl.name.first, decl.name.past)) {
+                    return view_contract(scope, entry, member, ty, decl, source)
+                }
+                cursor = decl.next
+            }
+        }
+    }
+    return false
+}
+
+func member_named(head:const Binding in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> ptr const Requirement in N ∀[const owner N, const owner I] {
+    ptr cursor:const Requirement in N = head.ceiling
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const Requirement in N -> {
+                if (matches(member.name, source, first, past)) return member
+                cursor = member.next
+            }
+        }
+    }
+    return null in N
+}
+
+func requirement(scope:Bindings in N, head:Binding in N, member:const CapMember in N,
+    unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    val first <- member.name.first
+    val past <- member.name.past
+    ptr prior:const Requirement in N = member_named(head, source, first, past)
+    case prior of {
+        null -> {};
+        _ -> {
+            issue.expected_failure(source, first, past - first, Label:Expectation, "unique cap member")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+    const ref name = copy(scope, source, first, past)
+    const ref entry = make Requirement in N {
+        name = name; published <- member.published; view_type = null; next = head.ceiling
+    }
+    case member.view_type of {
+        null -> {};
+        ref ty:const TypeUse in N -> {
+            if (!local_view(scope, entry, member, ty, unit, source)) {
+                issue.expected_failure(source, ty.type_name.first, ty.past - ty.type_name.first,
+                    Label:Expectation, "local lexical record with bound owner arguments")
+                run.register_diagnostic(issue)
+                return
+            }
+        }
+    }
+    head.ceiling = entry
+}
+
+func declare_cap(scope:Bindings in N, file:const SourceBytes in N, package:Package, decl:const Cap in N,
+    unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    ptr prior:const Binding in N = lookup(scope, source, decl.name.first, decl.name.past)
+    case prior of {
+        null -> {};
+        _ -> {
+            issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, "unique declaration name")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+    const ref head = define_head(scope, file, package, source, decl.name.first, decl.name.past, Capability:Head, decl.published)
+    ptr cursor:const CapMember in N = decl.members
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const CapMember in N -> {
+                requirement(scope, head, member, unit, source, run, issue)
+                cursor = member.next
+            }
+        }
+    }
+}
+
+func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
+    use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val first <- use.cap_name.first
+    val past <- use.cap_name.past
+    ptr found:const Binding in N = lookup(scope, source, first, past)
+    case found of {
+        null -> {};
+        ref head:const Binding in N -> {
+            if (head.kind == (Capability:Head)) {
+                ptr selected:const Requirement in N = member_named(head, source, use.member.first, use.member.past)
+                case selected of {
+                    null -> {};
+                    ref member:const Requirement in N -> {
+                        if (member.published || (head.package == package && same(head.filename, file))) { return }
+                    }
+                }
+                const ref out = make StringBuilder()
+                out.append("no visible member ")
+                append(out, head.spelling)
+                out.append("::")
+                val valid <- try_append_utf8_span(out, source, use.member.first, use.member.past)
+                assert valid
+                out.append(" from ")
+                identify(out, head)
+                const ref text = make String(out)
+                issue.custom_failure(use.member.first, text)
+                issue.unexpected_at(source, use.member.first, use.member.past - use.member.first)
+                run.register_diagnostic(issue)
+                return
+            }
+        }
+    }
+    issue.expected_failure(source, first, past - first, Label:Expectation, "cap name")
+    run.register_diagnostic(issue)
+}
+
 export func form(here request_file(ref query:const FileRequest in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -989,6 +1274,17 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             ref decl:const TypeDeclaration in N -> {
                 collect_type(aliases, scope, file, package, source, decl, run, issue)
                 types = decl.next
+            }
+        }
+    }
+    ptr caps:const Cap in N = unit.caps
+    more <- true
+    while (more) {
+        case caps of {
+            null -> { more <- false };
+            ref decl:const Cap in N -> {
+                declare_cap(scope, file, package, decl, unit, source, run, issue)
+                caps = decl.next
             }
         }
     }
@@ -1056,6 +1352,8 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
     synonyms(aliases, scope, file, package, source, run, issue)
     # Free families participate in selection conflicts. Member declarations
     # instead need the complete set of grants on their receiver spelling.
+    ptr uses:const Qualification in N = null
+    val remaining <- false
     ptr members:const Routine in N = unit.first
     more <- true
     while (more) {
@@ -1066,6 +1364,17 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                     null -> {};
                     ref receiver:const TypeUse in N -> {
                         check_receiver(scope, receiver, source, run, issue)
+                    }
+                }
+                uses = routine.uses
+                remaining <- true
+                while (remaining) {
+                    case uses of {
+                        null -> { remaining <- false };
+                        ref use:const Qualification in N -> {
+                            qualify(scope, file, package, use, source, run, issue)
+                            uses = use.next
+                        }
                     }
                 }
                 members = routine.next
