@@ -338,7 +338,12 @@ despite its identically spelled `Decoded`. [A free Missing](types/ReadMissing.co
 cannot fill a missing constructor at 1:46. A [damaged list](types/ReadBroken.cod)
 reports the second comma at 1:54. Recovery consumes the inner and outer
 closings and drops the entire request, so the absent file causes no
-lookup error. The next selection remains available. This stage supports
+lookup error. The next selection remains available. With [both lists
+left open](types/ReadOpen.cod), the separator at 1:50 ends the failed
+request. The next selection independently reports the missing
+constructor at 2:24. A following path also distinguishes a new
+`using` request from a constructor named `using` before a comma or
+closing brace. This stage supports
 named sum alternatives. Wildcards, member aliases, general member
 selection and checking a constructor use remain open.
 

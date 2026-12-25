@@ -172,3 +172,5 @@ reports("types", "ReadMissing.cod", false,
     "ReadMissing.cod:1:46: error\n  using \\\"./ReadResult.cod\\\" { Missing, Result { Missing } }\n  expected a public constructor of Result from pcl/RuneDecode.cod RuneRead\n")
 reports("types", "ReadBroken.cod", false,
     "ReadBroken.cod:1:54: error\n  using \\\"./AbsentFile.cod\\\" { Missing, Result { Decoded,, } }\n  unexpected \",\"\n  expected label \"identifier\"\n")
+reports("types", "ReadOpen.cod", false,
+    "ReadOpen.cod:1:50: error\n  using \\\"./AbsentFile.cod\\\" { Outer, Missing { Item ;\n  unexpected \";\"\n  expected \"}\"\nReadOpen.cod:2:24: error\n  using \\\"pcl\\\" RuneRead { Unknown }\n  expected a public constructor of RuneRead from pcl/RuneDecode.cod RuneRead\n")
