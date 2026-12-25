@@ -45,6 +45,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .byte => return .bits .byte
   | .rune => return .bits .rune
   | .predicate => return .predicate
+  | .observer t o => return .observer (← layout types t) (← owner o)
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w =>
@@ -78,11 +79,11 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           | .record shape => pure (.embedded shape)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
-      | .required | .optional => do
+      | .edge nullable writable => do
         let target ← if ty.text == name.text then pure id else do
           let some target := (← layout types ty).target? | throw (ty.error "expected a stored target")
           pure target
-        pure (.edge target (mode matches .optional))
+        pure (.edge target nullable writable)
     offset := align offset kind.alignment
     alignment := max alignment kind.alignment
     placed := Field.mk label.text kind offset :: placed
@@ -99,7 +100,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     let writable := params.any fun
       | .borrow _ binder true | .wordSlot binder => binder == o.text
       | _ => false
-    unless writable || fn.resultOwner.any (·.text == o.text) do
+    unless writable || fn.resultOwner.any (·.1.text == o.text) do
       throw (o.error "allocating owner needs a writable input or a reference result")
     let some i := params.findIdx? (fun p => match p with
       | .borrow _ binder _ => binder == o.text
@@ -187,9 +188,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let params ← ofExcept (fn.params.mapM fun p => formal types owners p.2)
     let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun t => do
-      if let some o := fn.resultOwner then
+      if let some (o, writable) := fn.resultOwner then
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
-        return Single.borrow (← layout types t) o.text
+        return Single.borrow (← layout types t) o.text writable
       if t.text == "UInt64" then return .bits .word
       if t.text == "bool" then return .bits .boolean
       let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")

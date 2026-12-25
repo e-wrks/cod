@@ -37,6 +37,7 @@ state=examples/state/__main__.cod
 expectations=examples/expectations/__main__.cod
 snapshots=examples/snapshots/__main__.cod
 registration=examples/registration/__main__.cod
+bundles=examples/bundles/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -65,11 +66,20 @@ for build in first second; do
     run_case "$build-snapshots" "$snapshots"
     printf '%s\n' 3 20 1 2 3 11 11 8 > "$work/expected"
     run_case "$build-registration" "$registration"
+    printf '%s\n' 0 6 144447 276658 45 > "$work/expected"
+    run_case "$build-bundles" "$bundles"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Move just the terminal failure before the tied registrations.
+review=examples/bundles/Review.cod
+sed 's/mark(issue, 4:UInt64, 7:UInt64)/mark(issue, 3:UInt64, 7:UInt64)/' "$review" > "$work/$review"
+printf '%s\n' 0 6 134447 276658 45 > "$work/expected"
+run_case earlier_terminal "$bundles"
+cp "$review" "$work/$review"
 
 # Both duplicate registrations see the new offset. The saved head stays at 2.
 history=examples/registration/History.cod
@@ -290,4 +300,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, edits, failures and source locations.'

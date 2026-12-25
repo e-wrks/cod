@@ -1,0 +1,9 @@
+using "./Review.cod" review
+symbol from "std:io" @print
+
+{ val empty <-, val count <-, val starts <-, val ends <-, val saved <- } := review()
+behave @print(empty)
+behave @print(count)
+behave @print(starts)
+behave @print(ends)
+behave @print(saved)

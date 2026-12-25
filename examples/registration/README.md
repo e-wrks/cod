@@ -34,6 +34,5 @@ and history entry belongs to that owner. The seed checks the declared
 [callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#procedure-call-forms)
 before preparing a direct invocation or a function value.
 
-This client inspects the registration chain. Ordering a completed bundle,
-visiting it and constructing a region-backed run still require their own
-callers.
+The [bundle client](../bundles/README.md) checks ordering and visitation
+after restoring an earlier history. Region-backed runs still need support.

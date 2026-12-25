@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -40,7 +40,8 @@ The [checkpoint](examples/state/README.md) prints `3 2 4 4 11 1 4 8` on rejectio
 The [expectations client](examples/expectations/README.md) prints `7` for two token spellings.
 The [snapshot client](examples/snapshots/README.md) prints `1 5 3 9 4 12` for two findings.
 The [registration client](examples/registration/README.md) prints `3 20 1 2 3 11 11 8`
-after saving and restoring a history. Run
+after saving and restoring a history. The [bundle client](examples/bundles/README.md)
+prints `0 6 144447 276658 45` for a successful parse, a failure and a restored branch. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

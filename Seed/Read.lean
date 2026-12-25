@@ -199,6 +199,14 @@ private def initializerFields (read : Parser α) : Parser (List (Token × α)) :
     unless ← accept ";" do discard (accept ",")
   return fields.reverse
 
+private def pointerPattern : Parser Pattern := do
+  let n ← name
+  expect ":"
+  let readonly ← accept "const"
+  let ty ← name
+  expect "in"
+  return ⟨n, ty, ← name, !readonly⟩
+
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser Expr := do
   let mut lhs ← if ← accept "(" then do
       let inner ← expression ops 0
@@ -208,6 +216,21 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       let t ← pop
       if t.text == "!" then
         pure (Expr.negate t (← expression ops 1800))
+      else if t.text == "case" then
+        let subject ← expression ops 0
+        expect "of"
+        expect "{"
+        expect "null"
+        expect "->"
+        let absent ← expression ops 0
+        discard (accept ";")
+        expect "ref"
+        let binding ← pointerPattern
+        expect "->"
+        let present ← expression ops 0
+        discard (accept ";")
+        expect "}"
+        pure (Expr.presence subject binding absent present)
       else if t.text == "if" then
         expect "("
         let cond ← expression ops 0
@@ -275,14 +298,20 @@ private def scalar : Parser Token := do
     throw ((← peek).error "seed supports only UInt64 here")
   return t
 
-private def checkDeclaration (inLoop : Bool) (t : Token) : Parser Unit := do
-  if inLoop then throw (t.error "declaration in an ordinary loop body")
+private inductive Scope where
+  | ordinary | loop | observer
 
-private def binding (inLoop : Bool) : Parser (Token × Token) := do
+private def checkDeclaration (scope : Scope) (t : Token) : Parser Unit := do
+  match scope with
+  | .ordinary => pure ()
+  | .loop => throw (t.error "declaration in an ordinary loop body")
+  | .observer => throw (t.error "seed does not yet support declarations in a here body")
+
+private def binding (scope : Scope) : Parser (Token × Token) := do
   let t ← peek
   if t.text == "{" then throw (t.error "seed does not yet support explicit full scopes")
   expect "val"
-  checkDeclaration inLoop t
+  checkDeclaration scope t
   let localName ← name
   expect "<-"
   if (← peek).isName then return (localName, ← name)
@@ -295,6 +324,16 @@ private def printSymbol : Parser Token := do
   return t
 
 private def parameter : Parser (Token × ParamType) := do
+  if ← accept "here" then
+    let n ← name
+    expect "("
+    expect "ref"
+    let p ← pointerPattern
+    if p.writable then throw (p.name.error "seed expects a readonly observer input")
+    expect ")"
+    expect "->"
+    expect "void"
+    return (n, .observer p.ty p.owner)
   let byRef ← accept "ref"
   let n ← name
   expect ":"
@@ -349,19 +388,24 @@ private def construct (ops : Vocabulary) : Parser Command := do
     return Initializer.transfer (← expression ops)
   return .makeRecord n ty owner fields
 
-private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
-    (inLoop : Bool := false) : Parser Command := do
+private def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
+    (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
   if t.text == "{" then
-    let bindings ← commaList "{" "}" (binding inLoop)
+    let bindings ← commaList "{" "}" (binding scope)
     expect ":="
     let fn ← name
     return .receive bindings fn (← commaList "(" ")" (expression ops))
-  if ← accept "const" then
-    checkDeclaration inLoop t
+  if ← accept "ptr" then
+    checkDeclaration scope t
+    let binding ← pointerPattern
+    expect "="
+    return .pointer binding (← expression ops)
+  if (← accept "const") || t.text == "ref" then
+    checkDeclaration scope t
     return ← construct ops
   if ← accept "val" then
-    checkDeclaration inLoop t
+    checkDeclaration scope t
     let n ← name
     expect "<-"
     let e ← expression ops
@@ -373,34 +417,38 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     expect "{"
     if ← accept "null" then
       expect "->"
-      let absent ← block inLoop
+      let absent ← block scope
       discard (accept ";")
       expect "ref"
-      let dest ← name
-      expect ":"
-      expect "const"
-      let ty ← name
-      expect "in"
-      let owner ← name
+      let binding ← pointerPattern
       expect "->"
-      let present ← block inLoop
+      let present ← block scope
       discard (accept ";")
       expect "}"
-      return .presence subject dest ty owner absent present
+      return .presence subject binding absent present
     let mut arms := []
     while !(← accept "}") do
       let ctor ← name
-      let fields ← if (← peek).text == "{" then commaList "{" "}" (binding false) else pure []
+      let fields ← if (← peek).text == "{" then commaList "{" "}" (binding .ordinary) else pure []
       expect "->"
-      arms := (ctor, fields, ← block inLoop) :: arms
+      arms := (ctor, fields, ← block scope) :: arms
       discard (accept ";")
     return .cases t subject arms.reverse
   if ← accept "assert" then return .check t (← expression ops)
+  if ← accept "for" then
+    expect "("
+    let index ← name
+    expect "in"
+    let start ← expression ops
+    expect ".."
+    let stop ← expression ops
+    expect ")"
+    return .range index start stop (← block .loop)
   if ← accept "while" then
     expect "("
     let test ← expression ops
     expect ")"
-    return .loop test (← block true)
+    return .loop test (← block .loop)
   if ← accept "if" then
     expect "("
     let test ← expression ops
@@ -408,19 +456,18 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     let yes ← if (← peek).text == "return" then do
         let site ← pop
         pure [Command.deliver site (← expression ops)]
-      else block inLoop
-    let no ← if ← accept "else" then block inLoop else pure []
+      else block scope
+    let no ← if ← accept "else" then block scope else pure []
     return .branch test yes no
   let grouped ← accept "("
   let dest ← expression ops
-  if let .field base label := dest then
-    if ← accept "=" then
-      let rhs ← expression ops
-      if grouped then
-        expect ")"
-        expect ":"
-        expect "void"
-      return .rebind base label rhs
+  if ← accept "=" then
+    let rhs ← expression ops
+    if grouped then
+      expect ")"
+      expect ":"
+      expect "void"
+    return .rebind dest rhs
   if grouped && (← peek).text == "<-" then
     discard pop
     let rhs ← expression ops
@@ -432,7 +479,14 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
   if let .call n args := dest then return .invoke n args
   if let .field (.atom receiver) method := dest then
     if (← peek).text == "(" then
-      return .invokeMethod receiver method (← commaList "(" ")" (expression ops))
+      let args ← commaList "(" ")" (expression ops)
+      let observer ← if ← accept "(" then do
+          let input ← name
+          expect ")"
+          expect "=>"
+          pure (some (input, ← block .observer))
+        else pure none
+      return .invokeMethod receiver method args observer
   if let .atom _ := dest then
     if (← peek).text == "<-:+" then
       let op ← pop
@@ -441,13 +495,18 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
   expect "<-"
   return .store dest (← expression ops)
 
-private partial def block (ops : Vocabulary) (inLoop : Bool) : Parser (List Command) := do
+private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
   expect "{"
   let mut body := []
   while !(← accept "}") do
-    body := (← statement ops (block ops) inLoop) :: body
+    body := (← statement ops (block ops) scope) :: body
     discard (accept ";")
   return body.reverse
+
+private partial def delivers : Command → Bool
+  | .deliver .. => true
+  | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
+  | _ => false
 
 private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function := do
   let receiver ← if ← accept "(" then do
@@ -465,13 +524,13 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly)) :: params
   expect "->"
   let byRef ← accept "ref"
-  if byRef then expect "const"
+  let writable ← if byRef then do pure (!(← accept "const")) else pure false
   let single ← if byRef || (← accept "val") || ["bool", "UInt64"].contains (← peek).text then
       pure (some (← name))
     else pure none
   let resultOwner ← if byRef then do
       expect "in"
-      pure (some (← name))
+      pure (some (← name, writable))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
@@ -497,7 +556,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
       return (e, ← name)
     discard (accept ";")
   expect "}"
-  if single.isSome && !(body.head? matches some (.deliver ..)) then
+  if single.isSome && !body.head?.any delivers then
     throw (fn.error "seed needs a final value return")
   return ⟨kind, fn, params, receiver.map (·.1), owners, resultOwner, fields, single, body.reverse, results⟩
 
@@ -537,14 +596,18 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         unless ← accept "|" do break
       return .sum n variants.reverse
     let fields ← commaList "{" "}" do
-      let mode ← if ← accept "const" then do
+      let reference ← if ← accept "const" then do
           expect "ref"
-          pure FieldMode.required
-        else if ← accept "ptr" then pure FieldMode.optional
-        else pure FieldMode.bits
+          pure true
+        else pure false
+      let pointer ← if reference then pure false else accept "ptr"
       let label ← name
       expect ":"
-      unless mode matches .bits do expect "const"
+      let mode ← if reference || pointer then do
+          let readonly ← accept "const"
+          if reference && !readonly then throw (label.error "seed expects a readonly reference target")
+          pure (FieldMode.edge pointer (!readonly))
+        else pure FieldMode.bits
       return (label, mode, ← name)
     return .record n fields
   if published then return .publication (← name)

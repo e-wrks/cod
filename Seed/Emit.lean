@@ -12,6 +12,7 @@ private def slot : Slot → String
   | .localVal i => s!"v{i}"
   | .field call i => s!"v{call}.f{i}"
   | .forwarded i _ => s!"*p{i}"
+  | .captured i _ => s!"*slots[{i}]"
 
 private def scalar (v : Value) := operand v.operand
 
@@ -80,6 +81,10 @@ private def predicate : Predicate → String
 private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String :=
   let n := sig.link.index
   let params := args.map fun
+    | .observer supplier i loans =>
+      let slots := if loans.isEmpty then "NULL" else
+        "(uint64_t *[]){ " ++ String.intercalate ", " (loans.map fun t => "&" ++ slot t) ++ " }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {slots} }"
     | .bits v => scalar v
     | .slot _ (.forwarded i _) => s!"p{i}"
     | .slot _ target => s!"&{slot target}"
@@ -90,6 +95,9 @@ private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String 
     | some ty => (s!"{ty} v{id};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
   decl ++ s!"if ({call}) return finish(&frame, EXIT_FAILURE);\n"
+
+private def pointer (source : Option StoredRef) : String :=
+  (source.map fun r => operand r.operand).getD "(Ref){0}"
 
 private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
@@ -146,6 +154,9 @@ private partial def steps (ops : Array Step) : String := Id.run do
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
       | .embedded i base delta =>
         s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {delta};\n"
+      | .pointer i src => s!"Ref v{i} = {pointer src};\n"
+      | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
+      | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
       | .readEdge i base delta =>
         s!"Ref v{i} = read_edge({operand base.operand}, {delta});\n"
       | .writeEdge base delta source =>
@@ -161,8 +172,13 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes) ++ "}" ++
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no) ++ "}") ++ "\n"
+      | .range i lo hi body =>
+        s!"for (uint64_t v{i} = {scalar lo}, stop{i} = {scalar hi}; v{i} < stop{i}; ++v{i}) \{\n" ++
+          indent (steps body) ++ "}\n"
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test ++ s!"if (!{scalar cond}) break;\n" ++ steps body) ++ "}\n"
+      | .observe i input =>
+        s!"if (p{i}.call(p{i}.slots, {operand input.operand})) return finish(&frame, EXIT_FAILURE);\n"
       | .invoke i sig args => invoke i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) return finish(&frame, EXIT_FAILURE);\n"
@@ -171,6 +187,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
 private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
     match param with
+    | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
     | .wordSlot _ => s!"uint64_t *p{i}"
     | .borrow .. => s!"Ref p{i}"
@@ -192,12 +209,17 @@ private def definition (fn : Definition) : String :=
   let result := if fn.outputs.isEmpty then "" else
     let outputs := String.intercalate ", " (fn.outputs.map scalar)
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
-  header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
+  let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
+    s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, Ref p0) \{\n" ++
+    "    Frame frame = {0};\n    (void)slots;\n    (void)p0;\n" ++ indent (steps body) ++
+    "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
+  String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
   result ++ (if fn.signature.single.isSome then "" else "    return finish(&frame, EXIT_SUCCESS);\n") ++
   "}\n\n"
 
 def program (p : Program) : String :=
-  runtime ++ String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
+  runtime ++ "typedef struct { int (*call)(uint64_t **, Ref); uint64_t **slots; } Observer;\n" ++
+  String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
   "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++
   "    return finish(&frame, fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);\n}\n"

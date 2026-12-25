@@ -31,7 +31,7 @@ def Element.width : Element → Nat
 mutual
   inductive FieldKind where
     | bits (kind : Element)
-    | edge (target : Link) (nullable : Bool)
+    | edge (target : Link) (nullable writable : Bool)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -97,13 +97,14 @@ def Layout.sameType : Layout → Layout → Bool
 
 inductive Formal where
   | bits (kind : ValueType)
+  | observer (layout : Layout) (owner : String)
   | wordSlot (owner : String)
   | predicate
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 inductive Single where
   | bits (kind : ValueType)
-  | borrow (layout : Layout) (owner : String)
+  | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 structure Signature where
   kind : CallableKind
@@ -142,12 +143,12 @@ structure Loan where
   operand : Operand
   deriving Inhabited
 
-/-- Stored links have readonly targets in the current slice. A nullable link
-    becomes a loan only inside the present arm. -/
+/-- A nullable link becomes a loan only inside the present arm. -/
 structure StoredRef where
   target : Link
   owner : Owner
   nullable : Bool
+  writable : Bool
   operand : Operand
   deriving Inhabited
 
@@ -161,14 +162,17 @@ inductive Predicate where
 inductive Slot where
   | localVal (index : Nat)
   | field (call index : Nat)
+  | captured (index : Nat) (owner : Owner)
   | forwarded (index : Nat) (binder : String)
   deriving Inhabited
 
 def Slot.owner : Slot → Owner
+  | .captured _ owner => owner
   | .forwarded _ binder => .parameter binder
   | .localVal _ | .field .. => .frame
 
 inductive Argument where
+  | observer (supplier : Link) (index : Nat) (loans : List Slot)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -206,6 +210,9 @@ inductive Step where
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
   | embedded (id : Nat) (base : Loan) (offset : Nat)
+  | pointer (id : Nat) (source : Option StoredRef)
+  | readPointer (id : Nat) (source : StoredRef)
+  | setPointer (target : StoredRef) (source : Option StoredRef)
   | readEdge (id : Nat) (base : Loan) (offset : Nat)
   | writeEdge (base : Loan) (offset : Nat) (source : Option StoredRef)
   | present (id : Nat) (ref : StoredRef)
@@ -213,7 +220,9 @@ inductive Step where
   | store (place : Place) (value : Value)
   | check (site : Site) (condition : Value)
   | branch (condition : Value) (yes no : Array Step)
+  | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
+  | observe (index : Nat) (input : Loan)
   | invoke (id : Nat) (callee : Signature) (args : List Argument)
   | print (value : Value)
   deriving Inhabited
@@ -222,6 +231,7 @@ structure Definition where
   signature : Signature
   steps : Array Step
   outputs : List Value
+  observers : Array (Array Step)
 
 structure Program where
   sums : List SumShape

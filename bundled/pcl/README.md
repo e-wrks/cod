@@ -19,6 +19,7 @@ client locates both ends of a diagnostic span.
 | `pcl`, `pcl/State.cod` and `pcl/Session.cod` | [State.cod](State.cod) | The [checkpoint client](../../examples/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
 | `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../examples/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. The [snapshot client](../../examples/snapshots/README.md) uses `Diagnostic.snapshot_failure` to retain two headers and their links. |
 | `pcl` and `pcl/Session.cod` | [Session.cod](Session.cod) | The [registration client](../../examples/registration/README.md) calls `ParseSession.move_cursor`, `restore_choice_entry`, `finish_error` and `register_diagnostic`. The child also supplies `RegisteredDiagnostic` for inspecting a saved history. |
+| `pcl` and `pcl/DiagnosticBundles.cod` | [DiagnosticBundles.cod](DiagnosticBundles.cod) | The [bundle client](../../examples/bundles/README.md) calls `ParseSession.finish_diagnostics` and `DiagnosticBundle.visit`. It observes terminal and registration order, duplicates and restoration of an earlier history. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -36,9 +37,9 @@ their callers.
   Use `ByteSpan` with the consuming operations. Check the same indexed line
   boundaries in [rendering](Diagnostics.cod) and [recovery](ByteStream.cod).
 - **Run and working diagnostics.** Exercise [`fresh_run`](Run.cod), `run_in`, `during`,
-  `Parsing`, `ParseSession.finish_diagnostics`, typed result slots and
+  `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
-  Include `Diagnostic`, `DiagnosticBundle.visit`, the members and free helpers of
+  Include `Diagnostic`, the members and free helpers of
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
   and `render_diagnostic` with its writer.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
