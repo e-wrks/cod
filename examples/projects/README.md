@@ -760,6 +760,25 @@ header fails at the offending expression. Matching these bindings
 against formal inputs belongs to checking. See CoD v0.8.5
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
 
+## Distinguish the return from the scope it invokes
+
+In [Setting](../results/Setting.cod), the two arms of `feature` and
+the continuation in `assignment` each contain `return {{ … value }}`.
+The [observer](Returns.cod) finds the three written returns at bytes
+995, 1141 and 1787. Each operand is an immediate invocation with its
+own full scope. The last items are name expressions at [1098, 1103),
+[1243, 1248) and [1880, 1885). A terminating semicolon belongs to
+the statement span. It leaves the expression span unchanged.
+
+The final statement distinguishes a possible normal tail from an
+explicit return, a declaration or a deferred block. A final call
+keeps its arguments. In `visit() {{ x }}:void` the discard applies
+to the call with its supplier. In `{{ x }}:void` it applies directly
+to the immediate invocation. Result inference, transfer of control
+and cleanup belong to later stages. See CoD v0.8.5
+[Callable result inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/CallableResultInference.md#L152-L156)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

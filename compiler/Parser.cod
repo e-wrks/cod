@@ -968,6 +968,19 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     val past <- token.past
+    if (opens_scope(source, token)) {
+        const ref body = group(draft, source, run, issue, token)
+        if (spells(source, token, ":=")) {
+            reject(source, run, issue, token, Label:Expectation, "single-brace reception")
+        }
+        const ref literal = make CallbackLiteral in N { head = null; body = body }
+        const ref node = make Expression in N {
+            kind <- Immediate:ExpressionKind; first <- first; past <- body.past; literal = literal
+            label = null; placement = null; child = null; arguments = null; clause = null
+            operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null
+        }
+        return node
+    }
     if (spells(source, token, "(")) {
         if (literal_head(source, token, true)) {
             const ref literal = callback_literal(draft, source, run, issue, token)
@@ -1108,6 +1121,16 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     return spells(source, token, "(") || spells(source, token, "[")
 }
 
+# Only the last written item of a full scope can be its normal tail.
+# A semicolon extends the statement, leaving the expression unchanged.
+func final_item(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, ";")) return spells(source, token, "}")
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "}")
+}
+
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, edge:Edge)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1138,7 +1161,10 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             postfix(chain, draft, source, run, issue, token)
         }
     }
-    if (edge == (Destination:Edge) && !transfer_marker(source, token)) {
+    if (edge == (ScopeItem:Edge)) {
+        chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
+    }
+    if (chain.edge == (Destination:Edge) && !transfer_marker(source, token)) {
         chain.edge <- Standalone:Edge
     }
     return result
@@ -1185,7 +1211,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
         }
         return missing
     }
-    if (kind != (Return:StatementKind) || !spells(source, token, "{")) {
+    if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
         val edge <- if (write) { Source:Edge } else { Free:Edge }
         if (kind == (Behavior:StatementKind)) { edge <- Invocation:Edge }
         return expression(draft, source, run, issue, token, edge)
@@ -1286,7 +1312,7 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
     if (spells(source, token, "{") && !starts_receipt(source, token)) {
         block.form <- FullScope:BlockForm
         advance(source, run, token)
-        if (spells(source, token, "{") && !starts_receipt(source, token)) {
+        if (spells(source, token, "{") && !starts_receipt(source, token) && !opens_scope(source, token)) {
             reject(source, run, issue, token, Label:Expectation, "supported block opening")
         }
     }
@@ -1305,7 +1331,7 @@ proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes
     if (kind != (Branch:StatementKind) || !spells(source, token, "return") || qualified_head(source, token)) {
         return group(draft, source, run, issue, token)
     }
-    const ref one = read_statement(draft, source, run, issue, token)
+    const ref one = read_statement(false, draft, source, run, issue, token)
     # One separator ends the return and guard, but an else can still follow.
     if (spells(source, token, ";")) {
         one.past <- token.past
@@ -1498,8 +1524,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "val")) return ValueBinding:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
-    if (opens_scope(source, token)) return Scoped:StatementKind
-    if (spells(source, token, "{")) return Reception:StatementKind
+    if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
     if (symbol_statement(source, token, "effect")) return Installation:StatementKind
     if (symbol_statement(source, token, "behave")) return Behavior:StatementKind
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
@@ -1587,17 +1612,14 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     return clause
 }
 
-proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- statement_kind(source, token)
-    if (kind == (Deferred:StatementKind) || kind == (Scoped:StatementKind) || kind == (Try:StatementKind)) {
+    if (kind == (Deferred:StatementKind) || kind == (Try:StatementKind)) {
         val start <- token.first
-        if (kind != (Scoped:StatementKind)) { advance(source, run, token) }
+        advance(source, run, token)
         const ref body = group(draft, source, run, issue, token)
-        if (kind == (Scoped:StatementKind) && spells(source, token, ":=")) {
-            reject(source, run, issue, token, Label:Expectation, "single-brace reception")
-        }
         const ref nested = make Statement in N {
             kind <- kind; first <- start; past <- body.past; group = body
             binding = null; target = null; value = null; receipt = null; transfer = null
@@ -1608,7 +1630,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
             nested.handler = handler
             nested.past <- handler.body.past
         }
-        if (kind != (Scoped:StatementKind) && handler_follows(source, token)) {
+        if (handler_follows(source, token)) {
             reject(source, run, issue, token, Label:Expectation, "single typed catch on try")
         }
         return nested
@@ -1681,8 +1703,23 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
     if (kind == (ValueTransfer:StatementKind)) {
         val indexed <- first == draft.indexed_where
         val past <- token.past
-        const ref dest = expression(draft, source, run, issue, token, Destination:Edge)
-        if (dest.kind == (Ungrouped:ExpressionKind) && !transfer_marker(source, token)) {
+        val site <- if (full) { ScopeItem:Edge } else { Destination:Edge }
+        const ref dest = expression(draft, source, run, issue, token, site)
+        val last <- dest.kind != (Ungrouped:ExpressionKind) && full && final_item(source, token)
+        if (dest.kind == (Immediate:ExpressionKind) && !last) {
+            case dest.literal of {
+                null -> { assert false };
+                ref literal:const CallbackLiteral in N -> {
+                    const ref scope = make Statement in N {
+                        kind <- Scoped:StatementKind; first <- first; past <- dest.past; group = literal.body
+                        binding = null; target = null; value = null; receipt = null; transfer = null
+                        qualification = null; alternative = null; arms = null; handler = null; next = null
+                    }
+                    return scope
+                }
+            }
+        }
+        if ((dest.kind == (Ungrouped:ExpressionKind) || last) && !transfer_marker(source, token)) {
             if (indexed) {
                 reject_span(source, run, issue, first, past, "labeled call clause or indexed transfer")
             }
@@ -1714,7 +1751,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
 proc statement(block:Block in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref current = read_statement(draft, source, run, issue, token)
+    const ref current = read_statement(block.form == (FullScope:BlockForm), draft, source, run, issue, token)
     if (spells(source, token, ";")) {
         current.past <- token.past
         advance(source, run, token)
