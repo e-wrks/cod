@@ -60,7 +60,8 @@ private def image (i : Nat) (bytes : List UInt8) : String :=
 
 private def resultType (sig : Signature) : Option String :=
   match sig.single with
-  | some k => some (cType k)
+  | some (.bits k) => some (cType k)
+  | some (.borrow ..) => some "Ref"
   | none => if sig.fields.isEmpty then none else some s!"result{sig.link.index}"
 
 private def sumType (shape : SumShape) : String :=
@@ -104,6 +105,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
         let payload := if values.isEmpty then "" else
           s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
         s!"sum{shape.link.index} v{i} = \{ .tag = {tag}{payload} };\n"
+      | .deliverRef ref => s!"*out = {operand ref.operand};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .payload i v tag field k =>
         s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
@@ -132,8 +134,11 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .array i site kind size fill =>
         let args := s!"{scalar size}, {kind.width}, {scalar fill}, &v{i}"
         s!"Ref v{i};\n" ++ failure s!"!array_fill(&frame, {args})" site "array allocation failed"
-      | .record i site size =>
-        s!"Ref v{i};\n" ++ failure s!"!reserve(&frame, {size}, &v{i})" site "allocation failed"
+      | .record i site backing size =>
+        let owner := match backing with
+          | .here => "&frame"
+          | .parameter n => s!"p{n}.frame"
+        s!"Ref v{i};\n" ++ failure s!"!reserve({owner}, {size}, &v{i})" site "allocation failed"
       | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
       | .index i site base idx kind =>
         let args := s!"{operand base.operand}, {scalar idx}, {kind.width}, &v{i}"

@@ -169,18 +169,6 @@ export func (Diagnostic in P).copy_failure(ref source:const Diagnostic in P) -> 
     copy_header(self, source)
 }
 
-export func (const Diagnostic in P).snapshot_failure() -> ref const Diagnostic in P
-    ∀[owner P] {
-    const ref failure = make Diagnostic in P {
-        offset <- self.offset;
-        unexpected <- self.unexpected;
-        unexpected_past <- self.unexpected_past;
-        expected = self.expected;
-        custom = self.custom
-    };
-    return failure
-}
-
 func is_custom(ref diagnostic:const Diagnostic in P) -> bool ∀[const owner P] {
     return case diagnostic.custom of { null -> false; _ -> true }
 }

@@ -51,7 +51,9 @@ inductive Command where
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeArray (name ty : Token) (size fill : Expr)
-  | makeRecord (name ty : Token) (fields : List (Token × Initializer))
+  | receiveRef (name base method : Token) (args : List Expr)
+  | rebind (base field : Token) (source : Expr)
+  | makeRecord (name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | deliver (site : Token) (value : Expr)
   | presence (subject : Expr) (name ty owner : Token) (absent present : List Command)
@@ -71,7 +73,9 @@ inductive ParamType where
 structure Function where
   name : Token
   params : List (Token × ParamType)
-  owners : List Token
+  receiver : Option Token
+  owners : List (Token × Bool)
+  resultOwner : Option Token
   fields : List Token
   single : Option Token
   body : List Command

@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -37,7 +37,8 @@ prints `2 128640 5` for a four-byte scalar starting at offset 1. The
 The [Unicode client](examples/unicode/README.md) prints `7 9 15` for `总价2·税率`.
 The [excerpt](examples/lines/README.md) prints `1 5 0 4 10` for a mark at LF.
 The [checkpoint](examples/state/README.md) prints `3 2 4 4 11 1 4 8` on rejection.
-The [expectations client](examples/expectations/README.md) prints `7` for two token spellings. Run
+The [expectations client](examples/expectations/README.md) prints `7` for two token spellings.
+The [snapshot client](examples/snapshots/README.md) prints `1 5 3 9 4 12` for two findings. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

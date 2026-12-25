@@ -17,7 +17,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. The child also re-exports the source types and locator. |
 | `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. `try_line_past` forwards the caller's end slot when only the boundary is needed. |
 | `pcl` and `pcl/State.cod` | [State.cod](State.cod) | The [checkpoint client](../../examples/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
-| `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../examples/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. |
+| `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../examples/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. The [snapshot client](../../examples/snapshots/README.md) uses `Diagnostic.snapshot_failure` to retain two headers and their links. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
