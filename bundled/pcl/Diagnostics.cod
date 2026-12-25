@@ -1,0 +1,552 @@
+using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size, utf8_slice };
+using "string" StringBuilder;
+using "./IndexedSource.cod" { SourceBytes, SourceLines, SourcePosition, try_locate_line };
+
+export enum Expectation:UInt8 { Token, Label, EndOfInput }
+
+export data ExpectedItem {
+    kind:Expectation,
+    const ref bytes:const SourceBytes,
+    ptr next:const ExpectedItem,
+}
+
+export enum UnexpectedKind:UInt8 { NoUnexpected, UnexpectedBytes, UnexpectedEnd }
+
+export data CustomMessage {
+    const ref bytes:const SourceBytes,
+    ptr next:const CustomMessage,
+}
+
+export data Diagnostic {
+    offset:UInt64,
+    # The unexpected span starts at offset in this invocation's source.
+    unexpected:UnexpectedKind,
+    unexpected_past:UInt64,
+    ptr expected:const ExpectedItem,
+    ptr custom:const CustomMessage,
+}
+
+export func diagnostic_scratch(ref related:const Diagnostic in P) -> ref Diagnostic in P ∀[owner P] {
+    ref scratch = make Diagnostic in P {
+        offset <- 0:UInt64; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:UInt64;
+        expected = null; custom = null
+    };
+    return scratch
+}
+
+func copy_spelling(ref bytes:SourceBytes in P, spelling:const String in T)
+    -> void ∀[const owner P, const owner T] {
+    for (index in 0:UInt64 .. bytes.size) {
+        bytes[index] <- utf8_byte(spelling, index)
+    }
+}
+
+func prepend_item(ref diagnostic:Diagnostic in P, kind:Expectation, ref bytes:const SourceBytes in P)
+    -> void ∀[owner P] {
+    const ref item = make ExpectedItem in P { kind <- kind; bytes = bytes; next = diagnostic.expected };
+    (diagnostic.expected = item):void
+}
+
+func record_expectation(ref diagnostic:Diagnostic in P, kind:Expectation, spelling:const String in T)
+    -> void ∀[const owner T, owner P] {
+    val size <- if (kind == (EndOfInput:Expectation)) { 0:UInt64 } else { utf8_size(spelling) };
+    ref bytes = make SourceBytes(size, 0:UInt8) in P;
+    copy_spelling(bytes, spelling);
+    prepend_item(diagnostic, kind, bytes)
+}
+
+export func (Diagnostic in P).expect(kind:Expectation, spelling:const String in T)
+    -> void ∀[const owner T, owner P] {
+    record_expectation(self, kind, spelling)
+}
+
+export func continuation_label(ref related:const Diagnostic in P, spelling:const String in T)
+    -> ref const ExpectedItem in P ∀[owner P, const owner T] {
+    ref bytes = make SourceBytes(utf8_size(spelling), 0:UInt8) in P;
+    copy_spelling(bytes, spelling);
+    const ref item = make ExpectedItem in P { kind <- Label:Expectation; bytes = bytes; next = null };
+    return item
+}
+
+export func (Diagnostic in P).expect_byte(byte:UInt8) -> void ∀[owner P] {
+    const ref bytes = make SourceBytes(1:UInt64, byte) in P;
+    prepend_item(self, Token:Expectation, bytes)
+}
+
+func contains_token_span(ref item:const ExpectedItem in P, ref source:const SourceBytes in S,
+    first:UInt64, past:UInt64) -> bool ∀[const owner P, const owner S] {
+    if (item.kind == (Token:Expectation) && item.bytes.size == past - first) {
+        val equal <- true;
+        for (index in first .. past) {
+            (equal <- equal && item.bytes[index - first] == source[index]):void
+        };
+        if (equal) return true
+    };
+    return case item.next of {
+        null -> false;
+        ref next:const ExpectedItem in P -> contains_token_span(next, source, first, past)
+    }
+}
+
+export func (Diagnostic in P).expect_token_span(ref source:const SourceBytes in S,
+    first:UInt64, past:UInt64) -> void ∀[owner P, const owner S] {
+    if (first >= past || past > source.size) return;
+    if (case self.expected of {
+        null -> false;
+        ref item:const ExpectedItem in P -> contains_token_span(item, source, first, past)
+    }) return;
+    ref bytes = make SourceBytes(past - first, 0:UInt8) in P;
+    for (index in first .. past) {
+        (bytes[index - first] <- source[index]):void
+    };
+    prepend_item(self, Token:Expectation, bytes)
+}
+
+enum ByteOrder:UInt8 { Before, Equal, After }
+
+func compare_bytes(left:const SourceBytes in P, right:const SourceBytes in P)
+    -> ByteOrder ∀[const owner P] {
+    val left_size <- left.size;
+    val right_size <- right.size;
+    val shared <- if (left_size < right_size) { left_size } else { right_size };
+    val a <- 0:UInt8;
+    val b <- 0:UInt8;
+    for (index in 0:UInt64 .. shared) {
+        a <- left[index];
+        b <- right[index];
+        if (a != b) { return if (a < b) { Before:ByteOrder } else { After:ByteOrder } }
+    };
+    if (left_size < right_size) return Before:ByteOrder;
+    if (left_size > right_size) return After:ByteOrder;
+    return Equal:ByteOrder
+}
+
+func same_bytes(left:const SourceBytes in P, right:const SourceBytes in P)
+    -> bool ∀[const owner P] {
+    return left.size == right.size && compare_bytes(left, right) == (Equal:ByteOrder)
+}
+
+func contains(ref current:const ExpectedItem in P, ref item:const ExpectedItem in P)
+    -> bool ∀[const owner P] {
+    if (current.kind == item.kind && same_bytes(current.bytes, item.bytes)) return true;
+    case current.next of {
+        null -> { return false };
+        ref next:const ExpectedItem in P -> {
+            return contains(next, item)
+        }
+    }
+}
+
+func merge_items(ref diagnostic:Diagnostic in P, ref item:const ExpectedItem in P) -> void ∀[owner P] {
+    val member <- false;
+    case diagnostic.expected of {
+        null -> {};
+        ref head:const ExpectedItem in P -> { (member <- contains(head, item)):void }
+    };
+    if (!member) {
+        prepend_item(diagnostic, item.kind, item.bytes)
+    };
+    case item.next of {
+        null -> {};
+        ref next:const ExpectedItem in P -> { merge_items(diagnostic, next) }
+    }
+}
+
+export func (Diagnostic in P).add_missing(ref item:const ExpectedItem in P) -> void ∀[owner P] {
+    merge_items(self, item)
+}
+
+# Advance the destination root while keeping the input nodes and their
+# spellings available to earlier errors, including after a rewind.
+func merge_expected(ref diagnostic:Diagnostic in P, ref other:const Diagnostic in P)
+    -> void ∀[owner P] {
+    case other.expected of {
+        null -> {};
+        ref item:const ExpectedItem in P -> { merge_items(diagnostic, item) }
+    }
+}
+
+export func (Diagnostic in P).union_expected(ref other:const Diagnostic in P)
+    -> void ∀[owner P] {
+    merge_expected(self, other)
+}
+
+func copy_header(ref destination:Diagnostic in P, ref source:const Diagnostic in P) -> void
+    ∀[const owner P] {
+    destination.offset <- source.offset;
+    destination.unexpected <- source.unexpected;
+    destination.unexpected_past <- source.unexpected_past;
+    (destination.expected = source.expected):void;
+    (destination.custom = source.custom):void
+}
+
+export func (Diagnostic in P).copy_failure(ref source:const Diagnostic in P) -> void
+    ∀[const owner P] {
+    copy_header(self, source)
+}
+
+export func (const Diagnostic in P).snapshot_failure() -> ref const Diagnostic in P
+    ∀[owner P] {
+    const ref failure = make Diagnostic in P {
+        offset <- self.offset;
+        unexpected <- self.unexpected;
+        unexpected_past <- self.unexpected_past;
+        expected = self.expected;
+        custom = self.custom
+    };
+    return failure
+}
+
+func is_custom(ref diagnostic:const Diagnostic in P) -> bool ∀[const owner P] {
+    return case diagnostic.custom of { null -> false; _ -> true }
+}
+
+# Repeated contributions of the same item denote one expectation.
+export func (const Diagnostic in P).expects_only(kind:Expectation, spelling:const String in T)
+    -> bool ∀[const owner P, const owner T] {
+    if (case self.custom of { null -> false; _ -> true }) return false;
+    val size <- utf8_size(spelling);
+    if (kind == (EndOfInput:Expectation) && size != 0:UInt64) return false;
+    ptr cursor:const ExpectedItem in P = self.expected;
+    for (count in 0:UInt64 .. 18446744073709551615:UInt64) {
+        case cursor of {
+            null -> { return count != 0:UInt64 };
+            ref item:const ExpectedItem in P -> {
+                if (item.kind != kind || item.bytes.size != size) return false;
+                for (index in 0:UInt64 .. size) {
+                    if (item.bytes[index] != utf8_byte(spelling, index)) return false
+                };
+                (cursor = item.next):void
+            }
+        }
+    };
+    return false
+}
+
+func contains_message(ref current:const CustomMessage in P, ref bytes:const SourceBytes in P)
+    -> bool ∀[const owner P] {
+    if (same_bytes(current.bytes, bytes)) return true;
+    return case current.next of {
+        null -> false;
+        ref next:const CustomMessage in P -> contains_message(next, bytes)
+    }
+}
+
+func include_message(ref head:const CustomMessage in P, ref bytes:const SourceBytes in P)
+    -> ref const CustomMessage in P ∀[owner P] {
+    if (contains_message(head, bytes)) return head;
+    const ref entry = make CustomMessage in P { bytes = bytes; next = head };
+    return entry
+}
+
+func union_messages(ref head:const CustomMessage in P, ref message:const CustomMessage in P)
+    -> ref const CustomMessage in P ∀[owner P] {
+    const ref merged = include_message(head, message.bytes);
+    case message.next of {
+        null -> { return merged };
+        ref next:const CustomMessage in P -> { return union_messages(merged, next) }
+    }
+}
+
+func merge_custom_messages(ref selected:Diagnostic in P, ref left:const Diagnostic in P)
+    -> void ∀[owner P] {
+    case selected.custom of {
+        null -> {};
+        ref head:const CustomMessage in P -> {
+            case left.custom of {
+                null -> {};
+                ref messages:const CustomMessage in P -> { (selected.custom = union_messages(head, messages)):void }
+            }
+        }
+    }
+}
+
+# Diagnostic priority is independent of the cursor used for retry.
+# True only when the left failure replaces the other failure completely.
+# A merge retains the right arm's cursor and byte along with its header.
+export func select_choice_failure(ref selected:Diagnostic in P, ref left:const Diagnostic in P,
+    ref previous:bool in L) -> void ∀[owner P, const owner L] {
+    previous <- false;
+    if (left.offset < selected.offset) return;
+    if (left.offset > selected.offset || (is_custom(left) && !is_custom(selected))) {
+        copy_header(selected, left);
+        (previous <- true):void;
+        return
+    }
+    if (is_custom(selected)) {
+        if (is_custom(left)) { merge_custom_messages(selected, left) }
+        return
+    }
+    if (selected.unexpected == (NoUnexpected:UnexpectedKind) ||
+        left.unexpected == (UnexpectedEnd:UnexpectedKind) ||
+        (selected.unexpected == (UnexpectedBytes:UnexpectedKind) && left.unexpected_past > selected.unexpected_past)) {
+        selected.unexpected <- left.unexpected;
+        (selected.unexpected_past <- left.unexpected_past):void
+    };
+    merge_expected(selected, left)
+}
+
+export func merge_choice_failure(ref selected:Diagnostic in P, ref left:const Diagnostic in P)
+    -> void ∀[owner P] {
+    ref previous = make bool { false };
+    select_choice_failure(selected, left, previous)
+}
+
+func set_unexpected(ref diagnostic:Diagnostic in P, ref source:const SourceBytes in S,
+    first:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    diagnostic.offset <- first;
+    diagnostic.unexpected_past <- first;
+    if (first >= source.size) {
+        diagnostic.unexpected <- UnexpectedEnd:UnexpectedKind;
+        return
+    };
+    val available <- source.size - first;
+    diagnostic.unexpected <- if (count == 0:UInt64) { NoUnexpected:UnexpectedKind } else { UnexpectedBytes:UnexpectedKind };
+    (diagnostic.unexpected_past <- first + (if (count < available) { count } else { available })):void
+}
+
+export func (Diagnostic in P).unexpected_at(ref source:const SourceBytes in S,
+    first:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    set_unexpected(self, source, first, count)
+}
+
+func reset_failure(ref diagnostic:Diagnostic in P, ref source:const SourceBytes in S,
+    offset:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    set_unexpected(diagnostic, source, offset, count);
+    (diagnostic.expected = null):void;
+    (diagnostic.custom = null):void
+}
+
+export func (Diagnostic in P).unexpected_failure(ref source:const SourceBytes in S, offset:UInt64, count:UInt64)
+    -> void ∀[const owner P, const owner S] {
+    reset_failure(self, source, offset, count)
+}
+
+export func (Diagnostic in P).expected_failure(ref source:const SourceBytes in S,
+    offset:UInt64, count:UInt64, kind:Expectation, spelling:const String in T)
+    -> void ∀[owner P, const owner S, const owner T] {
+    reset_failure(self, source, offset, count);
+    record_expectation(self, kind, spelling)
+}
+
+export func (Diagnostic in P).custom_failure(offset:UInt64, message:const String in T)
+    -> void ∀[owner P, const owner T] {
+    ref bytes = make SourceBytes(utf8_size(message), 0:UInt8) in P;
+    copy_spelling(bytes, message);
+    const ref text = make CustomMessage in P { bytes = bytes; next = null };
+    (self.custom = text):void;
+    (self.expected = null):void;
+    self.offset <- offset;
+    self.unexpected <- NoUnexpected:UnexpectedKind;
+    (self.unexpected_past <- offset):void
+}
+
+func append_decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
+    if (value >= 10:UInt64) { append_decimal(out, value / 10:UInt64) };
+    val digit <- value % 10:UInt64;
+    out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
+}
+
+func append_hex_digit(out:StringBuilder in O, digit:UInt64) -> void ∀[owner O] {
+    out.append(utf8_slice("0123456789ABCDEF", digit, digit + 1:UInt64))
+}
+
+func escape_byte(out:StringBuilder in O, byte:UInt8) -> void ∀[owner O] {
+    if (byte == 9:UInt8) { out.append("\\t"); return };
+    if (byte == 10:UInt8) { out.append("\\n"); return };
+    if (byte == 13:UInt8) { out.append("\\r"); return };
+    if (byte == 34:UInt8) { out.append("\\\""); return };
+    if (byte == 92:UInt8) { out.append("\\\\"); return };
+    val value <- byte:UInt64;
+    out.append("\\x");
+    append_hex_digit(out, value / 16:UInt64);
+    append_hex_digit(out, value % 16:UInt64)
+}
+
+func utf8_width(byte:UInt8) -> UInt64 {
+    if (byte < 128:UInt8) return 1:UInt64;
+    if (byte < 194:UInt8 || byte >= 245:UInt8) return 0:UInt64;
+    if (byte < 224:UInt8) return 2:UInt64;
+    if (byte < 240:UInt8) return 3:UInt64;
+    return 4:UInt64
+}
+
+func append_visible_bytes(out:StringBuilder in O, ref bytes:const SourceBytes in S,
+    first:UInt64, past:UInt64) -> void ∀[owner O, const owner S] {
+    val cursor <- first;
+    for (index in first .. past) {{
+        if (index >= cursor) {
+            val byte <- bytes[index];
+            val width <- utf8_width(byte);
+            val control <- byte < 32:UInt8 || byte == 127:UInt8 ||
+                (byte == 194:UInt8 && past - index >= 2:UInt64 &&
+                 bytes[index + 1:UInt64] >= 128:UInt8 && bytes[index + 1:UInt64] < 160:UInt8);
+            if (control || byte == 34:UInt8 || byte == 92:UInt8 || width == 0:UInt64 ||
+                width > past - index || !try_append_utf8_span(out, bytes, index, index + width)) {
+                escape_byte(out, byte);
+                (cursor <- index + 1:UInt64):void
+            } else {
+                (cursor <- index + width):void
+            }
+        }
+    }}
+}
+
+func item_rank(kind:Expectation) -> UInt64 {
+    return case kind of {
+        Token -> 0:UInt64;
+        Label -> 1:UInt64;
+        EndOfInput -> 2:UInt64
+    }
+}
+
+func item_before(ref left:const ExpectedItem in P, ref right:const ExpectedItem in P)
+    -> bool ∀[const owner P] {
+    if (left.kind != right.kind) return item_rank(left.kind) < item_rank(right.kind);
+    return compare_bytes(left.bytes, right.bytes) == (Before:ByteOrder)
+}
+
+func expected_count(ref issue:const Diagnostic in P) -> UInt64 ∀[const owner P] {
+    ptr cursor:const ExpectedItem in P = issue.expected;
+    for (count in 0:UInt64 .. 18446744073709551615:UInt64) {
+        case cursor of {
+            null -> { return count };
+            ref item:const ExpectedItem in P -> { (cursor = item.next):void }
+        }
+    };
+    return 18446744073709551615:UInt64
+}
+
+func render_item(out:StringBuilder in O, ref item:const ExpectedItem in P) -> void
+    ∀[owner O, const owner P] {
+    if (item.kind == (EndOfInput:Expectation)) { out.append("end of input"); return };
+    if (item.kind == (Label:Expectation)) { out.append("label ") };
+    out.append("\"");
+    append_visible_bytes(out, item.bytes, 0:UInt64, item.bytes.size);
+    out.append("\"")
+}
+
+func render_expected(out:StringBuilder in O, ref issue:const Diagnostic in P) -> void
+    ∀[owner O, const owner P] {
+    val count <- expected_count(issue);
+    ptr previous:const ExpectedItem in P = null;
+    ptr selected:const ExpectedItem in P = null;
+    ptr cursor:const ExpectedItem in P = null;
+    val after <- false;
+    for (ordinal in 0:UInt64 .. count) {
+        selected = null;
+        cursor = issue.expected;
+        for (index in 0:UInt64 .. count) {
+            case cursor of {
+                null -> {};
+                ref item:const ExpectedItem in P -> {
+                    after <- case previous of {
+                        null -> true;
+                        ref last:const ExpectedItem in P -> item_before(last, item)
+                    };
+                    if (after) {
+                        case selected of {
+                            null -> { (selected = item):void };
+                            ref best:const ExpectedItem in P -> {
+                                if (item_before(item, best)) { (selected = item):void }
+                            }
+                        }
+                    };
+                    (cursor = item.next):void
+                }
+            }
+        };
+        case selected of {
+            null -> { return };
+            ref item:const ExpectedItem in P -> {
+                out.append(if (ordinal == 0:UInt64) { "  expected " } else { " or " });
+                render_item(out, item);
+                (previous = item):void
+            }
+        }
+    };
+    if (count != 0:UInt64) { out.append("\n") }
+}
+
+func message_count(ref head:const CustomMessage in P) -> UInt64 ∀[const owner P] {
+    ptr current:const CustomMessage in P = head;
+    for (count in 0:UInt64 .. 18446744073709551615:UInt64) {
+        case current of {
+            null -> { return count };
+            ref item:const CustomMessage in P -> { (current = item.next):void }
+        }
+    };
+    return 18446744073709551615:UInt64
+}
+
+func render_custom(out:StringBuilder in O, ref head:const CustomMessage in P) -> void
+    ∀[owner O, const owner P] {
+    val count <- message_count(head);
+    ptr previous:const CustomMessage in P = null;
+    ptr selected:const CustomMessage in P = null;
+    ptr cursor:const CustomMessage in P = null;
+    for (ordinal in 0:UInt64 .. count) {
+        selected = null;
+        cursor = head;
+        for (index in 0:UInt64 .. count) {
+            case cursor of {
+                null -> {};
+                ref item:const CustomMessage in P -> {
+                    if (case previous of {
+                        null -> true;
+                        ref last:const CustomMessage in P -> compare_bytes(last.bytes, item.bytes) == (Before:ByteOrder)
+                    }) {
+                        case selected of {
+                            null -> { (selected = item):void };
+                            ref best:const CustomMessage in P -> {
+                                if (compare_bytes(item.bytes, best.bytes) == (Before:ByteOrder)) { (selected = item):void }
+                            }
+                        }
+                    };
+                    (cursor = item.next):void
+                }
+            }
+        };
+        case selected of {
+            null -> { return };
+            ref item:const CustomMessage in P -> {
+                out.append("  ");
+                append_visible_bytes(out, item.bytes, 0:UInt64, item.bytes.size);
+                out.append("\n");
+                (previous = item):void
+            }
+        }
+    }
+}
+
+export func render_diagnostic(out:StringBuilder in O, ref issue:const Diagnostic in P,
+    ref source:const SourceBytes in S, ref lines:const SourceLines in S) -> bool
+    ∀[owner O, const owner P, const owner S] {
+    if (issue.unexpected_past < issue.offset || issue.unexpected_past > source.size) return false
+    const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
+    val past <- 0:UInt64
+    if (!try_locate_line(source, lines, issue.offset, position, past)) return false
+    append_decimal(out, position.line);
+    out.append(":");
+    append_decimal(out, position.byte_column);
+    out.append(": error\n  ");
+    val line <- position.line - 1:UInt64;
+    append_visible_bytes(out, source, lines[line], past);
+    out.append("\n");
+    case issue.custom of {
+        null -> {};
+        ref message:const CustomMessage in P -> {
+            render_custom(out, message);
+            return true
+        }
+    };
+    if (issue.unexpected == (UnexpectedBytes:UnexpectedKind)) {
+        out.append("  unexpected \"");
+        append_visible_bytes(out, source, issue.offset, issue.unexpected_past);
+        out.append("\"\n")
+    } else {
+        if (issue.unexpected == (UnexpectedEnd:UnexpectedKind)) { out.append("  unexpected end of input\n") }
+    };
+    render_expected(out, issue);
+    return true
+}

@@ -1,0 +1,64 @@
+"""Select collection interfaces, traversal and builtin key operations."""
+default {}
+
+using "std:text-storage" { utf8_size, utf8_byte };
+export type Iterable[T];
+
+"""Key equality must be an equivalence relation. Equal keys must hash alike across
+owners. Both results must be stable for unchanged keys while indexed. Violating
+these laws in a hash collection has undefined behavior."""
+export type Hashable;
+export const func Hashable.hash() -> UInt64;
+data String <: Hashable;
+data UInt32 <: Hashable;
+data UInt64 <: Hashable;
+
+export const func UInt64.hash() -> UInt64 {
+    return self
+}
+export const func UInt32.hash() -> UInt64 {
+    return self
+}
+export const func String.hash() -> UInt64 {
+    val code <- 0:UInt64;
+    for (index in 0:UInt64 .. utf8_size(self)) {
+        (code <- (code * 131:UInt64 + (utf8_byte(self, index):UInt64) + 1:UInt64) % 72057594037927936:UInt64):void
+    };
+    return code
+}
+export String;
+export UInt32;
+export UInt64;
+
+export type map[K,V];
+export const proc map[K,V].len() -> UInt64 ∀[K,V];
+export proc (const map[K,V] in O).lookup(key:const K in S) -> ptr const V in O
+    ∀[K,V,const owner O,const owner S];
+export proc (map[K,V] in O).lookup(key:const K in S) -> ptr V in O
+    ∀[K,V,const owner O,const owner S];
+export const proc map[K,V].contains(key:const K in S) -> bool ∀[K,V,const owner S];
+export proc (map[K,V] in O).remove(key:const K in S) -> bool
+    ∀[K,V,const owner O,const owner S];
+export type set[K];
+export const proc set[K].contains(key:const K in S) -> bool ∀[K,const owner S];
+export proc (set[K] in O).remove(key:const K in S) -> bool
+    ∀[K,const owner O,const owner S];
+export proc (set[K] in O).add(key:const K in S) -> bool
+    ∀[K,owner O,const owner S];
+export const proc set[K].len() -> UInt64 ∀[K];
+export type series;
+export const proc series.len() -> UInt64;
+export type sorted_map[K,V] <: map[K,V];
+export type sorted_set[K] <: set[K];
+
+export proc (map[K,V] in O).put(key:const K in S, value:V) -> void
+    ∀[K,V,owner O,const owner S];
+
+export proc (const map[K,V] in O).visit(here member(ref key:const K in O, ref value:const V in O) -> void)
+    -> void ∀[K,V,const owner O];
+
+export proc (map[K,V] in O).visit(here member(ref key:const K in O, ref value:V in O) -> void)
+    -> void ∀[K,V,const owner O];
+
+export proc (const set[K] in O).visit(here member(ref key:const K in O) -> void)
+    -> void ∀[K,const owner O];

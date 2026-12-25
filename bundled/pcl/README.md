@@ -12,31 +12,51 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/SourceStorage.cod` | [SourceStorage.cod](SourceStorage.cod) | `SourceBytes` aliases a named byte array. Its `.size` counts bytes. `SourceLines` holds line starts separately. The free `locate_source_position` fills a `SourcePosition` under the supplied result owner. |
 | `pcl/SourceStorage.cod` only within pcl | [SourceStorage.cod](SourceStorage.cod) | `source_position` converts an already known line index, start and offset into coordinates. The [compiler](../../compiler/SourcePosition.cod) re-exports it for the [original client](../../examples/positions/README.md). |
 
-## Contracts still to implement
+## Sources awaiting seed support
 
-This inventory groups the remaining work by caller. Only the selections above
-are available. The groups below include their supporting types and dependencies.
+The table lists the verified selections. The [bundled sources](../README.md)
+below still need translation and native client checks before the entry can
+publish the remaining contracts. Keep direct child selections available to
+their callers.
+
+[IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
+one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
+at `lines[N] - 1` when another line follows. The last line ends at EOF,
+including an empty line after a final LF. [Rendering](Diagnostics.cod) uses
+`byte_column`. Recovery uses the same calculation and preserves the caller's
+output on a miss.
 
 - **Bounded input.** [`read_rune` and `RuneRead`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
-  must distinguish an empty range, malformed or truncated input, and a decoded
-  scalar with its exclusive byte offset. Add `ByteSpan` and the Rune predicates
-  from `pcl/Parsing.cod` for bounded and consuming clients.
-- **Run and working diagnostics.** Supply `fresh_run`, `run_in`, `during`,
+  in [RuneDecode.cod](RuneDecode.cod) must distinguish an empty range, malformed or truncated input, and a decoded
+  scalar with its exclusive byte offset. [RuneInput.cod](RuneInput.cod)
+  also supplies the callback probe `rune_end`. Check `ByteSpan` and the Rune
+  predicates through [Parsing.cod](Parsing.cod).
+- **Run and working diagnostics.** Exercise [`fresh_run`](Run.cod), `run_in`, `during`,
   `Parsing`, `ParseSession` operations, state, outcomes, errors, hints, typed
   result slots and [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
   Include `Diagnostic`, `DiagnosticBundle.visit`, the members and free helpers of
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
   and `render_diagnostic` with its writer.
-- **Consuming rules.** Implement [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+- **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`, and the free chunk, keyword, byte-run, bounded byte,
   line trivia, line recovery and bounded decimal families from the entry.
 - **Composition and recovery.** Cover attempts, lookahead, observation, choice,
   sequencing, labels, end of input, repetition, optional parsing, recovery and
   cut. Exercise the `pcl/Rules.cod` implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. Check the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
-  independently of the selected diagnostic and recovery offsets.
-- **Expressions.** Supply fixities, operator spans, `infix_table`,
+  independently of the selected diagnostic and recovery offsets. In
+  [Choice.cod](Choice.cod), `observing` may accept a saved expectation at the
+  retry cursor while returning a diagnostic farther ahead. Rewinding to a
+  different cursor must discard the nested choice's retry expectations.
+- **Expressions.** Exercise [fixities](Fixities.cod), operator spans, `infix_table`,
   `InfixTable.infix_at`, `pcl/Fixities.cod`'s `unique_fixities`,
-  `expression_exit` and the expression algorithms with typed grammar callbacks.
+  `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
   Exercise finalization and rendering through a client using the public entry
   and the relevant child selections.
+
+## Unicode data
+
+[Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#unicode-names-and-operator-characters).
+[CharacterData.cod](CharacterData.cod) contains the compact tables from the
+[pinned generator and input digests](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/workloads/level-2/unicode-profile/generate.py).
+Keep the [Unicode notice](UNICODE-LICENSE.txt) with the data.

@@ -1,0 +1,33 @@
+"""Use the bundled collections and their public interfaces."""
+default {}
+
+export from "./interfaces" Hashable;
+export from "./interfaces" String;
+export from "./interfaces" UInt32;
+export from "./interfaces" UInt64;
+using "./Zip.cod" zip;
+export zip;
+export from "./interfaces" Iterable;
+using "./interfaces" { map, sorted_map, set, sorted_set, series };
+using "./deque" deque;
+using "./vector" { vector, ([]), ([]<-) };
+using "./Store.cod" KeyedStore;
+
+export map;
+export sorted_map;
+export set;
+export sorted_set;
+export series;
+export deque;
+export vector;
+export ([]);
+export ([]<-);
+export KeyedStore;
+
+export from "./dict" dict;
+
+export from "./hash_set" hash_set;
+
+export from "./tree_map" tree_map;
+
+export from "./tree_set" tree_set;
