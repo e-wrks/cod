@@ -861,9 +861,9 @@ input, one bare `K` in the applied type, both receiver methods and all
 three immediate scopes returned inside callbacks. The parser keeps the
 implementation bodies alongside their signatures. In this slice, a
 same-named procedure returning an explicit `ref` to a local product
-belongs to that product's constructor family. This association uses the
-collected product declaration, including a later one. It does not compare
-layouts or validate type arguments. See CoD v0.8.5
+can coexist with the product head, including one declared later.
+The association preserves the written procedure. It does not decide
+factory versus constructor, compare layouts or validate type arguments. See CoD v0.8.5
 [Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
 and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
@@ -880,7 +880,7 @@ form separately from a braced declaration.
 
 [Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
 and supplies a limited project entry for `monad`. It takes the re-export
-through `Monad[Ordinary]` from the [library entry](../../bundled/monad/__modu__.cod).
+through the last `pure` method from the [library entry](../../bundled/monad/__modu__.cod).
 The five fixity declarations above that range belong to families later
 in the file. Those families are outside this read. The preparation
 changes the relative request to the logical `monad/Operations.cod` so
@@ -890,6 +890,24 @@ Reading the full installed entry is still pending.
 
 See CoD v0.8.5 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
 and [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions).
+
+## Keep the element modes of pure
+
+The staged entry includes the full `pure[(val | ref) A]` head. The
+[observer](Read.cod) checks both alternatives and the bar, the field in
+each narrower declaration, both functions returning an applied `pure`,
+and three call operators. For the two `pure[ref A]` receivers the
+readonly qualifier on the receiver and the result remains explicit.
+The `bits A` binder on the value path retains its own prefix.
+
+Only the defining world can attach a narrower declaration to the
+local full head. Collection admits either order. The second declaration
+for a mode fails at the repeated mode even if it renames the parameter.
+The reader currently admits just the two alternatives `val` and `ref`
+on one element parameter. A flat product synonym cannot consume this
+family or discard a written argument mode. Actual member selection and
+mode inference remain open. See CoD v0.8.5 [Type family specializations
+and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind).
 
 ## Locate a typed catch
 

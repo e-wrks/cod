@@ -500,3 +500,21 @@ export proc fields_source() -> void {
     const ref expected = make String(out)
     compiler_routines(tree.root, 9, 8, 9, expected)
 }
+
+export proc pure_source() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe("fields", "monad/__modu__.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root,
+        "private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Ordinary throwing X in G action next:[K... -> B] with Ordinary throwing Y in G\ndata pure (val|ref) A\nprivate data pure val A value:A\nprivate data pure ref A const ref target:A\n")
+    const ref out = make StringBuilder()
+    out.append("export Monad Ordinary\nexport >>= action x:[->A] with Ordinary throwing X in G ∃[arg P,A->P] action k:[P->B] with Ordinary throwing Y in G -> action[->B] with Ordinary throwing X|Y in G view A view B X Y owner G\n")
+    out.append("{\nreturn make Bound(x,k) in G\n}\nexport cap Ordinary;\nBound\nconst (Bound[A,K,B,X,Y]).(()) -> B throwing X|Y\n")
+    out.append("pure item:A -> ref pure[val A] in O bits A owner O\n{\ndiscard [(value<-item)]:void\n}\n")
+    out.append("pure ref item:A in O -> ref pure[ref A] in O A owner O\n{\ndiscard [(target=item)]:void\n}\n")
+    out.append("const (pure[val A]).(()) -> A bits A\n{\nreturn self.value\n}\n")
+    out.append("(const pure[ref A] in O).(()) -> ref const A in O A const owner O\n{\nreturn self.target\n}\n")
+    out.append("(pure[ref A] in O).(()) -> ref A in O A const owner O\n{\nreturn self.target\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 7, 2, 7, expected)
+}

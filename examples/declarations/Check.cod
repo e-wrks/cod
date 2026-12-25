@@ -10,7 +10,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ActionExits }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, TypeDefault, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModePair, TypeDefault, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -52,6 +52,13 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
             null -> { more <- false };
             ref item:const Argument in N -> {
                 assert item.value.kind == (Name:ExpressionKind)
+                case item.mode of {
+                    null -> {};
+                    ref mode:const ByteSpan in N -> {
+                        append(out, source, mode.first, mode.past)
+                        out.append(" ")
+                    }
+                }
                 append(out, source, item.value.first, item.value.past)
                 cursor = item.next
                 case cursor of { null -> {}; _ -> { out.append(",") } }
@@ -128,6 +135,40 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
     }
 }
 
+func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:const Binder in N, form:TypeForm)
+    -> void ∀[owner D, const owner N] {
+    if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) {
+        assert form == (LexicalRecord:TypeForm) || form == (Product:TypeForm)
+        if (role.kind == (ConstOwner:BinderKind)) { out.append(" const") }
+        out.append(" owner ")
+        return
+    }
+    assert form == (Product:TypeForm)
+    case role.modes of {
+        null -> {};
+        ref choices:const ModePair in N -> {
+            assert role.kind == (ModeParameter:BinderKind)
+            assert role.first < choices.left.first && choices.left.past <= choices.bar.first
+            assert choices.bar.past <= choices.right.first && choices.right.past < role.name.first
+            out.append(" (")
+            append(out, source, choices.left.first, choices.left.past)
+            append(out, source, choices.bar.first, choices.bar.past)
+            append(out, source, choices.right.first, choices.right.past)
+            out.append(") ")
+            return
+        }
+    }
+    case role.prefix of {
+        null -> { out.append(" type ") };
+        ref mode:const ByteSpan in N -> {
+            assert role.kind == (NarrowMode:BinderKind) && role.first == mode.first && mode.past < role.name.first
+            out.append(" ")
+            append(out, source, mode.first, mode.past)
+            out.append(" ")
+        }
+    }
+}
+
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     if (!decl.published) { out.append("private ") }
@@ -148,14 +189,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         case roles of {
             null -> { pending <- false };
             ref role:const Binder in N -> {
-                if (role.kind == (TypeParameter:BinderKind) || role.kind == (Pack:BinderKind)) {
-                    assert decl.form == (Product:TypeForm)
-                    out.append(" type ")
-                } else {
-                    assert decl.form == (LexicalRecord:TypeForm) || decl.form == (Product:TypeForm)
-                    if (role.kind == (ConstOwner:BinderKind)) { out.append(" const") }
-                    out.append(" owner ")
-                }
+                binder_prefix(out, source, role, decl.form)
                 append(out, source, role.name.first, role.name.past)
                 case role.fallback of {
                     null -> {

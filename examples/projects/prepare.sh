@@ -104,7 +104,7 @@ cp compiler/Files.cod compiler/Project.cod "$work/original-reader/compiler/"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp examples/projects/reader/TakeNode.cod "$work/original-reader/"
 
-# Only the bind and choice entry surface for the Fields read. Both
+# Bind, choice and pure for the Fields read. Both
 # implementations select the single installed Operations.cod child.
 mkdir -p "$work/fields/monad" "$work/fields/examples/rules" "$work/fields/compiler"
 cp examples/rules/Fields.cod "$work/fields/examples/rules/"
@@ -112,6 +112,6 @@ cp compiler/SourcePosition.cod "$work/fields/compiler/"
 awk '
     /^export import / { active = 1; sub(/"\.\/Operations.cod"/, "\"monad/Operations.cod\"") }
     active { print }
-    /^export knowhow Monad/ { body = 1 }
+    /^func \(pure\[ref / { body = 1 }
     body && /^}/ { exit }
 ' bundled/monad/__modu__.cod > "$work/fields/monad/__modu__.cod"
