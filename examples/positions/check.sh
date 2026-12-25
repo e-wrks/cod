@@ -117,7 +117,7 @@ for build in first second; do
     run_case "$build-slots" "$slots"
     echo 7 > "$work/expected"
     run_case "$build-groups" "$groups"
-    printf '%s\n' 29 25 60 80 > "$work/expected"
+    printf '%s\n' 29 25 60 80 25 60 96 26 15 66 85 122 > "$work/expected"
     run_case "$build-expressions" "$expressions"
 done
 cmp "$work/first.c" "$work/second.c"
@@ -480,4 +480,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive expressions, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, edits, failures and source locations.'

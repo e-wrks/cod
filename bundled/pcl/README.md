@@ -37,6 +37,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
 | `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../examples/groups/README.md) replaces a leaf with its parent through the same slot. |
 | `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../examples/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
+| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [iterative grammar](../../examples/expressions/README.md#build-with-reusable-drafts) calls `expression_phrase`, `expression_line` and `expression_line_sites`. It uses `ExpressionStep`, `open_call`, `missing_argument`, `build_terms` and `build_arguments` with default and distinct `ExpressionDrafts[T,D]` draft types. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -86,11 +87,6 @@ their callers.
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types.
-- **Expressions.** All [expression algorithms](Expressions.cod) translate.
-  Exercise `expression_phrase`, `expression_line` and `expression_line_sites`
-  with `ExpressionStep`, `open_call`, `missing_argument`, `build_terms` and
-  `build_arguments`. Check `ExpressionDrafts[T,D]` with default and distinct
-  draft types and render the diagnostics.
 
 ## Unicode data
 

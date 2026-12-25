@@ -72,8 +72,10 @@ The [leaf parser](examples/slots/README.md) prints `3 2` for the byte
 lengths of a name and a decimal literal after the parse run closes.
 The [group constructor](examples/groups/README.md) prints `7` for the
 end of a parenthesized name before trailing trivia.
-The [recursive expression client](examples/expressions/README.md)
-prints `29 25 60 80` for two trees and two rendered diagnostics. Run
+The [expression client](examples/expressions/README.md) prints
+`29 25 60 80` for recursive parsing and `25 60 96 26 15 66 85 122` for
+[iterative parsing](examples/expressions/README.md#build-with-reusable-drafts),
+including conflict sites and a recovered argument. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions
