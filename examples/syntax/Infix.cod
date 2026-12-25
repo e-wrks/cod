@@ -82,6 +82,36 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append(utf8_slice(text, value.first, value.past))
         return
     }
+    if (kind == (Construction:ExpressionKind)) {
+        out.append("make ")
+        case value.label of {
+            null -> { assert false };
+            ref ty:const ByteSpan in N -> { out.append(utf8_slice(text, ty.first, ty.past)) }
+        }
+        out.append("{")
+        ptr fields:const Argument in N = value.arguments
+        val more <- true
+        while (more) {
+            case fields of {
+                null -> { more <- false };
+                ref item:const Argument in N -> {
+                    case item.label of {
+                        null -> { assert false };
+                        ref name:const ByteSpan in N -> { out.append(utf8_slice(text, name.first, name.past)) }
+                    }
+                    case item.marker of {
+                        null -> { assert false };
+                        ref marker:const ByteSpan in N -> { out.append(utf8_slice(text, marker.first, marker.past)) }
+                    }
+                    show(out, text, item.value)
+                    fields = item.next
+                    case fields of { null -> {}; _ -> { out.append(";") } }
+                }
+            }
+        }
+        out.append("}")
+        return
+    }
     case value.operation of {
         null -> {};
         ref op:const Operation in N -> {

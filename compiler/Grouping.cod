@@ -16,7 +16,7 @@ data Step {
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
-export enum Edge:UInt8 { Free, Destination, Source }
+export enum Edge:UInt8 { Free, Destination, Source, StatementCall }
 
 export data Chain {
     edge:Edge,
@@ -181,7 +181,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
 # keeps the operator inside only on the source side of the marker.
 func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:const Ranks in R)
     -> bool ∀[const owner N, const owner G, const owner R] {
-    if (edge == (Free:Edge) || step.kind != (Binary:ExpressionKind)) return true
+    if (edge == (Free:Edge) || edge == (StatementCall:Edge) || step.kind != (Binary:ExpressionKind)) return true
     val rank <- table.rows[step.row].rank
     if (!(rank < ranks.tighter)) return true
     return edge == (Source:Edge) && !(rank < ranks.transfer) &&
@@ -250,6 +250,11 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
     case chain.value of {
         null -> { assert false };
         ref done:const Expression in N -> {
+            if (chain.edge == (StatementCall:Edge) && done.kind != (Call:ExpressionKind)) {
+                issue.expected_failure(source, done.first, done.past - done.first, Label:Expectation, "call statement")
+                run.register_diagnostic(issue)
+                return
+            }
             chain.result.kind <- done.kind
             chain.result.label = done.label
             chain.result.child = done.child

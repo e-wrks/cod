@@ -132,10 +132,9 @@ check access or establish that an expression is writable.
 
 ## Re-export the line locator
 
-[Preparation](prepare.sh) takes the prefix of
-[IndexedSource.cod](../../bundled/pcl/IndexedSource.cod) through the
-`ByteSpan` declaration and keeps its full [SourceStorage.cod](../../bundled/pcl/SourceStorage.cod)
-dependency. The observer marks each retained export name with brackets
+[Preparation](prepare.sh) copies all 1,590 bytes of
+[IndexedSource.cod](../../bundled/pcl/IndexedSource.cod) and its unchanged
+[SourceStorage.cod](../../bundled/pcl/SourceStorage.cod) dependency. The observer marks each retained export name with brackets
 and compares all four in written order. Formation resolves the marks
 against local heads, selections and completed synonyms.
 [Locate.cod](types/Locate.cod) publishes `type` before selecting the
@@ -162,6 +161,28 @@ and [visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.
 The family binding establishes the name for publication. It carries
 no applicability decision for an individual overload.
 
+## Read both line queries
+
+The [observer](Results.cod) reconstructs the two routine signatures and
+bodies from their retained trees. The first condition in `try_locate_line`
+has three comparisons. The two disjunctions group left. The selected
+`==` and the fixed `!=` keep different token spans. The first unbraced
+`return false` ends before the call to `locate_source_position`. Each
+braced arm has its own assignment to the `ref past` parameter.
+
+The doclet belongs to `try_line_past`. Its fixed reference `position`
+names the constructed record. The field writes retain `line` before
+`byte_column` and both written `<-` markers. The observer checks the
+argument order at the final call. Both [selection orders](types/Direct.cod)
+request the two new families as well as the re-exported names.
+
+CoD v0.8.5 [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
+fixes the ranks of `||`, `&&` and `!=`. Their spellings share the same
+ordering as the selected families without creating public bindings.
+Short-circuit evaluation and [negated equality](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Ordering.md#same-type-equality)
+remain later responsibilities. See also [doclet attachment](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets)
+and [executable initialization](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
@@ -176,5 +197,11 @@ other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, bundled discovery
 beyond the separate operator catalog, module cycles, members, family extensions,
-overload checking, the remaining IndexedSource routines, structured reporting for tools and delivery through the
-commands remain open.
+overload checking, structured reporting for tools and delivery through
+the commands remain open. Only the then arm of an ordinary `if`
+admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
+One semicolon can end that return before an `else`. The alternative and
+[while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
+require braces. Bare returns remain unsupported in this slice.
+Construction covers named value writes on a simple type. Definition
+doclets are supported on routines.

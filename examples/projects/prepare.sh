@@ -27,7 +27,7 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod; do
+for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
 done
@@ -36,6 +36,5 @@ done
 cat bundled/pcl/SourceStorage.cod examples/projects/Receive.cod > "$work/types/pcl/Position.cod"
 sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Damaged.cod"
 
-# Include the selections, four standalone exports and the first local type.
-sed '/^export data ByteSpan/q' bundled/pcl/IndexedSource.cod > "$work/types/pcl/IndexedSource.cod"
+# Same declaration text under a different original filename.
 cp bundled/pcl/SourceStorage.cod "$work/types/pcl/OtherStorage.cod"

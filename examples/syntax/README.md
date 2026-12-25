@@ -133,7 +133,9 @@ can distinguish indexing, a static array literal and type application.
 This first path accepts a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, decimal
 digits, explicit groups, positional calls, prefixes (`+`, `-`, `!`, `not`) and
-locally declared infix families.
+locally declared infix families. The [line queries](../projects/README.md#read-both-line-queries)
+use fixed logical spellings, a call statement, named field writes and
+single returns in unbraced branches.
 The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
