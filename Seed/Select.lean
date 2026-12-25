@@ -100,12 +100,15 @@ private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let id ← fresh fun i => .readEdge i base f.offset
   return ⟨target, base.owner, nullable, writable && base.writable, .temporary id⟩
 
-private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
+private def indexAt (site : Site) (base : Loan) (index : Value) : Build (ArrayElement × Nat) := do
   let kind ← match base.layout with
-    | .bytes => pure Element.byte
+    | .bytes => pure (ArrayElement.scalar .byte)
     | .array _ w => pure w
     | _ => throw s!"{site.describe}: expected an array"
-  let id ← fresh fun i => .index i site base index kind
+  return (kind, ← fresh fun i => .index i site base index kind)
+
+private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
+  let (.scalar kind, id) ← indexAt site base index | throw s!"{site.describe}: expected a scalar element"
   return ⟨kind, base, .element id⟩
 
 private def load (p : Place) : Build Value := do
@@ -130,7 +133,7 @@ private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : B
   return v
 
 private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Build Loan := do
-  let id ← fresh fun i => .embedded i base offset
+  let id ← fresh fun i => .embedded i base (.field offset)
   return ⟨.record shape, base.owner, base.writable, .temporary id⟩
 
 private def container (env : Env) (e : Expr) : Build Loan := do
@@ -146,6 +149,15 @@ private def container (env : Env) (e : Expr) : Build Loan := do
       return ⟨.array target kind, base.owner, base.writable && writable, .temporary id⟩
     | _ => throw (label.error "expected an embedded record or required array")
   | _ => throw ((exprSite e).error "expected a record or array")
+
+private def object (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do
+  if let .index parent idx := e then
+    let base ← container env parent
+    let (.record shape, delta) ← indexAt (exprSite parent).site base (← read idx .word)
+      | throw ((exprSite parent).error "expected a record element")
+    let id ← fresh fun i => .embedded i base (.element delta)
+    return ⟨.record shape, base.owner, base.writable, .temporary id⟩
+  container env e
 
 private def directLoan (env : Env) (e : Expr) (expected : Layout) : Build Loan := do
   match e with
@@ -196,6 +208,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => return .here
   | .region i => return .region i
+  | .iteration _ => throw (site.error "seed has no iteration backing")
   | .parameter binder =>
     if let some i := (← get).allocators.lookup binder then return .parameter i
     throw (site.error "owner does not grant allocation")
@@ -214,6 +227,7 @@ private partial def reference (view : View X) (env : Env) (read : Expr → Value
   if let .call name args := e then
     let sig ← signature view env name
     returned name sig (← invoke view env read name sig args)
+  else if e matches .index .. then object env e read
   else directLoan env e expected
 
 private partial def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
@@ -386,7 +400,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let text ← directLoan env source .text
           unless text.layout matches .text do throw ((exprSite source).error "expected a String")
           let atByte ← read index .word
-          let id ← fresh fun i => .index i t.site text atByte .byte
+          let id ← fresh fun i => .index i t.site text atByte (.scalar .byte)
           load ⟨.byte, text, .element id⟩
         | .decodeUtf8 =>
           let [.atom dest, first, limit, .atom source] := args
@@ -396,7 +410,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let start ← read first .word
           let stop ← read limit .word
           let bytes ← loan env source
-          unless bytes.layout matches .array _ .byte do throw (source.error "expected a named byte array")
+          unless bytes.layout matches .array _ (.scalar .byte) do throw (source.error "expected a named byte array")
           let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
           pure ⟨.word, .temporary id⟩
         | _ => throw (t.error "expected a function")
@@ -419,7 +433,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
-      let l ← container env n
+      let l ← object env n (fun e k => value view env e (some k))
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
       else load (← field l f)
@@ -466,7 +480,7 @@ private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
     return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
-    | .field n f => field (← container env n) f
+    | .field n f => field (← object env n (fun e k => value view env e (some k))) f
     | .index n idx => element (exprSite n).site (← container env n) (← value view env idx (some .word))
     | _ => throw ((exprSite dest).error "expected a writable destination")
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
@@ -502,26 +516,47 @@ private def linkField (view : View X) (env : Env) (base : Loan) (label : Token) 
   let src ← linkSource view env e target base.owner nullable writable
   emit (.writeEdge base f.offset src)
 
-private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
-    (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
+private def initializers (shape : RecordShape) (ty : Token) (fields : List (Token × α)) :
+    Build (List (Token × Field × α)) := do
   let mut seen := []
+  let mut result := []
   for (label, e) in fields do
     if seen.contains label.text then throw (label.error "duplicate initializer")
     seen := label.text :: seen
-    let f ← member l label
+    let some f := shape.fields.find? (·.name == label.text) | throw (label.error "unknown field")
+    result := (label, f, e) :: result
+  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
+  return result.reverse
+
+private def checkRecord (view : View X) (name : Token) (shape : RecordShape) : Build Unit := do
+  let .type (.record actual) _ ← ofExcept (resolve view name)
+    | throw (name.error "expected a record type")
+  if actual.link != shape.link then throw (name.error "wrong record type")
+
+private def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
+    Build (List Cell) := do
+  match kind with
+  | .scalar k => return [⟨k, .fixed 0, ← value view env fill (some k.valueType)⟩]
+  | .record shape =>
+    let .construct name fields := fill | throw ((exprSite fill).error "expected an inline record fill")
+    checkRecord view name shape
+    (← initializers shape name fields).mapM fun (label, f, e) => do
+      let .bits k := f.kind | throw (label.error "expected a scalar field")
+      return ⟨k, f.offset, ← value view env e (some k.valueType)⟩
+
+private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
+    (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
+  for (label, f, e) in ← initializers shape ty fields do
     match f.kind, e with
     | .bits kind, .transfer arg =>
       let p := Place.mk kind l (.field f.offset)
       emit (.store p (← value view env arg (some kind.valueType)))
     | .embedded child, .transfer (.construct name args) =>
-      let .type (.record actual) _ ← ofExcept (resolve view name)
-        | throw (name.error "expected a record type")
-      if actual.link != child.link then throw (name.error "wrong embedded record type")
+      checkRecord view name child
       let part ← embedded l child f.offset
       initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
     | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
-  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
 
 private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : Build Loan := do
   let storage ← backing ty owner
@@ -550,11 +585,15 @@ private def constructRegion (view : View X) (env : Env) (site : Token) (width : 
   emit (.returnRegion region root)
 
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
-    (result : Option Single) :
+    (result : Option Single) (iteration : Option Nat := none) :
     Build Env := do
   let mut env := initial
   for cmd in cmds do
     match cmd with
+    | .scope body =>
+      let owner ← nextId
+      let (_, steps) ← nested (commands view env body result (some owner))
+      emit (.scope steps)
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
@@ -607,7 +646,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .localVal n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
-      env ← bind env n (.slot v.kind (.localVal id))
+      let slot := iteration.map (Slot.scoped id) |>.getD (.localVal id)
+      env ← bind env n (.slot v.kind slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
       let l : Loan := ⟨.boolean, .frame, true, .temporary id⟩
@@ -617,7 +657,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let .type (layout@(.array _ kind)) _ ← ofExcept (resolve view ty)
         | throw (ty.error "expected a named array")
       let count ← value view env size (some .word)
-      let init ← value view env fill (some kind.valueType)
+      let init ← fillCells view env kind fill
       let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init

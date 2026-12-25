@@ -1,0 +1,13 @@
+using "./Lookup.cod" resolve_tokens
+symbol from "std:io" @print
+
+# The spellings +, ++ and ⊕ occupy 1, 2 and 3 bytes respectively.
+{ val fills <-, val plus <-, val pair <-, val circle <-, val missing <-,
+  val original <-, val changed <- } := resolve_tokens(UInt8[43,43,43,226,138,149])
+behave @print(fills)
+behave @print(plus)
+behave @print(pair)
+behave @print(circle)
+behave @print(missing)
+behave @print(original)
+behave @print(changed)

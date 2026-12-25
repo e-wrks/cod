@@ -3,6 +3,7 @@ default {}
 
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./WorkingDiagnostics.cod" Diagnostic
+using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
 using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
@@ -11,6 +12,11 @@ using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 
 export GrammarMark
 export ParseState
+export Associativity
+export Fixity
+export Fixities
+export InfixTable
+export infix_table
 export ParseRun
 export fresh_run
 export run_in

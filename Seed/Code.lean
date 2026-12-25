@@ -41,9 +41,14 @@ def Measure.zip (a b : Measure) (op : Nat → Nat → Nat) : Measure :=
   ⟨op a.narrow b.narrow, op a.wide b.wide⟩
 
 mutual
+  inductive ArrayElement where
+    | scalar (kind : Element)
+    | record (shape : RecordShape)
+    deriving Inhabited
+
   inductive FieldKind where
     | bits (kind : Element)
-    | edge (target : Link) (nullable writable : Bool) (array : Option Element)
+    | edge (target : Link) (nullable writable : Bool) (array : Option ArrayElement)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -60,6 +65,10 @@ mutual
     alignment : Measure
     deriving Inhabited
 end
+
+def ArrayElement.stride : ArrayElement → Measure
+  | .scalar kind => .fixed kind.width
+  | .record shape => shape.size
 
 def FieldKind.width : FieldKind → Measure
   | .bits k => .fixed k.width
@@ -91,7 +100,7 @@ inductive Layout where
   | boolean
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
-  | array (id : Link) (element : Element)
+  | array (id : Link) (element : ArrayElement)
   | region (roots : RecordShape)
   | record (shape : RecordShape)
   deriving Inhabited
@@ -153,6 +162,7 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
+  | iteration (index : Nat)
   | region (index : Nat)
   | image | frame | parameter (binder : String)
   deriving BEq, Inhabited
@@ -181,6 +191,7 @@ inductive Predicate where
 
 /-- Only writable lexical scalar slots. Managed places use relative offsets. -/
 inductive Slot where
+  | scoped (index region : Nat)
   | localVal (index : Nat)
   | field (call index : Nat)
   | captured (index : Nat) (owner : Owner)
@@ -188,6 +199,7 @@ inductive Slot where
   deriving Inhabited
 
 def Slot.owner : Slot → Owner
+  | .scoped _ region => .iteration region
   | .captured _ owner => owner
   | .forwarded _ binder => .parameter binder
   | .localVal _ | .field .. => .frame
@@ -202,6 +214,7 @@ inductive Argument where
 inductive Displacement where
   | field (offset : Measure)
   | element (id : Nat)
+  deriving Inhabited
 
 /-- A field or checked element keeps a relative position until the access. -/
 structure Place where
@@ -215,7 +228,14 @@ inductive Backing where
   | parameter (index : Nat)
   deriving Inhabited
 
+structure Cell where
+  kind : Element
+  offset : Measure
+  value : Value
+  deriving Inhabited
+
 inductive Step where
+  | scope (body : Array Step)
   | beginRegion (id : Nat) (site : Site) (width : Value)
   | returnRegion (id : Nat) (roots : Loan)
   | receiveRegion (id region : Nat)
@@ -235,11 +255,11 @@ inductive Step where
   | readSlot (id : Nat) (kind : ValueType) (target : Slot)
   | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
-  | array (id : Nat) (site : Site) (backing : Backing) (kind : Element) (size fill : Value)
+  | array (id : Nat) (site : Site) (backing : Backing) (element : ArrayElement) (size : Value) (fill : List Cell)
   | record (id : Nat) (site : Site) (backing : Backing) (size : Measure)
   | size (id : Nat) (base : Loan)
-  | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
-  | embedded (id : Nat) (base : Loan) (offset : Measure)
+  | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : ArrayElement)
+  | embedded (id : Nat) (base : Loan) (offset : Displacement)
   | pointer (id : Nat) (source : Option StoredRef)
   | readPointer (id : Nat) (source : StoredRef)
   | setPointer (target : StoredRef) (source : Option StoredRef)

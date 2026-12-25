@@ -23,6 +23,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Run.cod` | [Run.cod](Run.cod) | The [run client](../../examples/runs/README.md) receives two independent `ParseRun` regions from `fresh_run`. It calls `run_in` and revisits both histories. |
 | `pcl` and `pcl/WorkingDiagnostics.cod` | [WorkingDiagnostics.cod](WorkingDiagnostics.cod) | The [failure client](../../examples/failures/README.md) exercises `Diagnostic` expectation, copy, unexpected input and custom failure members. The child re-exports the storage types and supplies `diagnostic_scratch`, `continuation_label`, `select_choice_failure` and `merge_choice_failure`. |
 | `pcl/DiagnosticByteOrder.cod` | [DiagnosticByteOrder.cod](DiagnosticByteOrder.cod) | `ByteOrder` and `compare_bytes` serve spelling comparison. Only this implementation child exports them. |
+| `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../examples/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -64,9 +65,7 @@ their callers.
   [Choice.cod](Choice.cod), `observing` may accept a saved expectation at the
   retry cursor while returning a diagnostic farther ahead. Rewinding to a
   different cursor must discard the nested choice's retry expectations.
-- **Expressions.** Exercise [fixities](Fixities.cod), operator spans, `infix_table`,
-  `InfixTable.infix_at`, `pcl/Fixities.cod`'s `unique_fixities`,
-  `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
+- **Expressions.** Exercise `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
   Exercise finalization and rendering through a client using the public entry
   and the relevant child selections.
 
