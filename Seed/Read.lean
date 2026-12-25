@@ -5,7 +5,7 @@ namespace Seed
 private def wordStart (c : Char) : Bool := c.isAlpha || c == '_'
 private def wordPart (c : Char) : Bool := wordStart c || c.isDigit
 
-def Token.isName (t : Token) : Bool :=
+private def Token.isName (t : Token) : Bool :=
   t.text.front?.any wordStart
 
 private def symbolic (c : Char) : Bool := "!$%&*+-./:<=>\\|".contains c
@@ -56,17 +56,17 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
   if !buf.isEmpty then tokens := tokens.push ⟨beginAt, buf⟩
   return tokens.push ⟨pos, ""⟩
 
-structure Cursor where
+private structure Cursor where
   tokens : Array Token
   next : Nat := 0
   deriving Inhabited
 
 namespace Read
 
-def start (file : String) (bytes : ByteArray) : Except String Cursor := do
+private def start (file : String) (bytes : ByteArray) : Except String Cursor := do
   return { tokens := ← scan file bytes }
 
-abbrev Parser := StateT Cursor (Except String)
+private abbrev Parser := StateT Cursor (Except String)
 
 private def peek : Parser Token := do
   let s ← get
@@ -113,7 +113,7 @@ private def operatorName : Parser Token := do
   return t
 
 /-- The intrinsic families are supplied by the catalog. Read their defining fixities. -/
-def vocabulary : Parser Vocabulary := do
+private def vocabulary : Parser Vocabulary := do
   let mut ops := []
   while !(← peek).text.isEmpty do
     expect "infix"
@@ -130,7 +130,7 @@ def vocabulary : Parser Vocabulary := do
   return ops
 
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
-def header : Parser (List Selection) := do
+private def header : Parser (List Selection) := do
   let mut uses := []
   while ← accept "using" do
     let p ← path
@@ -171,7 +171,7 @@ private def scalar : Parser Token := do
     throw ((← peek).error "seed supports only UInt64 here")
   return t
 
-def functions (ops : Vocabulary) : Parser (List Function) := do
+private def functions (ops : Vocabulary) : Parser (List Function) := do
   let mut fs := []
   while !(← peek).text.isEmpty do
     expect "export"
@@ -206,7 +206,7 @@ private def printSymbol : Parser Token := do
   unless t.text == "print" do throw (t.error "expected @print")
   return t
 
-def commands (ops : Vocabulary) : Parser (List Command) := do
+private def commands (ops : Vocabulary) : Parser (List Command) := do
   let mut hasPrint := false
   if ← accept "symbol" then
     expect "from"
@@ -231,6 +231,24 @@ def commands (ops : Vocabulary) : Parser (List Command) := do
       cmds := Command.receive bindings fn args :: cmds
     discard (accept ";")
   return cmds.reverse
+
+/-- Only the selected vocabulary is missing. The token array and the position
+    after the header stay together inside the continuation. -/
+structure Pending (α : Type) where
+  selections : List Selection
+  finish : Vocabulary → Except String (List α)
+
+private def afterHeader (body : Vocabulary → Parser (List α)) (file : String)
+    (bytes : ByteArray) : Except String (Pending α) := do
+  let (selections, rest) ← header.run (← start file bytes)
+  return ⟨selections, fun ops => (body ops).run' rest⟩
+
+def entry := afterHeader commands
+
+def library := afterHeader functions
+
+def catalog (file : String) (bytes : ByteArray) : Except String Vocabulary := do
+  vocabulary.run' (← start file bytes)
 
 end Read
 end Seed

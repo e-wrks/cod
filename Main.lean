@@ -6,12 +6,9 @@ open Seed
 
 private abbrev Load := ExceptT String IO
 
-private def readSource (file : System.FilePath) (logical : String) : Load Cursor := do
-  let bytes ← IO.FS.readBinFile file
-  ofExcept (Read.start logical bytes)
-
-private def parse (cursor : Cursor) (p : Read.Parser α) : Load α := do
-  return (← ofExcept (p.run cursor)).1
+private def readSource (read : String → ByteArray → Except String α)
+    (file : System.FilePath) (logical : String) : Load α := do
+  ofExcept (read logical (← IO.FS.readBinFile file))
 
 private def selectOperators (catalog : Vocabulary) (uses : List Selection) :
     Except String Vocabulary := do
@@ -32,10 +29,9 @@ private def translate (root entry : String) : Load Program := do
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
   let file := fun (logical : String) => System.FilePath.mk root / logical
-  let source ← readSource (file entry) entry
-  let (uses, body) ← ofExcept (Read.header.run source)
+  let source ← readSource Read.entry (file entry) entry
   let needsOps := fun (s : Selection) => s.path.text == "cod/operators"
-  let (operators, selections) := uses.partition needsOps
+  let (operators, selections) := source.selections.partition needsOps
   let mut leaves := []
   let mut reached := []
   for s in selections do
@@ -43,24 +39,23 @@ private def translate (root entry : String) : Load Program := do
     if reached.contains path then continue
     unless sourceName path && (path.splitOn "/").getLast? != some "__main__.cod" do
       throw (s.path.error "expected a logical library .cod path")
-    let lib ← readSource (file path) path
-    let (imports, rest) ← ofExcept (Read.header.run lib)
+    let lib ← readSource Read.library (file path) path
     let names := (selections.filter (·.path.text == path)).flatMap (·.names)
-    leaves := (imports, rest, names) :: leaves
+    leaves := (lib, names) :: leaves
     reached := path :: reached
   -- Read the shared intrinsic declarations once, only when a header requests them.
-  let catalog ← if !operators.isEmpty || leaves.any (fun leaf => leaf.1.any needsOps) then do
+  let catalog ← if !operators.isEmpty || leaves.any (fun leaf => leaf.1.selections.any needsOps) then do
       let logical := "cod/operators/__modu__.cod"
       if ← (file logical).pathExists then
         throw "seed cannot use a project replacement for cod/operators"
-      parse (← readSource (file ("bundled/" ++ logical)) logical) Read.vocabulary
+      readSource Read.catalog (file ("bundled/" ++ logical)) logical
     else pure []
-  let libraries ← leaves.reverse.mapM fun (imports, rest, names) => do
-    let localOps ← ofExcept (selectOperators catalog imports)
-    let fns ← parse rest (Read.functions localOps)
+  let libraries ← leaves.reverse.mapM fun (lib, names) => do
+    let localOps ← ofExcept (selectOperators catalog lib.selections)
+    let fns ← ofExcept (lib.finish localOps)
     return Form.Library.mk fns names
   let ops ← ofExcept (selectOperators catalog operators)
-  let cmds ← parse body (Read.commands ops)
+  let cmds ← ofExcept (source.finish ops)
   ofExcept (Form.translate libraries cmds)
 
 private def prepare (args : List String) : IO (Except String Program) := do
