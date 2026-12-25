@@ -1728,7 +1728,7 @@ func type_start(source:const SourceBytes in I, token:const Lexeme in L)
 
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return type_start(source, token) || spells(source, token, "default") ||
+    return const_method(source, token) || type_start(source, token) || spells(source, token, "default") ||
         spells(source, token, "symbol") || spells(source, token, "ref") ||
         spells(source, token, "using") || spells(source, token, "import") ||
         spells(source, token, "export") || spells(source, token, "infix") ||
