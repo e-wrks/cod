@@ -1,3 +1,4 @@
+using "cod/operators" { (+), (-), (<), (<=), (>), (>=), (==) }
 using "./IndexedSource.cod" SourceBytes;
 
 export enum Associativity:UInt8 { Leftward, Rightward, Nonassociative }

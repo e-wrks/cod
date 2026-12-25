@@ -557,11 +557,20 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
 
 private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
   expect "{"
-  let scope := if scope matches .ordinary then Scope.group else scope
+  let full ← if scope matches .loop then accept "{" else pure false
+  let scope := if full || (scope matches .ordinary) then Scope.group else scope
   let mut body := []
   while !(← accept "}") do
-    body := (← statement ops (block ops) scope) :: body
+    let site ← peek
+    let cmd ← statement ops (block ops) scope
+    if full then
+      unless cmd matches .localVal .. | .store .. | .check .. do
+        throw (site.error "seed expects scalar locals, assignments or assertions in an iteration scope")
+    body := cmd :: body
     discard (accept ";")
+  if full then
+    expect "}"
+    return [.scope body.reverse]
   return body.reverse
 
 private partial def delivers : Command → Bool

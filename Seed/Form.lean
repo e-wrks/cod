@@ -67,7 +67,7 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   return ⟨n⟩
 
 private def recordLayout (types : Bindings) (id : Link) (name : Token)
-    (fields : List (Token × FieldMode × Token)) : Except String Layout := do
+    (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
   unique (fields.map Prod.fst)
   if fields.isEmpty then throw (name.error "empty record is unsupported")
   let align := fun (n a : Nat) => (n + a - 1) / a * a
@@ -96,7 +96,7 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
     alignment := alignment.zip kind.alignment max
     placed := Field.mk label.text kind offset :: placed
     offset := offset.zip kind.width (· + ·)
-  return .record ⟨id, placed.reverse, offset.zip alignment align, alignment⟩
+  return ⟨id, placed.reverse, offset.zip alignment align, alignment⟩
 
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
@@ -124,6 +124,20 @@ private structure Selections where
   -- Permission belongs to the imported spelling. It never reaches a checking view.
   imports : List String
 
+private def addType (types : Bindings) (name : Token) (ty : Layout) : Except String Bindings := do
+  if (types.lookup name.text).isSome then throw (name.error "duplicate type")
+  return (name.text, .type ty []) :: types
+
+private def arrayElement (types : Bindings) (element : Token) : Except String ArrayElement := do
+  match element.text with
+  | "UInt8" => return .scalar .byte
+  | "UInt64" => return .scalar .word
+  | _ =>
+    let .record shape ← layout types element | throw (element.error "expected a record element")
+    unless shape.fields.all (fun f => f.kind matches .bits _) do
+      throw (element.error "seed expects scalar fields in an inline row")
+    return .record shape
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
   let mut types := selected.visible
@@ -131,6 +145,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut sums := []
   let mut functions := []
   let mut synonyms := []
+  let mut arrays := []
+  let mut records := []
   for d in items do
     let (n, ty) ← match d.item with
       | .publication name =>
@@ -142,12 +158,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         else if d.published then publish := fn.name :: publish
         functions := fn :: functions
         continue
-      | .array name element => do
-        let kind ← match element.text with
-          | "UInt8" => pure Element.byte
-          | "UInt64" => pure Element.word
-          | _ => throw (element.error "unsupported array element")
-        pure (name, Layout.array (← fresh next) kind)
+      | .array name element =>
+        if d.published then publish := name :: publish
+        arrays := (name, element) :: arrays
+        continue
       | .sum name variants => do
         ofExcept (unique (variants.map Prod.fst))
         let choices ← ofExcept (variants.mapM fun (ctor, fields) => do
@@ -170,19 +184,33 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (unique members)
         if members.isEmpty || members.length > 256 then throw (name.error "invalid UInt8 enum size")
         pure (name, Layout.enumeration (← fresh next) (members.map (·.text)))
-      | .region name roots => do
-        let .record shape ← ofExcept (recordLayout types (← fresh next) name roots)
-          | throw (name.error "expected a root record")
-        pure (name, .region shape)
-      | .record name fields => do
-        pure (name, ← ofExcept (recordLayout types (← fresh next) name fields))
+      | .region name fields | .record name fields =>
+        if d.published then publish := name :: publish
+        records := (name, fields, d.item matches .region ..) :: records
+        continue
       | .synonym name target =>
         if d.published then publish := name :: publish
         synonyms := (name, target) :: synonyms
         continue
-    if (types.lookup n.text).isSome then throw (n.error "duplicate type")
-    types := (n.text, .type ty []) :: types
+    types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
+
+  -- The admitted inline rows contain only scalar fields. Form those records
+  -- before their arrays, then the records that can hold links to the arrays.
+  let targets := synonyms.map fun (name, target) => (name.text, target)
+  let elements := arrays.reverse.map fun (name, element) =>
+    (name, (targets.lookup element.text).getD element)
+  let (rows, containers) := records.reverse.partition fun (name, _, region) =>
+    !region && elements.any (fun (_, element) => element.text == name.text)
+  for (name, fields, _) in rows do
+    let shape ← ofExcept (recordLayout types (← fresh next) name fields)
+    types ← ofExcept (addType types name (.record shape))
+  for (name, element) in elements do
+    let kind ← ofExcept (arrayElement types element)
+    types ← ofExcept (addType types name (.array (← fresh next) kind))
+  for (name, fields, region) in containers do
+    let shape ← ofExcept (recordLayout types (← fresh next) name fields)
+    types ← ofExcept (addType types name (if region then .region shape else .record shape))
 
   -- A direct synonym can precede the declaration it names.
   let nominals := types

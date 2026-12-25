@@ -78,7 +78,7 @@ static inline uint64_t read64(Ref base, uint64_t delta) {
     return n;
 }
 
-static inline bool element(Ref base, uint64_t index, uint32_t width,
+static inline bool element(Ref base, uint64_t index, uint64_t width,
                            uint64_t *delta, const char *site) {
     uint64_t size = read64(base, 0);
     if (index >= size) {
@@ -129,16 +129,10 @@ static inline void write8(Ref base, uint64_t delta, uint8_t value) {
     base.frame->data[base.offset + delta] = value;
 }
 
-static inline bool array_fill(Frame *frame, uint64_t count, uint32_t width,
-                              uint64_t fill, Ref *result) {
+static inline bool reserve_array(Frame *frame, uint64_t count, uint64_t width, Ref *result) {
     if (count > (UINT64_MAX - 8) / width) return false;
     if (!reserve(frame, 8 + count * width, result)) return false;
     write64(*result, 0, count);
-    for (uint64_t i = 0; i < count; ++i) {
-        uint64_t delta = 8 + width * i;
-        if (width == 1) write8(*result, delta, (uint8_t)fill);
-        else write64(*result, delta, fill);
-    }
     return true;
 }
 

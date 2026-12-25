@@ -40,6 +40,7 @@ registration=examples/registration/__main__.cod
 bundles=examples/bundles/__main__.cod
 runs=examples/runs/__main__.cod
 failures=examples/failures/__main__.cod
+fixities=examples/fixities/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -74,11 +75,29 @@ for build in first second; do
     run_case "$build-runs" "$runs"
     printf '%s\n' 4 5 7 9 4 5 7 9 > "$work/expected"
     run_case "$build-failures" "$failures"
+    printf '%s\n' 1 0 1 2 3 17 41 > "$work/expected"
+    run_case "$build-fixities" "$fixities"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# A changed fill affects untouched rows. The explicit rank stays at 41.
+lookup=examples/fixities/Lookup.cod
+sed 's/return 17:UInt64/return 29:UInt64/' "$lookup" > "$work/$lookup"
+printf '%s\n' 1 0 1 2 3 29 41 > "$work/expected"
+run_case rank "$fixities"
+
+# The out-of-bounds row must fail before the transfer source runs.
+sed 's|{ (+), (==) }|{ (+), (==), (/) }|;s|rows\[1\]\.rank <- 41|rows[3].rank <- 41:UInt64 / 0:UInt64|' \
+    "$lookup" > "$work/$lookup"
+compile_case bad_row "$fixities"
+expect_status 1 "$work/bad_row" > "$work/actual" 2> "$work/diagnostic"
+test ! -s "$work/actual"
+echo "$lookup:34:5: IndexOutOfBoundsError: 3 outside [0, 3)" > "$work/expected"
+diff -u "$work/expected" "$work/diagnostic"
+cp "$lookup" "$work/$lookup"
 
 # The second distinct custom message now duplicates the first.
 choose=examples/failures/Choose.cod
@@ -329,4 +348,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, edits, failures and source locations.'

@@ -65,6 +65,7 @@ inductive Actual (α : Type) where
   | callback (inputs : List Token) (body : α)
 
 inductive Command where
+  | scope (body : List Command)
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)

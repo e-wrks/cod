@@ -9,7 +9,7 @@ private def operand : Operand → String
   | .temporary i => s!"v{i}"
 
 private def slot : Slot → String
-  | .localVal i => s!"v{i}"
+  | .localVal i | .scoped i _ => s!"v{i}"
   | .field call i => s!"v{call}.f{i}"
   | .forwarded i _ => s!"*p{i}"
   | .captured i _ => s!"*slots[{i}]"
@@ -23,9 +23,8 @@ private def measure (owner : String) (bytes : Measure) : String :=
 private def fieldOffset (base : Loan) (delta : Measure) : String :=
   measure s!"{operand base.operand}.frame" delta
 
-private def displacement (p : Place) : String :=
-  match p.offset with
-  | .field delta => fieldOffset p.base delta
+private def displacement (base : Loan) : Displacement → String
+  | .field delta => fieldOffset base delta
   | .element id => s!"v{id}"
 
 private def cType : ValueType → String
@@ -172,18 +171,25 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
       | .array i site backing kind size fill =>
-        let args := s!"{scalar size}, {kind.width}, {scalar fill}, &v{i}"
-        s!"Ref v{i};\n" ++ failure s!"!array_fill({controller backing}, {args})" site "array allocation failed"
+        let owner := controller backing
+        let stride := measure owner kind.stride
+        let args := s!"{scalar size}, {stride}, &v{i}"
+        let stores := fill.map fun cell =>
+          let offset := measure owner cell.offset
+          s!"write{cell.kind.width * 8}(v{i}, 8 + row{i} * {stride} + {offset}, {scalar cell.value});\n"
+        s!"Ref v{i};\n" ++ failure s!"!reserve_array({owner}, {args})" site "array allocation failed" ++
+        s!"for (uint64_t row{i} = 0, count{i} = {scalar size}; row{i} < count{i}; ++row{i}) \{\n" ++
+        indent (String.join stores) ++ "}\n"
       | .record i site backing size =>
         let owner := controller backing
         s!"Ref v{i};\n" ++ failure s!"!reserve({owner}, {measure owner size}, &v{i})" site "allocation failed"
       | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
       | .index i site base idx kind =>
-        let args := s!"{operand base.operand}, {scalar idx}, {kind.width}, &v{i}"
+        let args := s!"{operand base.operand}, {scalar idx}, {fieldOffset base kind.stride}, &v{i}"
         s!"uint64_t v{i};\n" ++
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
       | .embedded i base delta =>
-        s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {fieldOffset base delta};\n"
+        s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {displacement base delta};\n"
       | .pointer i src => s!"Ref v{i} = {pointer src};\n"
       | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
       | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
@@ -194,14 +200,15 @@ private partial def steps (ops : Array Step) : String := Id.run do
         s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
       | .present i r => s!"bool v{i} = {operand r.operand}.offset != 0;\n"
       | .load i p =>
-        let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {displacement p})"
+        let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {displacement p.base p.offset})"
         s!"{cType p.kind.valueType} v{i} = {read};\n"
       | .store p v =>
-        s!"write{p.kind.width * 8}({operand p.base.operand}, {displacement p}, {scalar v});\n"
+        s!"write{p.kind.width * 8}({operand p.base.operand}, {displacement p.base p.offset}, {scalar v});\n"
       | .check site cond => failure s!"!{scalar cond}" site "assertion failed"
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes) ++ "}" ++
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no) ++ "}") ++ "\n"
+      | .scope body => "{\n" ++ indent (steps body) ++ "}\n"
       | .range i lo hi body =>
         s!"for (uint64_t v{i} = {scalar lo}, stop{i} = {scalar hi}; v{i} < stop{i}; ++v{i}) \{\n" ++
           indent (steps body) ++ "}\n"
