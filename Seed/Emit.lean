@@ -56,6 +56,7 @@ private def binary (i : Nat) (site : Site) (op : Operator) (a b : Value) : Strin
     | .sub => ("-", failure s!"{x} < {y}" site "UInt64 - out of range")
     | .mul => ("*", failure s!"{x} != 0 && {y} > UINT64_MAX / {x}" site "UInt64 * out of range")
     | .rem => ("%", failure s!"{y} == 0" site "remainder by zero")
+    | .gt => (">", "")
     | .ge => (">=", "")
     | .div => ("/", failure s!"{y} == 0" site "division by zero")
     | .eq => ("==", "")
@@ -118,6 +119,11 @@ private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
     if line.isEmpty then none else some ("    " ++ line ++ "\n"))
 
+private def controller : Backing → String
+  | .here => "&frame"
+  | .region n => s!"&v{n}"
+  | .parameter n => s!"p{n}.frame"
+
 private partial def steps (ops : Array Step) : String := Id.run do
   let mut code := ""
   for op in ops do
@@ -138,6 +144,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
         "return finish(&frame, EXIT_SUCCESS);\n"
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
+      | .finish => "return finish(&frame, EXIT_SUCCESS);\n"
       | .deliverRef ref => s!"*out = {operand ref.operand};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .payload i v tag field k =>
@@ -164,14 +171,11 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
       | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
-      | .array i site kind size fill =>
+      | .array i site backing kind size fill =>
         let args := s!"{scalar size}, {kind.width}, {scalar fill}, &v{i}"
-        s!"Ref v{i};\n" ++ failure s!"!array_fill(&frame, {args})" site "array allocation failed"
+        s!"Ref v{i};\n" ++ failure s!"!array_fill({controller backing}, {args})" site "array allocation failed"
       | .record i site backing size =>
-        let owner := match backing with
-          | .here => "&frame"
-          | .region n => s!"&v{n}"
-          | .parameter n => s!"p{n}.frame"
+        let owner := controller backing
         s!"Ref v{i};\n" ++ failure s!"!reserve({owner}, {measure owner size}, &v{i})" site "allocation failed"
       | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
       | .index i site base idx kind =>
@@ -241,7 +245,9 @@ private def definition (fn : Definition) : String :=
     s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, const Ref *inputs) \{\n" ++
     "    Frame frame = {0};\n    (void)slots;\n" ++ indent (String.join params ++ steps body.steps) ++
     "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
-  String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
+  let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
+  String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
+  String.join params ++ indent (steps fn.steps) ++
   result ++ (if fn.signature.single.isSome then "" else "    return finish(&frame, EXIT_SUCCESS);\n") ++
   "}\n\n"
 

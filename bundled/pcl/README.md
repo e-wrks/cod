@@ -21,11 +21,21 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Session.cod` | [Session.cod](Session.cod) | The [registration client](../../examples/registration/README.md) calls `ParseSession.move_cursor`, `restore_choice_entry`, `finish_error` and `register_diagnostic`. The child also supplies `RegisteredDiagnostic` for inspecting a saved history. |
 | `pcl` and `pcl/DiagnosticBundles.cod` | [DiagnosticBundles.cod](DiagnosticBundles.cod) | The [bundle client](../../examples/bundles/README.md) calls `ParseSession.finish_diagnostics` and `DiagnosticBundle.visit`. It observes terminal and registration order, duplicates and restoration of an earlier history. |
 | `pcl` and `pcl/Run.cod` | [Run.cod](Run.cod) | The [run client](../../examples/runs/README.md) receives two independent `ParseRun` regions from `fresh_run`. It calls `run_in` and revisits both histories. |
+| `pcl` and `pcl/WorkingDiagnostics.cod` | [WorkingDiagnostics.cod](WorkingDiagnostics.cod) | The [failure client](../../examples/failures/README.md) exercises `Diagnostic` expectation, copy, unexpected input and custom failure members. The child re-exports the storage types and supplies `diagnostic_scratch`, `continuation_label`, `select_choice_failure` and `merge_choice_failure`. |
+| `pcl/DiagnosticByteOrder.cod` | [DiagnosticByteOrder.cod](DiagnosticByteOrder.cod) | `ByteOrder` and `compare_bytes` serve spelling comparison. Only this implementation child exports them. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
 at `lines[N] - 1` when another line follows. The last line ends at EOF,
 including an empty line after a final LF.
+
+The [working child](WorkingDiagnostics.cod) extends the original
+`Diagnostic` from [DiagnosticStorage.cod](DiagnosticStorage.cod). The
+[rendering child](Diagnostics.cod) re-exports that view and the existing
+free helpers. Moving the working definitions and the byte comparison out
+of the unreleased rendering child changes their [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
+The storage declarations, `snapshot_failure` and `render_diagnostic` stay
+in their defining files.
 
 ## Sources awaiting seed support
 
@@ -37,12 +47,12 @@ their callers.
 - **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
   Use `ByteSpan` with the consuming operations. Check the same indexed line
   boundaries in [rendering](Diagnostics.cod) and [recovery](ByteStream.cod).
-- **Run and working diagnostics.** Exercise `during`,
+- **Run and rendering.** Exercise `during`,
   `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
-  Include `Diagnostic`, the members and free helpers of
+  Exercise the re-exported definitions through
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
-  and `render_diagnostic` with its writer.
+  together with `render_diagnostic` and its [StringBuilder](../string/__modu__.cod) writer.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`, and the free chunk, keyword, byte-run, bounded byte,
   line trivia, line recovery and bounded decimal families from the entry.

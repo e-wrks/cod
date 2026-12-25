@@ -1,0 +1,16 @@
+using "./Choose.cod" check_failures
+symbol from "std:io" @print
+
+{ val past <-, val tokens <-, val custom <-, val farthest <- } :=
+    check_failures(UInt8[97, 231, 149, 140, 240, 159, 154, 128, 33], 32:UInt64)
+behave @print(past)
+behave @print(tokens)
+behave @print(custom)
+behave @print(farthest)
+
+{ val span <- past, val expected <- tokens, val messages <- custom, val offset <- farthest } :=
+    check_failures(UInt8[97, 231, 149, 140, 240, 159, 154, 128, 33], 64:UInt64)
+behave @print(span)
+behave @print(expected)
+behave @print(messages)
+behave @print(offset)

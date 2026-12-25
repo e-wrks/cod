@@ -1,0 +1,24 @@
+"""Compare the spellings shared by diagnostic merging and rendering."""
+default {}
+
+using "cod/operators" { (<), (>), (==) }
+using "./SourceStorage.cod" SourceBytes
+
+export enum ByteOrder:UInt8 { Before, Equal, After }
+
+export func compare_bytes(left:const SourceBytes in P, right:const SourceBytes in P)
+    -> ByteOrder ∀[const owner P] {
+    val left_size <- left.size;
+    val right_size <- right.size;
+    val shared <- if (left_size < right_size) { left_size } else { right_size };
+    val a <- 0:UInt8;
+    val b <- 0:UInt8;
+    for (index in 0:UInt64 .. shared) {
+        a <- left[index];
+        b <- right[index];
+        if (a != b) { return if (a < b) { Before:ByteOrder } else { After:ByteOrder } }
+    };
+    if (left_size < right_size) return Before:ByteOrder;
+    if (left_size > right_size) return After:ByteOrder;
+    return Equal:ByteOrder
+}

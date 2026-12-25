@@ -15,17 +15,18 @@ inductive ValueType where
 
 /-- Managed arrays and record fields in the seed store only these elements. -/
 inductive Element where
-  | byte | word | brand (id : Link) | enumeration (id : Link)
+  | boolean | byte | word | brand (id : Link) | enumeration (id : Link)
   deriving Inhabited
 
 def Element.valueType : Element → ValueType
+  | .boolean => .boolean
   | .byte => .byte
   | .word => .word
   | .brand id => .brand id
   | .enumeration id => .enumeration id
 
 def Element.width : Element → Nat
-  | .byte | .enumeration _ => 1
+  | .boolean | .byte | .enumeration _ => 1
   | .word | .brand _ => 8
 
 /-- The same declaration can be reached in both graph formats in one invocation. -/
@@ -42,7 +43,7 @@ def Measure.zip (a b : Measure) (op : Nat → Nat → Nat) : Measure :=
 mutual
   inductive FieldKind where
     | bits (kind : Element)
-    | edge (target : Link) (nullable writable : Bool)
+    | edge (target : Link) (nullable writable : Bool) (array : Option Element)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -70,7 +71,7 @@ def FieldKind.alignment : FieldKind → Measure
   | kind => kind.width
 
 def Operator.result : Operator → ValueType
-  | .lt | .le | .ge | .eq => .boolean
+  | .lt | .le | .gt | .ge | .eq => .boolean
   | .add | .sub | .mul | .div | .rem => .word
 
 structure Variant where
@@ -87,6 +88,7 @@ inductive Layout where
   | brand (id : Link)
   | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
+  | boolean
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (element : Element)
@@ -101,7 +103,7 @@ def Layout.target? : Layout → Option Link
 
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
-  | .text, .text | .bytes, .bytes => true
+  | .boolean, .boolean | .text, .text | .bytes, .bytes => true
   | .region a, .region b | .record a, .record b => a.link == b.link
   | .array a _, .array b _
   | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
@@ -136,7 +138,7 @@ structure Signature where
 inductive Fact where
   | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
-  | decodeUtf8 | utf8Byte
+  | decodeUtf8 | utf8Byte | utf8Size
   | function (signature : Signature)
 
 inductive Operand where
@@ -225,6 +227,7 @@ inductive Step where
   | decide (id : Nat) (condition : Value) (yes no : Array Step) (whenYes whenNo : Value)
   | apply (id : Nat) (target : Predicate) (arg : Value)
   | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
+  | finish
   | deliver (value : Value)
   | deliverRef (loan : Loan)
   | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)
@@ -232,7 +235,7 @@ inductive Step where
   | readSlot (id : Nat) (kind : ValueType) (target : Slot)
   | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
-  | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
+  | array (id : Nat) (site : Site) (backing : Backing) (kind : Element) (size fill : Value)
   | record (id : Nat) (site : Site) (backing : Backing) (size : Measure)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)

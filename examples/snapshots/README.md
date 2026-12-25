@@ -32,5 +32,5 @@ without writing through a saved loan.
 The [registration client](../registration/README.md) saves these headers
 in a session. The [bundle client](../bundles/README.md) checks their visit
 order and the [run client](../runs/README.md) keeps them live across
-region growth. The remaining [diagnostic members](../../bundled/pcl/Diagnostics.cod)
-still need seed support.
+region growth. The [failure client](../failures/README.md) merges a later
+expectation list and checks the saved spelling again.

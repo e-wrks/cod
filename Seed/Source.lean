@@ -27,7 +27,7 @@ inductive CallableKind where
   deriving BEq, Inhabited
 
 inductive Operator where
-  | add | sub | mul | div | rem | lt | le | ge | eq
+  | add | sub | mul | div | rem | lt | le | gt | ge | eq
   deriving Inhabited, BEq
 
 end Seed

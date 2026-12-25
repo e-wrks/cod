@@ -131,7 +131,7 @@ static inline void write8(Ref base, uint64_t delta, uint8_t value) {
 
 static inline bool array_fill(Frame *frame, uint64_t count, uint32_t width,
                               uint64_t fill, Ref *result) {
-    if (count > (UINT32_MAX - 8) / width) return false;
+    if (count > (UINT64_MAX - 8) / width) return false;
     if (!reserve(frame, 8 + count * width, result)) return false;
     write64(*result, 0, count);
     for (uint64_t i = 0; i < count; ++i) {
