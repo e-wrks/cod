@@ -12,6 +12,8 @@ export data Expression {
     ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
     ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseArm,
     ptr qualification:const Qualification, ptr literal:const CallbackLiteral, ptr options:const RegionOptions,
+    # Written type arguments on a make head precede any initializer arguments.
+    ptr type_arguments:const Argument,
 }
 
 # A block supplied directly after a call has no written parameter list or arrow.
@@ -80,7 +82,12 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpan, ptr next:OwnerBinder }
+export enum BinderKind:UInt8 { TypeParameter, Owner, ConstOwner }
+export data TypeDefault { marker:ByteSpan, name:ByteSpan }
+export data Binder {
+    first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
+    ptr fallback:const TypeDefault, ptr next:Binder,
+}
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
 
@@ -93,7 +100,7 @@ export data Routine {
     ptr native:const NativeHead, ptr failure:const ThrowsClause,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
-    ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
+    ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:Routine,
 }
 
@@ -124,7 +131,7 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 # insertion span where a type name was required.
 export data Member {
     first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
-    name:ByteSpan, ptr field_type:const ByteSpan, ptr owner_name:const ByteSpan, ptr next:Member,
+    name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan, ptr next:Member,
 }
 
 export data Variant {
@@ -134,7 +141,7 @@ export data Variant {
 export data TypeDeclaration {
     form:TypeForm, published:bool, first:UInt64, past:UInt64,
     name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan,
-    ptr owners:OwnerBinder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
+    ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
 export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
@@ -147,7 +154,7 @@ export data Qualification {
 
 export data CapMember {
     first:UInt64, past:UInt64, published:bool, name:ByteSpan,
-    ptr view_type:const TypeUse, ptr owners:OwnerBinder, ptr callback:const HereInput, ptr next:CapMember,
+    ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,
 }
 
 export data Cap {
@@ -157,7 +164,7 @@ export data Cap {
 
 export data RefSymbol {
     first:UInt64, past:UInt64, published:bool, name:ByteSpan,
-    const ref target:const TypeUse, ptr owners:OwnerBinder, ptr next:RefSymbol,
+    const ref target:const TypeUse, ptr owners:Binder, ptr next:RefSymbol,
 }
 
 export data Unit {

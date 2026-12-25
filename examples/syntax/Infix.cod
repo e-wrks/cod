@@ -102,6 +102,24 @@ export func show_guard(out:StringBuilder in D, text:const String in T, arm:const
     }
 }
 
+export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:UInt64) -> void ∀[owner D, const owner S, const owner N] {
+    ptr args:const Argument in N = first
+    out.append("[")
+    val more <- true
+    while (more) {
+        case args of {
+            null -> { more <- false };
+            ref item:const Argument in N -> {
+                assert item.value.kind == (Name:ExpressionKind) && item.value.past <= past
+                show(out, text, item.value)
+                args = item.next
+                case args of { null -> { out.append("]") }; _ -> { out.append(",") } }
+            }
+        }
+    }
+}
+
 func supplier(out:StringBuilder in D, text:const String in T, literal:const CallbackLiteral in N,
     first:UInt64, past:UInt64, inline:bool) -> void ∀[owner D, const owner T, const owner N] {
     assert first <= literal.body.first && literal.body.past == past
@@ -180,6 +198,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         case value.label of {
             null -> { assert false };
             ref ty:const ByteSpan in N -> { out.append(utf8_slice(text, ty.first, ty.past)) }
+        }
+        case value.type_arguments of {
+            null -> {};
+            ref first:const Argument in N -> { show_types(out, text, first, value.past) }
         }
         case value.options of {
             null -> {};

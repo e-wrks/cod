@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, OwnerBinder, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -1036,14 +1036,14 @@ func copy_ceiling(dest:Bindings in W, target:Binding in W, origin:const Binding 
     }
 }
 
-func role_count(first:const OwnerBinder in N) -> UInt64 ∀[const owner N] {
-    ptr cursor:const OwnerBinder in N = first
+func role_count(first:const Binder in N) -> UInt64 ∀[const owner N] {
+    ptr cursor:const Binder in N = first
     val count <- 0:UInt64
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref role:const OwnerBinder in N -> {
+            ref role:const Binder in N -> {
                 count <- count + 1
                 cursor = role.next
             }
@@ -1054,12 +1054,12 @@ func role_count(first:const OwnerBinder in N) -> UInt64 ∀[const owner N] {
 
 func record_roles(readonly:Restrictions in W, member:const CapMember in N)
     -> void ∀[const owner W, const owner N] {
-    ptr cursor:const OwnerBinder in N = member.owners
+    ptr cursor:const Binder in N = member.owners
     for (i in 0:UInt64 .. readonly.size) {
         case cursor of {
             null -> { assert false };
-            ref role:const OwnerBinder in N -> {
-                if (role.readonly) { readonly[i] <- 1 }
+            ref role:const Binder in N -> {
+                if (role.kind == (ConstOwner:BinderKind)) { readonly[i] <- 1 }
                 cursor = role.next
             }
         }
@@ -1079,13 +1079,13 @@ func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:U
 # occurrence with its own position before resolving any argument.
 func role_index(member:const CapMember in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
     -> UInt64 ∀[const owner N, const owner I] {
-    ptr cursor:const OwnerBinder in N = member.owners
+    ptr cursor:const Binder in N = member.owners
     val index <- 0:UInt64
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref role:const OwnerBinder in N -> {
+            ref role:const Binder in N -> {
                 if (same_word(source, first, past, role.name.first, role.name.past)) return index
                 index <- index + 1
                 cursor = role.next
@@ -1096,14 +1096,14 @@ func role_index(member:const CapMember in N, source:const SourceBytes in I, firs
 }
 
 func duplicate_role(member:const CapMember in N, source:const SourceBytes in I)
-    -> ptr const OwnerBinder in N ∀[const owner N, const owner I] {
-    ptr cursor:const OwnerBinder in N = member.owners
+    -> ptr const Binder in N ∀[const owner N, const owner I] {
+    ptr cursor:const Binder in N = member.owners
     val index <- 0:UInt64
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref role:const OwnerBinder in N -> {
+            ref role:const Binder in N -> {
                 if (role_index(member, source, role.name.first, role.name.past) != index) return role
                 index <- index + 1
                 cursor = role.next
@@ -1136,8 +1136,8 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, member:const Cap
     -> bool ∀[owner N, const owner I] {
     val inputs <- 0:UInt64
     val owners <- 0:UInt64
-    case decl.owners of { null -> {}; ref first:const OwnerBinder in N -> { inputs <- role_count(first) } }
-    case member.owners of { null -> {}; ref first:const OwnerBinder in N -> { owners <- role_count(first) } }
+    case decl.binders of { null -> {}; ref first:const Binder in N -> { inputs <- role_count(first) } }
+    case member.owners of { null -> {}; ref first:const Binder in N -> { owners <- role_count(first) } }
     const ref roles = make Roles(inputs, 0) in N
     if (!bind_roles(roles, owners, member, ty, source)) return false
     const ref readonly = make Restrictions(owners, 0) in N
@@ -1208,10 +1208,10 @@ func requirement(scope:Bindings in N, head:Binding in N, member:const CapMember 
     case member.view_type of {
         null -> {};
         ref ty:const TypeUse in N -> {
-            ptr duplicate:const OwnerBinder in N = duplicate_role(member, source)
+            ptr duplicate:const Binder in N = duplicate_role(member, source)
             case duplicate of {
                 null -> {};
-                ref role:const OwnerBinder in N -> {
+                ref role:const Binder in N -> {
                     issue.expected_failure(source, role.name.first, role.name.past - role.name.first,
                         Label:Expectation, "unique cap owner binder")
                     run.register_diagnostic(issue)

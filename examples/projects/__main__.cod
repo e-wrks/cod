@@ -1,4 +1,4 @@
-using "./Read.cod" { reader_source, regional_sources, input_sources, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { reader_source, regional_sources, input_sources, expression_sources, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -375,3 +375,6 @@ installed_client("streams", "pcl/DiagnosticBundles.cod", 7, 0, 0,
     "append_entry\ncollect_issue\noffset_of\nmerge_entries\nsort_entries\nfinish_diagnostics\n(const DiagnosticBundle in P).visit here observe(ref issue:const Diagnostic in P)->void -> void const owner P\n")
 regional_sources()
 input_sources()
+expression_sources()
+installed_client("original-reader", "TakeNode.cod", 1, 0, 1,
+    "take ref slot:ResultSlot[T] in N -> ptr const T in N T const owner N\n{\nptr node:const T in N slot.node\nslot.node=null in N\nreturn node\n}\n")

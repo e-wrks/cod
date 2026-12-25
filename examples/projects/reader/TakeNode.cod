@@ -1,0 +1,11 @@
+"""Transfer the completed node to the caller and clear the reusable slot."""
+default {}
+
+using "pcl/Expressions.cod" ResultSlot
+using "pcl/ExpressionSlots.cod" ResultSlot
+
+export func take(ref slot:ResultSlot[T] in N) -> ptr const T in N forall[T, const owner N] {
+    ptr node:const T in N = slot.node
+    slot.node = null in N
+    return node
+}

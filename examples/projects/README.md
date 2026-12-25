@@ -707,9 +707,7 @@ obligations and preparing native calls are separate from this read.
 Using [Project.cod](../../compiler/Project.cod) as the entry now reaches
 all ten compiler files. The [limited pcl entry](reader/pcl/__modu__.cod)
 also selects the installed diagnostic renderer. The client checks one
-shadow advisory for each compiler file in dependency order. Reading
-through the unmodified installed pcl entry still needs the generic
-declarations in ExpressionSlots and Expressions.
+shadow advisory for each compiler file in dependency order.
 
 After reading the other file clients, the [observer](Read.cod) checks
 all nine project routines and the body of `analyze`. The local
@@ -731,6 +729,33 @@ See CoD v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang
 and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options).
 This observation covers grouping and written ownership. It leaves
 invocation and lifetime checking to later consumers.
+
+## Read the generic expression drafts
+
+[TakeNode.cod](reader/TakeNode.cod) selects the same `ResultSlot` through
+the two installed children. Its ASCII `forall` clause declares a type
+followed by a read-only owner. The [observer](Read.cod) also retains
+separate trees from the unchanged [slot](../../bundled/pcl/ExpressionSlots.cod)
+and [expression](../../bundled/pcl/Expressions.cod) files as entries
+in the streams project. It checks the seven type declarations across
+the pair, all 66 routine names and extents, the twelve signatures
+starting with a callback and the signature and body of `create_frame`.
+
+The reader keeps the order of type and owner parameters. The
+`ExpressionDrafts` head retains the default `D = T` with its written
+marker and name. The fields, constructor and case receiver keep
+`Pending[T,D]` separate from its initializer writes and placement.
+See CoD v0.8.5 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses),
+[Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#generic-clause-introducers)
+and [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#values-and-member-types).
+
+This slice admits simple type names as arguments and defaults.
+Lexical records, cap members and reference symbols still accept only
+owner binders. Constraints, nested applications, substitution and
+checking remain open. The reader reports a located limitation for
+`-> val forall[T]` when both a type application and a declaration
+clause could complete the result. An explicit owner in
+`-> ref forall[Item] in A` leaves the application intact.
 
 ## Read the diagnostic renderer
 
