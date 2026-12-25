@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModePair, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModePair, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -22,8 +22,8 @@ export data Operator {
 enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, Capability, Constraint }
 enum Package:UInt8 { Project, Bundled, Builtin }
 
-# A constructor is identified under its original type by its original name.
-data Constructor { const ref name:const SourceBytes, ptr next:const Constructor }
+# A sum constructor or enum member belongs to its original nominal parent.
+data NestedName { const ref name:const SourceBytes, ptr next:const NestedName }
 
 # The admitted parents are nominal capabilities of the installed library.
 data Parent {
@@ -70,7 +70,7 @@ data Binding {
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
     const ref spelling:const SourceBytes,
-    ptr fixity:const Operator, ptr constructors:const Constructor,
+    ptr fixity:const Operator, enumeration:bool, ptr nested_names:const NestedName,
     # Top-level declaration key in this one-project input.
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
     published:bool, extend:bool, ptr next:Binding,
@@ -168,11 +168,11 @@ func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row
     return operator_row(visible, dest, name, digits, row.direction)
 }
 
-func add_constructor(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
+func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
     first:UInt64, past:UInt64) -> void ∀[owner W, const owner I] {
     const ref label = copy(scope, source, first, past)
-    const ref item = make Constructor in W { name = label; next = parent.constructors }
-    parent.constructors = item
+    const ref item = make NestedName in W { name = label; next = parent.nested_names }
+    parent.nested_names = item
 }
 
 func add_parent(target:Binding in W, file:const SourceBytes in W, original:const SourceBytes in W)
@@ -292,19 +292,19 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     const ref item = make Binding in W {
         declaring = declaring; operations = null
         shape <- origin.shape; argument = argument
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
     copy_parents(dest, item, origin)
     copy_ceiling(dest, item, origin)
-    ptr cursor:const Constructor in O = origin.constructors
+    ptr cursor:const NestedName in O = origin.nested_names
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref arm:const Constructor in O -> {
-                add_constructor(dest, item, arm.name, 0, arm.name.size)
+            ref arm:const NestedName in O -> {
+                add_nested(dest, item, arm.name, 0, arm.name.size)
                 cursor = arm.next
             }
         }
@@ -549,14 +549,14 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, pas
     add(scope, name, other, published, extend)
 }
 
-func has_constructor(parent:const Binding in D, source:const SourceBytes in I,
+func has_nested(parent:const Binding in D, source:const SourceBytes in I,
     first:UInt64, past:UInt64) -> bool ∀[const owner D, const owner I] {
-    ptr cursor:const Constructor in D = parent.constructors
+    ptr cursor:const NestedName in D = parent.nested_names
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref arm:const Constructor in D -> {
+            ref arm:const NestedName in D -> {
                 if (matches(arm.name, source, first, past)) return true
                 cursor = arm.next
             }
@@ -565,11 +565,12 @@ func has_constructor(parent:const Binding in D, source:const SourceBytes in I,
     return false
 }
 
-func missing_constructor(parent:const Binding in D, source:const SourceBytes in I,
+func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
     first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
-    out.append("expected a public constructor of ")
+    if (parent.enumeration) { out.append("expected a public enum member of ") }
+    else { out.append("expected a public constructor of ") }
     append(out, parent.spelling)
     out.append(" from ")
     identify(out, parent)
@@ -577,6 +578,23 @@ func missing_constructor(parent:const Binding in D, source:const SourceBytes in 
     issue.custom_failure(first, message)
     issue.unexpected_at(source, first, past - first)
     run.register_diagnostic(issue)
+}
+
+func check_members(parent:const Binding in D, first:const SelectedMember in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
+    ptr cursor:const SelectedMember in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const SelectedMember in N -> {
+                if (!has_nested(parent, source, member.name.first, member.name.past)) {
+                    missing_nested(parent, source, member.name.first, member.name.past, run, issue)
+                }
+                cursor = member.next
+            }
+        }
+    }
 }
 
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
@@ -606,18 +624,9 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                     }
                 }
             }
-            ptr cursor:const SelectedMember in N = select.members
-            val more <- true
-            while (more) {
-                case cursor of {
-                    null -> { more <- false };
-                    ref member:const SelectedMember in N -> {
-                        if (!has_constructor(item, source, member.name.first, member.name.past)) {
-                            missing_constructor(item, source, member.name.first, member.name.past, run, issue)
-                        }
-                        cursor = member.next
-                    }
-                }
+            case select.members of {
+                null -> {};
+                ref first:const SelectedMember in N -> { check_members(item, first, source, run, issue) }
             }
             merge(scope, source, select.local.first, select.local.past, request.published, request.extend,
                 item, run, issue)
@@ -890,7 +899,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -915,7 +924,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref item = make Binding in N {
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
     return item
@@ -1150,6 +1159,21 @@ func relate_product(aliases:Synonyms in N, scope:Bindings in N, file:const Sourc
     run.register_diagnostic(issue)
 }
 
+func collect_nested(scope:Bindings in N, parent:Binding in N, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    if (!has_nested(parent, source, first, past)) {
+        add_nested(scope, parent, source, first, past)
+        return
+    }
+    if (parent.enumeration) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "unique enum member name")
+    } else {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "unique constructor name")
+    }
+    run.register_diagnostic(issue)
+}
+
 func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -1197,19 +1221,28 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             const ref local = make LocalHandle in N { constructor = null }
             parent.local_handle = local
         }
+        if (decl.form == (Enumeration:TypeForm)) {
+            parent.enumeration <- true
+            ptr fields:const Member in N = decl.members
+            val scanning <- true
+            while (scanning) {
+                case fields of {
+                    null -> { scanning <- false };
+                    ref field:const Member in N -> {
+                        collect_nested(scope, parent, source, field.name.first, field.name.past, run, issue)
+                        fields = field.next
+                    }
+                }
+            }
+            return
+        }
         ptr cursor:const Variant in N = decl.variants
         val more <- true
         while (more) {
             case cursor of {
                 null -> { more <- false };
                 ref arm:const Variant in N -> {
-                    if (has_constructor(parent, source, arm.name.first, arm.name.past)) {
-                        issue.expected_failure(source, arm.name.first, arm.name.past - arm.name.first,
-                            Label:Expectation, "unique constructor name")
-                        run.register_diagnostic(issue)
-                    } else {
-                        add_constructor(scope, parent, source, arm.name.first, arm.name.past)
-                    }
+                    collect_nested(scope, parent, source, arm.name.first, arm.name.past, run, issue)
                     cursor = arm.next
                 }
             }
@@ -1266,7 +1299,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         shape <- Other:ProductShape; argument = key
         kind <- Nominal:Head; abstract <- false; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
-        fixity = null; constructors = null; ceiling = null; local_modes = null; local_handle = null
+        fixity = null; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- false; extend <- false; next = null
     }
     return member
@@ -1450,6 +1483,52 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
     }
     issue.expected_failure(source, first, past - first, Label:Expectation, "nominal receiver declared here or imported")
     run.register_diagnostic(issue)
+}
+
+# A default can precede a declaration or its standalone publication.
+# Resolve the written spelling only after those marks have taken effect.
+func check_default(scope:const Bindings in N, entry:const DefaultEntry in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr found:const Binding in N = lookup(scope, source, entry.name.first, entry.name.past)
+    case found of {
+        null -> {};
+        ref parent:const Binding in N -> {
+            if (parent.published && parent.enumeration) {
+                case entry.members of {
+                    null -> {};
+                    ref first:const SelectedMember in N -> { check_members(parent, first, source, run, issue) }
+                }
+                return
+            }
+        }
+    }
+    issue.expected_failure(source, entry.name.first, entry.name.past - entry.name.first,
+        Label:Expectation, "published enum")
+    run.register_diagnostic(issue)
+}
+
+func check_defaults(unit:const Unit in N, scope:const Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr groups:const DefaultGroup in N = unit.defaults
+    ptr cursor:const DefaultEntry in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> {
+                case groups of {
+                    null -> { more <- false };
+                    ref group:const DefaultGroup in N -> {
+                        cursor = group.entries
+                        groups = group.next
+                    }
+                }
+            };
+            ref entry:const DefaultEntry in N -> {
+                check_default(scope, entry, source, run, issue)
+                cursor = entry.next
+            }
+        }
+    }
 }
 
 func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const SourceBytes in I,
@@ -2130,6 +2209,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         }
     }
     mark_exports(unit, scope, source, run, issue)
+    check_defaults(unit, scope, source, run, issue)
     if (executable) {
         fixed(scope, "=", "100", Rightward:Associativity)
         fixed(scope, "<-", "100", Rightward:Associativity)

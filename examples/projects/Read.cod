@@ -272,11 +272,11 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nmissing_node\nmissing_expression\nvalue_argument\nbranches\ncondition_head\nconditional\nclaim_clause\ncall_clause\nreject_span\ncall_argument\nreport_gaps\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
-    expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
+    expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nnested_default\nfollowing_item\nselected_member\nmember_list\nselected_name\nselector\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nreadonly_field\nenum_code\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 136, 0, 1, text)
+    compiler_routines(doc, 140, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -732,4 +732,37 @@ export proc entry_sources() -> void {
     out.append("behave @print(empty)\nbehave @print(full)\nbehave @print(old)\nbehave @print(committed)\nbehave @print(miss)\n")
     const ref expected = make String(out)
     executable_prefix(rules.root, expected, 0, true)
+}
+
+export proc enum_sources() -> void {
+    own region ascii:SyntaxTree <- new_tree(32)
+    own region status:SyntaxTree <- new_tree(64)
+    own region client:SyntaxTree <- new_tree(32)
+    try {
+        observe("bundled", "ASCII/__modu__.cod", "bundled", true, "", ascii.root)
+        observe("types", "Status.cod", "bundled", true, "", status.root)
+        observe("types", "Scanner.cod", "bundled", true, "", client.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(status.root, "enum Status:Int8 Error=-1 Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
+    const ref expected = make StringBuilder()
+    expected.append("enum ASCII:UInt8")
+    expected.append(" NUL=0 SOH=1 STX=2 ETX=3 EOT=4 ENQ=5 ACK=6 BEL=7")
+    expected.append(" BS=8 HT=9 LF=10 VT=11 FF=12 CR=13 SO=14 SI=15")
+    expected.append(" DLE=16 DC1=17 DC2=18 DC3=19 DC4=20 NAK=21 SYN=22 ETB=23")
+    expected.append(" CAN=24 EM=25 SUB=26 ESC=27 FS=28 GS=29 RS=30 US=31")
+    expected.append(" SPACE=32 EXCLAMATION=33 DOUBLE_QUOTE=34 HASH=35 DOLLAR=36 PERCENT=37 AMPERSAND=38 APOSTROPHE=39")
+    expected.append(" LEFT_PAREN=40 RIGHT_PAREN=41 ASTERISK=42 PLUS=43 COMMA=44 MINUS=45 PERIOD=46 SLASH=47")
+    expected.append(" DIGIT_0=48 DIGIT_1=49 DIGIT_2=50 DIGIT_3=51 DIGIT_4=52 DIGIT_5=53 DIGIT_6=54 DIGIT_7=55")
+    expected.append(" DIGIT_8=56 DIGIT_9=57 COLON=58 SEMICOLON=59 LESS_THAN=60 EQUAL=61 GREATER_THAN=62 QUESTION=63")
+    expected.append(" AT=64 UPPER_A=65 UPPER_B=66 UPPER_C=67 UPPER_D=68 UPPER_E=69 UPPER_F=70 UPPER_G=71")
+    expected.append(" UPPER_H=72 UPPER_I=73 UPPER_J=74 UPPER_K=75 UPPER_L=76 UPPER_M=77 UPPER_N=78 UPPER_O=79")
+    expected.append(" UPPER_P=80 UPPER_Q=81 UPPER_R=82 UPPER_S=83 UPPER_T=84 UPPER_U=85 UPPER_V=86 UPPER_W=87")
+    expected.append(" UPPER_X=88 UPPER_Y=89 UPPER_Z=90 LEFT_BRACKET=91 BACKSLASH=92 RIGHT_BRACKET=93 CARET=94 UNDERSCORE=95")
+    expected.append(" BACKTICK=96 LOWER_A=97 LOWER_B=98 LOWER_C=99 LOWER_D=100 LOWER_E=101 LOWER_F=102 LOWER_G=103")
+    expected.append(" LOWER_H=104 LOWER_I=105 LOWER_J=106 LOWER_K=107 LOWER_L=108 LOWER_M=109 LOWER_N=110 LOWER_O=111")
+    expected.append(" LOWER_P=112 LOWER_Q=113 LOWER_R=114 LOWER_S=115 LOWER_T=116 LOWER_U=117 LOWER_V=118 LOWER_W=119")
+    expected.append(" LOWER_X=120 LOWER_Y=121 LOWER_Z=122 LEFT_BRACE=123 PIPE=124 RIGHT_BRACE=125 TILDE=126 DEL=127")
+    expected.append("\ndefault ASCII { HT LF CR SPACE HASH }\n")
+    const ref table = make String(expected)
+    check_declarations(ascii.root, table)
 }

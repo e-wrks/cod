@@ -9,7 +9,7 @@ using "pcl" {
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
+using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
@@ -2375,6 +2375,18 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
 
 data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 
+# Only default { Name { ... } } has a second opener here. A product
+# named default can instead have an empty body or a field with a colon.
+func nested_default(source:const SourceBytes in I, brace:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, brace, "{")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, brace.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "{")
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
@@ -2403,7 +2415,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     if (selector_name && spells(source, next, "as")) return false
     if (spells(source, token, "default")) {
         if (!spells(source, next, "{")) return false
-        if (!selector_name) return true
+        if (!selector_name || nested_default(source, next)) return true
         scan(source, next.past, source.size, next)
         return !identifier(source, next)
     }
@@ -2426,6 +2438,19 @@ proc selected_member(list:SelectedMembers in N, source:const SourceBytes in I,
         ref previous:SelectedMember in N -> { previous.next = item }
     }
     list.last = item
+}
+
+proc member_list(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref SelectedMembers in N
+    ∀[owner N, const owner I, owner P, const owner L] {
+    expect("{", source, run, issue, token)
+    if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "member name") }
+    const ref members = make SelectedMembers in N { first = null; last = null }
+    comma_list("}", source, run, issue, token) {{
+        selected_member(members, source, run, issue, token)
+    }}
+    expect("}", source, run, issue, token)
+    return members
 }
 
 # A group contributes no selectors until its closing brace succeeds.
@@ -2469,13 +2494,7 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
     }
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
         if (grouped) { nested <- 1 } else { cut() }
-        advance(source, run, token)
-        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "member name") }
-        const ref members = make SelectedMembers in N { first = null; last = null }
-        comma_list("}", source, run, issue, token) {{
-            selected_member(members, source, run, issue, token)
-        }}
-        expect("}", source, run, issue, token)
+        const ref members = member_list(source, run, issue, token) where [N -> N]
         nested <- 0
         selected.members = members.first
     }
@@ -2523,14 +2542,34 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
     if (grouped) { advance(source, run, token) }
 }
 
+proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    const ref members = member_list(source, run, issue, token) where [N -> N]
+    const ref entry = make DefaultEntry in N {
+        name <- make ByteSpan { first <- label.first; past <- label.past }
+        members = members.first; next = null
+    }
+    case group.last of {
+        null -> { group.entries = entry };
+        ref last:DefaultEntry in N -> { last.next = entry }
+    }
+    group.last = entry
+}
+
 proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     expect("default", source, run, issue, token)
     expect("{", source, run, issue, token)
-    require("}", source, run, issue, token)
-    const ref group = make DefaultGroup in N { first <- first; past <- token.past; next = null }
+    const ref group = make DefaultGroup in N {
+        first <- first; past <- first; entries = null; last = null; next = null
+    }
+    comma_list("}", source, run, issue, token) {{
+        default_entry(group, source, run, issue, token)
+    }}
+    group.past <- token.past
     case pending.last_default of {
         null -> { unit.defaults = group };
         ref previous:DefaultGroup in N -> { previous.next = group }
@@ -2565,6 +2604,37 @@ func readonly_field(source:const SourceBytes in I, token:const Lexeme in L, form
     return followed_by_name(source, next)
 }
 
+proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const EnumCode in N ∀[owner N, const owner I, owner P, const owner L] {
+    val left <- token.first
+    val right <- token.past
+    advance(source, run, token)
+    val first <- token.first
+    val past <- first
+    val alias <- identifier(source, token)
+    if (spells(source, token, ",") || spells(source, token, "}")) {
+        issue.expected_failure(source, first, token.past - first, Label:Expectation, "enum code or alias")
+        run.register_diagnostic(issue)
+    } else {
+        if (spells(source, token, "-")) {
+            val end <- token.past
+            advance(source, run, token)
+            if (token.first != end) { reject(source, run, issue, token, Label:Expectation, "adjacent digits") }
+        }
+        if (!alias && token.kind != (Decimal:TokenKind)) {
+            reject(source, run, issue, token, Label:Expectation, "enum code or alias")
+        }
+        past <- token.past
+        advance(source, run, token)
+    }
+    const ref code = make EnumCode in N {
+        equals <- make ByteSpan { first <- left; past <- right }
+        value <- make ByteSpan { first <- first; past <- past }
+        alias <- alias
+    }
+    return code
+}
+
 proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -2589,7 +2659,11 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     const ref entry = make Member in N {
         first <- first; mode <- mode; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        field_type = null; type_arguments = null; owner_name = null; contract = null; function = null; next = null
+        field_type = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
+    }
+    if (!product && spells(source, token, "=")) {
+        const ref code = enum_code(source, run, issue, token) where [N -> N]
+        entry.code = code
     }
     if (mode == (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
@@ -2955,11 +3029,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, token)) return false
     val selection <- spells(source, token, "using") || spells(source, token, "import")
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
-    if (spells(source, token, "cap")) return !declaration_head(source, token, "cap")
+    val braced <- spells(source, token, "cap") || spells(source, token, "region") ||
+        spells(source, token, "view")
     if (spells(source, token, "handle")) return !handle_declaration(source, token)
-    if (spells(source, token, "region")) return !declaration_head(source, token, "region")
-    if (spells(source, token, "view")) return !view_head(source, token, true)
-    if (!selection && !routine && !type_start(source, token)) return true
+    if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
@@ -2967,7 +3040,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!declaration_start(source, next)) return false
     if (selection) return true
     val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
+    val defaults <- spells(source, next, "default")
     scan(source, next.past, source.size, next)
+    if (defaults && nested_default(source, next)) return true
+    if (braced) return false
     if (routine) {
         if (!spells(source, next, "(")) return true
         if (!another_routine) return false

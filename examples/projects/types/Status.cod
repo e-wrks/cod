@@ -1,0 +1,2 @@
+default { Status { Error, Legacy } }
+export enum Status:Int8 { Error = -1, Legacy = Error, Ready, Done = 4, }

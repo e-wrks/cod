@@ -151,12 +151,16 @@ export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, Lex
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 
+# An omitted code has no node. An explicit '=' with no operand
+# retains a zero-width value at the following delimiter.
+export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
+
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
     first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
-    ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
+    ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
 
 export data Variant {
@@ -169,7 +173,10 @@ export data TypeDeclaration {
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
-export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
+export data DefaultEntry { name:ByteSpan, ptr members:SelectedMember, ptr next:DefaultEntry }
+export data DefaultGroup {
+    first:UInt64, past:UInt64, ptr entries:DefaultEntry, ptr last:DefaultEntry, ptr next:DefaultGroup,
+}
 
 export data ExportName { first:UInt64, name:ByteSpan, ptr next:ExportName }
 
