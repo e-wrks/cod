@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName }
+using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName }
 
 # Only the separately supplied operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
@@ -17,7 +17,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family }
+enum Head:UInt8 { Nominal, Family, Variable }
 enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A constructor is identified under its original type by its original name.
@@ -239,7 +239,10 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
         case existing.fixity of {
             null -> {
                 if (existing.kind == (Family:Head)) { out.append("conflicting family ") }
-                else { out.append("conflicting type ") }
+                else {
+                    if (existing.kind == (Variable:Head)) { out.append("conflicting symbol ") }
+                    else { out.append("conflicting type ") }
+                }
             };
             _ -> { out.append("conflicting operator ") }
         }
@@ -348,7 +351,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             return
         }
     }
-    if (select.symbolic) {
+    if (select.kind == (OperatorName:SelectionKind)) {
         issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
             Label:Expectation, "published operator")
     } else {
@@ -595,14 +598,14 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
     return item
 }
 
-func family(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, published:bool, run:ParseSession in P, issue:Diagnostic in P)
+func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
         null -> {};
         ref existing:Binding in N -> {
-            if (existing.kind == (Family:Head)) {
+            if (kind == (Family:Head) && existing.kind == (Family:Head)) {
                 existing.published <- existing.published || published
             } else {
                 issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
@@ -611,7 +614,7 @@ func family(scope:Bindings in N, file:const SourceBytes in N, package:Package, s
             return
         }
     }
-    const ref item = define_head(scope, file, package, source, first, past, Family:Head, published)
+    const ref item = define_head(scope, file, package, source, first, past, kind, published)
 }
 
 func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
@@ -797,6 +800,18 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
             }
         }
     }
+    ptr symbols:const RefSymbol in N = unit.symbols
+    more <- true
+    while (more) {
+        case symbols of {
+            null -> { more <- false };
+            ref symbol:const RefSymbol in N -> {
+                declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
+                    Variable:Head, symbol.published, run, issue)
+                symbols = symbol.next
+            }
+        }
+    }
     ptr routines:const Routine in N = unit.first
     more <- true
     while (more) {
@@ -806,8 +821,8 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
                 case routine.receiver of {
                     null -> {
                         if (!routine.operator_name) {
-                            family(scope, file, package, source,
-                                routine.name.first, routine.name.past, routine.published, run, issue)
+                            declare_name(scope, file, package, source,
+                                routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
                         }
                     };
                     _ -> {}

@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, Construction, BareMake, Positional, Discard }
+export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, Construction, BareMake, Positional, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -55,7 +55,7 @@ export data CaseArm {
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, Deferred, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Installation, Loop, Iteration, Branch, Match, Deferred, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
@@ -94,8 +94,9 @@ export data InfixDeclaration {
 }
 
 export data SelectedMember { name:ByteSpan, ptr next:SelectedMember }
+export enum SelectionKind:UInt8 { Ordinary, OperatorName, Variable, SymbolFrom }
 export data Selection {
-    symbolic:bool, original:ByteSpan, local:ByteSpan,
+    kind:SelectionKind, original:ByteSpan, local:ByteSpan,
     ptr members:SelectedMember, ptr next:Selection,
 }
 
@@ -131,7 +132,13 @@ export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
 
 export data ExportName { first:UInt64, name:ByteSpan, ptr next:ExportName }
 
+export data RefSymbol {
+    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
+    const ref target:const TypeUse, ptr owners:OwnerBinder, ptr next:RefSymbol,
+}
+
 export data Unit {
+    ptr symbols:RefSymbol,
     ptr exports:ExportName,
     ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,
     ptr selections:Request, ptr last_selection:Request,

@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, Selection, SelectedMember, Request }
+using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant }
@@ -240,7 +240,15 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
 func requests(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
     -> void ∀[owner D, const owner N] {
     if (request.published) { out.append("export ") }
-    if (request.extend) { out.append("import ") } else { out.append("using ") }
+    case request.first of {
+        null -> { assert false };
+        ref first:const Selection in N -> {
+            if (first.kind == (SymbolFrom:SelectionKind)) { out.append("symbol from ") }
+            else {
+                if (request.extend) { out.append("import ") } else { out.append("using ") }
+            }
+        }
+    }
     append(out, source, request.path.first, request.path.past)
     ptr cursor:const Selection in N = request.first
     val more <- true
@@ -249,9 +257,10 @@ func requests(out:StringBuilder in D, source:const SourceBytes in N, request:con
             null -> { more <- false };
             ref entry:const Selection in N -> {
                 out.append(" ")
-                if (entry.symbolic) { out.append("(") }
+                if (entry.kind == (Variable:SelectionKind)) { out.append("var ") }
+                if (entry.kind == (OperatorName:SelectionKind)) { out.append("(") }
                 append(out, source, entry.original.first, entry.original.past)
-                if (entry.symbolic) { out.append(")") }
+                if (entry.kind == (OperatorName:SelectionKind)) { out.append(")") }
                 if (entry.local.first != entry.original.first) {
                     out.append(" as ")
                     append(out, source, entry.local.first, entry.local.past)

@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, RefSymbol, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard }
 
@@ -331,6 +331,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.binding of {
         null -> {};
         ref variable:const ByteSpan in N -> {
+            if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
             if (item.kind == (ReferenceBinding:StatementKind)) { out.append("ref ") }
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
@@ -509,6 +510,28 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     const ref text = make String(copy)
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
+    case rev.syntax.symbols of {
+        null -> {};
+        ref symbol:const RefSymbol in N -> {
+            assert symbol.published && symbol.first < symbol.name.first && symbol.name.past < symbol.target.type_name.first
+            out.append(utf8_slice(text, symbol.first, symbol.name.past))
+            out.append(":")
+            target(out, text, symbol.target)
+            case symbol.owners of {
+                null -> { assert false };
+                ref role:const OwnerBinder in N -> {
+                    assert symbol.target.past < role.first && role.past < symbol.past && !role.readonly
+                    out.append(" ")
+                    out.append(utf8_slice(text, role.first, role.past))
+                    case role.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+            out.append(utf8_slice(text, symbol.past - 1, symbol.past))
+            out.append("\n")
+            case symbol.next of { null -> {}; _ -> { assert false } }
+            past <- symbol.past
+        }
+    }
     for (index in 0:UInt64 .. count) {
         case cursor of {
             null -> { assert false };

@@ -37,6 +37,11 @@ for file in string/Builder.cod bytes/Storage.cod os/file/Storage.cod os/path/Pat
     cp "bundled/$file" "$work/types/$file"
 done
 
+# Only the writer declaration and both emit bodies precede the standard capabilities.
+head -n 17 bundled/string/Output.cod > "$work/types/string/Output.cod"
+mkdir -p "$work/types/output"
+cp examples/output/Field.cod examples/output/Relay.cod "$work/types/output/"
+
 sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"
 
 # The consumer and edit use separate files. Keep the original intact.

@@ -183,6 +183,13 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
+reports("types", "Writers.cod", true, "")
+reports("types", "WriterConflict.cod", false,
+    "WriterConflict.cod:2:33: error\n  symbol from \\\"./OtherWriter.cod\\\" @sout\n  conflicting symbol @sout from string/Output.cod @sout and OtherWriter.cod @sout\n")
+source_routines("string/Output.cod", 2, 0, 2,
+    "export ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\n")
+source_routines("output/Relay.cod", 4, 1, 2,
+    "relay here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout log\ncall relay(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\n")
 const ref renderer = make StringBuilder()
 renderer.append("append_decimal out:StringBuilder in O value:UInt64 -> void owner O\n{\nif (value>=10:UInt64)\n{\ncall append_decimal(out,(value/10:UInt64))\n}\n")
 renderer.append("val digit (value%10:UInt64)\ncall out.append(utf8_slice(\"0123456789\",digit,(digit+1:UInt64)))\n}\n")
@@ -270,7 +277,7 @@ lookup.append("const ref name text_bytes(spelling) where [W->W]\nconst ref digit
 lookup.append("copy_row\nadd_constructor\nadd\nnote_project\nrecord_source\npublish\npublish_item\nappend\nidentify\nconflict\nlocal_entry\nmerge\n")
 lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\ntext_head\nselect_resource\nstarts_with\n")
 lookup.append("select_source here request_file(ref path:const SourceBytes in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
-lookup.append("declare\ndefine_head\nfamily\ncollect_type\nresolve\nsynonyms\ncheck_receiver\nmark_exports\n")
+lookup.append("declare\ndefine_head\ndeclare_name\ncollect_type\nresolve\nsynonyms\ncheck_receiver\nmark_exports\n")
 lookup.append("form here request_file(ref path:const SourceBytes in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
 source_routines("compiler/Formation.cod", 40, 0, 8, formation_text)
