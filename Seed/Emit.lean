@@ -31,17 +31,25 @@ private def failure (test : String) (site : Site) (msg : String) : String :=
   "    return finish(&frame, EXIT_FAILURE);\n}\n"
 
 private def binary (i : Nat) (site : Site) (op : Operator) (a b : Value) : String :=
-  let x := scalar a
-  let y := scalar b
+  -- C diagnoses a literal zero divisor even in an unreachable branch.
+  -- Keep literal operands in typed locals for guards and the operation.
+  let prepare := fun (v : Value) (name : String) =>
+    if v.operand matches .literal _ then (s!"{cType v.kind} {name} = {scalar v};\n", name)
+    else ("", scalar v)
+  let (left, x) := prepare a s!"left{i}"
+  let (right, y) := prepare b s!"right{i}"
   let (symbol, check) := match op with
     | .add => ("+", failure s!"{x} > UINT64_MAX - {y}" site "UInt64 + out of range")
     | .sub => ("-", failure s!"{x} < {y}" site "UInt64 - out of range")
+    | .mul => ("*", failure s!"{x} != 0 && {y} > UINT64_MAX / {x}" site "UInt64 * out of range")
+    | .rem => ("%", failure s!"{y} == 0" site "remainder by zero")
+    | .ge => (">=", "")
     | .div => ("/", failure s!"{y} == 0" site "division by zero")
     | .eq => ("==", "")
     | .lt => ("<", "")
     | .le => ("<=", "")
   let ty := cType op.result
-  check ++ s!"{ty} v{i} = {x} {symbol} {y};\n"
+  left ++ right ++ check ++ s!"{ty} v{i} = {x} {symbol} {y};\n"
 
 private def image (i : Nat) (bytes : List UInt8) : String :=
   let elements := if bytes.isEmpty then "0" else String.intercalate ", " (bytes.map toString)
@@ -101,7 +109,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
         s!"bool v{i} = false;\nif ({predicate f}({scalar v}, &v{i})) return finish(&frame, EXIT_FAILURE);\n"
       | .negate i v => s!"bool v{i} = !{scalar v};\n"
       | .decide i cond left right a b =>
-        s!"bool v{i};\nif ({scalar cond}) \{\n" ++ indent (steps left ++ s!"v{i} = {scalar a};\n") ++
+        s!"{cType a.kind} v{i};\nif ({scalar cond}) \{\n" ++ indent (steps left ++ s!"v{i} = {scalar a};\n") ++
         "} else {\n" ++ indent (steps right ++ s!"v{i} = {scalar b};\n") ++ "}\n"
       | .cases subject arms fallback =>
         let cases := arms.map fun (tag, body) =>

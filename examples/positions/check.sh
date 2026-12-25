@@ -31,9 +31,10 @@ indexed=examples/indexed/__main__.cod
 revisions=examples/revisions/__main__.cod
 runes=examples/runes/__main__.cod
 predicates=examples/predicates/__main__.cod
+unicode=examples/unicode/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
-cp -R examples/revisions examples/runes examples/predicates "$work/examples/"
+cp -R examples/revisions examples/runes examples/predicates examples/unicode "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -51,12 +52,43 @@ for build in first second; do
     run_case "$build-runes" "$runes"
     echo 12 > "$work/expected"
     run_case "$build-predicates" "$predicates"
+    printf '7\n9\n15\n' > "$work/expected"
+    run_case "$build-unicode" "$unicode"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
 cmp "$work/first-revisions.c" "$work/second-revisions.c"
 cmp "$work/first-runes.c" "$work/second-runes.c"
 cmp "$work/first-predicates.c" "$work/second-predicates.c"
+cmp "$work/first-unicode.c" "$work/second-unicode.c"
+
+# _9·𐐀x includes a supplementary-plane name. In é·∀ the mark continues
+# the name and the separate grammar token stops the operator.
+sed 's/UInt8\[.*\]/UInt8[95, 57, 194, 183, 240, 144, 144, 128, 120]/' "$unicode" > "$work/$unicode"
+printf '2\n4\n9\n' > "$work/expected"
+run_case plane "$unicode"
+sed 's/UInt8\[.*\]/UInt8[101, 204, 129, 194, 183, 226, 136, 128]/' "$unicode" > "$work/$unicode"
+printf '3\n5\n5\n' > "$work/expected"
+run_case mark "$unicode"
+
+# A literal zero divisor is harmless until the operation is reached.
+for op in / %; do
+    cat > "$work/$unicode" <<EOF
+using "cod/operators" { ($op), (==) }
+symbol from "std:io" @print
+val x <- 3:UInt64
+assert x == 3 || x $op 0 == 1
+behave @print(x)
+behave @print(x $op 0)
+EOF
+    compile_case divisor "$unicode"
+    expect_status 1 "$work/divisor" > "$work/actual" 2> "$work/diagnostic"
+    echo 3 > "$work/expected"
+    diff -u "$work/expected" "$work/actual"
+    if [ "$op" = / ]; then reason=division; else reason=remainder; fi
+    echo "$unicode:6:17: $reason by zero" > "$work/expected"
+    diff -u "$work/expected" "$work/diagnostic"
+done
 
 # The second argument replaces the Rune read by the first.
 printf '69\n128640\n' > "$work/expected"
@@ -200,4 +232,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, bounded Runes, predicate calls, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, bounded Runes, predicate calls, Unicode spellings, edits, failures and source locations.'

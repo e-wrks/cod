@@ -23,7 +23,7 @@ def Token.error (t : Token) (msg : String) : String :=
   s!"{t.site.describe}: {msg}, found {found}"
 
 inductive Operator where
-  | add | sub | div | lt | le | eq
+  | add | sub | mul | div | rem | lt | le | ge | eq
   deriving Inhabited, BEq
 
 end Seed

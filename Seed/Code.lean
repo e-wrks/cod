@@ -21,8 +21,8 @@ def Element.valueType : Element → ValueType
   | .word => .word
 
 def Operator.result : Operator → ValueType
-  | .lt | .le | .eq => .boolean
-  | .add | .sub | .div => .word
+  | .lt | .le | .ge | .eq => .boolean
+  | .add | .sub | .mul | .div | .rem => .word
 
 structure Variant where
   name : String
@@ -36,6 +36,7 @@ structure SumShape where
 
 inductive Layout where
   | sum (shape : SumShape)
+  | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (element : Element)
   | record (id : Link) (fields : List String)
@@ -43,7 +44,7 @@ inductive Layout where
 
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
-  | .bytes, .bytes => true
+  | .text, .text | .bytes, .bytes => true
   | .array a _, .array b _ | .record a _, .record b _ => a == b
   | _, _ => false
 
@@ -61,7 +62,7 @@ structure Signature where
 inductive Fact where
   | type (layout : Layout)
   | constructor (shape : SumShape) (tag : Nat)
-  | decodeUtf8
+  | decodeUtf8 | utf8Byte
   | function (signature : Signature)
 
 inductive Operand where

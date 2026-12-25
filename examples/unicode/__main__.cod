@@ -1,0 +1,9 @@
+using "./Names.cod" boundaries
+symbol from "std:io" @print
+
+# 总价2·税率
+{ val left <-, val operator_past <-, val right <- } :=
+    boundaries(UInt8[230, 128, 187, 228, 187, 183, 50, 194, 183, 231, 168, 142, 231, 142, 135])
+behave @print(left)
+behave @print(operator_past)
+behave @print(right)
