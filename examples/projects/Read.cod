@@ -258,7 +258,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_owners\ntype_word\nnamed_type\nparameter_mark\nparameter\nbinder\nbinder_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_owners\ntype_word\nnamed_type\nparameter_mark\naction_contract\nparameter\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\nreject_span\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
@@ -267,7 +267,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 111, 0, 1, text)
+    compiler_routines(doc, 112, 0, 1, text)
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -423,4 +423,29 @@ export proc expression_sources() -> void {
     calls.append("build_arguments here start(ref next:ExpressionDrafts[T,D] in N)->void here append(ref list:D in N,ref item:const T in N)->void here finish(ref list:D in N,ref draft:ResultSlot[T] in N,ref span:const ExpressionStep in P)->void ref slots:ExpressionDrafts[T,D] in N ref output:ResultSlot[T] in N ref step:ExpressionStep in P -> void T D owner N owner P\n")
     const ref text = make String(calls)
     compiler_routines(expressions.root, 66, 51, 52, text)
+}
+
+export proc frame_source() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe(".", "examples/actions/Frame.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    const ref types = make StringBuilder()
+    types.append("private data Count maximum:UInt64\nprivate data Fixed size:UInt64\nprivate data Body empty:bool\n")
+    types.append("private data Settings limit:UInt64\nprivate region Grammar ref settings:Settings\n")
+    types.append("private data Readers owner G action first:[-> UInt64] with Parsing in G action next:[UInt64 -> bool] with Parsing in G\n")
+    const ref declarations = make String(types)
+    check_declarations(tree.root, declarations)
+    const ref out = make StringBuilder()
+    out.append("const (Count).(()) -> UInt64\nconst (Fixed).(()) -> UInt64\nconst (Body).(()) count:UInt64 -> bool\n")
+    out.append("frame here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G -> bool const owner G\n")
+    out.append("parse here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G session:ParseSession in P issue:Diagnostic in P source:const SourceBytes in S lines:const SourceLines in S expected:bool success:bool -> UInt64 const owner G owner P const owner S\n")
+    out.append("apply here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G input:const array[UInt8,UInt64] in B expected:bool success:bool width:UInt64 -> UInt64 const owner G const owner B\n")
+    out.append("grammar\nprepare settings:const Settings in G -> ref const Readers in G owner G\n{\n")
+    out.append("Parsing::action length make Count in G{maximum<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
+    out.append("const ref pair make Readers in G{first=length;next=body}\nreturn pair\n}\n")
+    out.append("fixed settings:const Settings in G -> ref const Readers in G owner G\n{\n")
+    out.append("Parsing::action length make Fixed in G{size<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
+    out.append("const ref pair make Readers in G{first=length;next=body}\nreturn pair\n}\nexercise\nframes\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 11, 7, 9, expected)
 }
