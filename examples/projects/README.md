@@ -460,7 +460,10 @@ See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang
 
 This step supports one named actual with an explicit label. A second
 clause on the same call is an error. A following call to `where` or
-write to `where[i]` remains a separate statement. Likewise a positional
+write to `where[i]` remains a separate statement. After an invocation,
+`where [N] (input)` would supply a positional argument to that invocation.
+This subset reports it at `where`. An explicit semicolon before `where`
+allows the independent indexed call. Likewise a positional
 construction and a bare `null` take a placement only when `in` is
 followed by an owner name. This leaves `in(1)` and `in[1] <- 42`
 available to the next statement. General argument lists, omitted

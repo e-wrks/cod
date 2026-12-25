@@ -8,5 +8,6 @@ proc place() -> void {
         [N -> D]
     where(placed)
     where[i] <- first
+    build(); where[i](placed)
     return f() where [X -> A](second) where [Y -> B]
 }

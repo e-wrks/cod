@@ -133,6 +133,7 @@ func finish_requests(unit:Unit in N, pending:Pending in N, run:const ParseSessio
 }
 
 data Draft {
+    indexed_where:UInt64,
     ptr latest:Chain,
     ptr parameters:Parameter, ptr tail:Parameter,
     ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
@@ -438,21 +439,24 @@ proc conditional(chain:Chain in N, args:const Arguments in N, trailing:bool,
     return false
 }
 
-# A separate call where(x) or an indexed destination where[i] can
-# start a statement here. Only claim the supported labeled clause.
-func labeled_clause(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
+# The bracket contents may instead start an indexed destination.
+# Leave them to the statement reader once, at this exact byte.
+func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner N, const owner I, const owner L] {
     if (!spells(source, token, "where")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
     scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "->")
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "->")) return true
+    }
+    draft.indexed_where <- token.first
+    return false
 }
 
-proc call_clause(args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
+proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
@@ -464,7 +468,7 @@ proc call_clause(args:Arguments in N, source:const SourceBytes in I, run:ParseSe
     val label <- name(source, run, issue, token)
     val past <- token.past
     expect("]", source, run, issue, token)
-    if (labeled_clause(source, token)) {
+    if (claim_clause(draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
     const ref clause = make CallClause in N {
@@ -492,7 +496,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         val past <- token.past
         expect(")", source, run, issue, token)
         if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
-        if (labeled_clause(source, token)) { past <- call_clause(args, source, run, issue, token) }
+        if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
         append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
     }
@@ -1066,8 +1070,16 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
         }
     }
     if (kind == (ValueTransfer:StatementKind)) {
+        val indexed <- first == draft.indexed_where
+        val past <- token.past
         const ref dest = expression(draft, source, run, issue, token, Destination:Edge)
         if (dest.kind == (Ungrouped:ExpressionKind) && !transfer_marker(source, token)) {
+            if (indexed) {
+                issue.expected_failure(source, first, past - first, Label:Expectation, "labeled call clause or indexed transfer")
+                run.error.offset <- first
+                run.outcome <- EmptyFailure:ParseOutcome
+                behave Parsing::@reject()
+            }
             const ref standalone = make Statement in N {
                 kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest
                 binding = null; target = null; receipt = null; transfer = null; group = null; alternative = null; arms = null; next = null
@@ -1695,7 +1707,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val label <- family_name(source, run, issue, token)
     expect("(", source, run, issue, token)
     const ref draft = make Draft in N {
-        latest = pending.latest; parameters = null; tail = null
+        indexed_where <- 0; latest = pending.latest; parameters = null; tail = null
         result_mode = null; result_type = null
         fields = null; last_field = null; owners = null; last_owner = null
     }
