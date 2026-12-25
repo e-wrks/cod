@@ -26,10 +26,9 @@ func failure(issue:const Diagnostic in P, expected:const String in E, first:UInt
     }
 }
 
-proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
-    doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
-    errors:UInt64, first:UInt64, past:UInt64, expected:const String in E)
-    -> void ∀[owner D, const owner T, const owner S, owner N, owner P, const owner E] {
+proc read_text(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
+    doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ref const DiagnosticBundle in P ∀[owner D, const owner T, const owner S, owner N, owner P] {
     const ref bytes = make SourceBytes(utf8_size(text), 0) in N
     val count <- 1:UInt64
     for (i in 0:UInt64 .. bytes.size) {
@@ -39,6 +38,14 @@ proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:co
     const ref lines = make SourceLines(count, 0) in N
     index_lines(bytes, lines)
     const ref reports = read_module(doc, bytes, lines, run, issue, sources, path, role)
+    return reports
+}
+
+proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
+    doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
+    errors:UInt64, first:UInt64, past:UInt64, expected:const String in E)
+    -> void ∀[owner D, const owner T, const owner S, owner N, owner P, const owner E] {
+    const ref reports = read_text(sources, path, role, text, doc, run, issue)
     assert reports.size == errors
     reports.visit() (saved) => { failure(saved, expected, first, past) }
 }
@@ -69,4 +76,28 @@ export proc rejected(sources:Sources in D, path:const String in T, text:const St
     own region run:ParseRun <- fresh_run(64)
     read(sources, path, ProjectFile:SourceRole, text, tree.root,
         run.session, run.issue, 1, first, past, expected)
+}
+
+proc damaged(sources:Sources in D, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner D, owner N, owner P] {
+    const ref reports = read_text(sources, "Damaged.cod", ProjectFile:SourceRole,
+        "using \"cod/operators\" (+)\nusing \"low/Math.cod\" { (⊗) as (⊙), (⊗), , (⊗) }\nusing \"high/Math.cod\" (⊗)\nfunc score(a:T,b:T,c:T)->T { return a ⊗ b + c }\nfunc lost(a:T,b:T)->T { return a ⊙ b }",
+        doc, run, issue)
+    assert run.state.visible:UInt64 == 2 && run.state.published == 4
+    assert run.cuts == 0 && reports.size == 2
+    val seen <- 0:UInt64
+    reports.visit() (saved) => {
+        if (seen == 0) {
+            failure(saved, "", 72, 73)
+        } else {
+            failure(saved, "", 193, 196)
+        }
+        seen <- seen + 1
+    }
+    assert seen == 2
+}
+
+export proc recover_group(sources:Sources in D, doc:Document in N) -> void ∀[owner D, owner N] {
+    own region run:ParseRun <- fresh_run(64)
+    damaged(sources, doc, run.session, run.issue)
 }

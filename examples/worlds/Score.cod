@@ -6,7 +6,7 @@ using "pcl" SourceBytes
 using "compiler/Formation.cod" Sources
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, Request, Routine, Statement, Expression, ExpressionKind, Operation }
-using "./Read.cod" { load, supply, catalog, rejected }
+using "./Read.cod" { load, supply, catalog, rejected, recover_group }
 
 func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
     if (expr.kind == (Name:ExpressionKind)) {
@@ -64,6 +64,29 @@ proc low(sources:Sources in D) -> void ∀[owner D] {
 
 proc high(sources:Sources in D) -> void ∀[owner D] {
     supply(sources, "high/Math.cod", "using \"cod/operators\" (*)\ninfix left 1550 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
+}
+
+func retained(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 2
+            assert score(rev.syntax, rev.source) == 10
+            case rev.syntax.selections of {
+                null -> { assert false };
+                ref first:const Request in N -> {
+                    assert first.path.first == 7
+                    case first.next of {
+                        null -> { assert false };
+                        ref last:const Request in N -> {
+                            assert last.path.first == 89
+                            case last.next of { null -> {}; _ -> { assert false } }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 proc conflicts(sources:Sources in D) -> void ∀[owner D] {
@@ -144,6 +167,9 @@ proc compare(operators:const String in S, reverse:bool)
     own region b:SyntaxTree <- new_tree(64)
     load(sources, "A.cod", "using \"low\" (⊙) as (⊗)\nusing \"low/Math.cod\" (⊗)\nusing \"cod/operators\" (+)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", a.root)
     load(sources, "B.cod", "using \"cod/operators\" (+)\nusing \"high/Math.cod\" (⊗)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", b.root)
+    own region damaged:SyntaxTree <- new_tree(32)
+    recover_group(sources, damaged.root)
+    retained(damaged.root)
     conflicts(sources)
     rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7, 22, "")
     assert result(helper.root) == 14
