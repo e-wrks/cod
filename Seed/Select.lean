@@ -239,11 +239,11 @@ private def activeComponent (view : View X) (cap sym label : Token) :
   let some (part, index) := shape.components.zipIdx.find? (·.1.name == label.text)
     | throw (label.error "unknown view component")
   let ctx ← get
-  if let some roles := ctx.associations.lookup slot.link then
-    let some owner := roles.lookup part.owner | throw (sym.error "unbound view role")
-    let selected := if grants.contains part.owner then owner else .restricted owner.identity
-    return (slot, part, index, selected)
-  return (slot, part, index, .incoming ctx.depth slot.link part.owner (grants.contains part.owner))
+  let owner ← if let some roles := ctx.associations.lookup slot.link then do
+      let some owner := roles.lookup part.owner | throw (sym.error "unbound view role")
+      pure owner
+    else pure (Owner.incoming ctx.depth slot.link part.owner)
+  return (slot, part, index, if grants.contains part.owner then owner else .restricted owner)
 
 private def component? (view : View X) (env : Env) (base : Expr) (name : Token) : Build (Option Loan) := do
   if let .active cap sym := base then
@@ -326,7 +326,7 @@ private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType)
 private def bindOwner (owners : List (String × Owner)) (binder : String) (actual : Owner)
     (e : Expr) : Build (List (String × Owner)) := do
   if let some bound := owners.lookup binder then
-    if bound.identity != actual.identity then throw ((exprSite e).error "expected the same owner")
+    unless bound.shares actual do throw ((exprSite e).error "expected the same owner")
     -- Retain the weaker permission when both paths supply one binder.
     if actual matches .restricted _ then return (binder, actual) :: owners
     return owners
@@ -347,9 +347,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
 -- Granting a callee permission needs no later read of a dynamic binding.
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
-  if let .incoming _ _ _ granted := owner then
-    unless granted do throw (site.error "view role does not grant allocation")
-  else discard (backing site owner)
+  unless owner matches .incoming .. do discard (backing site owner)
 
 private def returned (site : Token) (sig : Signature) (result : Nat × List (String × Owner)) :
     Build Loan := do
@@ -414,7 +412,7 @@ private def forwardHere (name : Token) (source : Callback) (actual : List HereIn
     match input, received with
     | .word, .word => pure ()
     | .loan ty binder writable, .loan arg role access =>
-      unless ty.sameType arg && owners.lookup binder == some (.parameter role) && writable == access do
+      unless ty.sameType arg && (owners.lookup binder).any (·.shares (.parameter role)) && writable == access do
         throw (name.error "incompatible forwarded here input")
     | _, _ => throw (name.error "incompatible forwarded here input")
   return .forward source
@@ -671,7 +669,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let layout ← localType view p.ty p.arguments
   unless layout.target? == some target.target && (!p.writable || target.writable) do
     throw (p.ty.error "expected a matching pointer target and access")
-  unless target.owner.identity == .parameter p.owner.text do throw (p.owner.error "expected the pointer owner")
+  unless target.owner.shares (.parameter p.owner.text) do throw (p.owner.error "expected the pointer owner")
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
@@ -713,7 +711,7 @@ private partial def compose (view : View X) (env : Env) (e : Expr) : Build Actio
     let b ← compose view env y
     let cap := a.shape.cap
     unless b.shape.cap.link == cap.link do throw (op.error "different action caps")
-    unless a.owner.identity == b.owner.identity do throw (op.error "expected a common action owner")
+    unless a.owner.shares b.owner do throw (op.error "expected a common action owner")
     let some build := family.implementations.find? (·.cap.link == cap.link)
       | throw (op.error "no selected implementation for this cap")
     if a.shape.input.isSome then throw (op.error "expected a ready left action")
@@ -989,7 +987,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
     (nullable writable : Bool) : Build (Option StoredRef) := do
   if let .nullAt site role := e then
     unless nullable do throw (site.error "required reference cannot be null")
-    unless owner.identity == .parameter role.text do throw (role.error "wrong null owner")
+    unless owner.shares (.parameter role.text) do throw (role.error "wrong null owner")
     return none
   if let .atom n := e then
     if n.text == "null" then
@@ -1011,7 +1009,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
         pure (StoredRef.mk id role true access (.temporary res.1))
       else asStored name (← returned name sig res)
     | _ => readLink view env e
-  unless src.owner.identity == owner.identity && src.target == target && (!src.nullable || nullable) &&
+  unless src.owner.shares owner && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
     throw ((exprSite e).error "expected matching target, owner and access")
   return some src
@@ -1021,7 +1019,7 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
   if let .action shape := f.kind then
     unless base.writable do throw (label.error "readonly binding")
     let source ← actionSource view env e shape
-    unless source.owner.identity == base.owner.identity do throw (label.error "expected the same action owner")
+    unless source.owner.shares base.owner do throw (label.error "expected the same action owner")
     emit (.writeAction base f.offset source)
     return
   let .edge target nullable writable _ := f.kind | throw (label.error "expected a stored reference")
@@ -1196,7 +1194,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
               | .word => do pure (HereArgument.word (← read e .word))
               | .loan layout binder writable => do
                 let l ← reference view env read e layout
-                unless l.layout.sameType layout && l.owner.identity == .parameter binder &&
+                unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
                     (!writable || l.writable) do
                   throw (callee.error "wrong callback input, owner or access")
                 pure (.loan { l with writable })
@@ -1337,7 +1335,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | throw (label.error "unknown view component")
         if (saved.lookup label.text).isSome then throw (label.error "duplicate view component")
         let l ← reference view env (fun e k => value view env e (some k)) e part.layout
-        unless l.layout.sameType part.layout && l.owner.identity == .parameter part.owner &&
+        unless l.layout.sameType part.layout && l.owner.shares (.parameter part.owner) &&
             (!part.writable || l.writable) do
           throw ((exprSite e).error "wrong view target, owner or access")
         saved := (label.text, { l with writable := part.writable }) :: saved
@@ -1366,7 +1364,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
       | some (.borrow layout binder writable) =>
         let ref ← reference view env (fun e k => value view env e (some k)) e layout
-        unless ref.layout.sameType layout && ref.owner.identity == .parameter binder && (!writable || ref.writable) do
+        unless ref.layout.sameType layout && ref.owner.shares (.parameter binder) && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })
       | none =>
