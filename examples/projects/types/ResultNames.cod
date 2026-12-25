@@ -4,3 +4,7 @@ enum const:UInt8 { Done }
 func status(x:T in A) -> ref forall[const owner A] { return Ready:ref }
 func finish(x:T in A) -> const # the result type
     forall [const owner A] { return Done:const }
+enum val:UInt8 { Some }
+func result(x:T in A) -> val forall [const owner A] { return Some:val }
+func owner(x:T in in) -> ref in in ∀[const owner in] { return x }
+func other(x:T in in) -> val in in forall [const owner in] { return x }

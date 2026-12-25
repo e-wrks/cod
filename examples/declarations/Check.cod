@@ -10,7 +10,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, Selection, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -42,12 +42,47 @@ func append(out:StringBuilder in D, source:const SourceBytes in N, first:UInt64,
     assert copied
 }
 
+func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const Member in N, enumeration:bool)
+    -> void ∀[owner D, const owner N] {
+    ptr cursor:const Member in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:const Member in N -> {
+                out.append(" ")
+                if (entry.fixed) { out.append("const ") }
+                if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
+                if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") }
+                if (entry.mode == (Value:FieldMode)) { out.append("val ") }
+                append(out, source, entry.name.first, entry.name.past)
+                case entry.field_type of {
+                    null -> { assert enumeration };
+                    ref field:const ByteSpan in N -> {
+                        assert !enumeration
+                        out.append(":")
+                        if (entry.readonly) { out.append("const ") }
+                        if (field.first == field.past) {
+                            assert field.first == 136
+                            out.append("?")
+                        } else {
+                            append(out, source, field.first, field.past)
+                        }
+                    }
+                }
+                cursor = entry.next
+            }
+        }
+    }
+}
+
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     assert decl.published
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
     if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
+    if (decl.form == (Sum:TypeForm)) { out.append("sum ") }
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
     append(out, source, decl.name.first, decl.name.past)
@@ -61,39 +96,34 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         }
     }
     case decl.base of {
-        null -> { assert decl.form == (Product:TypeForm) };
+        null -> { assert decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) };
         ref base:const ByteSpan in N -> {
             out.append(":")
             append(out, source, base.first, base.past)
         }
     }
-    ptr cursor:const Member in N = decl.members
+    case decl.members of {
+        null -> {};
+        ref first:const Member in N -> { fields(out, source, first, decl.form == (Enumeration:TypeForm)) }
+    }
+    ptr cursor:const Variant in N = decl.variants
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref entry:const Member in N -> {
-                out.append(" ")
-                if (entry.fixed) { out.append("const ") }
-                if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
-                if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") }
-                if (entry.mode == (Value:FieldMode)) { out.append("val ") }
-                append(out, source, entry.name.first, entry.name.past)
-                case entry.field_type of {
-                    null -> { assert decl.form == (Enumeration:TypeForm) };
-                    ref field:const ByteSpan in N -> {
-                        assert decl.form == (Product:TypeForm)
-                        out.append(":")
-                        if (entry.readonly) { out.append("const ") }
-                        if (field.first == field.past) {
-                            assert field.first == 136
-                            out.append("?")
-                        } else {
-                            append(out, source, field.first, field.past)
-                        }
-                    }
+            ref arm:const Variant in N -> {
+                assert decl.form == (Sum:TypeForm) && source[arm.past - 1] == 125
+                out.append(" | ")
+                append(out, source, arm.name.first, arm.name.past)
+                case arm.fields of {
+                    null -> {};
+                    ref first:const Member in N -> { fields(out, source, first, false) }
                 }
-                cursor = entry.next
+                cursor = arm.next
+                case cursor of {
+                    null -> { assert arm.past == decl.past };
+                    ref next:const Variant in N -> { assert arm.past < next.name.first }
+                }
             }
         }
     }

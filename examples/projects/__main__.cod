@@ -108,7 +108,7 @@ reports("types", "compiler/TwoRanges.cod", false,
     "compiler/TwoRanges.cod:50:29: error\n      for (i in 0:UInt64 .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\n")
 
 # A word introducing the owner clause leaves these result names intact.
-routines("ResultNames.cod", "status x:T in A -> ref const owner A\n{\nreturn Ready:ref\n}\nfinish x:T in A -> const const owner A\n{\nreturn Done:const\n}\n")
+routines("ResultNames.cod", "status x:T in A -> ref const owner A\n{\nreturn Ready:ref\n}\nfinish x:T in A -> const const owner A\n{\nreturn Done:const\n}\nresult x:T in A -> val const owner A\n{\nreturn Some:val\n}\nowner x:T in in -> ref in in const owner in\n{\nreturn x\n}\nother x:T in in -> val in in const owner in\n{\nreturn x\n}\n")
 
 # The table lookup is a member. It cannot be selected as a free routine.
 const ref fixities = make StringBuilder()
@@ -154,3 +154,13 @@ predicates.append("following r:Rune -> bool\n{\nval kind character_class([r:UInt
 predicates.append("symbol r:Rune -> bool\n{\nreturn (character_class([r:UInt32]:UInt64)==3:UInt64)\n}\n")
 const ref characters = make String(predicates)
 routines("pcl/Characters.cod", characters)
+
+storage("pcl/RuneDecode.cod", "sum RuneRead | AtEnd | InvalidUtf8 | Decoded value:Rune past:UInt64\n")
+const ref decoder = make StringBuilder()
+decoder.append("read_rune ref source:const SourceBytes in S first:UInt64 limit:UInt64 -> val RuneRead const owner S\n{\n")
+decoder.append("assert ((first<=limit)&&(limit<=source.size))\nif (first==limit)\nsingle return make AtEnd\n")
+decoder.append("val current \"\\u{0}\":Rune\nval width try_decode_utf8(current,first,limit,source)\n")
+decoder.append("if (width==0:UInt64)\nsingle return make InvalidUtf8\nreturn make Decoded{value<-current;past<-(first+width)}\n}\n")
+const ref rune = make String(decoder)
+routines("pcl/RuneDecode.cod", rune)
+storage("FieldNames.cod", "data const n:UInt64\ndata Flags val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64\nsum Reply | Absent | Some val ref:UInt64 ref current:const const ref previous:const const | Done const:UInt64\n")

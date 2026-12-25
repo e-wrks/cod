@@ -82,7 +82,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append(utf8_slice(text, value.first, value.past))
         return
     }
-    if (kind == (Construction:ExpressionKind) || kind == (Positional:ExpressionKind)) {
+    if (kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind)) {
         val positional <- kind == (Positional:ExpressionKind)
         out.append("make ")
         case value.label of {
@@ -99,6 +99,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
             }
         }
+        if (kind == (BareMake:ExpressionKind)) { return }
         if (positional) { out.append("(") } else { out.append("{") }
         ptr fields:const Argument in N = value.arguments
         val more <- true

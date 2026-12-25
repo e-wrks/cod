@@ -150,3 +150,7 @@ mixed("1900", "a ⊗ if(p) { f(b) } else { b ⊗ c }(d)", "(a⊗if(p){f(b)}else{
 rejected_at("func f()->T { return if(p){x}else{} }", 34, 35)
 # The byte after a inside the quoted return operand is malformed.
 suffix(UInt8[102,117,110,99,32,102,40,41,45,62,84,32,123,32,114,101,116,117,114,110,32,34,97,255,98,34,32,125], 23, false)
+mixed("1500", "f(make AtEnd, make AtEnd {}, make AtEnd())", "f(make AtEnd,make AtEnd{},make AtEnd())")
+mixed("1500", "make AtEnd in N", "make AtEnd in N")
+rejected_at("data R = Empty {} | Read { value:}", 33, 34)
+rejected_at("data R = Empty {} | Read { value:Rune,, }", 38, 39)
