@@ -194,13 +194,16 @@ data Draft {
 }
 
 # Look to the first distinction in a run of comma-separated names.
-# On true, word holds the last name and after the token following it.
+# On true, word starts the last item and after is the token following it.
 # On false, word holds the token in a name position, possibly a closer.
-func name_run(source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
+func name_run(modes:bool, source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
     scan(source, start, source.size, word)
     while (identifier(source, word)) {
         scan(source, word.past, source.size, after)
+        if (modes && element_mode(source, word) && identifier(source, after)) {
+            scan(source, after.past, source.size, after)
+        }
         if (!spells(source, after, ",")) return true
         scan(source, after.past, source.size, word)
     }
@@ -215,7 +218,7 @@ func starts_binders(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
     const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    if (!name_run(source, next.past, word, next)) return false
+    if (!name_run(false, source, next.past, word, next)) return false
     if (spells(source, next, "...")) return true
     if (spells(source, word, "owner") || spells(source, word, "view") || spells(source, word, "bits")) return identifier(source, next)
     if (!spells(source, word, "const") || !spells(source, next, "owner")) return false
@@ -491,8 +494,8 @@ proc element_modes(source:const SourceBytes in I, run:ParseSession in P, issue:D
     return pair
 }
 
-func explicit_mode(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    return (spells(source, token, "val") || spells(source, token, "ref")) && followed_by_name(source, token)
+func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "val") || spells(source, token, "ref")
 }
 
 proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -519,7 +522,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         advance(source, run, token)
     }
     if (site == (DataHead:BinderSite) && kind == (TypeParameter:BinderKind) &&
-        (spells(source, token, "(") || explicit_mode(source, token))) {
+        (spells(source, token, "(") || (element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
             null -> {};
             _ -> { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
@@ -616,6 +619,24 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     draft.last_field = field
 }
 
+func possible_binders(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    case ty.owner_name of { null -> {}; _ -> { return false } }
+    ptr cursor:const Argument in N = ty.arguments
+    val seen <- false
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                case arg.mode of { null -> {}; _ -> { return false } }
+                seen <- true
+                cursor = arg.next
+            }
+        }
+    }
+    return seen
+}
+
 proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -668,20 +689,10 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         const ref ty = named_type(source, run, issue, token) where [N -> N]
         # With no following owner or clause, "val forall[T]" can also
         # spell a result named val and a generic declaration.
-        if (possible_clause && (spells(source, token, "{") || spells(source, token, ";"))) {
-            case ty.arguments of {
-                null -> {};
-                _ -> {
-                    case ty.owner_name of {
-                        null -> {
-                            issue.expected_failure(source, ty.type_name.first, ty.type_name.past - ty.type_name.first,
-                                Label:Expectation, "unambiguous result and declaration clause")
-                            run.register_diagnostic(issue)
-                        };
-                        _ -> {}
-                    }
-                }
-            }
+        if (possible_clause && (spells(source, token, "{") || spells(source, token, ";")) && possible_binders(ty)) {
+            issue.expected_failure(source, ty.type_name.first, ty.type_name.past - ty.type_name.first,
+                Label:Expectation, "unambiguous result and declaration clause")
+            run.register_diagnostic(issue)
         }
         draft.result_type = ty
         return make ByteSpan { first <- first; past <- ty.past }
@@ -713,7 +724,7 @@ proc type_argument(args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr mode:const ByteSpan in N = null
-    if (explicit_mode(source, token)) {
+    if (element_mode(source, token) && followed_by_name(source, token)) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = mark
         advance(source, run, token)
@@ -1068,7 +1079,7 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
             if (spells(source, next, ",")) return true
         }
     } else {
-        if (!name_run(source, token.past, word, next)) {
+        if (!name_run(false, source, token.past, word, next)) {
             if (!spells(source, word, ")")) return false
             scan(source, word.past, source.size, next)
             return spells(source, next, "=>")
@@ -1244,7 +1255,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         if (spells(source, open, "[")) {
             const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
             const ref after = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            if (name_run(source, open.past, word, after) && spells(source, after, "]")) {
+            if (name_run(true, source, open.past, word, after) && spells(source, after, "]")) {
                 scan(source, after.past, source.size, open)
             }
         }
@@ -1761,7 +1772,7 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
         if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
         if (spells(source, next, "[")) {
             const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            if (!name_run(source, next.past, word, next) || !spells(source, next, "]")) return false
+            if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return false
             scan(source, next.past, source.size, next)
         }
     }

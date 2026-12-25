@@ -1053,12 +1053,20 @@ func specialize(scope:Bindings in N, source:const SourceBytes in I, decl:const T
                 ref modes:LocalModes in N -> {
                     if (named(source, mode.first, mode.past, "val")) {
                         case modes.value of {
-                            null -> { modes.value = decl return };
+                            null -> {
+                                modes.value = decl
+                                head.published <- head.published || decl.published
+                                return
+                            };
                             _ -> {}
                         }
                     } else {
                         case modes.reference of {
-                            null -> { modes.reference = decl return };
+                            null -> {
+                                modes.reference = decl
+                                head.published <- head.published || decl.published
+                                return
+                            };
                             _ -> {}
                         }
                     }

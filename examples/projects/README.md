@@ -903,6 +903,9 @@ The `bits A` binder on the value path retains its own prefix.
 Only the defining world can attach a narrower declaration to the
 local full head. Collection admits either order. The second declaration
 for a mode fails at the repeated mode even if it renames the parameter.
+Publishing a valid narrower declaration publishes the same family.
+The make and catch lookahead recognize these argument modes. An
+explicit mode in `forall[val T]` rules out an ordinary list of binders.
 The reader currently admits just the two alternatives `val` and `ref`
 on one element parameter. A flat product synonym cannot consume this
 family or discard a written argument mode. Actual member selection and
