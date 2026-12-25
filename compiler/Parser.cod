@@ -2619,7 +2619,7 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, ".") || spells(source, next, "[")
 }
 
-proc operation(head:Knowhow in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val first <- token.first
     val published <- spells(source, token, "export")
@@ -2658,16 +2658,13 @@ proc operation(head:Knowhow in N, pending:Pending in N, source:const SourceBytes
     }
     case head.cap_mode of {
         null -> {
-            const ref draft = make Draft in N {
-                uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
-                result_mode = null; result_type = null
-                fields = null; last_field = null; binders = null
-            }
+            draft.uses = null
+            draft.last_use = null
+            draft.indexed_where <- 0
             const ref written = group(draft, source, run, issue, token)
             op.block = written
             op.past <- written.past
             op.uses = draft.uses
-            pending.latest = draft.latest
         };
         _ -> {}
     }
@@ -2700,10 +2697,19 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         parameter <- make ByteSpan { first <- param.first; past <- param.past }
         operations = null; last = null; next = null
     }
-    while (!spells(source, token, "}")) {
-        operation(head, pending, source, run, issue, token)
+    # Each operation owns its qualifications. The head publishes
+    # their expression chains together only at the closing brace.
+    const ref draft = make Draft in N {
+        uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
+        result_mode = null; result_type = null
+        fields = null; last_field = null; binders = null
+    }
+    while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
+        operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
     }
+    require("}", source, run, issue, token)
+    pending.latest = draft.latest
     head.past <- token.past
     case pending.last_head of {
         null -> { unit.heads = head };
