@@ -421,10 +421,18 @@ def SlotKind.valueType : SlotKind → ValueType
   | .word => .word
   | .boolean => .boolean
 
+inductive Backing where
+  | destination
+  | captured (index : Nat)
+  | region (index : Nat)
+  | here
+  | borrowed (source : Operand)
+  deriving Inhabited
+
 inductive Slot where
   | managed (index : Nat)
   | scoped (index region : Nat)
-  | localVal (index : Nat)
+  | localVal (index : Nat) (storage : Backing)
   | captured (index : Nat) (kind : SlotKind) (owner : Owner)
   | forwarded (index : Nat) (binder : String)
   deriving Inhabited
@@ -433,7 +441,7 @@ def Slot.owner : Slot → Owner
   | .scoped _ region => .scope region
   | .captured _ _ owner => owner
   | .forwarded _ binder => .parameter binder
-  | .managed _ | .localVal _ => .frame
+  | .managed _ | .localVal .. => .frame
 
 inductive Callback where
   | parameter (index : Nat)
@@ -447,14 +455,6 @@ def Callback.formal : Callback → Nat
 
 inductive ReturnTarget where
   | unavailable | localFrame | enclosing
-  deriving Inhabited
-
-inductive Backing where
-  | destination
-  | captured (index : Nat)
-  | region (index : Nat)
-  | here
-  | borrowed (source : Operand)
   deriving Inhabited
 
 inductive Argument where
@@ -523,7 +523,7 @@ inductive Step where
   | builder (id : Nat) (site : Site) (storage : Backing)
   | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
   | append (site : Site) (dest : Loan) (piece : TextPiece)
-  | slice (id : Nat) (site : Site) (text : Loan) (first past : Value)
+  | slice (id : Nat) (site : Site) (storage : Backing) (text : Loan) (first past : Value)
   | appendSpan (id : Nat) (site : Site) (out bytes : Loan) (first past : Value)
   | chooseText (id : Nat) (test : Value) (yes no : Array Step) (left right : Loan)
   | enumCase (id : Nat) (subject : Value) (kind : ValueType) (arms : List (Nat × Array Step × Value))
