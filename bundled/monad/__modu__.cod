@@ -1,0 +1,259 @@
+# Shared monad library. Binary operators construct receivers in the operands'
+# owner. The destination of pure(item) supplies the owner for its saved value.
+infix left 1700 (\)
+infix right 900 (·)
+infix right 800 ($)
+infix left 700 (<$>)
+infix left 500 (<&>)
+
+export import "./Operations.cod" { Monad, Alternative, (>>=), (<|>) }
+
+# K holds the continuation's complete formal. The operation checks A -> P.
+export cap Ordinary;
+
+data Bound[A, K..., B, X, Y, owner G] {
+    action first:[-> A] with Ordinary throwing X in G,
+    action next:[K... -> B] with Ordinary throwing Y in G,
+}
+
+proc Bound(action source:[-> A] with Ordinary throwing X in G,
+           action continuation:[K... -> B] with Ordinary throwing Y in G)
+    -> ref Bound[A, K, B, X, Y] in G ∀[view A, K..., view B, X, Y, owner G] {
+    first = source
+    next = continuation
+}
+
+const proc Bound[A, K, B, X, Y].(())() -> B throwing X | Y {
+    return self.next(self.first())
+}
+
+export knowhow Monad[Ordinary] {
+    export proc (>>=)(
+        action x:[-> A] with Ordinary throwing X in G,
+        ∃[arg P, A -> P] action k:[P -> B] with Ordinary throwing Y in G)
+        -> action[-> B] with Ordinary throwing X | Y in G
+        ∀[view A, view B, X, Y, owner G] {
+        return make Bound(x, k) in G
+    }
+}
+
+# Either remember the issued number or keep the report that the desk selected.
+export data pure[(val | ref) A] {}
+data pure[val A] { value:A }
+data pure[ref A] { const ref target:A }
+
+func pure(item:A) -> ref pure[val A] in O ∀[bits A, owner O] {
+    (value <- item):void
+}
+
+func pure(ref item:A in O) -> ref pure[ref A] in O ∀[A, owner O] {
+    (target = item):void
+}
+
+const func pure[val A].(())() -> A ∀[bits A] { return self.value }
+
+func (const pure[ref A] in O).(())() -> ref const A in O ∀[A, const owner O] {
+    return self.target
+}
+
+func (pure[ref A] in O).(())() -> ref A in O ∀[A, const owner O] {
+    return self.target
+}
+
+# Run an action that selected a second action in the same owner.
+export data join[A, X1, X2, F1, F2, owner O] {
+    action select:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O,
+}
+
+export proc join(action source:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O)
+    -> ref join[A, X1, X2, F1, F2] in O ∀[A, X1, X2, F1, F2, owner O] {
+    return make join[A, X1, X2, F1, F2] in O { select = source }
+}
+
+const proc join[A, X1, X2, F1, F2].(())() -> A throwing X1 | X2 from F1 | F2 {
+    action selected = self.select()
+    return selected()
+}
+
+export data both[X1, X2, F1, F2, owner O] {
+    action first:[-> bool] throwing X1 from F1 in O,
+    action second:[-> bool] throwing X2 from F2 in O,
+}
+
+export proc both(action p:[-> bool] throwing X1 from F1 in O,
+                  action q:[-> bool] throwing X2 from F2 in O)
+    -> ref both[X1, X2, F1, F2] in O ∀[X1, X2, F1, F2, owner O] {
+    return make both[X1, X2, F1, F2] in O {
+        first = p
+        second = q
+    }
+}
+
+const proc both[X1, X2, F1, F2].(())() -> bool throwing X1 | X2 from F1 | F2 {
+    return self.first() && self.second()
+}
+
+export data either[X1, X2, F1, F2, owner O] {
+    action first:[-> bool] throwing X1 from F1 in O,
+    action second:[-> bool] throwing X2 from F2 in O,
+}
+
+export proc either(action p:[-> bool] throwing X1 from F1 in O,
+                  action q:[-> bool] throwing X2 from F2 in O)
+    -> ref either[X1, X2, F1, F2] in O ∀[X1, X2, F1, F2, owner O] {
+    return make either[X1, X2, F1, F2] in O {
+        first = p
+        second = q
+    }
+}
+
+const proc either[X1, X2, F1, F2].(())() -> bool throwing X1 | X2 from F1 | F2 {
+    return self.first() || self.second()
+}
+
+export data (<$>)[A, B, X1, X2, F, owner O] {
+    action source:[-> A] throwing X1 from F in O,
+    action mapper:[A -> B] throwing X2 in O,
+}
+
+export proc (<$>)(mapper:func(A)->B throwing X2 in O,
+    action report:[-> A] throwing X1 from F in O)
+    -> ref (<$>)[A, B, X1, X2, F] in O ∀[A, B, X1, X2, F, owner O] {
+    return make (<$>)[A, B, X1, X2, F] in O {
+        source = report
+        mapper = mapper
+    }
+}
+
+export proc (<&>)(action report:[-> A] throwing X1 from F in O,
+    mapper:func(A)->B throwing X2 in O)
+    -> ref (<$>)[A, B, X1, X2, F] in O ∀[A, B, X1, X2, F, owner O] {
+    return make (<$>)[A, B, X1, X2, F] in O {
+        source = report
+        mapper = mapper
+    }
+}
+
+const proc (<$>)[A, B, X1, X2, F].(())() -> B throwing X1 | X2 from F {
+    return self.mapper(self.source())
+}
+
+# Retain the two actions in their common owner and run the inner one first.
+export data (·)[(func | proc) K, I, A, B, X1, X2, F1, F2, owner O] {}
+
+data (·)[proc, I, A, B, X1, X2, F1, F2] {
+    action outer:[A -> B] throwing X2 from F2 in O,
+    action inner:[I -> A] throwing X1 from F1 in O,
+}
+
+proc (·)(action outgoing:[A -> B] throwing X2 from F2 in O,
+                action preceding:[I -> A] throwing X1 from F1 in O)
+    -> ref (·)[proc, I, A, B, X1, X2, F1, F2] in O ∀[I, A, B, X1, X2, F1, F2, owner O] {
+    outer = outgoing
+    inner = preceding
+}
+
+export proc (·)(action outer:[A -> B] throwing X2 from F2 in O,
+                action inner:[I -> A] throwing X1 from F1 in O)
+    -> ref (·)[proc, I, A, B, X1, X2, F1, F2] in O ∀[I, A, B, X1, X2, F1, F2, owner O] {
+    return make (·)(outer, inner) in O
+}
+
+const proc (·)[proc, I, A, B, X1, X2, F1, F2].(())(input:I) -> B throwing X1 | X2 from F1 | F2 {
+    return self.outer(self.inner(input))
+}
+
+data (·)[func, I, A, B, X1, X2, F1, F2] {
+    inner:func(I)->A throwing X1 in O,
+    outer:func(A)->B throwing X2 in O,
+}
+
+func (·)(outgoing:func(A)->B throwing X2 in O, incoming:func(I)->A throwing X1 in O)
+    -> ref (·)[func, I, A, B, X1, X2, UInt64, UInt64] in O ∀[I, A, B, X1, X2, owner O] {
+    outer = outgoing
+    inner = incoming
+}
+
+export func (·)(outer:func(A)->B throwing X2 in O, inner:func(I)->A throwing X1 in O)
+    -> ref (·)[func, I, A, B, X1, X2, UInt64, UInt64] in O ∀[I, A, B, X1, X2, owner O] {
+    return make (·)[func, I, A, B, X1, X2, UInt64, UInt64](outer, inner) in O
+}
+
+const func (·)[func, I, A, B, X1, X2, F1, F2].(())(id:I) -> B throwing X1 | X2 {
+    return self.outer(self.inner(id))
+}
+
+export data BoundValue[I, R..., A, X, F, owner O] {
+    action target:[I, R... -> A] throwing X from F in O,
+    saved:I,
+}
+
+export proc ($)(action target:[I, R... -> A] throwing X from F in O, x:I)
+    -> ref BoundValue[I, R, A, X, F] in O ∀[I, R..., A, X, F, owner O] {
+    return make BoundValue[I, R, A, X, F] in O {
+        target = target
+        saved <- x
+    }
+}
+
+const proc BoundValue[I, R, A, X, F].(())(rest:R...) -> A throwing X from F {
+    return self.target(self.saved, rest...)
+}
+export proc (\)(action target:[I, R... -> A] throwing X from F in O, x:I)
+    -> ref BoundValue[I, R, A, X, F] in O ∀[I, R..., A, X, F, owner O] {
+    return make BoundValue[I, R, A, X, F] in O {
+        target = target
+        saved <- x
+    }
+}
+
+
+export data BoundReference[I, R..., A, X, F, owner O] {
+    action target:[ref const I in O, R... -> A] throwing X from F in O,
+    const ref saved:const I,
+}
+
+export proc ($)(action target:[ref const I in O, R... -> A] throwing X from F in O,
+    ref value:const I in O) -> ref BoundReference[I, R, A, X, F] in O ∀[I, R..., A, X, F, owner O] {
+    return make BoundReference[I, R, A, X, F] in O {
+        target = target
+        saved = value
+    }
+}
+export proc (\)(action target:[ref const I in O, R... -> A] throwing X from F in O,
+    ref value:const I in O) -> ref BoundReference[I, R, A, X, F] in O ∀[I, R..., A, X, F, owner O] {
+    return make BoundReference[I, R, A, X, F] in O {
+        target = target
+        saved = value
+    }
+}
+
+const proc BoundReference[I, R, A, X, F].(())(rest:R...) -> A throwing X from F {
+    return self.target(self.saved, rest...)
+}
+
+export data BoundAction[I, R..., A, X, F, XI, FI, owner O] {
+    action target:[action[-> I] throwing XI from FI in O, R... -> A] throwing X from F in O,
+    action saved:[-> I] throwing XI from FI in O,
+}
+
+export proc ($)(action target:[action[-> I] throwing XI from FI in O, R... -> A] throwing X from F in O,
+    action value:[-> I] throwing XI from FI in O) -> ref BoundAction[I, R, A, X, F, XI, FI] in O
+    ∀[I, R..., A, X, F, XI, FI, owner O] {
+    return make BoundAction[I, R, A, X, F, XI, FI] in O {
+        target = target
+        saved = value
+    }
+}
+export proc (\)(action target:[action[-> I] throwing XI from FI in O, R... -> A] throwing X from F in O,
+    action value:[-> I] throwing XI from FI in O) -> ref BoundAction[I, R, A, X, F, XI, FI] in O
+    ∀[I, R..., A, X, F, XI, FI, owner O] {
+    return make BoundAction[I, R, A, X, F, XI, FI] in O {
+        target = target
+        saved = value
+    }
+}
+
+const proc BoundAction[I, R, A, X, F, XI, FI].(())(rest:R...) -> A throwing X from F {
+    return self.target(self.saved, rest...)
+}

@@ -1,0 +1,24 @@
+import "./../PathComponents.cod" InvalidPathComponentException;
+using "./../PathComponents.cod" InvalidPathComponentReason { ContainsSeparator, ContainsNul };
+export InvalidPathComponentException;
+using "string" { DiagnosticRenderable, UInt64, String, emit };
+
+data InvalidPathComponentException <: DiagnosticRenderable;
+
+export proc (const InvalidPathComponentException in E).emitRepr() -> void ∀[const owner E] {
+    emit("subpath: ");
+    val reason <- self.reason;
+    if (reason == ContainsNul:InvalidPathComponentReason) {
+        emit("NUL")
+    } else {
+        if (reason == ContainsSeparator:InvalidPathComponentReason) {
+            emit("separator")
+        } else {
+            emit("empty component")
+        }
+    };
+    emit(" at byte ");
+    self.byte_offset.emitStr();
+    emit(" in ");
+    self.spelling.emitRepr()
+}

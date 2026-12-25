@@ -1,0 +1,36 @@
+"""Find line boundaries in a revision indexed by byte offsets."""
+default {}
+
+using "cod/operators" { (-), (<), (==) }
+using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
+export SourceBytes
+export SourceLines
+export SourcePosition
+export locate_source_position
+
+export data ByteSpan { first:UInt64, past:UInt64 }
+
+# Both rendering and recovery need the same covering line. Its one-based
+# number is also the subscript of the next start, if one exists.
+export func try_locate_line(source:const SourceBytes in S, lines:const SourceLines in S,
+    offset:UInt64, position:SourcePosition in P, ref past:UInt64 in R)
+    -> bool ∀[const owner S, const owner P, const owner R] {
+    if (source.size < offset || lines.size == 0:UInt64 || lines[0:UInt64] != 0:UInt64) return false
+    locate_source_position(source, lines, offset, position)
+    if (position.line < lines.size) {
+        val next <- lines[position.line]
+        if (source.size < next || !(offset < next)) return false
+        past <- next - 1:UInt64
+    } else {
+        past <- source.size
+    }
+    return true
+}
+
+"""Write the offset of LF or EOF for the line covering offset.
+An LF belongs to the line it terminates. A miss leaves past unchanged."""
+export func try_line_past(source:const SourceBytes in S, lines:const SourceLines in S,
+    offset:UInt64, ref past:UInt64 in R) -> bool ∀[const owner S, const owner R] {
+    const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
+    return try_locate_line(source, lines, offset, position, past)
+}

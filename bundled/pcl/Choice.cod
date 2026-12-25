@@ -1,0 +1,568 @@
+using "std:text-storage" utf8_size;
+using "./Diagnostics.cod" {
+    Diagnostic, Expectation, ExpectedItem, continuation_label,
+    diagnostic_scratch, select_choice_failure,
+};
+using "./IndexedSource.cod" SourceBytes;
+using "./Session.cod" { ParseOutcome, ParseSession, RegisteredDiagnostic };
+
+export enum OptionalMatch:UInt8 { Present, Absent, Failed }
+
+# A single-brace rule can complete its supplying method. Its receiver
+# marks delivery only after successful reception. Ordinary callbacks
+# and checked departures leave the flag clear.
+export data RuleReturn { delivered:bool, outward:bool }
+
+export proc attempt(here parser() -> void, ref session:ParseSession in P) -> void
+    ∀[const owner P] {
+    val offset <- session.state.offset;
+    val visible <- session.state.visible;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    succeed(session);
+    parser();
+    if (session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)) return;
+    # A nested choice's retry hints belong to the cursor at its entry.
+    if (session.state.offset != offset) { (session.retry = null):void }
+    session.state.visible <- visible;
+    session.state.offset <- offset;
+    session.error.recovery <- offset;
+    session.hints.expected <- hint_expected;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    session.outcome <- EmptyFailure:ParseOutcome
+}
+
+export proc look_ahead(here parser() -> void, ref session:ParseSession in P) -> void
+    ∀[const owner P] {
+    val offset <- session.state.offset;
+    val visible <- session.state.visible;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    succeed(session);
+    parser();
+    session.state.visible <- visible;
+    if (session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)) return;
+    session.state.offset <- offset;
+    session.hints.expected <- hint_expected;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    succeed(session)
+}
+
+# A parser accepting no input. Use it as a fallback, or as the first
+# success of a new sequence whose next rule consumes a prior outcome.
+# It leaves the cursor, published state, diagnostics and hints alone.
+export func succeed(ref session:ParseSession in P) -> void ∀[const owner P] {
+    session.retry = null;
+    session.error.recovery <- 0:UInt64;
+    (session.outcome <- EmptySuccess:ParseOutcome):void
+}
+
+export proc sequence(here first() -> void, here next() -> void, ref session:ParseSession in P)
+    -> void ∀[const owner P] {
+    succeed(session);
+    first();
+    val previous <- session.outcome;
+    if (previous == (ConsumedFailure:ParseOutcome) || previous == (EmptyFailure:ParseOutcome)) return;
+    succeed(session);
+    next();
+    if (previous != (ConsumedSuccess:ParseOutcome)) return;
+    retain_consumption(session)
+}
+
+# Apply the left operand's hints after the right parser has completed
+# its own empty continuation, including any label or attempt.
+export proc sequence_with_diagnostics(here first() -> void, here next() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P) -> void ∀[owner P] {
+    succeed(session);
+    first();
+    continue_with(next, session, diagnostic):void
+}
+
+# Continue the immediately preceding parser on this session and diagnostic.
+# Retain consumption separately from the choice's cut count.
+export proc continue_with(here next() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P) -> bool ∀[owner P] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    resume_result(next, session, diagnostic, pending)
+    return session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)
+}
+
+# The child can refresh its own hints before the earlier ones are applied.
+proc resume_with_hints(here parser() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P, ref spelling:const String in T, relabel:bool, pending:RuleReturn in R)
+    -> void ∀[owner P, const owner T, const owner R] {
+    val consumed <- session.outcome == (ConsumedSuccess:ParseOutcome)
+    val hint_offset <- session.hints.offset
+    val entry <- session.state.offset
+    val live_hint <- hint_offset == entry
+    ptr hints:const ExpectedItem in P = session.continuation;
+    session.continuation = null;
+    succeed(session);
+    # A successful outward return skips the statements after parser().
+    # Rejection returns here normally and still needs its failure hints.
+    if (pending.outward) {
+        defer {
+            if (pending.delivered) {
+                if (live_hint && session.outcome == (EmptySuccess:ParseOutcome)) {
+                    session.retry = hints
+                    accept_hints(session, diagnostic)
+                }
+                if (consumed) { retain_consumption(session) }
+            }
+        }
+        parser()
+    } else { parser() }
+    # An exhausted choice rewinds the cursor, not the diagnostic.
+    if (session.outcome == (EmptyFailure:ParseOutcome) && diagnostic.offset != entry) return;
+    if (relabel) { refresh_label(session, diagnostic, spelling) };
+    if (!live_hint) return;
+    case hints of {
+        null -> {};
+        ref earlier:const ExpectedItem in P -> {
+            if (session.outcome == (EmptyFailure:ParseOutcome)) {
+                case diagnostic.custom of {
+                    null -> { diagnostic.add_missing(earlier) };
+                    _ -> {}
+                }
+            };
+            if (session.outcome == (EmptySuccess:ParseOutcome)) {
+                case session.continuation of {
+                    null -> {
+                        session.hints.offset <- hint_offset;
+                        (session.continuation = earlier):void
+                    };
+                    ref following:const ExpectedItem in P -> {{
+                        const ref merged = diagnostic_scratch(diagnostic);
+                        merged.expected = following;
+                        merged.add_missing(earlier);
+                        (session.continuation = merged.expected):void
+                    }}
+                }
+            }
+        }
+    }
+}
+
+export proc resume_result(here next() -> void, ref session:ParseSession in P, ref diagnostic:Diagnostic in P,
+    pending:RuleReturn in R) -> void ∀[owner P, const owner R] {
+    val previous <- session.outcome
+    if (previous == (ConsumedFailure:ParseOutcome) || previous == (EmptyFailure:ParseOutcome)) return;
+    resume_with_hints(next, session, diagnostic, "", false, pending)
+    if (previous == (ConsumedSuccess:ParseOutcome)) { retain_consumption(session) }
+}
+
+proc retain_consumption(ref session:ParseSession in P) -> void ∀[const owner P] {
+    if (session.outcome == (EmptySuccess:ParseOutcome)) {
+        (session.outcome <- ConsumedSuccess:ParseOutcome):void
+    } else {
+        if (session.outcome == (EmptyFailure:ParseOutcome)) {
+            (session.outcome <- ConsumedFailure:ParseOutcome):void
+        }
+    }
+}
+
+export proc end_of_input(ref session:ParseSession in P, ref diagnostic:Diagnostic in P,
+    ref source:const SourceBytes in S) -> void ∀[owner P, const owner S] {
+    val offset <- session.state.offset;
+    if (offset == source.size) {
+        session.outcome <- EmptySuccess:ParseOutcome;
+        return
+    };
+    diagnostic.expected_failure(source, offset, 1:UInt64, EndOfInput:Expectation, "");
+    session.error.offset <- offset;
+    session.outcome <- EmptyFailure:ParseOutcome
+}
+
+export proc label(here parser() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P, ref spelling:const String in T) -> void ∀[owner P, const owner T] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    resume_with_hints(parser, session, diagnostic, spelling, true, pending)
+}
+
+proc refresh_label(ref session:ParseSession in P, ref diagnostic:Diagnostic in P,
+    ref spelling:const String in T) -> void ∀[owner P, const owner T] {
+    val outcome <- session.outcome;
+    if (outcome == (ConsumedFailure:ParseOutcome)) return;
+    val named <- utf8_size(spelling) != 0:UInt64;
+    if (outcome == (EmptyFailure:ParseOutcome)) {
+        session.retry = null;
+        case diagnostic.custom of {
+            null -> {
+                diagnostic.expected = null;
+                if (named) { diagnostic.expect(Label:Expectation, spelling) }
+            };
+            _ -> {}
+        }
+    } else {
+        if (!named) {
+            (session.continuation = null):void
+        } else {
+            if (outcome == (EmptySuccess:ParseOutcome) &&
+                (case session.continuation of { null -> false; _ -> true })) {{
+                const ref renamed = continuation_label(diagnostic, spelling);
+                (session.continuation = renamed):void
+            }}
+        }
+    }
+}
+
+func add_failure_hints(ref session:ParseSession in P, ref failure:const Diagnostic in P)
+    -> void ∀[owner P] {
+    # Backtracking can leave a diagnostic beyond the successful cursor.
+    if (failure.offset != session.state.offset || (case failure.custom of { null -> false; _ -> true })) return;
+    session.retry = failure.expected;
+    accept_hints(session, failure)
+}
+
+func accept_hints(ref session:ParseSession in P, ref issue:const Diagnostic in P)
+    -> void ∀[owner P] {
+    case session.retry of {
+        null -> {}
+        ref earlier:const ExpectedItem in P -> {
+            if (session.hints.offset != session.state.offset) { (session.continuation = null):void }
+            case session.continuation of {
+                null -> { (session.continuation = earlier):void }
+                ref following:const ExpectedItem in P -> {{
+                    const ref merged = diagnostic_scratch(issue)
+                    merged.expected = following;
+                    merged.add_missing(earlier);
+                    (session.continuation = merged.expected):void
+                }}
+            };
+            (session.hints.offset <- session.state.offset):void
+        }
+    };
+    (session.retry = null):void
+}
+
+# Observe a failure as a successful result in the same residual state.
+# The returned snapshot belongs to the run, independently of the working issue.
+export proc observing(here parser() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P) -> ptr const Diagnostic in P ∀[owner P] {
+    succeed(session);
+    parser();
+    val outcome <- session.outcome;
+    if (outcome == (ConsumedSuccess:ParseOutcome) || outcome == (EmptySuccess:ParseOutcome)) return null in P;
+
+    const ref failure = diagnostic.snapshot_failure();
+    session.hints.expected <- 0:UInt8;
+    session.hints.offset <- session.state.offset;
+    session.continuation = null;
+    if (outcome == (EmptyFailure:ParseOutcome)) {
+        # An empty choice may retain expectations here even when its
+        # selected diagnostic and recovery position are farther ahead.
+        if (failure.offset > session.state.offset) {
+            accept_hints(session, failure)
+        } else {
+            add_failure_hints(session, failure)
+        };
+        (session.outcome <- EmptySuccess:ParseOutcome):void
+    } else {
+        (session.outcome <- ConsumedSuccess:ParseOutcome):void
+    };
+    return failure
+}
+
+# Ordinary failures can return a retry cursor before the recovery point.
+# A primitive that simply sets its cursor has no saved recovery point.
+func recovery_cursor(ref session:const ParseSession in P) -> UInt64 ∀[const owner P] {
+    if (session.error.recovery > session.state.offset) return session.error.recovery;
+    return session.state.offset
+}
+
+func remember_entry(ref session:ParseSession in P, ref issue:const Diagnostic in P, entry:UInt64)
+    -> void ∀[const owner P] {
+    if (session.state.offset != entry) { (session.retry = null):void }
+    if (issue.offset == entry) {
+        case issue.custom of {
+            null -> { (session.retry = issue.expected):void }
+            _ -> { (session.retry = null):void }
+        }
+    }
+}
+
+# Keep the closer probe's consuming miss distinct from an ordinary choice.
+proc choose(here left() -> void, here right() -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P, alternatives:bool, pending:RuleReturn in R) -> void ∀[owner P, const owner R] {
+    val offset <- session.state.offset
+    val visible <- session.state.visible
+    val published <- session.state.published
+    val registered <- session.state.registered
+    ptr history:const RegisteredDiagnostic in P = session.history
+    val hint_offset <- session.hints.offset
+    val hint_expected <- session.hints.expected
+    ptr hint:const ExpectedItem in P = session.continuation
+    val cuts <- session.cuts;
+    succeed(session);
+    left();
+    if (session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)) return;
+    session.state.visible <- visible
+    session.state.published <- published
+    if (session.cuts != cuts || (!alternatives && session.outcome == (ConsumedFailure:ParseOutcome))) return;
+
+    val resume <- recovery_cursor(session)
+    val expected <- session.error.expected;
+    remember_entry(session, diagnostic, offset);
+    ptr earlier:const ExpectedItem in P = session.retry
+    const ref failure = diagnostic.snapshot_failure()
+    session.state.offset <- offset
+    session.state.registered <- registered
+    session.history = history;
+    session.hints.offset <- hint_offset;
+    session.hints.expected <- hint_expected;
+    session.continuation = hint;
+    succeed(session);
+    if (pending.outward) {
+        defer {
+            if (pending.delivered && session.outcome == (EmptySuccess:ParseOutcome)) {
+                session.retry = earlier;
+                accept_hints(session, failure)
+            }
+        }
+        right()
+    } else { right() };
+    if (session.outcome == (ConsumedSuccess:ParseOutcome)) return;
+    if (session.outcome == (EmptySuccess:ParseOutcome)) {
+        if (alternatives) {
+            session.retry = earlier;
+            accept_hints(session, failure)
+        }
+        return;
+    }
+    session.state.visible <- visible
+    session.state.published <- published
+    if (session.cuts != cuts || (!alternatives && session.outcome == (ConsumedFailure:ParseOutcome))) return;
+
+    # Preserve the chosen failure independently of the lexical checkpoint.
+    session.error.recovery <- recovery_cursor(session)
+    remember_entry(session, diagnostic, offset);
+    ref previous = make bool { false };
+    select_choice_failure(diagnostic, failure, previous);
+    if (previous) {
+        session.error.recovery <- resume;
+        (session.error.expected <- expected):void
+    }
+    session.error.offset <- diagnostic.offset
+    if (!alternatives) return;
+    if (diagnostic.offset == offset) {
+        remember_entry(session, diagnostic, offset)
+    } else {
+        case earlier of {
+            null -> {}
+            ref items:const ExpectedItem in P -> {
+                case session.retry of {
+                    null -> { (session.retry = items):void }
+                    ref later:const ExpectedItem in P -> {{
+                        const ref combined = diagnostic_scratch(diagnostic)
+                        combined.expected = later;
+                        combined.add_missing(items);
+                        (session.retry = combined.expected):void
+                    }}
+                }
+            }
+        }
+    }
+    session.state.offset <- offset
+    session.state.registered <- registered
+    session.history = history
+    session.hints.offset <- hint_offset
+    session.hints.expected <- hint_expected
+    session.continuation = hint
+    session.outcome <- EmptyFailure:ParseOutcome
+}
+
+export proc ordered_result(here left() -> void, here right() -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P, pending:RuleReturn in R) -> void ∀[owner P, const owner R] {
+    choose(left, right, session, diagnostic, true, pending)
+}
+
+export proc ordered_choice(here left() -> void, here right() -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[owner P] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    choose(left, right, session, diagnostic, true, pending)
+}
+
+# Right-associated ordered alternatives. The same snapshot, commitment
+# and diagnostic rules apply at each choice boundary.
+export proc choice_of_three(here first() -> void, here second() -> void, here third() -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[owner P] {
+    ordered_choice(first, () => {{ ordered_choice(second, third, session, diagnostic) }}, session, diagnostic)
+}
+
+# The absent branch is pure success at entry. Its hints can use the
+# working diagnostic directly because no fallback supplier can overwrite it.
+export proc optional(here parser() -> void, ref session:ParseSession in P,
+    ref diagnostic:Diagnostic in P) -> OptionalMatch ∀[owner P] {
+    val visible <- session.state.visible;
+    val offset <- session.state.offset;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    succeed(session);
+    parser();
+    val outcome <- session.outcome;
+    if (outcome == (EmptySuccess:ParseOutcome) || outcome == (ConsumedSuccess:ParseOutcome))
+        return Present:OptionalMatch;
+    session.state.visible <- visible;
+    if (outcome == (ConsumedFailure:ParseOutcome)) return Failed:OptionalMatch;
+
+    session.state.offset <- offset;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.expected <- hint_expected;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    add_failure_hints(session, diagnostic);
+    session.outcome <- EmptySuccess:ParseOutcome;
+    return Absent:OptionalMatch
+}
+
+# Keep the original error available while recovery reuses the working issue.
+export proc with_recovery(here parser() -> void, here recover(ref original:const Diagnostic in P) -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[owner P] {
+    val enclosing <- session.cuts
+    val visible <- session.state.visible
+    val delivered <- session.state.published
+    defer { (session.cuts <- enclosing):void }
+    session.cuts <- 0:UInt64;
+    succeed(session);
+    parser();
+    val original <- session.outcome;
+    if (original == (ConsumedSuccess:ParseOutcome) || original == (EmptySuccess:ParseOutcome)) return;
+    session.state.visible <- visible
+    session.state.published <- delivered
+    val recovery <- recovery_cursor(session)
+    ptr earlier:const ExpectedItem in P = session.retry
+    val offset <- session.state.offset;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    const ref failure = diagnostic.snapshot_failure();
+    val expected <- session.error.expected;
+    session.continuation = null;
+    session.state.offset <- recovery;
+    succeed(session);
+    recover(failure);
+    diagnostic.copy_failure(failure);
+    session.error.offset <- diagnostic.offset;
+    session.error.expected <- expected;
+    if (session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)) {
+        session.hints.expected <- 0:UInt8;
+        session.hints.offset <- session.state.offset;
+        session.continuation = null;
+        if (original == (EmptyFailure:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)) {
+            add_failure_hints(session, failure)
+        };
+        return
+    };
+    session.state.offset <- offset;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.expected <- hint_expected;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    session.error.recovery <- recovery
+    session.retry = earlier
+    session.state.visible <- visible
+    session.outcome <- original
+}
+
+# An enclosing source parse owns EOF. Failure before that boundary is an
+# error, and every successful item must advance in the same input.
+export proc repeat_to_end(here item() -> void, ref source:const SourceBytes in S,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[const owner S, owner P] {
+    val size <- source.size;
+    val start <- session.state.offset;
+    if (start > size) {
+        diagnostic.custom_failure(size, "parser cursor is beyond the end of input");
+        session.finish_error(0:UInt8, size);
+        session.outcome <- EmptyFailure:ParseOutcome;
+        return
+    };
+    val entry <- start;
+    val next <- start;
+    val visible <- session.state.visible;
+    while (entry < size) {
+        visible <- session.state.visible;
+        succeed(session);
+        item();
+        if (session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)) {
+            (session.state.visible <- visible):void
+        };
+        if (session.outcome == (ConsumedFailure:ParseOutcome)) return;
+        if (session.outcome == (EmptyFailure:ParseOutcome)) {
+            if (entry != start) { (session.outcome <- ConsumedFailure:ParseOutcome):void };
+            return
+        };
+        next <- session.state.offset;
+        if (next <= entry || next > size) {
+            session.state.visible <- visible;
+            diagnostic.custom_failure(entry, "repeated parser must advance within input");
+            session.finish_error(0:UInt8, entry);
+            session.outcome <- if (entry == start) { EmptyFailure:ParseOutcome } else { ConsumedFailure:ParseOutcome };
+            return
+        };
+        (entry <- next):void
+    };
+    (session.outcome <- if (start == size) { EmptySuccess:ParseOutcome } else { ConsumedSuccess:ParseOutcome }):void
+}
+
+proc repeat_until_step(here closer() -> void, here item() -> void,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P, start:UInt64, limit:UInt64)
+    -> bool ∀[owner P] {
+    val first <- session.state.offset;
+    val visible <- session.state.visible;
+    val closed <- false;
+    const ref pending = make RuleReturn { delivered <- false; outward <- false };
+    choose(() => {{
+        closer();
+        (closed <- session.outcome == (EmptySuccess:ParseOutcome) ||
+            session.outcome == (ConsumedSuccess:ParseOutcome)):void
+    }}, item, session, diagnostic, false, pending);
+    if (closed || session.outcome == (EmptyFailure:ParseOutcome) || session.outcome == (ConsumedFailure:ParseOutcome)) {
+        if (!closed) { (session.state.visible <- visible):void };
+        if (first != start) { retain_consumption(session) };
+        return false
+    };
+    val past <- session.state.offset;
+    if (past > first && past <= limit) return true;
+    session.state.visible <- visible;
+    diagnostic.custom_failure(first, "repeated parser must advance within input");
+    session.finish_error(0:UInt8, first);
+    session.outcome <- if (first == start) { EmptyFailure:ParseOutcome } else { ConsumedFailure:ParseOutcome };
+    return false
+}
+
+# Try the closer before each item, including at EOF. A successful item
+# must advance in this revision. Results are delivered by the caller.
+export proc repeat_until(here closer() -> void, here item() -> void, ref source:const SourceBytes in S,
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[const owner S, owner P] {
+    val start <- session.state.offset;
+    val limit <- source.size;
+    assert start <= limit;
+    while (repeat_until_step(closer, item, session, diagnostic, start, limit)) {}
+}

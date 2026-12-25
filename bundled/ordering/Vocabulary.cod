@@ -1,0 +1,33 @@
+"""Compare values of one type or pairs of independently authored types."""
+default { Ordering {..}, Comparable, cmp, CrossComparable, cross_cmp, CrossEq, cross_eq }
+
+using "./Scalar.cod" { Ordering {..}, Comparable, cmp };
+using "cod/operators/Vocabulary.cod" Eq;
+export Ordering;
+export Comparable;
+export cmp;
+
+default export knowhow CrossComparable[A,B] {
+    default export proc cross_cmp(a:const A in L, b:const B in R) -> Ordering
+        ∀[const owner L, const owner R]
+}
+
+default export knowhow CrossEq[A,B] {
+    default export proc cross_eq(a:const A in L, b:const B in R) -> bool
+        ∀[const owner L, const owner R]
+}
+
+knowhow CrossComparable[T,T] reduces to Comparable[T] ∀[T] {
+    cross_cmp = cmp
+}
+
+knowhow CrossEq[T,T] reduces to Eq[T] ∀[T] {
+    cross_eq = (==)
+}
+
+knowhow CrossEq[A,B] defaults via CrossComparable[A,B] ∀[A,B] {
+    proc cross_eq(a:const A in L, b:const B in R) -> bool
+        ∀[const owner L, const owner R] {
+        return cross_cmp(a,b) == EQ
+    }
+}

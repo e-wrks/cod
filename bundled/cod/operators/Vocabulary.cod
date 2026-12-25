@@ -1,0 +1,39 @@
+"""Compare two values of the same type through the selected equality family."""
+default {}
+import "cod/operators" (==)
+using "ordering/Scalar.cod" { Ordering {..}, Comparable, cmp }
+using "std:text-storage" { utf8_size, utf8_byte }
+
+export knowhow Eq[T] {
+    export using proc (==)(a:const T in L, b:const T in R) -> bool
+        ∀[const owner L, const owner R]
+}
+
+knowhow Eq[T] defaults via Comparable[T] ∀[T] {
+    proc (==)(a:const T in L, b:const T in R) -> bool
+        ∀[const owner L, const owner R] {
+        return cmp(a,b) == EQ
+    }
+}
+
+export knowhow Eq[UInt32] {
+    export func (==)(a:const UInt32 in L, b:const UInt32 in R) -> bool
+        ∀[const owner L, const owner R] { return a == b }
+}
+
+export knowhow Eq[UInt64] {
+    export func (==)(a:const UInt64 in L, b:const UInt64 in R) -> bool
+        ∀[const owner L, const owner R] { return a == b }
+}
+
+export knowhow Eq[String] {
+    export func (==)(left:const String in L, right:const String in R) -> bool
+        ∀[const owner L, const owner R] {
+        val length <- utf8_size(left);
+        if (length != utf8_size(right)) return false;
+        for (index in 0:UInt64 .. length) {
+            if (utf8_byte(left, index) != utf8_byte(right, index)) return false
+        };
+        return true
+    }
+}
