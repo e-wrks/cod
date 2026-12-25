@@ -260,7 +260,8 @@ Executing that routine through a production backend is still pending.
 The production lexer uses `utf8_byte` and `utf8_size`. The bounded
 pcl decoder selects `try_decode_utf8`. The builder needs
 `Utf8BuilderStorage` and `append_utf8`. Formation also uses
-`try_append_utf8_span`. These five families and the storage type form the
+`try_append_utf8_span`. The [diagnostic renderer](../../bundled/pcl/Diagnostics.cod)
+selects `utf8_slice`. These six families and the storage type form the
 current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#choosing-standard-receiver-members)
 surface here. The resource uses its canonical name in the
 [declaration key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation)
@@ -486,6 +487,15 @@ a call to a routine named `defer`. Trailing callbacks, deferred
 invocations and execution remain separate. See CoD v0.8.5
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+## Read the diagnostic renderer
+
+The [file-backed observer](__main__.cod) reads all 13 routines of
+[Diagnostics.cod](../../bundled/pcl/Diagnostics.cod) in order. It checks
+the recursive decimal call, the two digit alphabets including their
+quotes and both `utf8_slice` calls nested under `out.append`. Each
+upper bound retains its addition and type annotation. The separate
+[rendering client](../render/README.md) checks the rendered bytes.
 
 ## Keep the byte reader's guard with its case arm
 

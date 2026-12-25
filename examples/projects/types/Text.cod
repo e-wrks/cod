@@ -1,1 +1,1 @@
-export import "std:text-storage" { utf8_byte as octet, utf8_size as size, try_decode_utf8 as decode }
+export import "std:text-storage" { utf8_byte as octet, utf8_size as size, try_decode_utf8 as decode, utf8_slice as slice }
