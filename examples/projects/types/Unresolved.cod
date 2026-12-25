@@ -1,0 +1,2 @@
+export type Content = Unknown
+using "bytes/Storage.cod" Bytes as Content

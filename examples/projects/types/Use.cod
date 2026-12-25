@@ -1,0 +1,6 @@
+using "./Expose.cod" Octets as Content
+using "bytes/Storage.cod" Bytes as Content
+using "os/file/Storage.cod" FileBytes as Content
+using "cod/operators" (+)
+
+func next(i:UInt64) -> UInt64 { return i + 1 }

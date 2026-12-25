@@ -49,5 +49,5 @@ The compiler supplies the physical spelling to the shared library and
 uses a separate package-relative name for formation. It counts line
 breaks and builds the index over the returned bytes in CoD. This caller
 supplies dependency order and requests each read independently. The separate
-[project reader](../projects/README.md) discovers operator dependencies.
-Ordinary name formation and automatic edits in a running driver remain open.
+[project reader](../projects/README.md) discovers operator and type dependencies.
+General callable formation and automatic edits in a running driver remain open.

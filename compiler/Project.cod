@@ -1,4 +1,4 @@
-"""Discover operator dependencies of one entry while its collected syntax stays live."""
+"""Discover operator and type dependencies of one entry while its collected syntax stays live."""
 default {}
 
 using "std:exceptions" IOException

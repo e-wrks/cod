@@ -31,8 +31,8 @@ establishes intrinsic declarations.
 
 The [formation code](../../compiler/Formation.cod) copies public spelling,
 defining filename, original family name, significant rank digits and
-associativity. This stage has one project and a separate catalog, and all
-keys are for top-level operator families. The source tree and private
+associativity. This observer uses one project and a separate catalog for
+top-level operator families. The source tree and private
 bindings can retire immediately after publication. The [grouping step](../../compiler/Grouping.cod)
 receives an ordinary pcl table with no lookup path.
 
@@ -87,11 +87,11 @@ through its unescaped closing delimiter, physical line end or input limit.
 
 This client supplies the bytes and dependency order. The separate
 [file-backed caller](../sources/README.md) uses the shared POSIX reader.
-The [project reader](../projects/README.md) discovers operator dependencies.
+The [project reader](../projects/README.md) discovers operator and type dependencies.
 General project lookup, cycles, persistent declaration identifiers
 and delivery through `cod` and `cfe` remain open. This stage covers
 explicit operator selectors, grouping, renaming and `export import`.
 A damaged operator group can resume at a closing brace, explicit terminator
 or recognized following declaration. An [outline](../declarations/README.md#discover-requests-before-dependency-lookup)
-can retain unresolved ordinary names. Defaults, wildcard and named selection
-in formation, broader grammar recovery and command reporting remain ahead.
+can retain unresolved ordinary names. Defaults, wildcards and general callable
+selection, broader grammar recovery and command reporting remain ahead.

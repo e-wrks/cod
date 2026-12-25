@@ -58,8 +58,8 @@ with unresolved requests and type declarations under the input owner.
 Inspect the findings before releasing the parse run. A compilation request
 uses its own single collection, forms the vocabulary and groups its saved
 chains. There is no conversion from an outline to a successful revision
-or a publication. [Integrated operator formation](../../compiler/Formation.cod)
-reports an unsupported named selection at the original name.
+or a publication. [Integrated formation](../../compiler/Formation.cod) now selects
+[ordinary types](../projects/README.md#follow-the-defining-type) and operator families.
 
 The [file-backed client](../sources/README.md) uses the same observers.
 The complete [compiler syntax source](../../compiler/Syntax.cod) can be
@@ -69,6 +69,7 @@ The checked-in example keeps a short caller with both kinds of qualifiers.
 
 This stage reads supplied bytes. It handles a leading module doclet,
 empty defaults, simple type synonyms and brands, named field types and
-enums with a named backing and implicit member codes. Definition doclets,
-generic type applications, named selection in formation and checking
+enums with a named backing and implicit member codes. Named arrays retain
+separate axis and element spans. Definition doclets, generic type applications,
+callable selection and checking
 remain separate work.

@@ -45,10 +45,21 @@ func append(out:StringBuilder in D, source:const SourceBytes in N, first:UInt64,
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     assert decl.published
+    if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
+    if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
     append(out, source, decl.name.first, decl.name.past)
+    case decl.axis of {
+        null -> { assert decl.form != (NamedArray:TypeForm) };
+        ref axis:const ByteSpan in N -> {
+            assert decl.form == (NamedArray:TypeForm)
+            out.append("[")
+            append(out, source, axis.first, axis.past)
+            out.append("]")
+        }
+    }
     case decl.base of {
         null -> { assert decl.form == (Product:TypeForm) };
         ref base:const ByteSpan in N -> {
@@ -243,5 +254,24 @@ export func check_outline(outline:const Outline in N, expected:const String in E
     -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     describe(out, outline)
+    compare(out, expected)
+}
+
+export func check_declaration(doc:const Document in N, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    const ref out = make StringBuilder()
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev)
+            case rev.syntax.types of {
+                null -> { assert false };
+                ref decl:const TypeDeclaration in N -> {
+                    show(out, rev.source, decl)
+                    case decl.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
     compare(out, expected)
 }

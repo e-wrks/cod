@@ -1,24 +1,38 @@
-"""Form operator bindings in one world. Only copied publications cross owners."""
+"""Form type and operator bindings in one world. Only copied publications cross owners."""
 default {}
 
 using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, InfixDeclaration, Selection, Request }
+using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
+using "./Syntax.cod" { Unit, Routine, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm }
 
 # Only the separately supplied intrinsic catalog contributes intrinsic families.
 export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
 
-export data Binding {
+# Vocabulary consumes only the operator rows. A type has no rank.
+export data Operator {
     const ref spelling:const SourceBytes,
     const ref digits:const SourceBytes, direction:Associativity,
-    # Top-level family key in this one-project input.
+    ptr next:const Operator,
+}
+
+data Binding {
+    const ref spelling:const SourceBytes,
+    ptr fixity:const Operator,
+    # Top-level declaration key in this one-project input.
     catalog:bool, const ref filename:const SourceBytes, const ref original:const SourceBytes,
     published:bool, extend:bool, ptr next:Binding,
 }
 
-export data Bindings { ptr first:Binding }
+export data Operators { ptr first:const Operator }
+export data Bindings { ptr first:Binding, const ref operators:Operators }
+
+func bindings() -> ref Bindings in B ∀[owner B] {
+    const ref rows = make Operators in B { first = null }
+    const ref scope = make Bindings in B { first = null; operators = rows }
+    return scope
+}
 
 enum Availability:UInt8 { Absent, Reading, Complete }
 
@@ -57,13 +71,48 @@ func same(a:const SourceBytes in A, b:const SourceBytes in B) -> bool ∀[const 
     return matches(a, b, 0, b.size)
 }
 
+func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> ptr const Binding in N ∀[const owner N, const owner I] {
+    ptr cursor:const Binding in N = scope.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Binding in N -> {
+                if (matches(item.spelling, source, first, past)) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func operator_row(dest:Bindings in W, name:const SourceBytes in W, digits:const SourceBytes in W,
+    direction:Associativity) -> ref const Operator in W ∀[owner W] {
+    const ref row = make Operator in W {
+        spelling = name; digits = digits; direction <- direction; next = dest.operators.first
+    }
+    dest.operators.first = row
+    return row
+}
+
+func copy_row(dest:Bindings in W, name:const SourceBytes in W, row:const Operator in O)
+    -> ref const Operator in W ∀[owner W, const owner O] {
+    const ref digits = copy(dest, row.digits, 0, row.digits.size)
+    return operator_row(dest, name, digits, row.direction)
+}
+
 func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> void ∀[owner W, const owner O] {
     const ref original = copy(dest, origin.original, 0, origin.original.size)
     const ref filename = copy(dest, origin.filename, 0, origin.filename.size)
-    const ref digits = copy(dest, origin.digits, 0, origin.digits.size)
+    ptr fixity:const Operator in W = null
+    case origin.fixity of {
+        null -> {};
+        ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
+    }
     const ref item = make Binding in W {
-        spelling = name; digits = digits; direction <- origin.direction
+        spelling = name; fixity = fixity
         catalog <- origin.catalog; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
     }
@@ -93,7 +142,7 @@ export func record_source(sources:Sources in D, path:const String in T, role:Sou
     val catalog <- role == (OperatorCatalog:SourceRole)
     ptr visible:const Bindings in D = null
     if (clean) {
-        const ref entries = make Bindings in D { first = null }
+        const ref entries = bindings() where [D -> B]
         publish(entries, scope)
         visible = entries
     }
@@ -141,15 +190,19 @@ func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[ow
 func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[owner O, const owner W] {
     if (family.catalog) { out.append("bundled/") }
     append(out, family.filename)
-    out.append(" (")
-    append(out, family.original)
-    out.append(")")
+    case family.fixity of {
+        null -> { out.append(" ") append(out, family.original) };
+        _ -> { out.append(" (") append(out, family.original) out.append(")") }
+    }
 }
 
 func conflict(existing:const Binding in W, other:const Binding in D, source:const SourceBytes in I, at:UInt64, past:UInt64,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
-    out.append("conflicting operator ")
+    case existing.fixity of {
+        null -> { out.append("conflicting type ") };
+        _ -> { out.append("conflicting operator ") }
+    }
     append(out, existing.spelling)
     out.append(" from ")
     identify(out, existing)
@@ -161,22 +214,22 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     run.register_diagnostic(issue)
 }
 
-func merge(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N, select:const Selection in N,
+func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64, published:bool, extend:bool,
     other:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    -> void ∀[owner W, const owner I, const owner D, owner P] {
     ptr cursor:Binding in W = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref existing:Binding in W -> {
-                if (matches(existing.spelling, source, select.local.first, select.local.past)) {
+                if (matches(existing.spelling, source, first, past)) {
                     if (existing.catalog != other.catalog || !same(existing.filename, other.filename) ||
                         !same(existing.original, other.original)) {
-                        conflict(existing, other, source, select.local.first, select.local.past, run, issue)
+                        conflict(existing, other, source, first, past, run, issue)
                     } else {
-                        existing.published <- existing.published || request.published
-                        existing.extend <- existing.extend || request.extend
+                        existing.published <- existing.published || published
+                        existing.extend <- existing.extend || extend
                     }
                     return
                 }
@@ -184,36 +237,29 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, request:const Req
             }
         }
     }
-    const ref name = copy(scope, source, select.local.first, select.local.past)
-    add(scope, name, other, request.published, request.extend)
+    const ref name = copy(scope, source, first, past)
+    add(scope, name, other, published, extend)
 }
 
-func select_family(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
+func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
-    if (!select.symbolic) {
-        val first <- select.original.first
-        issue.custom_failure(first, "named selection is not yet supported in formation")
-        issue.unexpected_at(source, first, select.original.past - first)
-        run.register_diagnostic(issue)
-        return
-    }
-    ptr cursor:const Binding in D = entries.first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref item:const Binding in D -> {
-                if (matches(item.spelling, source, select.original.first, select.original.past)) {
-                    merge(scope, source, request, select, item, run, issue)
-                    return
-                }
-                cursor = item.next
-            }
+    ptr found:const Binding in D = lookup(entries, source, select.original.first, select.original.past)
+    case found of {
+        null -> {};
+        ref item:const Binding in D -> {
+            merge(scope, source, select.local.first, select.local.past, request.published, request.extend,
+                item, run, issue)
+            return
         }
     }
-    issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
-        Label:Expectation, "published operator")
+    if (select.symbolic) {
+        issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+            Label:Expectation, "published operator")
+    } else {
+        issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+            Label:Expectation, "published type")
+    }
     run.register_diagnostic(issue)
 }
 
@@ -272,7 +318,7 @@ func select_group(entries:const Bindings in D, scope:Bindings in N, source:const
         case cursor of {
             null -> { more <- false };
             ref item:const Selection in N -> {
-                select_family(entries, scope, source, request, item, run, issue)
+                select_entry(entries, scope, source, request, item, run, issue)
                 cursor = item.next
             }
         }
@@ -344,26 +390,20 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, catalog:bool, uni
     issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- decl.spelling.first
     val past <- decl.spelling.past
-    ptr existing:const Binding in W = scope.first
-    val more <- true
-    while (more) {
-        case existing of {
-            null -> { more <- false };
-            ref prior:const Binding in W -> {
-                if (matches(prior.spelling, source, first, past)) {
-                    issue.expected_failure(source, first, past - first, Label:Expectation, "unique infix declaration")
-                    run.register_diagnostic(issue)
-                    return
-                }
-                existing = prior.next
-            }
+    ptr existing:const Binding in W = lookup(scope, source, first, past)
+    case existing of {
+        null -> {};
+        _ -> {
+            issue.expected_failure(source, first, past - first, Label:Expectation, "unique infix declaration")
+            run.register_diagnostic(issue)
+            return
         }
     }
     const ref spelling = copy(scope, source, first, past)
     val found <- catalog
     val exported <- catalog
     ptr cursor:const Routine in N = unit.first
-    more <- true
+    val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
@@ -384,19 +424,124 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, catalog:bool, uni
     val start <- decl.digits.first
     while (start < decl.digits.past && source[start] == 48) { start <- start + 1 }
     const ref digits = copy(scope, source, start, decl.digits.past)
+    const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         spelling = spelling; original = spelling; filename = file; catalog <- catalog
-        digits = digits; direction <- decl.direction
+        fixity = row
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
+}
+
+# References to transparent synonyms may precede either a selected
+# spelling or a local definition. Keep their written targets until all
+# nominal heads and selections have contributed.
+data Synonyms { ptr first:SynonymHead }
+
+data SynonymHead {
+    const ref name:const SourceBytes, const ref decl:const TypeDeclaration,
+    const ref base:const ByteSpan, ptr next:SynonymHead, started:bool, ptr target:const Binding,
+}
+
+func nominal(scope:Bindings in N, file:const SourceBytes in N, catalog:bool,
+    source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    val first <- decl.name.first
+    val past <- decl.name.past
+    ptr prior:const Binding in N = lookup(scope, source, first, past)
+    case prior of {
+        null -> {};
+        _ -> {
+            issue.expected_failure(source, first, past - first, Label:Expectation, "unique type declaration")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+    const ref name = copy(scope, source, first, past)
+    const ref item = make Binding in N {
+        spelling = name; original = name; filename = file; catalog <- catalog; fixity = null
+        published <- decl.published; extend <- true; next = scope.first
+    }
+    scope.first = item
+}
+
+func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, catalog:bool,
+    source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    if (decl.form != (Synonym:TypeForm)) {
+        nominal(scope, file, catalog, source, decl, run, issue)
+        return
+    }
+    case decl.base of {
+        null -> { assert false };
+        ref base:const ByteSpan in N -> {
+            const ref name = copy(scope, source, decl.name.first, decl.name.past)
+            const ref head = make SynonymHead in N {
+                name = name; decl = decl; base = base; next = aliases.first; started <- false; target = null
+            }
+            aliases.first = head
+        }
+    }
+}
+
+# An unfinished or failed synonym supplies no identity. Each head follows
+# its own target once, even if a chain encounters the same head again.
+func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings in N, source:const SourceBytes in I)
+    -> ptr const Binding in N ∀[const owner N, const owner I] {
+    if (head.started) return head.target
+    head.started <- true
+    val first <- head.base.first
+    val past <- head.base.past
+    ptr cursor:SynonymHead in N = aliases.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref other:SynonymHead in N -> {
+                if (matches(other.name, source, first, past)) {
+                    head.target = resolve(other, aliases, scope, source)
+                    return head.target
+                }
+                cursor = other.next
+            }
+        }
+    }
+    head.target = lookup(scope, source, first, past)
+    return head.target
+}
+
+func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    ptr cursor:SynonymHead in N = aliases.first
+    ptr target:const Binding in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref head:SynonymHead in N -> {
+                target = resolve(head, aliases, scope, source)
+                case target of {
+                    null -> {
+                        issue.expected_failure(source, head.base.first, head.base.past - head.base.first,
+                            Label:Expectation, "declared or selected nominal type")
+                        run.register_diagnostic(issue)
+                    };
+                    ref origin:const Binding in N -> {
+                        merge(scope, source, head.decl.name.first, head.decl.name.past, head.decl.published,
+                            false, origin, run, issue)
+                    }
+                }
+                cursor = head.next
+            }
+        }
+    }
 }
 
 export func form(here request_file(ref path:const SourceBytes in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const Bindings in N ∀[const owner D, const owner T, owner N, const owner I, owner P] {
-    const ref scope = make Bindings in N { first = null }
+    const ref scope = bindings() where [N -> B]
     const ref file = text_bytes(path) where [N -> W]
     ptr cursor:const InfixDeclaration in N = unit.fixities
     val more <- true
@@ -406,6 +551,18 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
             ref decl:const InfixDeclaration in N -> {
                 declare(scope, file, role == (OperatorCatalog:SourceRole), unit, source, decl, run, issue)
                 cursor = decl.next
+            }
+        }
+    }
+    const ref aliases = make Synonyms in N { first = null }
+    ptr types:const TypeDeclaration in N = unit.types
+    more <- true
+    while (more) {
+        case types of {
+            null -> { more <- false };
+            ref decl:const TypeDeclaration in N -> {
+                collect_type(aliases, scope, file, role == (OperatorCatalog:SourceRole), source, decl, run, issue)
+                types = decl.next
             }
         }
     }
@@ -420,5 +577,6 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
             }
         }
     }
+    synonyms(aliases, scope, source, run, issue)
     return scope
 }
