@@ -1,0 +1,161 @@
+"""Observe grouping for the two supplied operator meanings with a=2, b=3, c=4."""
+default {}
+
+using "cod/operators" { (+), (*), (==) }
+using "pcl" SourceBytes
+using "compiler/Formation.cod" Sources
+using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
+using "compiler/Syntax.cod" { Unit, Request, Routine, Statement, Expression, ExpressionKind, Operation }
+using "./Read.cod" { load, supply, catalog, rejected }
+
+func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
+    if (expr.kind == (Name:ExpressionKind)) {
+        assert expr.past == expr.first + 1
+        if (bytes[expr.first] == 97) return 2:UInt64
+        if (bytes[expr.first] == 98) return 3:UInt64
+        assert bytes[expr.first] == 99
+        return 4:UInt64
+    }
+    assert expr.kind == (Binary:ExpressionKind)
+    case expr.operation of {
+        null -> { assert false };
+        ref op:const Operation in N -> {
+            val left <- value(op.left, bytes)
+            val right <- value(op.right, bytes)
+            if (bytes[op.first] == 43) {
+                assert op.past == op.first + 1
+                return left + right
+            }
+            assert op.past == op.first + 3 && bytes[op.first] == 226 &&
+                bytes[op.first + 1] == 138 && (bytes[op.first + 2] == 151 || bytes[op.first + 2] == 153)
+            return left * right
+        }
+    }
+    return 0:UInt64
+}
+
+func score(unit:const Unit in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            case routine.body of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { return value(stmt.value, bytes) }
+            }
+        }
+    }
+    return 0:UInt64
+}
+
+func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev)
+            return score(rev.syntax, rev.source)
+        }
+    }
+    return 0:UInt64
+}
+
+proc low(sources:Sources in D) -> void ∀[owner D] {
+    supply(sources, "low/Math.cod", "using \"cod/operators\" (*)\ninfix left 1450 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
+}
+
+proc high(sources:Sources in D) -> void ∀[owner D] {
+    supply(sources, "high/Math.cod", "using \"cod/operators\" (*)\ninfix left 1550 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
+}
+
+proc conflicts(sources:Sources in D) -> void ∀[owner D] {
+    rejected(sources, "Conflict.cod", "using \"low\" (⊙) as (⊗)\nusing \"high/Math.cod\" (⊗)",
+        50, 53, "conflicting operator ⊗ from low/Math.cod (⊗) and high/Math.cod (⊗)")
+    rejected(sources, "Reverse.cod", "using \"high/Math.cod\" (⊗)\nusing \"low\" (⊙) as (⊗)",
+        50, 53, "conflicting operator ⊗ from high/Math.cod (⊗) and low/Math.cod (⊗)")
+    supply(sources, "other/Math.cod", "infix left 1450 (⊗)\nexport func (⊗)(a:T,b:T)->T { return a }")
+    rejected(sources, "Equal.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗)",
+        51, 54, "conflicting operator ⊗ from low/Math.cod (⊗) and other/Math.cod (⊗)")
+    supply(sources, "Distinct.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗) as (⊙)")
+    rejected(sources, "Whole.cod", "using \"low\" (⊙) as (⊗)\nusing \"cod/operators\" (+)\nfunc f(甲:T,乙:T)->T { return 甲⊗+乙 }",
+        88, 92, "")
+}
+
+func warnings(unit:const Unit in N) -> void ∀[const owner N] {
+    case unit.selections of {
+        null -> { assert false };
+        ref relative:const Request in N -> {
+            case relative.shadow of { null -> {}; _ -> { assert false } }
+            case relative.next of {
+                null -> { assert false };
+                ref logical:const Request in N -> {
+                    assert logical.path.first == 37 && logical.path.past == 50
+                    case logical.shadow of {
+                        null -> { assert false };
+                        ref path:const SourceBytes in N -> { assert path.size == 26 }
+                    }
+                    case logical.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+func check_shadow(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev)
+            warnings(rev.syntax)
+        }
+    }
+}
+
+proc failed_shadow(operators:const String in S) -> void ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    catalog(sources, operators)
+    rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17, 18, "")
+    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7, 20, "")
+    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 7, 20, "")
+}
+
+proc shadow(operators:const String in S) -> void ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    catalog(sources, operators)
+    supply(sources, "cod/operators/__modu__.cod",
+        "infix left 70 (⊕)\nexport func (⊕)(a:T,b:T)->T { return b }\ninfix left 80 (⊙)\nexport func (⊙)(a:T,b:T)->T { return a }")
+    own region tree:SyntaxTree <- new_tree(64)
+    load(sources, "Shadow.cod", "using \"./cod/operators\" (⊕)\nusing \"cod/operators\" { (⊕), (⊙) }", tree.root)
+    check_shadow(tree.root)
+}
+
+proc compare(operators:const String in S, reverse:bool)
+    -> { loose:UInt64, tight:UInt64 } ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    catalog(sources, operators)
+    if (reverse) {
+        high(sources)
+        low(sources)
+    } else {
+        low(sources)
+        high(sources)
+    }
+    own region helper:SyntaxTree <- new_tree(64)
+    load(sources, "low/__modu__.cod", "export import \"./Math.cod\" { (⊗) as (⊙) }\nusing \"cod/operators\" (+)\nfunc helper(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊙ b + c }", helper.root)
+    own region a:SyntaxTree <- new_tree(32)
+    own region b:SyntaxTree <- new_tree(64)
+    load(sources, "A.cod", "using \"low\" (⊙) as (⊗)\nusing \"low/Math.cod\" (⊗)\nusing \"cod/operators\" (+)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", a.root)
+    load(sources, "B.cod", "using \"cod/operators\" (+)\nusing \"high/Math.cod\" (⊗)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", b.root)
+    conflicts(sources)
+    rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7, 22, "")
+    assert result(helper.root) == 14
+    return { result(a.root) -> loose, result(b.root) -> tight }
+}
+
+export proc verify(operators:const String in S)
+    -> { loose:UInt64, tight:UInt64 } ∀[const owner S] {
+    { val loose <-, val tight <- } := compare(operators, false)
+    { val other <- loose, val another <- tight } := compare(operators, true)
+    assert loose == other && tight == another
+    failed_shadow(operators)
+    shadow(operators)
+    return { loose -> loose, tight -> tight }
+}

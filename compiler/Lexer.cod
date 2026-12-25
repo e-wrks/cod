@@ -8,7 +8,7 @@ using "pcl/Characters.cod" { initial, following, symbol }
 using "pcl/RuneInput.cod" rune_end
 
 export enum TokenKind:UInt8 {
-    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Malformed, Unexpected,
+    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Quoted, Unclosed, Malformed, Unexpected,
 }
 
 export data Lexeme { kind:TokenKind, first:UInt64, past:UInt64 }
@@ -49,6 +49,33 @@ func skip(source:const SourceBytes in I, first:UInt64, limit:UInt64) -> val Byte
     return make ByteSpan { first <- at; past <- at }
 }
 
+# Read the quoted module operand without interpreting # or operators.
+# A backslash and its following scalar remain part of the original span.
+func quoted(source:const SourceBytes in I, limit:UInt64, token:Lexeme in L)
+    -> void ∀[const owner I, const owner L] {
+    token.kind <- Unclosed:TokenKind
+    val escaped <- false
+    while (token.past < limit) {
+        case read_rune(source, token.past, limit) of {
+            Decoded { val value <-, val past <-, } -> {
+                if (same(value, "\n":Rune) || same(value, "\r":Rune)) { return }
+                token.past <- past
+                if (!escaped && same(value, "\"":Rune)) {
+                    token.kind <- Quoted:TokenKind
+                    return
+                }
+                escaped <- !escaped && same(value, "\\":Rune)
+            };
+            _ -> {
+                token.first <- token.past
+                token.past <- token.first + 1
+                token.kind <- Malformed:TokenKind
+                return
+            }
+        }
+    }
+}
+
 # Scan on the supplied revision and range. No session or checkpoint is advanced.
 export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, token:Lexeme in L)
     -> void ∀[const owner I, const owner L] {
@@ -68,6 +95,10 @@ export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, toke
         };
         Decoded { val value <-, val past <-, } -> {
             token.past <- past
+            if (same(value, "\"":Rune)) {
+                quoted(source, limit, token)
+                return
+            }
             if (initial(value)) {
                 token.kind <- Word:TokenKind
                 token.past <- rune_end(following, following, source, past, limit)

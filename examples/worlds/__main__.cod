@@ -1,0 +1,5 @@
+using "./Score.cod" verify
+symbol from "std:io" @print
+{ val loose <-, val tight <- } := verify("# Fixities of the intrinsic families supplied by the bootstrap catalog.\ninfix left 1500 (+)\ninfix left 1500 (-)\ninfix left 1600 (*)\ninfix left 1600 (/)\ninfix left 1600 (%)\ninfix left 1300 (<)\ninfix left 1300 (<=)\ninfix left 1300 (>)\ninfix left 1300 (>=)\ninfix left 1200 (==)\n")
+behave @print(loose)
+behave @print(tight)

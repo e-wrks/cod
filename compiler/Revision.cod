@@ -5,7 +5,8 @@ using "cod/operators" (==)
 using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" Unit
-using "./Parser.cod" parse_unit
+using "./Parser.cod" { parse_unit, parse_source }
+using "./Formation.cod" { Sources, SourceRole, record_source }
 
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
@@ -25,6 +26,40 @@ export func parsed_cleanly(revision:const Revision in N) -> bool ∀[const owner
     return revision.complete && revision.errors == 0
 }
 
+func new_unit(dest:Document in N) -> ref Unit in N ∀[owner N] {
+    const ref unit = make Unit in N {
+        first = null; last = null; fixities = null; last_fixity = null
+        selections = null; last_selection = null
+    }
+    return unit
+}
+
+func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
+    lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64)
+    -> bool ∀[owner N, const owner P] {
+    val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)
+    const ref revision = make Revision in N {
+        source = source; lines = lines; syntax = unit
+        errors <- errors
+        complete <- success && run.state.offset == source.size
+    }
+    dest.revision = revision
+    return parsed_cleanly(revision)
+}
+
+# Supply one revision per resolved package-relative filename and source
+# role in dependency order. The caller gives each world a fresh tree.
+export proc read_module(dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
+    run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
+    -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
+    const ref unit = new_unit(dest)
+    const ref scope = parse_source(unit, source, lines, run, issue, sources, path, role)
+    const ref bundle = run.finish_diagnostics(issue)
+    val clean <- retain(dest, unit, source, lines, run, bundle.size)
+    record_source(sources, path, role, scope, clean)
+    return bundle
+}
+
 # Use a fresh document and run. The caller visits the findings while P is live.
 export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document in N,
     run:ParseSession in P, issue:Diagnostic in P)
@@ -33,15 +68,9 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     { val count <- } := copy_source(input, source)
     const ref lines = make SourceLines(count, 0) in N
     index_lines(source, lines)
-    const ref unit = make Unit in N { first = null; last = null; fixities = null; last_fixity = null }
+    const ref unit = new_unit(dest)
     parse_unit(unit, source, lines, run, issue)
     const ref bundle = run.finish_diagnostics(issue)
-    val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)
-    const ref revision = make Revision in N {
-        source = source; lines = lines; syntax = unit
-        errors <- bundle.size
-        complete <- success && run.state.offset == source.size
-    }
-    dest.revision = revision
+    val clean <- retain(dest, unit, source, lines, run, bundle.size)
     return bundle
 }

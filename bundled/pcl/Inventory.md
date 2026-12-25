@@ -125,7 +125,7 @@ lake build
 ```
 
 The script builds the seed twice in fresh directories, compares generated
-C and checks 33 top-level clients twice, plus the nested
+C and checks 34 top-level clients twice, plus the nested
 [argument-order caller](../../examples/predicates/order/__main__.cod),
 source edits and failures. On Linux the three
 programs above required only libc. The quota reader printed `5 4 4 2 0`.

@@ -1,80 +1,29 @@
-"""Form the infix vocabulary from collected declarations before grouping any expression."""
+"""Map exact decimal ranks to a pcl table after selection."""
 default {}
 
 using "cod/operators" { (+), (-), (*), (<), (==) }
-using "pcl" { Associativity, SourceBytes, ParseSession, Diagnostic, Expectation, Fixity, Fixities, InfixTable, infix_table }
-using "./Syntax.cod" { Unit, Routine, InfixDeclaration }
+using "pcl" { Associativity, SourceBytes, ParseSession, Fixity, Fixities, InfixTable, infix_table }
+using "./Formation.cod" { Bindings, Binding }
 
-func same(source:const SourceBytes in I, first:UInt64, past:UInt64, other:UInt64, end:UInt64)
-    -> bool ∀[const owner I] {
-    if (past - first != end - other) return false
-    for (i in 0:UInt64 .. past - first) {
-        if (source[first + i] != source[other + i]) return false
-    }
-    return true
-}
-
-func defined(unit:const Unit in N, source:const SourceBytes in I, decl:const InfixDeclaration in N)
-    -> bool ∀[const owner N, const owner I] {
-    ptr cursor:const Routine in N = unit.first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref routine:const Routine in N -> {
-                if (routine.operator_name && same(source, decl.spelling.first, decl.spelling.past,
-                    routine.name.first, routine.name.past)) return true
-                cursor = routine.next
-            }
-        }
-    }
-    return false
-}
-
-func repeated(unit:const Unit in N, source:const SourceBytes in I, decl:const InfixDeclaration in N)
-    -> bool ∀[const owner N, const owner I] {
-    ptr cursor:const InfixDeclaration in N = unit.fixities
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref earlier:const InfixDeclaration in N -> {
-                if (earlier.first == decl.first) return false
-                if (same(source, decl.spelling.first, decl.spelling.past,
-                    earlier.spelling.first, earlier.spelling.past)) return true
-                cursor = earlier.next
-            }
-        }
-    }
-    return false
-}
-
-# Compare mathematical ranks directly in the source, preserving the written digits.
-func lower(source:const SourceBytes in I, left:const InfixDeclaration in N, right:const InfixDeclaration in N)
-    -> bool ∀[const owner I, const owner N] {
-    val a <- left.digits.first
-    val b <- right.digits.first
-    while (a < left.digits.past && source[a] == 48) { a <- a + 1 }
-    while (b < right.digits.past && source[b] == 48) { b <- b + 1 }
-    val length <- left.digits.past - a
-    if (length != right.digits.past - b) return length < right.digits.past - b
-    for (i in 0:UInt64 .. length) {
-        if (source[a + i] != source[b + i]) return source[a + i] < source[b + i]
+# Formation copied significant digits. Compare length first, then bytes.
+func lower(left:const SourceBytes in N, right:const SourceBytes in N) -> bool ∀[const owner N] {
+    if (left.size != right.size) return left.size < right.size
+    for (i in 0:UInt64 .. left.size) {
+        if (left[i] != right[i]) return left[i] < right[i]
     }
     return false
 }
 
 # Only order and equality enter the pcl table. This ordinal fits its row count.
-func ordinal(unit:const Unit in N, source:const SourceBytes in I, decl:const InfixDeclaration in N)
-    -> UInt64 ∀[const owner N, const owner I] {
+func ordinal(scope:const Bindings in N, binding:const Binding in N) -> UInt64 ∀[const owner N] {
     val count <- 0:UInt64
-    ptr cursor:const InfixDeclaration in N = unit.fixities
+    ptr cursor:const Binding in N = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref other:const InfixDeclaration in N -> {
-                if (lower(source, other, decl)) { count <- count + 1 }
+            ref other:const Binding in N -> {
+                if (lower(other.digits, binding.digits)) { count <- count + 1 }
                 cursor = other.next
             }
         }
@@ -82,34 +31,31 @@ func ordinal(unit:const Unit in N, source:const SourceBytes in I, decl:const Inf
     return count
 }
 
-# Accumulate only until the postfix boundary is reached. Beyond that
-# point additional digits cannot put the rank below it again.
-func below_call(source:const SourceBytes in I, decl:const InfixDeclaration in N)
-    -> bool ∀[const owner I, const owner N] {
+# Accumulate only until the postfix boundary is reached.
+func below_call(digits:const SourceBytes in N) -> bool ∀[const owner N] {
     val n <- 0:UInt64
-    for (i in decl.digits.first .. decl.digits.past) {
-        n <- n * 10 + (source[i]:UInt64 - 48)
+    for (i in 0:UInt64 .. digits.size) {
+        n <- n * 10 + (digits[i]:UInt64 - 48)
         if (!(n < 1900)) return false
     }
     return true
 }
 
-export func local_table(unit:const Unit in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, ref call_rank:UInt64 in R) -> ref const InfixTable in P
-    ∀[const owner N, const owner I, owner P, const owner R] {
+export func vocabulary(scope:const Bindings in N, run:ParseSession in P, ref call_rank:UInt64 in R)
+    -> ref const InfixTable in P ∀[const owner N, owner P, const owner R] {
     val count <- 0:UInt64
     val bytes <- 0:UInt64
     call_rank <- 0
-    ptr cursor:const InfixDeclaration in N = unit.fixities
+    ptr cursor:const Binding in N = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref decl:const InfixDeclaration in N -> {
+            ref binding:const Binding in N -> {
                 count <- count + 1
-                if (below_call(source, decl)) { call_rank <- call_rank + 1 }
-                bytes <- bytes + (decl.spelling.past - decl.spelling.first)
-                cursor = decl.next
+                if (below_call(binding.digits)) { call_rank <- call_rank + 1 }
+                bytes <- bytes + binding.spelling.size
+                cursor = binding.next
             }
         }
     }
@@ -117,38 +63,24 @@ export func local_table(unit:const Unit in N, source:const SourceBytes in I,
     const ref rows = make Fixities(count, make Fixity {
         first <- 0; past <- 0; rank <- 0; associativity <- Nonassociative:Associativity
     }) in P
-    cursor = unit.fixities
-    val row <- 0:UInt64
+    cursor = scope.first
     val next <- 0:UInt64
-    for (index in 0:UInt64 .. count) {
+    for (row in 0:UInt64 .. count) {
         case cursor of {
             null -> { assert false };
-            ref decl:const InfixDeclaration in N -> {
-                if (repeated(unit, source, decl)) {
-                    issue.expected_failure(source, decl.spelling.first, decl.spelling.past - decl.spelling.first,
-                        Label:Expectation, "unique infix declaration")
-                    run.register_diagnostic(issue)
-                } else {
-                    if (!defined(unit, source, decl)) {
-                        issue.expected_failure(source, decl.spelling.first, decl.spelling.past - decl.spelling.first,
-                            Label:Expectation, "local operator family")
-                        run.register_diagnostic(issue)
-                    } else {
-                        rows[row].first <- next
-                        for (i in decl.spelling.first .. decl.spelling.past) {
-                            names[next] <- source[i]
-                            next <- next + 1
-                        }
-                        rows[row].past <- next
-                        rows[row].rank <- ordinal(unit, source, decl)
-                        rows[row].associativity <- decl.direction
-                        row <- row + 1
-                    }
+            ref item:const Binding in N -> {
+                rows[row].first <- next
+                for (i in 0:UInt64 .. item.spelling.size) {
+                    names[next] <- item.spelling[i]
+                    next <- next + 1
                 }
-                cursor = decl.next
+                rows[row].past <- next
+                rows[row].rank <- ordinal(scope, item)
+                rows[row].associativity <- item.direction
+                cursor = item.next
             }
         }
     }
-    const ref table = infix_table(names, rows, row)
+    const ref table = infix_table(names, rows, count)
     return table
 }
