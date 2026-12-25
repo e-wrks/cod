@@ -79,11 +79,11 @@ export data TypeUse {
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
-export data ActionExits { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
+export data ContractSet { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
 
 export data ActionContract {
     signature:ByteSpan, ptr input:const ByteSpan, ptr pack:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
-    capability:ByteSpan, ptr exits:const ActionExits, owner_name:ByteSpan,
+    ptr nested:const ActionContract, ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
 }
 
 export data ArgumentDemand {
@@ -116,7 +116,7 @@ export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
 export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
 export data Routine {
-    ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ActionExits,
+    ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,

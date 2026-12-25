@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionContract, ActionExits, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
+    ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -132,7 +132,7 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     }
 }
 
-func throwing(out:StringBuilder in D, text:const String in S, exits:const ActionExits in N, first:UInt64, past:UInt64)
+func throwing(out:StringBuilder in D, text:const String in S, exits:const ContractSet in N, first:UInt64, past:UInt64)
     -> void ∀[owner D, const owner S, const owner N] {
     assert first <= exits.keyword.first && exits.first.past <= past
     out.append(" ")
@@ -180,7 +180,7 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     out.append(utf8_slice(text, contract.capability.first, contract.capability.past))
     case contract.exits of {
         null -> {};
-        ref exits:const ActionExits in N -> {
+        ref exits:const ContractSet in N -> {
             throwing(out, text, exits, contract.capability.past, contract.owner_name.first)
         }
     }
@@ -342,7 +342,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     }
     case routine.exits of {
         null -> {};
-        ref exits:const ActionExits in N -> { throwing(out, text, exits, routine.result.past, routine.past) }
+        ref exits:const ContractSet in N -> { throwing(out, text, exits, routine.result.past, routine.past) }
     }
     case routine.binders of {
         null -> {};

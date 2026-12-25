@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionContract, ActionExits, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
@@ -226,16 +226,21 @@ func starts_binders(source:const SourceBytes in I, token:const Lexeme in L)
     return identifier(source, next)
 }
 
+func clause_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "throws") || spells(source, token, "throwing") || spells(source, token, "from")
+}
+
 func type_word(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token) || starts_binders(source, token)) return false
-    if (!spells(source, token, "throws") && !spells(source, token, "throwing")) return true
+    if (!clause_word(source, token)) return true
     # A result named ref can precede "throws E". In "ref throws in S"
     # or "ref throws throws E" the first throws names the target.
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (!identifier(source, next) || starts_binders(source, next)) return true
-    if (!spells(source, next, "in") && !spells(source, next, "throws") && !spells(source, next, "throwing")) return false
+    if (!spells(source, next, "in") && !clause_word(source, next)) return false
     scan(source, next.past, source.size, next)
     return identifier(source, next) && !starts_binders(source, next)
 }
@@ -316,11 +321,11 @@ func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "ref") || spells(source, token, "handle") || spells(source, token, "action")
 }
 
-proc action_exits(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ActionExits in N ∀[const owner I, owner P, const owner L, owner N] {
+proc contract_set(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const ContractSet in N ∀[const owner I, owner P, const owner L, owner N] {
     val keyword <- name(source, run, issue, token)
     val first <- name(source, run, issue, token)
-    const ref exits = make ActionExits in N {
+    const ref exits = make ContractSet in N {
         keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
         first <- make ByteSpan { first <- first.first; past <- first.past }
         bar = null; second = null
@@ -355,15 +360,31 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
     val left <- token.first
     val right <- token.past
     expect("->", source, run, issue, token)
+    val possible_action <- spells(source, token, "action")
     val output <- name(source, run, issue, token)
+    ptr nested:const ActionContract in N = null
+    if (possible_action && spells(source, token, "[")) {
+        const ref inner = action_contract(source, run, issue, token) where [N -> N]
+        nested = inner
+    }
     val past <- token.past
     expect("]", source, run, issue, token)
-    expect("with", source, run, issue, token)
-    val capability <- name(source, run, issue, token)
-    ptr exits:const ActionExits in N = null
+    ptr capability:const ByteSpan in N = null
+    if (spells(source, token, "with")) {
+        advance(source, run, token)
+        val cap <- name(source, run, issue, token)
+        const ref selected = make ByteSpan in N { first <- cap.first; past <- cap.past }
+        capability = selected
+    }
+    ptr exits:const ContractSet in N = null
+    ptr incoming:const ContractSet in N = null
     if (spells(source, token, "throwing")) {
-        const ref written = action_exits(source, run, issue, token) where [N -> N]
+        const ref written = contract_set(source, run, issue, token) where [N -> N]
         exits = written
+    }
+    if (spells(source, token, "from")) {
+        const ref required = contract_set(source, run, issue, token) where [N -> N]
+        incoming = required
     }
     expect("in", source, run, issue, token)
     val role <- name(source, run, issue, token)
@@ -372,8 +393,8 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
         input = input; pack = pack
         arrow <- make ByteSpan { first <- left; past <- right }
         output <- make ByteSpan { first <- output.first; past <- output.past }
-        capability <- make ByteSpan { first <- capability.first; past <- capability.past }
-        exits = exits
+        nested = nested; capability = capability
+        exits = exits; incoming = incoming
         owner_name <- make ByteSpan { first <- role.first; past <- role.past }
     }
     return contract
@@ -2950,7 +2971,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         external = header
     }
     ptr failure:const ThrowsClause in N = null
-    ptr exits:const ActionExits in N = null
+    ptr exits:const ContractSet in N = null
+    ptr incoming:const ContractSet in N = null
     val result <- make ByteSpan { first <- closing; past <- closing }
     if (candidate) {
         case inputs.first of {
@@ -2973,9 +2995,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             failure = clause
         } else {
             if (spells(source, token, "throwing")) {
-                const ref written = action_exits(source, run, issue, token) where [N -> N]
+                const ref written = contract_set(source, run, issue, token) where [N -> N]
                 exits = written
             }
+        }
+        if (spells(source, token, "from")) {
+            const ref required = contract_set(source, run, issue, token) where [N -> N]
+            incoming = required
         }
         binder_clause(RoutineClause:BinderSite, draft, source, run, issue, token)
     }
@@ -2994,7 +3020,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         past <- written.past
     }
     const ref routine = make Routine in N {
-        native = external; failure = failure; exits = exits
+        native = external; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
