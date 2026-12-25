@@ -268,13 +268,30 @@ func type_word(source:const SourceBytes in I, token:const Lexeme in L, after_in:
     return term_name(source, next)
 }
 
-proc named_type(source:const SourceBytes in I, run:ParseSession in P,
+# Recognize only a complete symbolic head. make(x) and make(-x)
+# remain ordinary calls when x is a value.
+func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "(")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (next.kind != (Symbolic:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "[") || (constructor && spells(source, next, "("))
+}
+
+proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val maybe_const <- spells(source, token, "const")
     val maybe_func <- spells(source, token, "func")
-    val head <- name(source, run, issue, token)
+    val symbolic <- symbolic_head(source, token, false)
+    if (!symbolic && !identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "identifier") }
+    val head <- family_name(false, source, run, issue, token)
     const ref current = make TypeUse in N {
+        operator_name <- symbolic
         type_name <- make ByteSpan { first <- head.first; past <- head.past }
         past <- head.past; readonly = null; arguments = null; owner_name = null; function = null
     }
@@ -290,10 +307,22 @@ proc named_type(source:const SourceBytes in I, run:ParseSession in P,
             input <- make ByteSpan { first <- input.first; past <- input.past }
             arrow <- make ByteSpan { first <- first; past <- past }
             output <- make ByteSpan { first <- output.first; past <- output.past }
+            exits = null
         }
         current.function = fn
         current.past <- output.past
-        return current
+        # On a routine result the next clause belongs to the routine.
+        if (!formal) return current
+        if (spells(source, token, "throwing")) {
+            const ref written = contract_set(source, run, issue, token) where [N -> N]
+            fn.exits = written
+            current.past <- written.first.past
+            case written.second of {
+                null -> {};
+                ref second:const ByteSpan in N -> { current.past <- second.past }
+            }
+        }
+        if (!spells(source, token, "in")) return current
     }
     # In "const in S" the type is const. In "const in" it is in.
     # Keep the possible separator until the following word settles its role.
@@ -499,7 +528,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
             const ref signature = action_contract(source, run, issue, token) where [N -> N]
             contract = signature
         } else {
-            const ref named = named_type(source, run, issue, token) where [N -> N]
+            const ref named = named_type(true, source, run, issue, token) where [N -> N]
             ty = named
         }
     }
@@ -688,7 +717,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         val past <- token.past
         advance(source, run, token)
         const ref result = make TypeUse in N {
-            type_name <- make ByteSpan { first <- first; past <- past }
+            operator_name <- false; type_name <- make ByteSpan { first <- first; past <- past }
             past <- past; arguments = null; readonly = null; owner_name = null; function = null
         }
         draft.result_type = result
@@ -712,7 +741,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
             scan(source, token.past, source.size, next)
             possible_clause <- spells(source, next, "forall")
-            val qualified <- type_word(source, next, false)
+            val qualified <- type_word(source, next, false) || symbolic_head(source, next, false)
             # In "val in S" the result type is named val. In "val in"
             # the type is named in, with an explicit result mode.
             if (spells(source, next, "in")) {
@@ -730,7 +759,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
                 advance(source, run, token)
             }
         }
-        const ref ty = named_type(source, run, issue, token) where [N -> N]
+        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
         # With no following owner or clause, "val forall[T]" can also
         # spell a result named val and a generic declaration.
         if (possible_clause && (spells(source, token, "{") || spells(source, token, ";")) && possible_binders(ty)) {
@@ -1032,7 +1061,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
         advance(source, run, token)
     }
     val region_head <- !acquire && spells(source, token, "region")
-    val ty <- name(source, run, issue, token)
+    val ty <- family_name(false, source, run, issue, token)
     const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
     if (acquire) { require("(", source, run, issue, token) }
@@ -1290,6 +1319,9 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
             label = null; placement = owner_name; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return placed
+    }
+    if (maybe_make && symbolic_head(source, token, true)) {
+        return construction(first, draft, source, run, issue, token)
     }
     if (maybe_make && identifier(source, token)) {
         const ref open = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
@@ -1649,7 +1681,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
         expect(":", source, run, issue, token)
-        const ref named = named_type(source, run, issue, token) where [N -> N]
+        const ref named = named_type(false, source, run, issue, token) where [N -> N]
         ty = named
     }
     ptr fields:Receipt in N = null
@@ -1835,7 +1867,7 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     expect("(", source, run, issue, token)
     val binding <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
-    const ref ty = named_type(source, run, issue, token) where [N -> N]
+    const ref ty = named_type(false, source, run, issue, token) where [N -> N]
     case ty.owner_name of {
         null -> {};
         ref role:const ByteSpan in N -> {
@@ -1902,7 +1934,7 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
         binding = span
         if (owned || kind == (PointerBinding:StatementKind)) {
             expect(":", source, run, issue, token)
-            const ref named = named_type(source, run, issue, token) where [N -> N]
+            const ref named = named_type(true, source, run, issue, token) where [N -> N]
             ty = named
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
@@ -2418,8 +2450,11 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     val enumeration <- spells(source, token, "enum")
     advance(source, run, token)
     if (handle) { expect("type", source, run, issue, token) }
-    val label <- name(source, run, issue, token)
+    val symbolic <- product && spells(source, token, "(")
+    if (!product && !identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "identifier") }
+    val label <- family_name(false, source, run, issue, token)
     const ref decl = make TypeDeclaration in N {
+        operator_name <- symbolic
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
@@ -2530,7 +2565,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     }
     if (view_member) {
         expect(":", source, run, issue, token)
-        const ref ty = named_type(source, run, issue, token) where [N -> N]
+        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
         member.view_type = ty
         member.past <- ty.past
         if (spells(source, token, "∀") || spells(source, token, "forall")) {
@@ -2735,6 +2770,7 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "proc") && !spells(source, next, "func")) return false
     scan(source, next.past, source.size, next)
+    if (symbolic_head(source, next, false)) return true
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, ".") || spells(source, next, "[")
@@ -2926,7 +2962,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         expect("symbol", source, run, issue, token)
         val symbol <- symbol_name(source, run, issue, token)
         expect(":", source, run, issue, token)
-        const ref target = named_type(source, run, issue, token) where [N -> N]
+        const ref target = named_type(false, source, run, issue, token) where [N -> N]
         binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
         require(";", source, run, issue, token)
         const ref declared = make RefSymbol in N {
@@ -2956,7 +2992,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     ptr receiver_type:const TypeUse in N = null
     if (dotted) {
-        const ref target = named_type(source, run, issue, token) where [N -> N]
+        const ref target = named_type(false, source, run, issue, token) where [N -> N]
         receiver_type = target
         expect(".", source, run, issue, token)
     }
@@ -2965,7 +3001,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         scan(source, token.past, source.size, next)
         if (identifier(source, next)) {
             advance(source, run, token)
-            const ref target = named_type(source, run, issue, token) where [N -> N]
+            const ref target = named_type(false, source, run, issue, token) where [N -> N]
             receiver_type = target
             expect(")", source, run, issue, token)
             expect(".", source, run, issue, token)

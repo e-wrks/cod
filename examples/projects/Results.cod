@@ -105,17 +105,28 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
             out.append(" ")
         }
     }
+    if (ty.operator_name) { out.append("(") }
     out.append(utf8_slice(text, ty.type_name.first, ty.type_name.past))
+    if (ty.operator_name) { out.append(")") }
     case ty.function of {
         null -> {};
         ref fn:const FunctionType in N -> {
             assert ty.type_name.past <= fn.input.first && fn.input.past <= fn.arrow.first
-            assert fn.arrow.past <= fn.output.first && fn.output.past == ty.past
+            assert fn.arrow.past <= fn.output.first && fn.output.past <= ty.past
             out.append("(")
             out.append(utf8_slice(text, fn.input.first, fn.input.past))
             out.append(")")
             out.append(utf8_slice(text, fn.arrow.first, fn.arrow.past))
             out.append(utf8_slice(text, fn.output.first, fn.output.past))
+            val last <- fn.output.past
+            case fn.exits of {
+                null -> {};
+                ref exits:const ContractSet in N -> { last <- contract_set(out, text, exits, last, ty.past) }
+            }
+            case ty.owner_name of {
+                null -> { assert last == ty.past };
+                ref role:const ByteSpan in N -> { assert last <= role.first }
+            }
         }
     }
     case ty.arguments of {

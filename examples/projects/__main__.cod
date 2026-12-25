@@ -380,6 +380,8 @@ frame_source()
 rule_source()
 fields_source()
 monad_source()
+installed_client("fields", "Mapping.cod", 2, 0, 2,
+    "forward -> T\n{\nreturn ((mapper<$>source)<&>finish)\n}\nreverse -> T\n{\nreturn (source<&>(mapper<$>next))\n}\n")
 installed_client(".", "examples/projects/types/RuleNames.cod", 1, 0, 1, "compose -> T\n{\nreturn ((on<|>off)⊞amount)\n}\n")
 operation_contracts(
     "export Monad cap M\nexport >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
