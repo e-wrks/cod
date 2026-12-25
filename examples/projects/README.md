@@ -460,8 +460,32 @@ mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
 See CoD v0.8.5 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
-This covers named callback inputs with simple named results. Callback
-literals, nonlocal control and contract checking are separate work.
+This covers named callback inputs with simple named results. Nonlocal
+control and contract checking are separate work.
+
+## Locate the callbacks and deferred work in Choice
+
+The [control observer](Returns.cod) reads the unchanged
+[Checkpoint](../../bundled/pcl/Checkpoint.cod) and [Choice](../../bundled/pcl/Choice.cod)
+children through their real dependencies. It lists return offsets for
+each routine, adding `+` for a value and `;` for the written terminator
+of a bare return. It also visits deferred blocks and inline arguments
+of statement calls.
+
+In `choice_of_three`, `c1(14992)14994=>14995{{14998-15054` identifies
+the second argument. Its empty parameter list occupies bytes
+[14992, 14994), the arrow begins at 14995 and the full block occupies
+[14998, 15054). The callback in `repeat_until_step` is argument zero.
+The three `d` entries give each deferred statement's start and block
+extent in source order. A single opening brace in this report denotes
+a group. Two denote a full scope.
+
+This slice retains explicit callback literals with zero or one name
+and the actual block. It recognizes a deferred block separately from
+a call to a routine named `defer`. Trailing callbacks, deferred
+invocations and execution remain separate. See CoD v0.8.5
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
 ## Read the routines that group expressions
 

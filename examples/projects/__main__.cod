@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, source_routines, missing_history, builder_contract }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_history, builder_contract }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -183,7 +183,17 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
-lexer_source("same 643+\ndigit 771+\nskip 1460+ 1731+ 1815+ 1898+\nquote_pair 2059+\nquoted 2781 3198\nscan 4183 4596 4794 4989 5180 5447 5671 6022\nspells 6349+ 6457+ 6480+\n")
+control_source("pcl/Checkpoint.cod", 2836, "attempt 877;\nlook_ahead 2119;\nsucceed\n")
+const ref choices = make StringBuilder()
+choices.append("sequence 1055; 1149;\nsequence_with_diagnostics\ncontinue_with 1996+\nresume_with_hints d2912{2918-3239 3433; 3528;\n")
+choices.append("resume_result 4847;\nretain_consumption\nend_of_input 5677\nlabel\nrefresh_label 6447;\nadd_failure_hints 7506;\naccept_hints\n")
+choices.append("observing 8916+ 9621+\nrecovery_cursor 9927+ 9962+\nremember_entry\nchoose 11231; 11419; d11959{11965-12165 12265; 12457; 12651; 13124;\n")
+choices.append("ordered_result\nordered_choice\nchoice_of_three c1(14992)14994=>14995{{14998-15054\noptional 15939+ 16058+ 16458+\n")
+choices.append("with_recovery d16887{16893-16929 17128; 18427\nrepeat_to_end 19463 19918; 20092 20511\n")
+choices.append("repeat_until_step c0(21073)21075=>21076{{21079-21243 21545+ 21642+ 21934+\nrepeat_until\n")
+const ref choice_text = make String(choices)
+control_source("pcl/Choice.cod", 22480, choice_text)
+control_source("compiler/Lexer.cod", 6494, "same 643+\ndigit 771+\nskip 1460+ 1731+ 1815+ 1898+\nquote_pair 2059+\nquoted 2781 3198\nscan 4183 4596 4794 4989 5180 5447 5671 6022\nspells 6349+ 6457+ 6480+\n")
 routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
 
 routines("pcl/DiagnosticStorage.cod",

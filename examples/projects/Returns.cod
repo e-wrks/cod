@@ -1,15 +1,66 @@
-"""List return sites in source order from a retained document."""
+"""List returns, deferred blocks and inline call arguments in source order from a retained document."""
 default {}
 
 using "cod/operators" { (+), (<=), (==) }
 using "compiler/Revision.cod" { Document, Revision }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CaseArm, Expression }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CaseArm, Expression, ExpressionKind, Argument, CallbackLiteral, BlockForm }
 using "pcl" ByteSpan
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" { UInt64, var @sout }
 
 proc position(first:UInt64) -> void { first.emitStr() }
+
+proc block_site(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
+    if (block.form == (FullScope:BlockForm)) { out.append("{{") }
+    else { assert block.form == (Group:BlockForm) out.append("{") }
+    position(block.first)
+    out.append("-")
+    position(block.past)
+}
+
+proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[owner D, const owner N] {
+    if (call.kind != (Call:ExpressionKind)) return;
+    ptr cursor:const Argument in N = call.arguments
+    val index <- 0:UInt64
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                case arg.value.literal of {
+                    null -> { assert arg.value.kind != (Callback:ExpressionKind) };
+                    ref literal:const CallbackLiteral in N -> {
+                        assert arg.value.kind == (Callback:ExpressionKind)
+                        assert literal.parameters.first == arg.value.first && literal.body.past == arg.value.past
+                        assert literal.arrow.past == literal.arrow.first + 2 && literal.arrow.past <= literal.body.first
+                        out.append(" c")
+                        position(index)
+                        out.append("(")
+                        position(literal.parameters.first)
+                        case literal.name of {
+                            null -> {};
+                            ref input:const ByteSpan in N -> {
+                                out.append(":")
+                                position(input.first)
+                                out.append("-")
+                                position(input.past)
+                            }
+                        }
+                        out.append(")")
+                        position(literal.parameters.past)
+                        out.append("=>")
+                        position(literal.arrow.first)
+                        block_site(out, literal.body)
+                        sites(out, literal.body)
+                    }
+                }
+                index <- index + 1
+                cursor = arg.next
+            }
+        }
+    }
+}
 
 proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
     ptr cursor:const Statement in N = block.body
@@ -23,14 +74,36 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                     out.append(" ")
                     position(stmt.first)
                     case stmt.value of {
-                        null -> { assert stmt.past == stmt.first + 6 };
+                        null -> {
+                            if (stmt.past != stmt.first + 6) {
+                                assert stmt.past == stmt.first + 7
+                                out.append(";")
+                            }
+                        };
                         ref expr:const Expression in N -> {
                             assert stmt.first + 6 <= expr.first && expr.past <= stmt.past
                             out.append("+")
                         }
                     }
                 }
-                case stmt.group of { null -> {}; ref body:const Block in N -> { sites(out, body) } }
+                if (stmt.kind == (ExpressionStatement:StatementKind)) {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref value:const Expression in N -> { arguments(out, value) }
+                    }
+                }
+                case stmt.group of {
+                    null -> { assert stmt.kind != (Deferred:StatementKind) };
+                    ref body:const Block in N -> {
+                        if (stmt.kind == (Deferred:StatementKind)) {
+                            assert stmt.first + 5 <= body.first && body.past <= stmt.past
+                            out.append(" d")
+                            position(stmt.first)
+                            block_site(out, body)
+                        }
+                        sites(out, body)
+                    }
+                }
                 case stmt.alternative of { null -> {}; ref body:const Block in N -> { sites(out, body) } }
                 arms(out, stmt)
                 cursor = stmt.next
@@ -76,12 +149,12 @@ proc describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
     }
 }
 
-export proc lexer_returns(doc:const Document in N, expected:const String in E) -> void ∀[const owner N, const owner E] {
+export proc control_sites(doc:const Document in N, size:UInt64, expected:const String in E) -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert rev.source.size == 6494
+            assert rev.source.size == size
             describe(out, rev)
         }
     }
