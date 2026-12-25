@@ -141,9 +141,13 @@ against local heads, selections and completed synonyms.
 [Locate.cod](types/Locate.cod) publishes `type` before selecting the
 family under that name. The following `using` and quoted path begin the
 selection. A consumer renames that contextual name to `locate`.
-The spelling `export data default {}` has two possible readings and
-currently gives a located limitation. Write `export data; default {}`
-for separate items or `data default {} export default` for the product.
+The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/issues/178) makes `export data default {}`
+a product declaration even after binding `SourceBytes as data`. Comments
+and line breaks preserve this reading. A semicolon in
+`export data; default {}` publishes the alias and starts a separate
+empty default group. [The consumer](types/Public.cod) selects the
+product and checks that the published alias still denotes `Bytes`.
+Exchanging the two publication names fails at each selector.
 
 [Direct.cod](types/Direct.cod) and [Indirect.cod](types/Indirect.cod)
 select `locate_source_position` directly and through both re-exports in
