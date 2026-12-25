@@ -889,7 +889,9 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) || write) && spells(source, token, ";")) {
+    val initializer <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
+        kind == (ViewBinding:StatementKind)
+    if ((initializer || write) && spells(source, token, ";")) {
         # The statement consumes the terminator after insertion.
         val first <- token.first
         val form <- MissingInitializer:ExpressionKind
