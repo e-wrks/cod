@@ -2,6 +2,9 @@
 
 [Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.3 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/libraries/Parser.md)
 
+See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
+ownership on failed reads, the measured dependency edit and command integration limits.
+
 ## Locate a span in the read revision
 
 Read the original bytes through the [bundled file API](Native.md#reading-compiler-source-files). Keep the bytes and line starts together for the lifetime of that revision. In ordinary CoD, record zero and the byte immediately after each LF. Reuse [pcl's locator](../bundled/pcl/SourceStorage.cod) with those bytes and that index for each finding. Preserve [one-based byte columns](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations). Splitting text into normalized lines first can move every later span.

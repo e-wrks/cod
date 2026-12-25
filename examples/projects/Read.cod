@@ -279,12 +279,16 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     compiler_routines(doc, 136, 0, 1, text)
 }
 
-# Check the original revision after reading the damage and its repair.
-export proc reader_source() -> void {
-    const ref failures = make StringBuilder()
+func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/Parser.cod:23:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:53:21: error\n          behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:56:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+}
+
+# Check the original revision after reading the damage and its repair.
+export proc reader_source() -> void {
+    const ref failures = make StringBuilder()
+    parser_findings(failures)
     const ref findings = make String(failures)
     own region before:SyntaxTree <- new_tree(32)
     own region damage:SyntaxTree <- new_tree(64)
@@ -329,13 +333,24 @@ export proc input_sources() -> void {
     damage.append("compiler/DamagedProject.cod:92:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     damage.append("compiler/DamagedProject.cod:96:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(damage)
+    const ref graph = make StringBuilder()
+    parser_findings(graph)
+    graph.append("compiler/Revision.cod:8:8: error\n  using \\\"./Parser.cod\\\" { new_unit, parse_unit, parse_source }\n  unexpected \"./Parser.cod\"\n  expected label \"usable module\"\n")
+    graph.append("compiler/Files.cod:11:8: error\n  using \\\"./Revision.cod\\\" { Document, read_module }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")
+    graph.append("compiler/Project.cod:9:8: error\n  using \\\"./Files.cod\\\" { read_bytes, file_present }\n  unexpected \"./Files.cod\"\n  expected label \"usable module\"\n")
+    graph.append("compiler/Project.cod:10:8: error\n  using \\\"./Revision.cod\\\" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")
+    const ref unavailable = make String(graph)
     own region broken:SyntaxTree <- new_tree(64)
     own region project:SyntaxTree <- new_tree(32)
+    own region changed:SyntaxTree <- new_tree(64)
+    own region repaired:SyntaxTree <- new_tree(32)
     own region input:SyntaxTree <- new_tree(32)
     own region files:SyntaxTree <- new_tree(64)
     try {
         observe("original-reader", "compiler/DamagedProject.cod", "bundled", false, findings, broken.root)
         observe("original-reader", "compiler/Project.cod", "bundled", true, "", project.root)
+        observe("damaged-reader", "compiler/Project.cod", "bundled", false, unavailable, changed.root)
+        observe("repaired-reader", "compiler/Project.cod", "bundled", true, "", repaired.root)
         observe("streams", "os/file/Input.cod", "bundled", true, "", input.root)
         observe("original-reader", "compiler/Files.cod", "bundled", true, "", files.root)
     } catch (failure:const IOException) { assert false }
@@ -360,6 +375,9 @@ export proc input_sources() -> void {
     const ref calls = make String(client)
     compiler_routines(files.root, 4, 1, 3, calls)
 
+    # The dependency failed. All three entry sources still have the original body.
+    project_body(repaired.root, false)
+    project_body(changed.root, false)
     project_body(project.root, false)
     project_body(broken.root, true)
 }
