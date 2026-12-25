@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Routine, Block, Transfer, Parameter, TypeUse, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Routine, Block, BlockForm, Transfer, Parameter, TypeUse, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
@@ -141,6 +141,15 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append("\n")
         }
     }
+    case routine.receiver of {
+        null -> {};
+        ref receiver:const TypeUse in N -> {
+            assert receiver.past <= routine.name.first
+            out.append("(")
+            target(out, text, receiver)
+            out.append(").")
+        }
+    }
     out.append(utf8_slice(text, routine.name.first, routine.name.past))
     ptr input:const Parameter in N = routine.parameters
     val more <- true
@@ -202,9 +211,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         returns(out, text, item.value)
         return
     }
-    if (item.kind == (Invocation:StatementKind)) {
-        assert item.value.kind == (Call:ExpressionKind)
-        out.append("call ")
+    if (item.kind == (ExpressionStatement:StatementKind)) {
+        if (item.value.kind == (Discard:ExpressionKind)) { out.append("discard ") }
+        else { assert item.value.kind == (Call:ExpressionKind) out.append("call ") }
     }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
     if (item.kind == (Branch:StatementKind)) { out.append("if ") }
@@ -268,8 +277,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
 
 func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    if (block.braced) {
-        out.append(utf8_slice(text, block.first, block.first + 1))
+    val width <- if (block.form == (FullScope:BlockForm)) { 2:UInt64 } else { 1:UInt64 }
+    if (block.form != (SingleReturn:BlockForm)) {
+        out.append(utf8_slice(text, block.first, block.first + width))
         out.append("\n")
     } else { out.append("single ") }
     ptr cursor:const Statement in N = block.body
@@ -284,8 +294,8 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
             }
         }
     }
-    if (block.braced) {
-        out.append(utf8_slice(text, block.past - 1, block.past))
+    if (block.form != (SingleReturn:BlockForm)) {
+        out.append(utf8_slice(text, block.past - width, block.past))
         out.append("\n")
     }
 }

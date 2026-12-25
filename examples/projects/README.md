@@ -210,6 +210,28 @@ and [standard ranks](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.
 The range is nonassociative at 1400. The augmented transfer retains its
 own marker and follows the same rank-100 boundary as `<-`.
 
+## Read the fixity table implementation
+
+[Preparation](prepare.sh) copies all 2,565 bytes of [Fixities.cod](../../bundled/pcl/Fixities.cod).
+It selects the real indexed source child. The [observer](Results.cod)
+walks all five routines after the parse session ends. The constructor
+places the table in G before its block of writes. It binds two references
+with `=` and writes the count with `<-`. In `unique_fixities` the explicit
+[full scope](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope)
+of the iteration contains the two local declarations. The assignment
+groups on the saved chain at rank 100, right associative. The final
+[`:void`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
+discards the entire parenthesized transfer. Changing the rank of an
+adjacent operator from 99 to 101 changes which operation is outermost
+in the [grouping client](../syntax/__main__.cod).
+
+The last routine keeps its receiver `const InfixTable in G` and its
+member name `infix_at`. Formation requires a local nominal head here.
+[Free.cod](types/Free.cod) cannot select that method as a free routine.
+Its finding covers the name at line 1, byte column 26. General
+[method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-method-families)
+and extensions remain pending.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
@@ -223,15 +245,17 @@ ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, bundled discovery
-beyond the separate operator catalog, module cycles, members, family extensions,
+beyond the separate operator catalog, module cycles, imported receivers, family extensions,
 overload checking, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
 One semicolon can end that return before an `else`. The alternative and
 [while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
 require braces. Bare returns remain unsupported in this slice.
-Construction covers named value writes and positional arguments on a
-simple type, with optional owner placement on the positional form.
+Construction covers named field writes and positional arguments on a
+simple type. Optional owner placement precedes a braced initializer or
+follows a positional one. Standalone expressions cover calls and explicit
+discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
