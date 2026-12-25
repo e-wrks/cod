@@ -54,6 +54,8 @@ inductive Actual where
   | callback (inputs : List Token) (body : List Command)
 
 inductive Command where
+  | receiveView (name callee : Token) (args : List Expr)
+  | returnView (site : Token) (items : List (Expr × Token))
   | install (symbol : Token) (source : Expr)
   | send (symbol method : Token) (input : Expr)
   | onExit (site : Token) (body : List Command)
@@ -114,6 +116,7 @@ inductive ParamType where
   | borrow (ty owner : Token) (writable : Bool)
 
 inductive ResultType where
+  | lexical (ty : Token) (roles : List Token)
   | pointer (ty owner : Token) (writable : Bool)
   | scalar (ty : Token)
   | borrow (ty owner : Token) (writable : Bool)
@@ -132,6 +135,7 @@ structure Function where
   requirement : Bool
 
 inductive Item where
+  | lexical (name : Token) (roles : List Token) (components : List Pattern)
   | writer (symbol ty : Token)
   | conformance (name parent : Token)
   | contract (name : Token)

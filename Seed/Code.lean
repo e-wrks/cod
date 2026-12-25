@@ -137,7 +137,20 @@ inductive Formal where
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
+/-- The bindings of these view components are fixed. Access applies to
+    the selected target, independently of that binding. -/
+structure Component where
+  name : String
+  layout : Layout
+  owner : String
+  writable : Bool
+
+structure LexicalRecord where
+  link : Link
+  components : List Component
+
 inductive Single where
+  | lexical (record : LexicalRecord)
   | pointer (layout : Layout) (owner : String) (writable : Bool)
   | region (roots : RecordShape)
   | bits (kind : ValueType)
@@ -208,6 +221,7 @@ inductive Demand where
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 inductive Fact where
+  | lexical (roles : List String) (record : LexicalRecord)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
@@ -216,6 +230,7 @@ inductive Fact where
   | family (heads : List Signature)
 
 inductive Operand where
+  | component (call index : Nat)
   | wordOwner (index : Nat)
   | capturedWordOwner (index : Nat)
   | capturedBits (index : Nat)
@@ -325,6 +340,7 @@ inductive TextPiece where
   deriving Inhabited
 
 inductive Step where
+  | returnView (fields : List Loan)
   | builder (id : Nat) (site : Site) (storage : Backing)
   | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
   | append (site : Site) (dest : Loan) (piece : TextPiece)

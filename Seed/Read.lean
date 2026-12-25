@@ -501,8 +501,15 @@ private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List
   if ← callbackAhead then return args ++ [← callback]
   return args
 
+private partial def deliveries (ops : Vocabulary) : Parser (List (Expr × Token)) :=
+  commaList "{" "}" do
+    let e ← expression ops
+    expect "->"
+    return (e, ← name)
+
 private partial def returned (ops : Vocabulary) (site : Token) : Parser Command := do
   if [";", "}"].contains (← peek).text then return .finish site
+  if (← peek).text == "{" then return .returnView site (← deliveries ops)
   if ← accept "null" then
     expect "in"
     return .returnNull site (← name)
@@ -537,6 +544,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   if ← accept "defer" then
     unless scope matches .ordinary | .group do throw (t.error "unsupported defer scope")
     return .onExit t (← block .observer)
+  if ← accept "view" then
+    checkDeclaration scope t
+    let n ← name
+    expect ":="
+    let fn ← name
+    return .receiveView n fn (← commaList "(" ")" (expression ops))
   if ← accept "own" then
     unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
     expect "region"
@@ -704,7 +717,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
 end
 
 private partial def delivers : Command → Bool
-  | .deliver .. | .returnRegion .. | .returnNull .. => true
+  | .deliver .. | .returnView .. | .returnRegion .. | .returnNull .. => true
   | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
   | _ => false
 
@@ -742,8 +755,11 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       expect "in"
       let owner ← name
       pure (some (if nullable then .pointer ty owner (!readonly) else .borrow ty owner (!readonly)))
-    else if (← accept "val") || ((← peek).isName && (← peek).text != "void") then
-      pure (some (.scalar (← name)))
+    else if (← peek).isName && (← peek).text != "void" then
+      let byValue ← accept "val"
+      let ty ← name
+      if !byValue && (← peek).text == "[" then pure (some (.lexical ty (← commaList "[" "]" name)))
+      else pure (some (.scalar ty))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
@@ -768,10 +784,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let mut results := []
   unless fields.isEmpty do
     expect "return"
-    results ← commaList "{" "}" do
-      let e ← expression ops
-      expect "->"
-      return (e, ← name)
+    results ← deliveries ops
     discard (accept ";")
   expect "}"
   if single.isSome && !body.head?.any delivers then
@@ -798,6 +811,11 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .function (← function ops .procedure true)
   if ← accept "func" then return .function (← function ops .function)
   if ← accept "proc" then return .function (← function ops .procedure)
+  if ← accept "view" then
+    let n ← name
+    let roles ← commaList "[" "]" (expect "owner" *> name)
+    let components ← commaList "{" "}" (expect "const" *> expect "ref" *> pointerPattern)
+    return .lexical n roles components
   if ← accept "region" then
     let n ← name
     let roots ← commaList "{" "}" do

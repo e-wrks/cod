@@ -15,6 +15,7 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
   return view.read x
 
 private inductive Binding where
+  | lexical (identity : Link) (components : List (String × Loan))
   | observer (source : Callback) (inputs : List HereInput)
   | outerBits (value : Value)
   | outerCallback (source : Callback) (inputs : List HereInput)
@@ -177,10 +178,17 @@ private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Bu
   let id ← fresh fun i => .embedded i base (.field offset)
   return ⟨.record shape, base.owner, base.writable, .temporary id⟩
 
+private def component? (env : Env) (base : Expr) (name : Token) : Build (Option Loan) := do
+  let .atom n := base | return none
+  let some (.lexical _ components) := env.lookup n.text | return none
+  let some l := components.lookup name.text | throw (name.error "unknown view component")
+  return some l
+
 private def container (env : Env) (e : Expr) : Build Loan := do
   match e with
   | .atom n => loan env n
   | .field parent label =>
+    if let some l ← component? env parent label then return l
     let base ← container env parent
     let f ← member base label
     match f.kind with
@@ -204,6 +212,7 @@ private def directLoan (env : Env) (e : Expr) (expected : Layout) : Build Loan :
   match e with
   | .atom n => loan env n
   | .field base name =>
+    if let some l ← component? env base name then return l
     let ref ← edge (← container env base) name
     if ref.nullable || expected.target? != some ref.target then
       throw (name.error "expected a matching required reference")
@@ -935,6 +944,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
+    | .receiveView n callee args =>
+      let sig ← signature view env callee args.length
+      let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
+      let (id, owners) ← invoke view env (fun e k => value view env e (some k)) callee sig args
+      let fields ← shape.components.zipIdx.mapM fun (part, i) => do
+        let some owner := owners.lookup part.owner | throw (callee.error "unbound component owner")
+        return (part.name, Loan.mk part.layout owner part.writable (.component id i))
+      env ← bind env n (.lexical shape.link fields)
     | .receiveRef n base name args =>
       let (sig, actuals) ← match base with
         | some receiver => do pure (← method view env receiver name, .atom receiver :: args)
@@ -973,6 +990,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let src ← linkSource view env rhs dest.target dest.owner true dest.writable
       emit (.setPointer dest src)
     | .rebind (.field base label) rhs =>
+      if (← component? env base label).isSome then throw (label.error "fixed view binding")
       let l ← container env base
       linkField view env l label (← member l label) rhs false
     | .rebind dest _ => throw ((exprSite dest).error "unsupported binding destination")
@@ -983,8 +1001,27 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
       if owner.text != role then throw (owner.error "wrong null owner")
       emit (.deliverPointer none)
+    | .returnView site items =>
+      let some (.lexical shape) := result | throw (site.error "expected a view result")
+      -- Prepare each selection in source order. Publish only the complete
+      -- record, with its fixed bindings arranged by declared label.
+      let mut saved := []
+      for (e, label) in items do
+        let some part := shape.components.find? (·.name == label.text)
+          | throw (label.error "unknown view component")
+        if (saved.lookup label.text).isSome then throw (label.error "duplicate view component")
+        let l ← reference view env (fun e k => value view env e (some k)) e part.layout
+        unless l.layout.sameType part.layout && l.owner == .parameter part.owner &&
+            (!part.writable || l.writable) do
+          throw ((exprSite e).error "wrong view target, owner or access")
+        saved := (label.text, { l with writable := part.writable }) :: saved
+      let fields ← shape.components.mapM fun part => do
+        let some l := saved.lookup part.name | throw (site.error s!"missing view component '{part.name}'")
+        return l
+      emit (.returnView fields)
     | .deliver site e =>
       match result with
+      | some (.lexical _) => throw (site.error "seed needs a labelled view return")
       | some (.region _) => throw (site.error "seed expects direct region construction")
       | some (.bits kind) => emit (.deliver (← value view env e (some kind)))
       | some (.pointer layout binder writable) =>

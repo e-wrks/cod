@@ -4,6 +4,7 @@ import Seed.Runtime
 namespace Seed.Emit
 
 private def operand : Operand → String
+  | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedWordOwner i => s!"self->slots[{i}].word.relative"
   | .capturedBits i => s!"self->values[{i}]"
@@ -104,6 +105,7 @@ private def resultType (sig : Signature) : Option String :=
   | some (.bits k) => some (cType k)
   | some (.borrow ..) | some (.pointer ..) => some "Ref"
   | some (.region ..) => some "Frame"
+  | some (.lexical ..) => some s!"result{sig.link.index}"
   | none => if sig.fields.isEmpty then none else some s!"result{sig.link.index}"
 
 private def sumType (shape : SumShape) : String :=
@@ -186,6 +188,9 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let w := scalar width
         failure pending s!"{w} != 32 && {w} != 64" site "unsupported region pointer width" ++
         s!"Frame v{i} = \{.wide = {w} == 64};\nattach(&frame, &v{i});\n"
+      | .returnView fields =>
+        let slots := fields.zipIdx.map fun (l, j) => s!"out->f{j} = {operand l.operand};\n"
+        String.join slots ++ "return finish(&frame, EXIT_SUCCESS);\n"
       | .returnRegion i roots =>
         s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
         s!".root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
@@ -336,7 +341,9 @@ private def header (sig : Signature) : String :=
   s!"static inline int call{n}({args})"
 
 private def prototype (sig : Signature) : String :=
-  let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
+  let fields := match sig.single with
+    | some (.lexical shape) => shape.components.zipIdx.map fun (_, i) => s!"Ref f{i}; "
+    | _ => sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
   let adapter := if sig.kind == .function && sig.pieceType.isSome then
