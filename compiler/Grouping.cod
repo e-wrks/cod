@@ -4,9 +4,9 @@ default {}
 using "cod/operators" { (-), (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Vocabulary.cod" Ranks
-using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral }
 
-export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause }
+export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause, ptr trailing:const CallbackLiteral }
 
 # Visit the written sites on next. Only pending prefixes and infixes
 # use below. A pending infix also retains its completed left operand.
@@ -179,7 +179,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
         ref head:const Expression in N -> {
             const ref node = make Expression in N {
                 kind <- step.kind; first <- head.first; past <- step.past
-                label = suffix.label; placement = null; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; literal = null
+                label = suffix.label; placement = null; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; literal = suffix.trailing
             }
             chain.value = node
         }

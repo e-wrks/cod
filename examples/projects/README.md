@@ -498,10 +498,20 @@ The three `d` entries give each deferred statement's start and block
 extent in source order. A single opening brace in this report denotes
 a group. Two denote a full scope.
 
-This slice retains explicit callback literals with zero or one name
-and the actual block. It recognizes a deferred block separately from
-a call to a routine named `defer`. Trailing callbacks, deferred
-invocations and execution remain separate. See CoD v0.8.5
+[Suffix.cod](types/Suffix.cod) uses the same Choice operations. The
+observer follows both `:void` operands to their calls. It finds the
+trailing full scope of `continue_with` at [489, 607) and the trailing
+group of `optional` at [525, 595). Each block ends before the discard.
+A trailing block has no written parameter list or arrow. The reader
+attaches it to the call after any labeled clause. Empty and named
+receipts still start separate statements.
+
+This slice retains inline literals with zero or one name and trailing
+blocks without a written head. It recognizes a deferred block separately
+from a call to a routine named `defer`. Explicit trailing parameter
+lists, deferred invocations and execution remain separate. See CoD
+v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
+and
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
@@ -561,7 +571,7 @@ inside both delimiters. The branch and frozen message follow the scope.
 The tree also distinguishes the fixed `const val` binding in
 `line_bytes_after` from a mutable `val`.
 
-The reader still diagnoses trailing suppliers, double-brace receipts
+The reader still diagnoses double-brace receipts
 and unsupported runs of opening braces. See CoD v0.8.5
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
