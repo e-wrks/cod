@@ -80,14 +80,24 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   next.set (n + 1)
   return ⟨n⟩
 
-private def recordLayout (types : Bindings) (id : Link) (name : Token)
-    (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
+private def placeFields (id : Link) (name : Token)
+    (fields : List (Token × FieldKind)) : Except String RecordShape := do
   unique (fields.map Prod.fst)
   if fields.isEmpty then throw (name.error "empty record is unsupported")
   let align := fun (n a : Nat) => (n + a - 1) / a * a
   let mut offset := Measure.fixed 0
   let mut alignment := Measure.fixed 1
   let mut placed := []
+  for (label, kind) in fields do
+    offset := offset.zip kind.alignment align
+    alignment := alignment.zip kind.alignment max
+    placed := Field.mk label.text kind offset :: placed
+    offset := offset.zip kind.width (· + ·)
+  return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
+
+private def recordLayout (types : Bindings) (id : Link) (name : Token)
+    (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
+  let mut kinds := []
   for (label, mode, ty) in fields do
     let kind ← match mode with
       | .bits => do
@@ -108,11 +118,8 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           | .record target => pure (.edge target.target nullable writable none)
           | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
           | _ => throw (ty.error "expected a stored target")
-    offset := offset.zip kind.alignment align
-    alignment := alignment.zip kind.alignment max
-    placed := Field.mk label.text kind offset :: placed
-    offset := offset.zip kind.width (· + ·)
-  return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
+    kinds := (label, kind) :: kinds
+  placeFields id name kinds.reverse
 
 private def typeParameters (next : ST.Ref σ Nat) (names : List Token) :
     Build σ (List (String × Link)) :=
@@ -211,6 +218,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut synonyms := []
   let mut applications := []
   let mut arrays := []
+  let mut schemas := []
   let mut records := []
   let mut builders := []
   let mut conformances := []
@@ -279,17 +287,17 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         records := (name, fields, d.item matches .region ..) :: records
         continue
       | .schema name parameters fields =>
-        if (types.lookup name.text).isSome then throw (name.error "duplicate type")
-        ofExcept (unique (name :: parameters))
-        let params ← typeParameters next parameters
-        -- Edges have a known representation at both owner widths even when
-        -- the target is an opaque parameter of the enclosing declaration.
-        for (_, mode, t) in fields do
-          unless (mode matches .edge ..) && (params.lookup t.text).isSome do
-            throw (t.error "seed requires reference fields targeting type parameters")
-        let row ← ofExcept (recordLayout (withParameters [] params) (← fresh next) name fields)
-        let shape := { row with arguments := params.map Prod.snd }
-        types := (name.text, .schema shape) :: types
+        let names := parameters.map Prod.fst
+        ofExcept (unique (name :: names))
+        let params ← typeParameters next names
+        let mut defaults := []
+        for (_, prior) in parameters do
+          if let some t := prior then
+            let some key := (params.take defaults.length).lookup t.text
+              | throw (t.error "expected an earlier type parameter")
+            defaults := some key :: defaults
+          else defaults := none :: defaults
+        schemas := (name, ← fresh next, params, defaults.reverse, fields) :: schemas
         if d.published then publish := name :: publish
         continue
       | .synonym name target args =>
@@ -302,6 +310,32 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
     types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
+
+  -- An edge needs only the target head and arguments, even for a recursive
+  -- link. No target layout is needed to place it at either width.
+  let mut schemaHeads := types.filterMap fun (key, fact) => match fact with
+    | .schema shape defaults => some (key, (shape.link, shape.arguments, defaults))
+    | _ => none
+  for (name, id, params, defaults, _) in schemas do
+    if (types.lookup name.text).isSome || (schemaHeads.lookup name.text).isSome then
+      throw (name.error "duplicate type")
+    schemaHeads := (name.text, id, params.map Prod.snd, defaults) :: schemaHeads
+  for (name, id, params, defaults, fields) in schemas do
+    let parameter := fun (arg : Token) => do
+      let some key := params.lookup arg.text | throw (arg.error "expected a type parameter")
+      pure key
+    let mut kinds := []
+    for (label, mode, ty, args) in fields do
+      let .edge nullable writable := mode | throw (ty.error "expected a reference field")
+      let target ← if args.isEmpty then pure (Target.mk (← parameter ty) []) else do
+        if (params.lookup ty.text).isSome then throw (ty.error "cannot apply a type parameter")
+        let some (head, keys, ds) := schemaHeads.lookup ty.text | throw (ty.error "expected a generic record")
+        let actuals ← ofExcept (completeArguments ty keys ds (← args.mapM parameter))
+        pure (Target.mk head actuals)
+      kinds := (label, FieldKind.edge target nullable writable none) :: kinds
+    let row ← ofExcept (placeFields id name kinds.reverse)
+    let shape := { row with arguments := params.map Prod.snd }
+    types := (name.text, .schema shape defaults) :: types
 
   -- The admitted inline rows contain only scalar fields. Form those records
   -- before their arrays, then the records that can hold links to the arrays.
@@ -499,7 +533,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
-  | .schema a, .schema b => a.link == b.link
+  | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a == b
   | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link

@@ -924,7 +924,13 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse
-    let parameters ← typeArguments
+    let parameters ← if (← peek).text == "[" then do
+        let params ← commaList "[" "]" do
+          let param ← name
+          return (param, ← if ← accept "=" then pure (some (← name)) else pure none)
+        if params.isEmpty then throw (n.error "expected a type parameter")
+        pure params
+      else pure []
     let parent ← if ← accept "<:" then pure (some (← name)) else pure none
     if let some contract := parent then
       unless parameters.isEmpty do throw (n.error "unsupported generic conformance")
@@ -942,9 +948,12 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
           if reference && !readonly then throw (label.error "seed expects a readonly reference target")
           pure (FieldMode.edge pointer (!readonly))
         else pure FieldMode.bits
-      return (label, mode, ← name)
+      let ty ← name
+      let args ← typeArguments
+      if parameters.isEmpty && !args.isEmpty then throw (ty.error "unsupported applied field")
+      return (label, mode, ty, args)
     if !parameters.isEmpty then return .schema n parameters fields
-    return .record n parent fields
+    return .record n parent (fields.map fun (label, mode, ty, _) => (label, mode, ty))
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
 

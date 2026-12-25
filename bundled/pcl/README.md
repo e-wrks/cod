@@ -36,6 +36,7 @@ client locates both ends of a diagnostic span.
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
 | `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
 | `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../examples/groups/README.md) replaces a leaf with its parent through the same slot. |
+| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../examples/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -66,7 +67,7 @@ private. The entry selects the operations through ByteStream.
 [Expressions.cod](Expressions.cod) re-exports the three definitions from
 [ExpressionOperators.cod](ExpressionOperators.cod). Moving them to that
 child changes their unreleased [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
-The entry selects the same declarations directly from the new child.
+The entry selects those same declarations through Expressions.
 
 [ExpressionSlots.cod](ExpressionSlots.cod) holds the single definition of
 `ResultSlot[T]`. Its move from [Expressions.cod](Expressions.cod) also
@@ -85,12 +86,11 @@ their callers.
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types.
-- **Expressions.** Exercise the [expression algorithms](Expressions.cod)
-  with typed grammar callbacks, including the four re-exports. Cover
-  grouping, argument lists, expression boundaries, infix and line parsing,
-  `ExpressionStep` and `ExpressionDrafts[T, D]` with both default and distinct
-  draft types.
-  Check their diagnostics through the shared renderer.
+- **Expressions.** All [expression algorithms](Expressions.cod) translate.
+  Exercise `expression_phrase`, `expression_line` and `expression_line_sites`
+  with `ExpressionStep`, `open_call`, `missing_argument`, `build_terms` and
+  `build_arguments`. Check `ExpressionDrafts[T,D]` with default and distinct
+  draft types and render the diagnostics.
 
 ## Unicode data
 

@@ -1,0 +1,105 @@
+"""Keep the expression and its argument spine in the result owner."""
+default {}
+
+using "cod/operators" { (==), (-) }
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" { ResultSlot, OperatorSpan, SourceBytes }
+
+enum Kind:UInt8 { Name, Group, Binary, Call, Argument }
+
+export data Node {
+    kind:Kind, first:UInt64, past:UInt64, name_past:UInt64,
+    ptr left:const Node, ptr right:const Node,
+}
+
+export data Arguments { ptr last:const Node }
+export data Root { ptr tree:const Node }
+export region SyntaxTree { ref root:Root }
+
+export func new_tree(width:UInt64) -> own region :SyntaxTree {
+    return make region(width -> ptr_bits) {
+        root = make Root { tree = null }
+    }
+}
+
+export proc name(first:UInt64, past:UInt64, output:ResultSlot[Node] in N) -> void ∀[owner N] {
+    const ref leaf = make Node in N {
+        kind <- Name:Kind; first <- first; past <- past; name_past <- past
+        left = null; right = null
+    }
+    output.node = leaf
+}
+
+export proc group(child:const Node in N, first:UInt64, past:UInt64, output:ResultSlot[Node] in N)
+    -> void ∀[owner N] {
+    const ref parent = make Node in N {
+        kind <- Group:Kind; first <- first; past <- past; name_past <- first
+        left = child; right = null
+    }
+    output.node = parent
+}
+
+export proc binary(left:const Node in N, right:const Node in N, op:const OperatorSpan in P,
+    output:ResultSlot[Node] in N) -> void ∀[owner N, const owner P] {
+    const ref parent = make Node in N {
+        kind <- Binary:Kind; first <- op.first; past <- op.past; name_past <- op.first
+        left = left; right = right
+    }
+    output.node = parent
+}
+
+export proc append(list:Arguments in N, arg:const Node in N) -> void ∀[owner N] {
+    const ref link = make Node in N {
+        kind <- Argument:Kind; first <- arg.first; past <- arg.past; name_past <- arg.name_past
+        left = list.last; right = arg
+    }
+    list.last = link
+}
+
+export proc call(list:const Arguments in N, first:UInt64, name_past:UInt64, past:UInt64,
+    output:ResultSlot[Node] in N) -> void ∀[owner N] {
+    const ref result = make Node in N {
+        kind <- Call:Kind; first <- first; past <- past; name_past <- name_past
+        left = list.last; right = null
+    }
+    output.node = result
+}
+
+# Print infix nodes in prefix order so tree shape is observable after the run.
+export func show(node:const Node in N, source:const SourceBytes in S, out:StringBuilder in O)
+    -> void ∀[const owner N, const owner S, owner O] {
+    if (node.kind == (Name:Kind)) {
+        assert try_append_utf8_span(out, source, node.first, node.past)
+        return
+    }
+    if (node.kind == (Group:Kind)) {
+        assert source[node.first] == 40 && source[node.past - 1] == 41
+        out.append("[")
+    }
+    if (node.kind == (Call:Kind)) {
+        assert source[node.name_past] == 40 && source[node.past - 1] == 41
+        assert try_append_utf8_span(out, source, node.first, node.name_past)
+        out.append("(")
+    }
+    if (node.kind == (Binary:Kind)) {
+        assert try_append_utf8_span(out, source, node.first, node.past)
+        out.append("(")
+    }
+    case node.left of {
+        null -> {};
+        ref left:const Node in N -> {
+            show(left, source, out)
+            if (node.kind == (Argument:Kind)) { out.append(",") }
+        }
+    }
+    case node.right of {
+        null -> {};
+        ref right:const Node in N -> {
+            if (node.kind == (Binary:Kind)) { out.append(",") }
+            show(right, source, out)
+        }
+    }
+    if (node.kind == (Group:Kind)) { out.append("]") }
+    if (node.kind == (Call:Kind) || node.kind == (Binary:Kind)) { out.append(")") }
+}

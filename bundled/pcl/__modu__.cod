@@ -9,8 +9,10 @@ using "./Choice.cod" {
 }
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind, render_diagnostic }
-using "./ExpressionSlots.cod" ResultSlot
-using "./ExpressionOperators.cod" { OperatorSpan, classify_operator, expression_exit }
+using "./Expressions.cod" {
+    ResultSlot, OperatorSpan, classify_operator, expression_exit, expression_end, expression_arguments,
+    parenthesized_expression, infix_expression, infix_expression_line, infix_phrase,
+}
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
@@ -49,6 +51,12 @@ export ResultSlot
 export OperatorSpan
 export classify_operator
 export expression_exit
+export expression_end
+export expression_arguments
+export parenthesized_expression
+export infix_expression
+export infix_expression_line
+export infix_phrase
 export Associativity
 export Fixity
 export Fixities
