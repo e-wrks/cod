@@ -1,0 +1,6 @@
+using "./Message.cod" message
+symbol from "std:io" @print
+
+{ val outer <-, val inner <- } := message()
+behave @print(outer)
+behave @print(inner)

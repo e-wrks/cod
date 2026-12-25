@@ -65,7 +65,10 @@ publish the remaining contracts. Keep direct child selections available to
 their callers.
 
 - **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
-- **Run and results.** Exercise `during`,
+- **Run and results.** Account for callback requirements at invocation
+  and through forwarding when `during` supplies a binding inside the callee.
+  The [writer client](../../examples/output/README.md) currently supplies
+  it at the call site. Exercise `during`,
   `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)

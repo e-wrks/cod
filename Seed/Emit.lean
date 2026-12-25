@@ -108,6 +108,11 @@ private def callback : Callback → String
   | .parameter i => s!"p{i}"
   | .captured i => s!"self->callbacks[{i}]"
 
+/-- A function can relay the current supplies to a caller's synchronous body.
+    Selection still forbids the function itself from using a writer. -/
+private def carriesBindings (sig : Signature) : Bool :=
+  sig.kind == .procedure || sig.params.any (· matches .observer _)
+
 private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument) : String :=
   let n := sig.link.index
   let params := args.map fun
@@ -126,6 +131,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     | .slot _ target => s!"&{slot target}"
     | .predicate f => predicate f
     | .loan l => operand l.operand
+  let params := if carriesBindings sig then "active" :: params else params
   let (decl, actuals) := match resultType sig with
     | none => ("", params)
     -- GCC may lose the result/status relationship through a cleanup loop.
@@ -257,7 +263,24 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes pending) ++ "}" ++
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no pending) ++ "}") ++ "\n"
-      | .scope body => "{\n" ++ indent (steps body pending) ++ "}\n"
+      | .scope body =>
+        let code := steps body pending
+        if body.any (· matches .install ..) then
+          -- A nested scope works on its own binding values. Even a jump
+          -- to the enclosing drain sees the enclosing scope's bindings.
+          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n" ++
+          indent (indent code) ++ "    }\n}\n"
+        else "{\n" ++ indent code ++ "}\n"
+      | .install writer loan targets =>
+        let dest := s!"active.s{writer.link.index}"
+        let methods := targets.map fun (required, target) =>
+          let entry := if target.kind == .function then "adapt" else "call"
+          s!"{dest}.m{required.index} = {entry}{target.link.index};\n"
+        s!"{dest}.receiver = {operand loan.operand};\n" ++ String.join methods
+      | .write writer method input =>
+        let dest := s!"active.s{writer.link.index}"
+        let args := s!"active, {dest}.receiver, {operand input.operand}"
+        s!"if ({dest}.m{method.link.index}({args})) {failed pending}\n"
       | .range i lo hi body =>
         s!"for (uint64_t v{i} = {scalar lo}, stop{i} = {scalar hi}; v{i} < stop{i}; ++v{i}) \{\n" ++
           indent (steps body pending) ++ "}\n"
@@ -265,7 +288,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
       | .observe cb inputs =>
         let f := callback cb
-        s!"if ({f}.call(&{f}, {references inputs})) {failed pending}\n"
+        s!"if ({f}.call(&{f}, {references inputs}, active)) {failed pending}\n"
       | .invoke i sig args => invoke pending i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
@@ -280,6 +303,7 @@ private def header (sig : Signature) : String :=
     | .borrow .. => s!"Ref p{i}"
     | .predicate input => s!"int (*p{i})({cType input}, bool *)"
   let n := sig.link.index
+  let params := if carriesBindings sig then "Bindings active" :: params else params
   let params := match resultType sig with
     | some ty => params ++ [s!"{ty} *out"]
     | none => params
@@ -290,7 +314,11 @@ private def prototype (sig : Signature) : String :=
   let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
-  decl ++ header sig ++ ";\n"
+  let adapter := if sig.kind == .function && sig.pieceType.isSome then
+      s!"static inline int adapt{sig.link.index}(Bindings b, Ref dest, Ref piece) \{\n" ++
+      s!"    (void)b;\n    return call{sig.link.index}(dest, piece);\n" ++ "}\n"
+    else ""
+  decl ++ header sig ++ ";\n" ++ adapter
 
 private def definition (fn : Definition) : String :=
   let result := if fn.outputs.isEmpty then "" else
@@ -298,8 +326,8 @@ private def definition (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (_, j) => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
-    s!"static int observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs;\n" ++ indent (String.join params ++ steps body.steps) ++
+    s!"static int observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, Bindings active) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
     "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
   let run := match fn.drain with
@@ -310,14 +338,25 @@ private def definition (fn : Definition) : String :=
       "    bool registered = false;\n    int status = EXIT_SUCCESS;\n" ++
       indent (steps fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
       indent (indent (steps drain)) ++ "    }\n    return finish(&frame, status);\n"
+  let context := if carriesBindings fn.signature then "    (void)active;\n"
+    -- With no incoming here parameter a function can only supply its own
+    -- function-authored callbacks. None has procedural permissions.
+    else if !fn.observers.isEmpty then "    Bindings active = {0};\n" else ""
   String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
-  String.join params ++ run ++ "}\n\n"
+  context ++ String.join params ++ run ++ "}\n\n"
+
+private def bindingType (writers : List Writer) : String :=
+  let fields := writers.map fun writer =>
+    let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
+    "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
+  "typedef struct Bindings Bindings;\ntypedef int (*Write)(Bindings, Ref, Ref);\n" ++
+  "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def observerTypes := r#"
 typedef union { uint64_t *word; bool *boolean; } Slot;
 typedef struct Observer Observer;
 struct Observer {
-    int (*call)(const Observer *, const Ref *);
+    int (*call)(const Observer *, const Ref *, Bindings);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
@@ -325,10 +364,10 @@ struct Observer {
 "#
 
 def program (p : Program) : String :=
-  runtime ++ observerTypes ++
+  runtime ++ bindingType p.writers ++ observerTypes ++
   String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
-  "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++
+  "int main(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++
   "    return finish(&frame, fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);\n}\n"
 
 end Seed.Emit

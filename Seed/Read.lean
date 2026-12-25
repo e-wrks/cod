@@ -183,6 +183,11 @@ private def vocabulary : Parser Vocabulary := do
     ops := (op.text, Infix.mk family n) :: ops
   return ops
 
+private def symbolName : Parser Token := do
+  let site ← peek
+  expect "@"
+  return { site with text := "@" ++ (← name).text }
+
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
 private def header : Parser (List Selection) := do
   let mut uses := []
@@ -192,10 +197,21 @@ private def header : Parser (List Selection) := do
     expect "{"
     expect "}"
     discard (accept ";")
-  while ["using", "import"].contains (← peek).text do
-    let importing := (← pop).text == "import"
+  while ["using", "import", "symbol"].contains (← peek).text do
+    let cursor ← get
+    -- The entry command reader handles the builtin printing selection.
+    if (← peek).text == "symbol" &&
+        cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"") then break
+    let verb ← pop
+    let importing := verb.text == "import"
+    if verb.text == "symbol" then expect "from"
     let p ← path
+    if verb.text == "symbol" then
+      uses := ⟨p, false, [{ name := ← symbolName }]⟩ :: uses
+      discard (accept ";")
+      continue
     let item : Parser Selector := do
+      if ← accept "var" then return { name := ← symbolName }
       let t ← if p.text == "cod/operators" then operatorName else name
       if p.text != "std:text-storage" && (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support selection aliases")
@@ -463,6 +479,24 @@ private def returned (ops : Vocabulary) (site : Token) : Parser Command := do
 private def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
+  if ← accept "effect" then
+    let symbol ← symbolName
+    expect "="
+    return .install symbol (← expression ops)
+  let next := (← get).tokens[(← get).next + 1]?
+  if t.text == "(" && next.any (·.text == "@") then
+    expect "("
+    let symbol ← symbolName
+    expect ")"
+    expect "."
+    let method ← name
+    expect "("
+    let piece ← expression ops
+    expect ")"
+    return .send symbol method piece
+  if t.text == "{" && next.any (·.text == "{") then
+    let [cmd@(.scope _)] ← block scope | throw (t.error "expected an explicit full scope")
+    return cmd
   if t.text == "{" then
     let bindings ← commaList "{" "}" (binding scope)
     expect ":="
@@ -629,7 +663,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     let cmd ← statement ops (block ops) scope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
-      let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind ..
+      let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then iterationStatement cmd else simple || borrowed) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
@@ -705,6 +739,20 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
   return ⟨kind, fn, params, receiver.map (·.1), owners, fields, single, body.reverse, results, false⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
+  if published && (← accept "var") then return .publication (← symbolName)
+  if ← accept "ref" then
+    expect "symbol"
+    let symbol ← symbolName
+    expect ":"
+    let ty ← name
+    expect "in"
+    let owner ← name
+    expect "∀"
+    expect "["
+    expect "owner"
+    expect owner.text
+    expect "]"
+    return .writer symbol ty
   if ← accept "func" then return .function (← function ops .function)
   if ← accept "proc" then return .function (← function ops .procedure)
   if ← accept "region" then

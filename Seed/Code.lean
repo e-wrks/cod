@@ -147,8 +147,37 @@ structure Signature where
   single : Option Single
   /-- Allocating owner binders and the arguments that supply their backing. -/
   allocators : List (String × Nat)
+  /-- Visible inventory at a selected call, including unchosen heads. -/
+  family : List Link := []
+
+abbrev Members := List (String × Signature)
+
+def Signature.pieceType (sig : Signature) : Option Layout := do
+  let [.borrow _ dest true, .borrow ty source false] := sig.params | none
+  guard (dest != source && sig.allocators == [(dest, 0)])
+  guard (sig.single.isNone && sig.fields.isEmpty)
+  return ty
+
+def Signature.witness (required : Signature) (name : String) (members : Members) : Option Signature := do
+  let input ← required.pieceType
+  let (_, head) ← members.find? (fun (label, head) => label == name &&
+    (required.kind == .procedure || head.kind == .function) &&
+    head.pieceType.any (·.sameType input))
+  return head
+
+structure Writer where
+  link : Link
+  name : String
+  contract : Link
+  methods : Members
+
+/-- Facts recorded at each use, separate from the installed runtime loan. -/
+inductive Demand where
+  | read (site : Token) (writer : Writer)
+  | call (site : Token) (family supplied : List Link)
 
 inductive Fact where
+  | writer (symbol : Writer)
   | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
   | utf8Slice | appendSpan
@@ -268,6 +297,8 @@ inductive Step where
   | appendSpan (id : Nat) (site : Site) (out bytes : Loan) (first past : Value)
   | chooseText (id : Nat) (test : Value) (yes no : Array Step) (left right : Loan)
   | enumCase (id : Nat) (subject : Value) (kind : ValueType) (arms : List (Nat × Array Step × Value))
+  | install (writer : Writer) (loan : Loan) (targets : List (Link × Signature))
+  | write (writer : Writer) (method : Signature) (input : Loan)
   | registerDrain
   | deliverPointer (source : Option StoredRef)
   | scope (body : Array Step)
@@ -318,6 +349,7 @@ structure HereBody where
 
 structure Definition where
   signature : Signature
+  demands : List Demand
   steps : Array Step
   outputs : List Value
   observers : Array HereBody
@@ -325,6 +357,7 @@ structure Definition where
   drain : Option (Array Step)
 
 structure Program where
+  writers : List Writer
   sums : List SumShape
   definitions : List Definition
   entry : Array Step

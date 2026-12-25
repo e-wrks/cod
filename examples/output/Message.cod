@@ -1,0 +1,37 @@
+"""Collect a field independently, then include it in the enclosing message."""
+default {}
+
+using "cod/operators" { (==) }
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" emit
+using "./Field.cod" detail
+using "std:text-storage" { utf8_byte, utf8_size }
+symbol from "./Field.cod" @sout
+
+proc compose(field:StringBuilder in F) -> void ∀[owner F] {
+    emit("name: ");
+    {{
+        effect @sout = field
+        detail("界")
+    }};
+    emit(field)
+    emit("\n")
+}
+
+export proc message() -> { outer:UInt64, inner:UInt64 } {
+    const ref result = make StringBuilder()
+    const ref field = make StringBuilder()
+    {{
+        effect @sout = result
+        compose(field)
+    }}
+    const ref line = make String(result)
+    const ref value = make String(field)
+    for (i in 0:UInt64 .. utf8_size(line)) {
+        assert utf8_byte(line, i) == utf8_byte("name: 界!!!\n", i)
+    }
+    for (i in 0:UInt64 .. utf8_size(value)) {
+        assert utf8_byte(value, i) == utf8_byte("界!!!", i)
+    }
+    return { utf8_size(line) -> outer, utf8_size(value) -> inner }
+}
