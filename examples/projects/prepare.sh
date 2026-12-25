@@ -43,3 +43,10 @@ sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$
 
 # Same declaration text under a different original filename.
 cp bundled/pcl/SourceStorage.cod "$work/types/pcl/OtherStorage.cod"
+
+# The logical catalog request ignores both project files. A leading ./
+# still reaches the first file under its ordinary project identity.
+for name in std:text-storage std:text-storag; do
+    mkdir -p "$work/types/$name"
+    echo 'export func utf8_byte(n:UInt64) -> UInt64 { return n }' > "$work/types/$name/__modu__.cod"
+done

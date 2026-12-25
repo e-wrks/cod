@@ -255,6 +255,27 @@ indexed revision and passes the two byte offsets of its name to
 `locate_span`. The observer checks the retained call and arguments.
 Executing that routine through a production backend is still pending.
 
+## Select the text storage resource
+
+The production lexer uses `utf8_byte` and `utf8_size`. The bounded
+pcl decoder selects `try_decode_utf8`. These three families form the
+current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#choosing-standard-receiver-members)
+surface here. The resource uses its canonical name in the
+[declaration key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation)
+and the builtin package. The separately supplied operator file keeps
+its bundled package. Only formation sees this distinction.
+
+[LastByte.cod](types/LastByte.cod) selects the same families directly
+and through the renamed [public selection](types/Text.cod). Their
+identities agree. The project fixture includes ordinary files under
+both `std:text-storage/` and `std:text-storag/`. Only the explicit
+[relative request](types/ByteConflict.cod) selects that first file.
+Its `utf8_byte` conflicts with the intrinsic under the name `read` at
+2:41. An [unknown name](types/ByteTypo.cod) fails at 1:26. An
+[unsupported resource](types/ResourceTypo.cod) fails at 1:8 even with
+a matching directory. This checks formation and located syntax only.
+Further catalog declarations and intrinsic call checks remain open.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
