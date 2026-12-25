@@ -1,6 +1,8 @@
 """Observe grouping for the two supplied operator meanings with a=2, b=3, c=4."""
 default {}
 
+using "examples/syntax/Body.cod" first_statement
+
 using "cod/operators" { (+), (*), (==) }
 using "pcl" SourceBytes
 using "compiler/Formation.cod" Sources
@@ -38,7 +40,8 @@ func score(unit:const Unit in N, bytes:const SourceBytes in N) -> UInt64 ∀[con
     case unit.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            case routine.block.body of {
+            ptr routine_head:const Statement in N = first_statement(routine)
+            case routine_head of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> {
                     case stmt.value of {

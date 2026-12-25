@@ -1,6 +1,8 @@
 """Use the located tree after the run and another revision have been released."""
 default {}
 
+using "examples/syntax/Body.cod" first_statement
+
 using "cod/operators" { (+), (-), (==) }
 using "pcl" {
     ParseRun, fresh_run, DiagnosticBundle, SourceBytes, SourceLines, SourcePosition, locate_source_position,
@@ -40,7 +42,7 @@ func binding(stmt:const Statement in N, at:UInt64, missing:bool) -> void ∀[con
 }
 
 func body(routine:const Routine in N, count:UInt64, at:UInt64) -> void ∀[const owner N] {
-    ptr current:const Statement in N = routine.block.body
+    ptr current:const Statement in N = first_statement(routine)
     for (i in 0:UInt64 .. 3:UInt64) {
         case current of {
             null -> { assert false };
@@ -176,7 +178,8 @@ func real_only(root:const Document in N, at:UInt64) -> void ∀[const owner N] {
                 ref routine:const Routine in N -> {
                     assert routine.name.first == at && routine.name.past == at + 4
                     case routine.next of { null -> {}; _ -> { assert false } }
-                    case routine.block.body of {
+                    ptr routine_head:const Statement in N = first_statement(routine)
+                    case routine_head of {
                         null -> { assert false };
                         ref stmt:const Statement in N -> {
                             assert stmt.kind == (Return:StatementKind)

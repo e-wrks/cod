@@ -1,6 +1,8 @@
 """Read score and its caller from a single retained revision."""
 default {}
 
+using "examples/syntax/Body.cod" first_statement
+
 using "cod/operators" { (+), (-), (*), (==) }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, SourceBytes }
 using "compiler/Revision.cod" { Document, Revision, read_revision, parsed_cleanly }
@@ -73,7 +75,8 @@ func inspect(unit:const Unit in N, source:const SourceBytes in N) -> UInt64 ∀[
         ref score:const Routine in N -> {
             assert !score.procedure
             parameters(score, source)
-            case score.block.body of {
+            ptr score_head:const Statement in N = first_statement(score)
+            case score_head of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> {
                     case stmt.value of {
@@ -88,7 +91,8 @@ func inspect(unit:const Unit in N, source:const SourceBytes in N) -> UInt64 ∀[
         null -> { assert false };
         ref test:const Routine in N -> {
             assert test.procedure
-            case test.block.body of {
+            ptr test_head:const Statement in N = first_statement(test)
+            case test_head of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> {
                     case stmt.value of {

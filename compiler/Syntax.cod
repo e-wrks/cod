@@ -70,7 +70,7 @@ export data Routine {
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
-    const ref block:const Block, ptr next:Routine,
+    ptr block:const Block, ptr next:Routine,
 }
 
 export data InfixDeclaration {
@@ -91,7 +91,7 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
-export enum TypeForm:UInt8 { Brand, Synonym, Product, Sum, Enumeration, NamedArray }
+export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Product, Sum, Enumeration, NamedArray }
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 

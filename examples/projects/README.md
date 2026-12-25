@@ -258,7 +258,9 @@ Executing that routine through a production backend is still pending.
 ## Select the text storage resource
 
 The production lexer uses `utf8_byte` and `utf8_size`. The bounded
-pcl decoder selects `try_decode_utf8`. These three families form the
+pcl decoder selects `try_decode_utf8`. The builder needs
+`Utf8BuilderStorage` and `append_utf8`. Formation also uses
+`try_append_utf8_span`. These five families and the storage type form the
 current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#choosing-standard-receiver-members)
 surface here. The resource uses its canonical name in the
 [declaration key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation)
@@ -406,6 +408,25 @@ and [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.
 The supported standalone and parenthesized assignments share the
 right-associative rank 100 with transfers. General unparenthesized
 assignment chains and swaps remain open.
+
+## Read the builder's output contract
+
+The [1,000-byte builder](../../bundled/string/Builder.cod) enters
+the project unchanged. A single request supplies both the declaration
+and routine observers. The first checks the nominal abstraction
+`Utf8StreamOut` and the written parent in `StringBuilder <: Utf8StreamOut`.
+The second follows the two `writeUtf8` requirements through their
+terminating semicolons. Neither has a block. The four concrete methods
+retain their blocks, including calls to the local name `append_piece`.
+[A separate pair](types/OutputContract.cod) contrasts the requirement
+with a written empty block.
+
+The current syntax covers an abstract type terminated by a semicolon,
+a product naming one parent and a named receiver method ending in
+a semicolon or block. See CoD v0.8.5 [nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#nominal-declarations-and-construction)
+and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
+The project uses the intrinsic type identity of `Utf8BuilderStorage`.
+Conformance checks, dispatch and general inheritance remain open.
 
 ## Limits
 
