@@ -1,3 +1,4 @@
+using "./Output.cod" { var @sout, emit }
 using "./Builder.cod" { Utf8StreamOut, StringBuilder }
 using "containers/interfaces" Iterable;
 using "std:text-storage" {
@@ -45,7 +46,8 @@ export func RuneIter[O].advance() -> void ∀[const owner O] {
 export Utf8StreamOut;
 export StringBuilder;
 export data Utf8WriteError <: Error { code:UInt64, }
-export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
+export var @sout;
+export emit;
 
 infix left 1500 (++)
 export func (++)(left:const String in A, right:const String in B) -> ref StringBuilder in D
@@ -89,18 +91,6 @@ proc emit_concat_piece(piece:const StringBuilder in S) -> void ∀[const owner S
 
 proc emit_concat_piece(value:const T in V) -> void ∀[T <: DisplayRenderable, const owner V] {
     value.emitStr()
-}
-
-export proc emit(piece:const String in S) -> void
-    ∀[const owner S] {
-    (@sout).writeUtf8(piece);
-    return;
-}
-
-proc emit(piece:const StringBuilder in S) -> void
-    ∀[const owner S] {
-    (@sout).writeUtf8(piece);
-    return;
 }
 
 proc write_display(value:const String in S) -> void

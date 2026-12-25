@@ -23,5 +23,6 @@ its two requirements, `StringBuilder` and its four methods. Moving them
 from [the string entry](../../bundled/string/__modu__.cod) changes their
 unreleased [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
 The entry re-exports both types. This client calls the concrete methods.
-Dispatch through a writer loan, `@sout`, and the complete entry remain pending.
+The [output client](../output/README.md) exercises the nominal writer through
+`@sout`. The complete entry remains pending.
 The [renderer](../render/README.md) uses the explicit builder.

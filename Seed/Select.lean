@@ -30,6 +30,8 @@ private abbrev Env := List (String × Binding)
 
 private structure Context where
   caller : CallableKind := .procedure
+  supplied : List Link := []
+  demands : List Demand := []
   voidReturn : Bool := false
   scopeId : Option Nat := none
   supplier : Option Link := none
@@ -58,11 +60,11 @@ private def fresh (make : Nat → Step) : Build Nat := do
   return id
 
 private def nested (work : Build α) : Build (α × Array Step) := do
-  let outer := (← get).steps
+  let outer ← get
   modify fun s => { s with steps := #[] }
   let result ← work
   let steps := (← get).steps
-  modify fun s => { s with steps := outer }
+  modify fun s => { s with steps := outer.steps, supplied := outer.supplied, scopeId := outer.scopeId }
   return (result, steps)
 
 private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
@@ -98,10 +100,9 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
 private def applicable (name : Token) (heads : List Signature) (arity : Nat) : Build Signature := do
-  -- Formation admits only disjoint arities. Selection still checks all inputs.
-  let some head := heads.find? (·.params.length == arity)
-    | throw (name.error "no callable with this argument count")
-  return head
+  let [head] := heads.filter (·.params.length == arity)
+    | throw (name.error "no unique callable with this argument count")
+  return { head with family := heads.map (·.link) }
 
 private def signature (view : View X) (env : Env) (name : Token) (arity : Nat) : Build Signature := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
@@ -331,6 +332,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
     discard (backing callee actual)
   let prepared ← inputs.reverse.mapM (· owners)
+  modify fun s => { s with demands := .call callee sig.family s.supplied :: s.demands }
   return (← fresh fun i => .invoke i sig prepared, owners)
 
 end
@@ -354,18 +356,8 @@ private def textPiece (env : Env) (e : Expr) : Build TextPiece := do
 
 /-- Only inspect the selected input type. Ordinary invocation prepares the
     receiver and argument in order, including any nested call, exactly once. -/
-private def method (view : View X) (env : Env) (receiver name : Token)
-    (args : List (Actual (List Command)) := []) : Build Signature := do
-  let base ← loan env receiver
-  if base.layout matches .contract _ then
-    throw (receiver.error "seed does not yet dispatch through a contract")
-  let some row := view.receiver base.layout | throw (receiver.error "unknown receiver type")
-  let .type _ methods := view.read row | throw (receiver.error "expected a receiver type")
-  let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
-  if heads.isEmpty then throw (name.error "no selected method")
-  if let [sig] := heads then return sig
-  let [.expression arg] := args | throw (name.error "expected one method input")
-  let ty ← match arg with
+private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
+  match arg with
     | .atom t => do pure (← loan env t).layout
     | .text .. | .choice _ _ (.text ..) (.text ..) => pure Layout.text
     | .call t actuals => do
@@ -378,10 +370,43 @@ private def method (view : View X) (env : Env) (receiver name : Token)
         pure ty
       | _ => throw (t.error "expected a reference result")
     | _ => throw ((exprSite arg).error "unsupported method input")
+
+private def selectMember (view : View X) (env : Env) (name : Token) (methods : Members)
+    (args : List (Actual (List Command))) : Build Signature := do
+  let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
+  if heads.isEmpty then throw (name.error "no selected method")
+  if let [sig] := heads then return { sig with family := [sig.link] }
+  let [.expression arg] := args | throw (name.error "expected one method input")
+  let ty ← pieceLayout view env arg
   let some sig := heads.find? (fun sig => match sig.params with
       | [_, .borrow input ..] => input.sameType ty
       | _ => false) | throw (name.error "no matching method input")
-  return sig
+  return { sig with family := heads.map (·.link) }
+
+private def method (view : View X) (env : Env) (receiver name : Token)
+    (args : List (Actual (List Command)) := []) : Build Signature := do
+  let base ← loan env receiver
+  if base.layout matches .contract _ then
+    throw (receiver.error "seed does not yet dispatch through a contract")
+  let some row := view.receiver base.layout | throw (receiver.error "unknown receiver type")
+  let .type _ methods := view.read row | throw (receiver.error "expected a receiver type")
+  selectMember view env name methods args
+
+private def freeCall (view : View X) (env : Env) (name : Token) (heads : List Signature)
+    (args : List (Actual (List Command))) : Build Signature := do
+  let choices := heads.filter (·.params.length == args.length)
+  if choices.length <= 1 then return ← applicable name heads args.length
+  let [.expression arg] := args | throw (name.error "expected one input")
+  let ty ← pieceLayout view env arg
+  let some head := choices.find? (fun head => match head.params with
+      | [.borrow input ..] => input.sameType ty
+      | _ => false) | throw (name.error "no matching callable input")
+  return { head with family := heads.map (·.link) }
+
+private def writerSymbol (view : View X) (name : Token) : Build Writer := do
+  if (← get).caller != .procedure then throw (name.error "writer use requires a procedure")
+  let .writer writer ← ofExcept (resolve view name) | throw (name.error "expected a writer symbol")
+  return writer
 
 private def presence (view : View X) (env : Env) (subject : Expr) (binding : Option Pattern) :
     Build (Value × Env) := do
@@ -708,21 +733,22 @@ private def constructRegion (view : View X) (env : Env) (site : Token) (width : 
 
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
-private inductive DrainSite where
+private inductive CommandSite where
   | unavailable
+  | full
   | callable
   | group (outerCount : Nat)
 
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option Single)
-    (site : DrainSite := .unavailable) :
+    (site : CommandSite := .unavailable) :
     Build Env := do
   let mut env := initial
   for cmd in cmds do
     match cmd with
     | .onExit token body =>
       let valid := match site with
-        | .unavailable => false
+        | .unavailable | .full => false
         | .callable => true
         | .group n => n == env.length
       let ctx ← get
@@ -732,12 +758,39 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (_, drain) ← nested (commands view env body none)
       modify fun s => { s with voidReturn := true, drain := some drain }
       emit .registerDrain
+    | .install sym source =>
+      unless site matches .callable | .full do
+        throw (sym.error "seed needs a direct installation in a full scope")
+      let writer ← writerSymbol view sym
+      let target ← reference view env (fun e k => value view env e (some k)) source (.contract writer.contract)
+      let .builder _ parent := target.layout | throw (sym.error "expected a concrete writer")
+      unless target.writable && parent == writer.contract do
+        throw (sym.error "expected a writable conforming writer")
+      discard (backing sym target.owner)
+      let some row := view.receiver target.layout | throw (sym.error "unknown writer type")
+      let .type _ methods := view.read row | throw (sym.error "expected a writer type")
+      let targets ← writer.methods.mapM fun (key, requirement) => do
+        let some head := requirement.witness key methods | throw (sym.error "missing writer method")
+        return (requirement.link, head)
+      let inventory := methods.filterMap fun (key, head) =>
+        if (writer.methods.lookup key).isSome then some head.link else none
+      let supplied := writer.link :: (← get).supplied
+      modify fun s => { s with supplied, demands := .call sym inventory supplied :: s.demands }
+      emit (.install writer target targets)
+    | .send sym name arg =>
+      let writer ← writerSymbol view sym
+      let head ← selectMember view env name writer.methods [.expression arg]
+      let some input := head.pieceType | throw (name.error "unsupported writer requirement")
+      unless (← get).supplied.contains writer.link do
+        modify fun s => { s with demands := .read sym writer :: s.demands }
+      let piece ← reference view env (fun e k => value view env e (some k)) arg input
+      unless piece.layout.sameType input do throw (name.error "wrong writer input")
+      emit (.write writer head { piece with writable := false })
     | .scope body =>
       let owner ← nextId
-      let enclosing := (← get).scopeId
-      modify fun s => { s with scopeId := some owner }
-      let (_, steps) ← nested (commands view env body result)
-      modify fun s => { s with scopeId := enclosing }
+      let (_, steps) ← nested do
+        modify fun s => { s with scopeId := some owner }
+        commands view env body result .full
       emit (.scope steps)
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
@@ -779,7 +832,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           emit (.append callee.site out (← textPiece env input))
           continue
         let .family heads := fact | throw (callee.error "expected a declared callable")
-        pure (← applicable callee heads args.length, args)
+        pure (← freeCall view env callee heads args, args)
       if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void call")
       let prepare := fun (names : List Token) body (inputs : List HereInput) (owners : List (String × Owner)) => do
         let ctx ← get
@@ -807,9 +860,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           loans := l :: loans
           scope ← bind scope name (.loan l)
         let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-          { caller := ctx.caller, allocators })
+          { caller := ctx.caller, allocators, supplied := ctx.supplied })
+        -- Only supplies already proved at the supplying call count here.
+        -- A writer first installed by a forwarding callee needs more evidence.
         let index := ctx.observers.size
-        modify fun s => { s with observers := s.observers.push ⟨loans.reverse, state.steps⟩ }
+        modify fun s => { s with demands := state.demands ++ s.demands,
+                                  observers := s.observers.push ⟨loans.reverse, state.steps⟩ }
         pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
           (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd))
       discard (invokeWith view env read callee sig actuals prepare)
@@ -954,8 +1010,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .branch test yes no =>
       let cond ← value view env test (some .boolean)
       let child := match site with
-        | .callable => DrainSite.group env.length
-        | other => other
+        | .callable => CommandSite.group env.length
+        | .group n => .group n
+        | .full | .unavailable => .unavailable
       let (_, a) ← nested (commands view env yes result child)
       let (_, b) ← nested (commands view env no result child)
       emit (.branch cond a b)
@@ -997,10 +1054,11 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let (outputs, state) ← (body view sig fn).run {
     caller := sig.kind, supplier := some sig.link, allocators := sig.allocators.map fun (role, i) => (role, .parameter i)
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
-  return ⟨sig, state.steps, outputs, state.observers, state.drain⟩
+  return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩
 
-def entry (view : View X) (cmds : List Command) : Except String (Array Step) := do
-  return (← (commands view [] cmds none).run {}).2.steps
+def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand) := do
+  let (_, state) ← (commands view [] cmds none .full).run {}
+  return (state.steps, state.demands)
 
 end Select
 end Seed

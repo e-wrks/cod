@@ -1,0 +1,15 @@
+using "./Builder.cod" { Utf8StreamOut, StringBuilder }
+
+export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
+
+export proc emit(piece:const String in S) -> void
+    ∀[const owner S] {
+    (@sout).writeUtf8(piece);
+    return;
+}
+
+proc emit(piece:const StringBuilder in S) -> void
+    ∀[const owner S] {
+    (@sout).writeUtf8(piece);
+    return;
+}

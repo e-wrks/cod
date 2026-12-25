@@ -67,6 +67,8 @@ inductive Actual (α : Type) where
   | callback (inputs : List Token) (body : α)
 
 inductive Command where
+  | install (symbol : Token) (source : Expr)
+  | send (symbol method : Token) (input : Expr)
   | onExit (site : Token) (body : List Command)
   | discardCall (name : Token) (args : List (Actual (List Command)))
   | returnNull (site owner : Token)
@@ -123,6 +125,7 @@ structure Function where
   requirement : Bool
 
 inductive Item where
+  | writer (symbol ty : Token)
   | contract (name : Token)
   | publication (name : Token)
   | function (fn : Function)

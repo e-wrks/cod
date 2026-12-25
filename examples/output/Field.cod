@@ -1,0 +1,20 @@
+"""Write the detail of one diagnostic into the current destination."""
+default {}
+
+using "std:text-storage" utf8_size
+using "string/Output.cod" { var @sout, emit }
+
+export var @sout
+
+func mark_bytes(here mark() -> void, count:UInt64) -> void {
+    for (index in 0:UInt64 .. count) { mark() }
+}
+
+proc spelling(piece:const String in S) -> void ∀[const owner S] {
+    emit(piece)
+}
+
+export proc detail(piece:const String in S) -> void ∀[const owner S] {
+    defer { mark_bytes(() => { emit("!") }, utf8_size(piece)) }
+    spelling(piece)
+}

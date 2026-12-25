@@ -1,4 +1,5 @@
 import Seed.Select
+import Seed.Supply
 
 namespace Seed.Form
 
@@ -144,21 +145,13 @@ private def arrayElement (types : Bindings) (element : Token) : Except String Ar
       throw (element.error "seed expects scalar fields in an inline row")
     return .record shape
 
-/-- The supported method families differ in the type of a single readonly
-    input. Each has a writable receiver, a separate source role and no result. -/
-private def pieceType (sig : Signature) : Option Layout := do
-  let [.borrow _ dest true, .borrow ty source false] := sig.params | none
-  guard (dest != source && sig.allocators == [(dest, 0)])
-  guard (sig.single.isNone && sig.fields.isEmpty)
-  return ty
-
 private def addMethod (site : Token) (name : String) (sig : Signature)
     (methods : List (String × Signature)) : Except String (List (String × Signature)) := do
   for (key, prior) in methods do
     if key != name then continue
     if prior.link == sig.link then return methods
-    if let some a := pieceType prior then
-      if let some b := pieceType sig then
+    if let some a := prior.pieceType then
+      if let some b := sig.pieceType then
         if !a.sameType b then continue
     throw (site.error s!"unsupported competing methods '{name}'")
   return (name, sig) :: methods
@@ -167,10 +160,7 @@ private def checkConformance (bindings : Bindings) (name parent : Token) : Excep
   let some (.type _ members) := bindings.lookup name.text | throw (name.error "missing type")
   let some (.type _ requirements) := bindings.lookup parent.text | throw (parent.error "missing contract")
   for (key, required) in requirements do
-    let some input := pieceType required | throw (parent.error "unsupported writer requirement")
-    unless members.any (fun (label, head) => label == key &&
-        (required.kind == .procedure || head.kind == .function) &&
-        (pieceType head).any (·.sameType input)) do
+    if (required.witness key members).isNone then
       throw (name.error s!"missing required method '{key}'")
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
@@ -183,8 +173,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut arrays := []
   let mut records := []
   let mut builders := []
+  let mut writers := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .writer name ty =>
+        if d.published then publish := name :: publish
+        writers := (name, ty) :: writers
+        continue
       | .publication name =>
         publish := name :: publish
         continue
@@ -297,9 +292,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .sum shape => return .bits (.sum shape.link)
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
-    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators
+    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators []
     if fn.requirement then
-      if fn.receiver.isNone || (pieceType sig).isNone then
+      if fn.receiver.isNone || (sig.pieceType).isNone then
         throw (fn.name.error "unsupported bodyless declaration")
     else definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
@@ -322,11 +317,17 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           if publicHead then publish := fn.name :: publish
           pure []
         | some (visible, prior) => do
-          if visible != publicHead then throw (fn.name.error "seed needs uniform family visibility")
-          if prior.any (fun head => head.params.length == sig.params.length) then
-            throw (fn.name.error "seed does not resolve overlapping callable arities")
+          if publicHead && !visible then publish := fn.name :: publish
+          for head in prior do
+            if head.params.length != sig.params.length then continue
+            if let [.borrow a _ false] := head.params then
+              if let [.borrow b _ false] := sig.params then
+                if !a.sameType b && head.single.isNone && sig.single.isNone &&
+                    head.fields.isEmpty && sig.fields.isEmpty then continue
+            throw (fn.name.error "seed does not resolve overlapping callable inputs")
           pure prior
-      families := (key, publicHead, sig :: heads) :: families.filter (·.1 != key)
+      let visible := publicHead || (families.lookup key).any (·.1)
+      families := (key, visible, sig :: heads) :: families.filter (·.1 != key)
 
   for (key, _, heads) in families do
     bindings := (key, .family heads) :: bindings
@@ -334,6 +335,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (name, parent, _) in builders do
     ofExcept (checkConformance bindings name parent)
 
+  for (symbol, ty) in writers do
+    if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
+    let some (.type (.contract id) methods) := bindings.lookup ty.text
+      | throw (ty.error "expected a writer contract")
+    let writer := Writer.mk (← fresh next) symbol.text id methods
+    bindings := (symbol.text, .writer writer) :: bindings
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
@@ -342,6 +349,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .writer x, .writer y => x.link == y.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
@@ -397,18 +405,23 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     Build σ Program := do
   let next ← ST.mkRef 0
   let mut publications := #[]
+  let mut writers : List Writer := []
   let mut sums := []
   let mut definitions := []
   for lib in libraries do
     let selected ← ofExcept (merge publications lib.uses)
     let (bindings, published, functions, shapes) ← collect next selected lib.declarations
+    for (_, fact) in bindings do
+      if let .writer writer := fact then
+        unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
     publications := publications.push published
     let bodies ← withWorld bindings fun view => functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
   let entryScope ← ofExcept (merge publications uses)
-  let entry ← withWorld entryScope.visible fun view => Select.entry view cmds
-  return ⟨sums, definitions, entry⟩
+  let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
+  ofExcept (checkSupply definitions demands)
+  return ⟨writers, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Except String Program :=
