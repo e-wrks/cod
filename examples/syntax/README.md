@@ -140,7 +140,7 @@ use fixed logical spellings, a call statement, named field writes and
 single returns in unbraced branches. The [fixity table reader](../projects/README.md#read-the-fixity-table-implementation)
 also checks explicit iteration scopes, reference fields, owner placement
 and a discarded transfer inside parentheses.
-The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) allows one trailing comma in a
+The [CoD v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
@@ -148,7 +148,7 @@ Missing initializers recover at a semicolon or their closing brace. Failed group
 leaves an ungrouped expression with a finding. A bare prefix without an
 operand stops at the missing expression. Postfixes include calls, fields,
 nonempty bracket lists and annotations with a simple name and optional
-list of named type arguments. The [common comma rule](https://github.com/e-wrks/cod-lang/pull/182)
+list of named type arguments. The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 also applies to these lists. The observer compares the number and
 order of operands in an indexed read, static literal, annotation and
 labeled call clause. Empty bracket lists, nested type arguments and

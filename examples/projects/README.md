@@ -1313,7 +1313,7 @@ entry. Each of the 53 ordinary modules at `examples/*/*.cod`, excluding
 entries, also reads cleanly as a separate entry. These are production
 source reads. The Lean seed separately builds and runs all 39 clients.
 
-The [common comma rule](https://github.com/e-wrks/cod-lang/pull/182)
+The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 allows a single final comma in a nonempty list without adding a slot.
 The seven sites below were present in the [earlier sample](../../compiler/Inventory.md#coverage-samples-at-the-same-revision).
 The four projects now read with their original bytes, including all
@@ -1329,7 +1329,7 @@ four literals in the manifest. Locations identify the closing brackets.
 A trailing comma may also end the action inputs before `->`, including
 a final pack expansion, or the two-part argument contract before `]`.
 The contract retains its written quantifier when present. Both spellings
-follow [View and argument contract binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#view-and-argument-contract-binders)
+follow [View and argument contract binders](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders)
 in the supported operation signatures. A single array axis, a condition
 and a catch binding each remain one item without a separator.
 
