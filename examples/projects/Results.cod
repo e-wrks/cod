@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard }
 
@@ -240,8 +240,17 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             target(out, text, ty)
         }
     }
-    ptr owner_role:const OwnerBinder in N = routine.owners
-    more <- true
+    case routine.owners of {
+        null -> {};
+        ref start:const OwnerBinder in N -> { owners(out, text, start) }
+    }
+    out.append("\n")
+}
+
+func owners(out:StringBuilder in D, text:const String in S, first:const OwnerBinder in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    ptr owner_role:const OwnerBinder in N = first
+    val more <- true
     while (more) {
         case owner_role of {
             null -> { more <- false };
@@ -254,7 +263,55 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
+}
+
+func capability(out:StringBuilder in D, text:const String in S, decl:const Cap in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    if (decl.published) { out.append("export ") }
+    out.append("cap ")
+    out.append(utf8_slice(text, decl.name.first, decl.name.past))
     out.append("\n")
+    ptr cursor:const CapMember in N = decl.members
+    val past <- decl.name.past
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const CapMember in N -> {
+                assert past < member.first && member.first < member.name.first && member.past < decl.past
+                if (member.published) { out.append("export ") }
+                case member.view_type of {
+                    null -> {
+                        case member.callback of {
+                            null -> { assert false };
+                            ref cb:const HereInput in N -> {
+                                assert cb.result.past == member.past
+                                out.append(utf8_slice(text, cb.keyword.first, cb.keyword.past))
+                                out.append(" ")
+                                out.append(utf8_slice(text, member.name.first, member.name.past))
+                                out.append("()")
+                                out.append(utf8_slice(text, cb.arrow.first, cb.arrow.past))
+                                out.append(utf8_slice(text, cb.result.first, cb.result.past))
+                            }
+                        }
+                    };
+                    ref ty:const TypeUse in N -> {
+                        out.append("view ")
+                        out.append(utf8_slice(text, member.name.first, member.name.past))
+                        out.append(":")
+                        target(out, text, ty)
+                        case member.owners of {
+                            null -> {};
+                            ref start:const OwnerBinder in N -> { owners(out, text, start) }
+                        }
+                    }
+                }
+                out.append("\n")
+                past <- member.past
+                cursor = member.next
+            }
+        }
+    }
 }
 
 func binding_type(out:StringBuilder in D, text:const String in S, named:const ByteSpan in N, ty:const TypeUse in N)
@@ -333,12 +390,14 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
         else { assert expr.kind == (Call:ExpressionKind) out.append("call ") }
     }
+    if (item.kind == (Behavior:StatementKind)) { out.append("behave ") }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
     if (item.kind == (Branch:StatementKind)) { out.append("if ") }
     if (item.kind == (Loop:StatementKind)) { out.append("while ") }
     case item.binding of {
         null -> {};
         ref variable:const ByteSpan in N -> {
+            if (item.kind == (PlaceAlias:StatementKind)) { out.append("var ") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append("view ") }
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
@@ -348,6 +407,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
             out.append(utf8_slice(text, variable.first, variable.past))
+            if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             case item.target of {
                 null -> { assert item.kind != (PointerBinding:StatementKind) };
@@ -533,6 +593,14 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
     val annotated <- false
+    case rev.syntax.caps of {
+        null -> {};
+        ref decl:const Cap in N -> {
+            capability(out, text, decl)
+            past <- decl.past
+            case decl.next of { null -> {}; _ -> { assert false } }
+        }
+    }
     case rev.syntax.symbols of {
         null -> {};
         ref symbol:const RefSymbol in N -> {

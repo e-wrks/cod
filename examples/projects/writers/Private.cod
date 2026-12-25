@@ -1,0 +1,3 @@
+using "./Grammar.cod" Grammar as P
+
+export proc bad() -> UInt64 { return P :: @active.run.cuts }

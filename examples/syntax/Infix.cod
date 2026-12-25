@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackLiteral, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -120,7 +120,16 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     if (kind == (SymbolRead:ExpressionKind)) {
-        assert utf8_byte(text, value.first) == 64
+        case value.qualification of {
+            null -> { assert utf8_byte(text, value.first) == 64 };
+            ref use:const Qualification in N -> {
+                assert use.cap_name.first == value.first && use.member.past == value.past
+                assert use.cap_name.past <= use.separator.first && use.separator.past <= use.member.first
+                assert use.separator.past == use.separator.first + 2
+                assert utf8_byte(text, use.separator.first) == 58 && utf8_byte(text, use.separator.first + 1) == 58
+                assert utf8_byte(text, use.member.first) == 64
+            }
+        }
         out.append(utf8_slice(text, value.first, value.past))
         return
     }

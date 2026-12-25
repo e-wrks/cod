@@ -595,6 +595,35 @@ and unsupported runs of opening braces. See CoD v0.8.5
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
 
+## Keep the current parse session private
+
+The [project observer](__main__.cod) reads all 31 routines of
+[Parsing.cod](../../bundled/pcl/Parsing.cod) from the same `streams`
+layout. It checks the private `view @active`, public `here @reject`,
+the `var cuts -> Parsing::@active.run.cuts` alias and the qualified read
+in `offset`. The tree retains each qualification's name, separator and
+symbol spans. An installation retains its target separately from its
+supplied expression.
+
+In a fresh project, [Rule.cod](writers/Rule.cod) selects the installed
+cap as `P` directly and through [Grammar.cod](writers/Grammar.cod).
+Both paths identify the same cap. The rule can write `behave P :: @reject()`.
+[Private.cod](writers/Private.cod) cannot read `P :: @active`. Its
+diagnostic names the alias and the defining cap in
+`bundled/pcl/Parsing.cod`.
+
+Formation copies both contracts into the receiving world. The view
+names a lexical record declared in the cap's own file. Its key uses
+that original package and filename and the record's own name, so the
+client's `Context` has no bearing on it. Each view argument refers to
+a position in the member's owner list. The other supported member is
+a zero-input `here` returning `⊥`. This stage covers direct members of
+braced caps and qualified use. Inclusion, inheritance, short member
+selections, further signatures, supply and invocation checks remain open.
+See CoD v0.8.5 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members),
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
+and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#borrowing-a-lexical-record).
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of
