@@ -3,10 +3,10 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
-    # The enclosed expression or callee. Each call has its own ordered arguments.
+    # The enclosed expression, prefix operand or callee. Each call has its own ordered arguments.
     ptr child:const Expression, ptr arguments:const Argument,
     ptr operation:const Operation,
 }

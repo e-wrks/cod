@@ -3,12 +3,15 @@ default {}
 
 using "cod/operators" { (-), (<), (==) }
 using "pcl" { SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Syntax.cod" { Expression, ExpressionKind, Operation }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 
-# Each step is visited in source order on next. While stacked it also
-# remembers the left operand and the operator below it.
+export data Arguments { ptr first:Argument, ptr last:Argument }
+
+# Visit the written sites on next. Only pending prefixes and infixes
+# use below. A pending infix also retains its completed left operand.
 data Step {
-    first:UInt64, past:UInt64, const ref operand:const Expression, ptr next:Step,
+    kind:ExpressionKind, first:UInt64, past:UInt64, ptr next:Step,
+    ptr operand:const Expression, ptr arguments:const Argument,
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
@@ -17,18 +20,40 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
 
-export func append_operand(chain:Chain in N, first:UInt64, past:UInt64, right:const Expression in N)
-    -> void ∀[owner N] {
+func append(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
+    -> ref Step in N ∀[owner N] {
     const ref step = make Step in N {
-        first <- first; past <- past; operand = right; next = null
-        row <- 0; left = null; below = null
+        kind <- kind; first <- first; past <- past; next = null
+        operand = null; arguments = null; row <- 0; left = null; below = null
     }
     case chain.last of {
         null -> { chain.first = step };
         ref last:Step in N -> { last.next = step }
     }
     chain.last = step
-    chain.result.past <- right.past
+    chain.result.past <- past
+    return step
+}
+
+export func append_operator(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
+    -> void ∀[owner N] {
+    const ref step = append(chain, kind, first, past)
+}
+
+# The atom belongs to the last prefix, or directly to the infix
+# when there is no prefix. No separate stack entry is needed for it.
+export func set_operand(chain:Chain in N, atom:const Expression in N) -> void ∀[const owner N] {
+    case chain.last of {
+        null -> { chain.value = atom };
+        ref step:Step in N -> { step.operand = atom }
+    }
+    chain.result.past <- atom.past
+}
+
+export func append_call(chain:Chain in N, first:UInt64, past:UInt64, args:const Arguments in N)
+    -> void ∀[owner N] {
+    const ref step = append(chain, Call:ExpressionKind, first, past)
+    step.arguments = args.first
 }
 
 func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:const Expression in N)
@@ -41,22 +66,34 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
         child = null; arguments = null; operation = op
     }
     chain.value = node
-    chain.top = step.below
 }
 
 func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
-    case step.left of {
+    case chain.value of {
         null -> { assert false };
-        ref left:const Expression in N -> {
-            case chain.value of {
-                null -> { assert false };
-                ref right:const Expression in N -> { reduce(chain, step, left, right) }
+        ref right:const Expression in N -> {
+            case step.left of {
+                null -> {
+                    const ref unary = make Expression in N {
+                        kind <- step.kind; first <- step.first; past <- right.past
+                        child = right; arguments = null; operation = null
+                    }
+                    # Only the complete operand can supply a numeral's sign.
+                    if (step.kind == (Negative:ExpressionKind) && step.past == right.first &&
+                        right.kind == (Integer:ExpressionKind)) {
+                        unary.kind <- Integer:ExpressionKind
+                        unary.child = null
+                    }
+                    chain.value = unary
+                };
+                ref left:const Expression in N -> { reduce(chain, step, left, right) }
             }
         }
     }
+    chain.top = step.below
 }
 
-func push(chain:Chain in N, step:Step in N, table:const InfixTable in G)
+func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:UInt64)
     -> bool ∀[owner N, const owner G] {
     val rank <- table.rows[step.row].rank
     val direction <- table.rows[step.row].associativity
@@ -65,12 +102,16 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G)
         case chain.top of {
             null -> { ready <- true };
             ref top:Step in N -> {
-                if (table.rows[top.row].rank == rank) {
-                    if (direction == (Nonassociative:Associativity) ||
-                        direction != table.rows[top.row].associativity) return false
-                    ready <- direction == (Rightward:Associativity)
+                if (top.kind != (Binary:ExpressionKind)) {
+                    ready <- !(rank < prefix_rank)
                 } else {
-                    ready <- table.rows[top.row].rank < rank
+                    if (table.rows[top.row].rank == rank) {
+                        if (direction == (Nonassociative:Associativity) ||
+                            direction != table.rows[top.row].associativity) return false
+                        ready <- direction == (Rightward:Associativity)
+                    } else {
+                        ready <- table.rows[top.row].rank < rank
+                    }
                 }
                 if (!ready) { pop(chain, top) }
             }
@@ -83,32 +124,62 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G)
     return true
 }
 
-export func group_chain(chain:Chain in N, table:const InfixTable in G, call_rank:UInt64, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner G, const owner I, owner P] {
+func apply_call(chain:Chain in N, step:Step in N, table:const InfixTable in G, call_rank:UInt64)
+    -> void ∀[owner N, const owner G] {
+    # A pending prefix still needs its operand. Never reduce through it.
+    val ready <- false
+    while (!ready) {
+        case chain.top of {
+            null -> { ready <- true };
+            ref top:Step in N -> {
+                ready <- top.kind != (Binary:ExpressionKind) || table.rows[top.row].rank < call_rank
+                if (!ready) { pop(chain, top) }
+            }
+        }
+    }
+    case chain.value of {
+        null -> { assert false };
+        ref callee:const Expression in N -> {
+            const ref node = make Expression in N {
+                kind <- Call:ExpressionKind; first <- callee.first; past <- step.past
+                child = callee; arguments = step.arguments; operation = null
+            }
+            chain.value = node
+        }
+    }
+}
+
+export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_rank:UInt64, call_rank:UInt64,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner G, const owner I, owner P] {
     ptr cursor:Step in N = chain.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref step:Step in N -> {
-                step.row <- table.infix_at(source, step.first, step.past)
-                if (step.row == table.count) {
-                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
-                        "visible infix operator")
-                    run.register_diagnostic(issue)
-                    return
-                }
-                if (step.operand.kind == (Call:ExpressionKind) && !(table.rows[step.row].rank < call_rank)) {
-                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
-                        "explicit parentheses for this infix and call")
-                    run.register_diagnostic(issue)
-                    return
-                }
-                if (!push(chain, step, table)) {
-                    issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
-                        "explicit parentheses")
-                    run.register_diagnostic(issue)
-                    return
+                if (step.kind == (Binary:ExpressionKind)) {
+                    step.row <- table.infix_at(source, step.first, step.past)
+                    if (step.row == table.count) {
+                        issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                            "visible infix operator")
+                        run.register_diagnostic(issue)
+                        return
+                    }
+                    if (!push(chain, step, table, prefix_rank)) {
+                        issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                            "explicit parentheses")
+                        run.register_diagnostic(issue)
+                        return
+                    }
+                } else {
+                    if (step.kind == (Call:ExpressionKind)) {
+                        apply_call(chain, step, table, call_rank)
+                    } else {
+                        step.below = chain.top
+                        chain.top = step
+                        chain.value = step.operand
+                    }
                 }
                 cursor = step.next
             }
@@ -124,8 +195,10 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, call_rank
     case chain.value of {
         null -> { assert false };
         ref done:const Expression in N -> {
+            chain.result.kind <- done.kind
+            chain.result.child = done.child
+            chain.result.arguments = done.arguments
             chain.result.operation = done.operation
-            chain.result.kind <- Binary:ExpressionKind
         }
     }
 }

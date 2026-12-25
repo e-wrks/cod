@@ -92,19 +92,41 @@ target receives the final span and operation. Readonly access through
 either the base or target still forbids writing. See [CoD v0.8.5 binding
 access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
 
+## Prefixes and calls in the same chain
+
+The [working mixed precedence rule after v0.8.5](https://github.com/e-wrks/cod-lang/blob/3c5a4297fdceceb765ae50684a57a9d7e7210b9a/spec/Source.md#user-defined-infix-fixity)
+gives the infix priority at equality. The reader saves each call with its
+arguments and closing byte. Grouping decides which expression is its
+callee. For each unary boundary the vocabulary counts all strictly lower
+ranks, using the same order as the infix table. This works even when
+the exact boundary rank is absent.
+
+| Source | Lower | Equal | Higher |
+| --- | --- | --- | --- |
+| `-a ⊗ b` | 1799 gives `(-a) ⊗ b` | 1800 gives `-(a ⊗ b)` | 1801 gives `-(a ⊗ b)` |
+| `a ⊗ b(1)` | 1899 gives `a ⊗ (b(1))` | 1900 gives `(a ⊗ b)(1)` | 1901 gives `(a ⊗ b)(1)` |
+
+In `a ⊗ -b(1)` at 1901 the call belongs to `b`. The prefix needs its operand
+before the earlier infix can reduce. The observer also checks explicit
+parentheses, successive calls, argument order and the difference between
+`-1` and `- 1` under [numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
+Only an adjacent minus with a complete integer operand joins its span.
+These are syntax checks. Callable applicability remains a later decision.
+
 ## Current scope
 
 This first path accepts a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, decimal
-digits, explicit groups, positional calls and locally declared infix families.
+digits, explicit groups, positional calls, prefixes (`+`, `-`, `!`, `not`) and
+locally declared infix families.
 The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
 An explicitly terminated missing initializer recovers. Failed grouping
-leaves an ungrouped expression with a finding. A call on the immediate
-right of a family ranked 1900 or higher needs explicit parentheses in
-this stage. Other unsupported grammar stops with a located finding.
+leaves an ungrouped expression with a finding. A bare prefix without an
+operand stops at the missing expression. Indexing, field selection and
+postfix type annotations are still outside this slice.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. General literal syntax, labeled arguments, wider
 recovery, file input and command delivery remain ahead.

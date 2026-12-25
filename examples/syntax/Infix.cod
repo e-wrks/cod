@@ -2,10 +2,11 @@
 default {}
 
 using "cod/operators" { (+), (<=), (==) }
-using "std:text-storage" { utf8_byte, utf8_size }
+using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
+using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Statement, Expression, ExpressionKind, Operation }
+using "compiler/Syntax.cod" { Unit, Routine, Statement, Expression, ExpressionKind, Operation, Argument }
 using "pcl" { SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -70,4 +71,98 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     -> void ∀[const owner T] {
     const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
     read(unit, text, 1, first, past)
+}
+
+# Print each binary node in parentheses, each explicit group in brackets,
+# and each call with its callee first. Read the leaves from their byte spans.
+func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val kind <- value.kind
+    if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind)) {
+        out.append(utf8_slice(text, value.first, value.past))
+        return
+    }
+    case value.operation of {
+        null -> {};
+        ref op:const Operation in N -> {
+            val at <- operation(value)
+            out.append("(")
+            show(out, text, op.left)
+            out.append(utf8_slice(text, at, op.past))
+            show(out, text, op.right)
+            out.append(")")
+            return
+        }
+    }
+    case value.child of {
+        null -> { assert false };
+        ref child:const Expression in N -> {
+            if (kind == (Group:ExpressionKind)) {
+                out.append("[")
+                show(out, text, child)
+                out.append("]")
+                return
+            }
+            if (kind == (Call:ExpressionKind)) {
+                assert value.first == child.first
+                show(out, text, child)
+                out.append("(")
+                ptr cursor:const Argument in N = value.arguments
+                val more <- true
+                while (more) {
+                    case cursor of {
+                        null -> { more <- false };
+                        ref arg:const Argument in N -> {
+                            show(out, text, arg.value)
+                            cursor = arg.next
+                            case cursor of { null -> {}; _ -> { out.append(",") } }
+                        }
+                    }
+                }
+                out.append(")")
+                return
+            }
+            assert value.past == child.past
+            if (kind == (Negative:ExpressionKind)) { out.append("-") }
+            if (kind == (Positive:ExpressionKind)) { out.append("+") }
+            if (kind == (Not:ExpressionKind)) { out.append("not") }
+            if (kind == (Bang:ExpressionKind)) { out.append("!") }
+            out.append("{")
+            show(out, text, child)
+            out.append("}")
+        }
+    }
+}
+
+func show_first(out:StringBuilder in D, text:const String in T, unit:const Unit in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            case routine.body of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { show(out, text, stmt.value) }
+            }
+        }
+    }
+}
+
+export proc mixed(rank:const String in R, input:const String in I, expected:const String in E)
+    -> void ∀[const owner R, const owner I, const owner E] {
+    const ref code = make StringBuilder()
+    code.append("func f(a:T,b:T)->T { return ")
+    code.append(input)
+    code.append(" } infix nonassoc ")
+    code.append(rank)
+    code.append(" (⊗) func (⊗)(a:T,b:T)->T { return a }")
+    const ref text = make String(code)
+    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
+    read(unit, text, 0, 0, 0)
+    const ref out = make StringBuilder()
+    show_first(out, text, unit)
+    const ref actual = make String(out)
+    assert utf8_size(actual) == utf8_size(expected)
+    for (i in 0:UInt64 .. utf8_size(actual)) {
+        assert utf8_byte(actual, i) == utf8_byte(expected, i)
+    }
 }
