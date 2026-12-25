@@ -356,7 +356,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
       | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
       | .readEdge i base delta =>
-        s!"Ref v{i} = read_edge({operand base.operand}, {fieldOffset base delta});\n"
+        s!"Ref v{i} = read_edge({operand base.operand}, {fieldOffset base delta});\n(void)v{i};\n"
       | .writeEdge base delta source =>
         let offset := source.map (fun r => s!"{operand r.operand}.offset") |>.getD "0"
         s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
@@ -375,10 +375,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         if body.any (· matches .install .. | .installRecord .. | .installExit ..) then
           -- A nested scope works on its own binding values. Even a jump
           -- to the enclosing drain sees the enclosing scope's bindings.
-          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n" ++
+          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n        (void)active;\n" ++
           indent (indent code) ++ "    }\n}\n"
         else "{\n" ++ indent code ++ "}\n"
-      | .readComponent i sym index => s!"Ref v{i} = active.s{sym.index}[{index}];\n"
+      | .readComponent i sym index => s!"Ref v{i} = active.s{sym.index}[{index}];\n(void)v{i};\n"
       | .installRecord sym fields =>
         String.join (fields.zipIdx.map fun (l, i) => s!"active.s{sym.index}[{i}] = {operand l.operand};\n")
       | .installExit sym v =>
