@@ -100,7 +100,7 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, NarrowMode, ViewParameter, Owner, ConstOwner }
+export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, Owner, ConstOwner }
 export data ModePair { left:ByteSpan, bar:ByteSpan, right:ByteSpan }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data Binder {
@@ -151,7 +151,7 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 export data Member {
     first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
-    ptr contract:const ActionContract, ptr next:Member,
+    ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
 
 export data Variant {

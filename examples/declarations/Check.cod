@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet }
+using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModePair, TypeDefault, Argument, Expression, ExpressionKind }
@@ -134,10 +134,32 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         }
                     }
                 }
+                case entry.function of {
+                    null -> {};
+                    ref fn:const FunctionType in N -> {
+                        assert entry.mode == (Plain:FieldMode)
+                        out.append("(")
+                        append(out, source, fn.input.first, fn.input.past)
+                        out.append(")")
+                        append(out, source, fn.arrow.first, fn.arrow.past)
+                        append(out, source, fn.output.first, fn.output.past)
+                        case fn.exits of {
+                            null -> {};
+                            ref exits:const ContractSet in N -> {
+                                out.append(" ")
+                                append(out, source, exits.keyword.first, exits.first.past)
+                                case exits.second of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                    }
+                }
                 case entry.owner_name of {
                     null -> {};
                     ref role:const ByteSpan in N -> {
-                        assert entry.mode == (Required:FieldMode) || entry.mode == (Nullable:FieldMode)
+                        case entry.function of {
+                            null -> { assert entry.mode == (Required:FieldMode) || entry.mode == (Nullable:FieldMode) };
+                            ref f:const FunctionType in N -> { assert f.output.past <= role.first }
+                        }
                         out.append(" in ")
                         append(out, source, role.first, role.past)
                     }
@@ -160,7 +182,7 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
     case role.modes of {
         null -> {};
         ref choices:const ModePair in N -> {
-            assert role.kind == (ModeParameter:BinderKind)
+            assert role.kind == (ModeParameter:BinderKind) || role.kind == (CallableParameter:BinderKind)
             assert role.first < choices.left.first && choices.left.past <= choices.bar.first
             assert choices.bar.past <= choices.right.first && choices.right.past < role.name.first
             out.append(" (")

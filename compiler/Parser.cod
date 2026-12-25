@@ -282,6 +282,30 @@ func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, const
     return spells(source, next, "[") || (constructor && spells(source, next, "("))
 }
 
+proc function_type(bound:bool, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
+    advance(source, run, token)
+    val input <- name(source, run, issue, token)
+    expect(")", source, run, issue, token)
+    val first <- token.first
+    val past <- token.past
+    expect("->", source, run, issue, token)
+    val output <- name(source, run, issue, token)
+    const ref fn = make FunctionType in N {
+        input <- make ByteSpan { first <- input.first; past <- input.past }
+        arrow <- make ByteSpan { first <- first; past <- past }
+        output <- make ByteSpan { first <- output.first; past <- output.past }
+        exits = null
+    }
+    # On a routine result the next clause belongs to the routine.
+    if (bound && spells(source, token, "throwing")) {
+        const ref written = contract_set(source, run, issue, token) where [N -> N]
+        fn.exits = written
+    }
+    return fn
+}
+
 proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -296,30 +320,18 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
         past <- head.past; readonly = null; arguments = null; owner_name = null; function = null
     }
     if (maybe_func && spells(source, token, "(")) {
-        advance(source, run, token)
-        val input <- name(source, run, issue, token)
-        expect(")", source, run, issue, token)
-        val first <- token.first
-        val past <- token.past
-        expect("->", source, run, issue, token)
-        val output <- name(source, run, issue, token)
-        const ref fn = make FunctionType in N {
-            input <- make ByteSpan { first <- input.first; past <- input.past }
-            arrow <- make ByteSpan { first <- first; past <- past }
-            output <- make ByteSpan { first <- output.first; past <- output.past }
-            exits = null
-        }
+        const ref fn = function_type(formal, source, run, issue, token) where [N -> N]
         current.function = fn
-        current.past <- output.past
-        # On a routine result the next clause belongs to the routine.
+        current.past <- fn.output.past
         if (!formal) return current
-        if (spells(source, token, "throwing")) {
-            const ref written = contract_set(source, run, issue, token) where [N -> N]
-            fn.exits = written
-            current.past <- written.first.past
-            case written.second of {
-                null -> {};
-                ref second:const ByteSpan in N -> { current.past <- second.past }
+        case fn.exits of {
+            null -> {};
+            ref ceiling:const ContractSet in N -> {
+                current.past <- ceiling.first.past
+                case ceiling.second of {
+                    null -> {};
+                    ref second:const ByteSpan in N -> { current.past <- second.past }
+                }
             }
         }
         if (!spells(source, token, "in")) return current
@@ -543,20 +555,25 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, RoutineClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, RoutineClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
 
-proc element_modes(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ModePair in N ∀[const owner I, owner P, const owner L, owner N] {
-    expect("(", source, run, issue, token)
     val value <- spells(source, token, "val")
-    if (!value) { require("ref", source, run, issue, token) }
+    val function <- spells(source, token, "func")
+    if (!callable && !value) { require("ref", source, run, issue, token) }
     val left <- name(source, run, issue, token)
     val first <- token.first
     val past <- token.past
     expect("|", source, run, issue, token)
-    if (value) { require("ref", source, run, issue, token) }
-    else { require("val", source, run, issue, token) }
+    if (callable) {
+        if (function) { require("proc", source, run, issue, token) }
+        else { require("func", source, run, issue, token) }
+    } else {
+        if (value) { require("ref", source, run, issue, token) }
+        else { require("val", source, run, issue, token) }
+    }
     val right <- name(source, run, issue, token)
     expect(")", source, run, issue, token)
     const ref pair = make ModePair in N {
@@ -594,16 +611,19 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         prefix = mark
         advance(source, run, token)
     }
-    if (site == (DataHead:BinderSite) && kind == (TypeParameter:BinderKind) &&
+    val product <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite)
+    if (product && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "(") || (element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
             null -> {};
             _ -> { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
         }
         if (spells(source, token, "(")) {
-            const ref choices = element_modes(source, run, issue, token) where [N -> N]
+            advance(source, run, token)
+            val callable <- site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))
+            const ref choices = alternatives_of(callable, source, run, issue, token) where [N -> N]
             modes = choices
-            kind <- ModeParameter:BinderKind
+            kind <- if (callable) { CallableParameter:BinderKind } else { ModeParameter:BinderKind }
         } else {
             const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
             prefix = mark
@@ -625,7 +645,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.past <- token.past
         advance(source, run, token)
     }
-    if (site == (DataHead:BinderSite) && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
+    if (product && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
@@ -2352,7 +2372,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     const ref entry = make Member in N {
         first <- first; mode <- mode; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        field_type = null; type_arguments = null; owner_name = null; contract = null; next = null
+        field_type = null; type_arguments = null; owner_name = null; contract = null; function = null; next = null
     }
     if (mode == (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
@@ -2371,14 +2391,24 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             issue.expected_failure(source, token.first, 1, Label:Expectation, "field type")
             run.register_diagnostic(issue)
         } else {
+            val fn <- mode == (Plain:FieldMode) && spells(source, token, "func")
             val ty <- name(source, run, issue, token)
             field.past <- ty.past
-            if (spells(source, token, "[")) {
-                const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
-                advance(source, run, token)
-                type_arguments(args, source, run, issue, token)
-                entry.type_arguments = args.first
-                expect("]", source, run, issue, token)
+            if (fn && spells(source, token, "(")) {
+                const ref signature = function_type(true, source, run, issue, token) where [N -> N]
+                entry.function = signature
+                expect("in", source, run, issue, token)
+                val owner <- name(source, run, issue, token)
+                const ref role = make ByteSpan in N { first <- owner.first; past <- owner.past }
+                entry.owner_name = role
+            } else {
+                if (spells(source, token, "[")) {
+                    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
+                    advance(source, run, token)
+                    type_arguments(args, source, run, issue, token)
+                    entry.type_arguments = args.first
+                    expect("]", source, run, issue, token)
+                }
             }
         }
         entry.field_type = field
@@ -2464,6 +2494,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     if ((lexical || product) && spells(source, token, "[")) {
         val site <- if (lexical) { OwnerList:BinderSite } else { DataHead:BinderSite }
+        if (symbolic) { site <- SymbolicHead:BinderSite }
         const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]
         decl.binders = parameters.first
         if (product) { require("{", source, run, issue, token) }

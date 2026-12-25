@@ -1,4 +1,6 @@
-using "./monad/__modu__.cod" { (<$>), (<&>) }
+using "./monad/__modu__.cod" { (·), (<$>), (<&>) }
 
 func forward() -> T { return mapper <$> source <&> finish }
 func reverse() -> T { return source <&> mapper <$> next }
+
+func chain() -> T { return f · g · h <$> input }

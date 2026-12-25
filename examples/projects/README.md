@@ -880,9 +880,10 @@ form separately from a braced declaration.
 
 [Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
 and supplies a limited project entry for `monad`. It takes the two
-mapping fixities and the re-export through the mapped call operator
+mapping fixities, the composition fixity and the re-export through the
+second composition call operator
 from the [library entry](../../bundled/monad/__modu__.cod).
-The other three fixities belong to families later in the file.
+The other two fixities belong to families later in the file.
 Those families are outside this read. The preparation
 changes the relative request to the logical `monad/Operations.cod` so
 both implementations reach the same installed child. The project
@@ -945,6 +946,26 @@ In both orders `<$>` at 700 binds more tightly than `<&>` at 500.
 Only the selected family supplies an infix spelling. See CoD v0.8.5
 [One mapped receiver family](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#one-mapped-receiver-family)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
+
+## Composition by function or procedure
+
+The full `(·)` head gives `K` two alternatives, `func` and `proc`.
+The [declaration observer](../declarations/Check.cod) retains the
+choice, both narrower heads and their fields. In the first position
+of a symbolic product, a bare word uses the ordinary parameter syntax.
+Formation relates it to the full head after collecting callable-kind
+parameters. Without such a head, a binder named `proc` stays a binder.
+With one, a narrower head must name a declared alternative once and
+match the number of non-owner slots. The placement owner is inherited.
+
+The [reader](Read.cod) checks all four same-spelled callables and
+the two call operators separately. The stored functions retain their
+checked ceilings and owners. In [Mapping.cod](types/Mapping.cod)
+`f · g · h <$> input` groups as `(f · (g · h)) <$> input`.
+This slice handles a leading callable-kind choice on symbolic products.
+Determining operand kinds and selecting constructors remain open.
+See CoD v0.8.5 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind)
+and [Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
 
 ## Locate a typed catch
 
