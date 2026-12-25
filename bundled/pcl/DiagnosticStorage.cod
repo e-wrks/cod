@@ -1,0 +1,28 @@
+"""Keep the unexpected span and linked expectations in the diagnostic owner."""
+default {}
+
+using "./SourceStorage.cod" SourceBytes
+
+export enum Expectation:UInt8 { Token, Label, EndOfInput }
+
+export data ExpectedItem {
+    kind:Expectation,
+    const ref bytes:const SourceBytes,
+    ptr next:const ExpectedItem,
+}
+
+export enum UnexpectedKind:UInt8 { NoUnexpected, UnexpectedBytes, UnexpectedEnd }
+
+export data CustomMessage {
+    const ref bytes:const SourceBytes,
+    ptr next:const CustomMessage,
+}
+
+export data Diagnostic {
+    offset:UInt64,
+    # The unexpected span starts at offset in this invocation's source.
+    unexpected:UnexpectedKind,
+    unexpected_past:UInt64,
+    ptr expected:const ExpectedItem,
+    ptr custom:const CustomMessage,
+}

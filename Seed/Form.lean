@@ -54,20 +54,29 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   return ⟨n⟩
 
 private def recordLayout (types : Bindings) (id : Link) (name : Token)
-    (fields : List (Token × Token)) : Except String Layout := do
+    (fields : List (Token × FieldMode × Token)) : Except String Layout := do
   unique (fields.map Prod.fst)
   if fields.isEmpty then throw (name.error "empty record is unsupported")
   let align := fun (n a : Nat) => (n + a - 1) / a * a
   let mut offset := 0
   let mut alignment := 1
   let mut placed := []
-  for (label, ty) in fields do
-    let kind ← match ty.text with
-      | "UInt8" => pure Element.byte
-      | "UInt64" => pure Element.word
-      | _ => do
-        let .brand link ← layout types ty | throw (ty.error "unsupported record field type")
-        pure (.brand link)
+  for (label, mode, ty) in fields do
+    let kind ← match mode with
+      | .bits => do
+        match ty.text with
+        | "UInt8" => pure (FieldKind.bits .byte)
+        | "UInt64" => pure (.bits .word)
+        | _ =>
+          match ← layout types ty with
+          | .brand link => pure (.bits (.brand link))
+          | .enumeration link _ => pure (.bits (.enumeration link))
+          | _ => throw (ty.error "unsupported record field type")
+      | .required | .optional => do
+        let target ← if ty.text == name.text then pure id else do
+          let some target := (← layout types ty).target? | throw (ty.error "expected a stored target")
+          pure target
+        pure (.edge target (mode matches .optional))
     offset := align offset kind.width
     alignment := max alignment kind.width
     placed := Field.mk label.text kind offset :: placed

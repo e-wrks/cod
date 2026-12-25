@@ -37,6 +37,17 @@ static inline bool reserve(Frame *frame, uint64_t bytes, Ref *result) {
     return true;
 }
 
+/* The stored offset names a target in the containing object's owner. */
+static inline Ref read_edge(Ref base, uint32_t delta) {
+    uint32_t offset;
+    memcpy(&offset, base.frame->data + base.offset + delta, sizeof offset);
+    return (Ref){base.frame, NULL, offset};
+}
+
+static inline void write_edge(Ref base, uint32_t delta, uint32_t offset) {
+    memcpy(base.frame->data + base.offset + delta, &offset, sizeof offset);
+}
+
 static inline uint64_t read64(Ref base, uint32_t delta) {
     uint64_t n;
     memcpy(&n, (base.frame ? base.frame->data : base.image) + base.offset + delta, 8);

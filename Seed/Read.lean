@@ -188,12 +188,11 @@ private def header : Parser (List Selection) := do
     discard (accept ";")
   return uses.reverse
 
-private def initializerFields (read : Parser Expr) : Parser (List (Token × Expr)) := do
+private def initializerFields (read : Parser α) : Parser (List (Token × α)) := do
   expect "{"
   let mut fields := []
   while !(← accept "}") do
     let label ← name
-    expect "<-"
     fields := (label, ← read) :: fields
     unless (← accept ";") || (← accept ",") do
       expect "}"
@@ -223,7 +222,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         pure (Expr.choice t cond yes no)
       else if t.text == "make" then
         let ctor ← name
-        let fields ← if (← peek).text == "{" then initializerFields (expression ops 0) else pure []
+        let fields ← if (← peek).text == "{" then initializerFields (expect "<-" *> expression ops 0) else pure []
         pure (Expr.construct ctor fields)
       else if t.text == "\"\"\"" then
         throw (t.error "seed does not yet support multiline String expressions")
@@ -337,7 +336,11 @@ private def construct (ops : Vocabulary) : Parser Command := do
     let fill ← expression ops
     expect ")"
     return .makeArray n ty size fill
-  return .makeRecord n ty (← initializerFields (expression ops))
+  let fields ← initializerFields do
+    if ← accept "=" then return Initializer.bind (← expression ops)
+    expect "<-"
+    return Initializer.transfer (← expression ops)
+  return .makeRecord n ty fields
 
 private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
     (inLoop : Bool := false) : Parser Command := do
@@ -361,6 +364,22 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     let subject ← expression ops
     expect "of"
     expect "{"
+    if ← accept "null" then
+      expect "->"
+      let absent ← block inLoop
+      discard (accept ";")
+      expect "ref"
+      let dest ← name
+      expect ":"
+      expect "const"
+      let ty ← name
+      expect "in"
+      let owner ← name
+      expect "->"
+      let present ← block inLoop
+      discard (accept ";")
+      expect "}"
+      return .presence subject dest ty owner absent present
     let mut arms := []
     while !(← accept "}") do
       let ctor ← name
@@ -482,9 +501,15 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         unless ← accept "|" do break
       return .sum n variants.reverse
     let fields ← commaList "{" "}" do
+      let mode ← if ← accept "const" then do
+          expect "ref"
+          pure FieldMode.required
+        else if ← accept "ptr" then pure FieldMode.optional
+        else pure FieldMode.bits
       let label ← name
       expect ":"
-      return (label, ← name)
+      unless mode matches .bits do expect "const"
+      return (label, mode, ← name)
     return .record n fields
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
