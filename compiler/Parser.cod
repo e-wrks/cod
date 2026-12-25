@@ -2008,6 +2008,8 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
     if (!declaration_start(source, token)) return false
+    # declaration_start already requires cap Name followed by { or ;.
+    if (spells(source, token, "cap")) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (spells(source, token, "using") || spells(source, token, "import")) {
@@ -2462,7 +2464,6 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
     }
     if (decl.short) {
         decl.past <- token.past
-        advance(source, run, token)
     } else {
         expect("{", source, run, issue, token)
         comma_list("}", source, run, issue, token) {{
