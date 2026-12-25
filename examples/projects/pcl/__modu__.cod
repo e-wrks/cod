@@ -3,7 +3,7 @@ default {}
 
 export import "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
 export import "./IndexedSource.cod" { ByteSpan }
-export import "./Fixities.cod" { Associativity }
+export import "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 export RuneRead
 export read_rune

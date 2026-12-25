@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, formation_source, missing_history, builder_contract }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, source_routines, missing_history, builder_contract }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -235,7 +235,17 @@ lookup.append("select_source here request_file(ref path:const SourceBytes in N)-
 lookup.append("declare\ndefine_head\nfamily\ncollect_type\nresolve\nsynonyms\nlocal_receiver\nmark_exports\n")
 lookup.append("form here request_file(ref path:const SourceBytes in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
-formation_source(formation_text)
+source_routines("compiler/Formation.cod", 40, 0, 8, formation_text)
+source_routines("compiler/Vocabulary.cod", 4, 2, 3,
+    "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
+const ref grouping = make StringBuilder()
+grouping.append("append\nappend_operator\nset_operand\nlast_operand\nappend_postfix\nreduce\nsign\npop\npush\napply_postfix\n")
+grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
+grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
+grouping.append("val rank table.rows[step.row].rank\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
+grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\ngroup_chain\n")
+const ref grouping_text = make String(grouping)
+source_routines("compiler/Grouping.cod", 12, 10, 11, grouping_text)
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
 routines("Placements.cod",
     "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nconst ref placed outer(inner() where [here->W]) where [N->D]\ncall where(placed)\nwhere[i]<-first\ncall build()\ncall where[i](placed)\nreturn f() where [X->A](second) where [Y->B]\n}\n")

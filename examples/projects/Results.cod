@@ -1,7 +1,7 @@
 """Read the result fields, the named return and each reception in their own order."""
 default {}
 
-using "cod/operators" { (+), (-), (==), (<=) }
+using "cod/operators" { (+), (-), (==), (<=), (<) }
 using "std:text-storage" { utf8_slice, try_append_utf8_span, utf8_size, utf8_byte }
 using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
@@ -481,21 +481,32 @@ func compare(out:const StringBuilder in D, expected:const String in E)
     }
 }
 
-# Inspect the bodies through fixed, then the remaining names and both
-# supplier signatures. All routines belong to this one retained read.
-func formed_routines(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner D, const owner N] {
+func starts_with_supplier(routine:const Routine in N) -> bool ∀[const owner N] {
+    case routine.parameters of {
+        null -> {};
+        ref input:const Parameter in N -> {
+            case input.callback of { null -> {}; _ -> { return true } }
+        }
+    }
+    return false
+}
+
+# Compare every name and extent, the requested bodies and signatures
+# beginning with a here input. All come from the same retained read.
+func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
+    count:UInt64, first:UInt64, past_body:UInt64) -> void ∀[owner D, const owner N] {
     const ref copy = make StringBuilder()
     assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
     const ref text = make String(copy)
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
-    for (index in 0:UInt64 .. 40:UInt64) {
+    for (index in 0:UInt64 .. count) {
         case cursor of {
             null -> { assert false };
             ref routine:const Routine in N -> {
                 assert past <= routine.first && routine.first <= routine.name.first
                 assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
-                if (index <= 7 || index == 30 || index == 39) {
+                if ((first <= index && index < past_body) || starts_with_supplier(routine)) {
                     signature(out, text, routine)
                 } else {
                     out.append(utf8_slice(text, routine.name.first, routine.name.past))
@@ -505,7 +516,7 @@ func formed_routines(out:StringBuilder in D, rev:const Revision in N) -> void �
                     null -> { assert false };
                     ref block:const Block in N -> {
                         assert block.past == routine.past
-                        if (index <= 7) { statements(out, text, block) }
+                        if (first <= index && index < past_body) { statements(out, text, block) }
                     }
                 }
                 past <- routine.past
@@ -517,11 +528,12 @@ func formed_routines(out:StringBuilder in D, rev:const Revision in N) -> void �
     assert past + 1 == rev.source.size
 }
 
-export func formation(doc:const Document in N, expected:const String in E) -> void ∀[const owner N, const owner E] {
+export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt64, past:UInt64,
+    expected:const String in E) -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
         null -> { assert false };
-        ref rev:const Revision in N -> { formed_routines(out, rev) }
+        ref rev:const Revision in N -> { inspect_routines(out, rev, count, first, past) }
     }
     compare(out, expected)
 }
