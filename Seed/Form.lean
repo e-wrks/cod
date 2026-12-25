@@ -106,7 +106,8 @@ private def placeFields (id : Link) (name : Token)
     offset := offset.zip kind.width (· + ·)
   return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
 
-private def recordLayout (types : Bindings) (ceilings : List (String × Capability)) (id : Link) (name : Token)
+private def recordLayout (types : Bindings) (ceilings : List (String × Capability))
+    (direct : Token → Token) (heads : List (String × Link)) (id : Link) (name : Token)
     (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
   let mut kinds := []
   for (label, mode, ty) in fields do
@@ -120,14 +121,15 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
         | "UInt8" => pure (FieldKind.bits .byte)
         | "UInt64" => pure (.bits .word)
         | _ =>
-          match ← layout types ty with
+          match ← layout types (direct ty) with
           | .brand link => pure (.bits (.brand link))
           | .record shape => pure (.embedded shape)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
       | .edge nullable writable => do
-        if ty.text == name.text then pure (.edge ⟨id, []⟩ nullable writable none)
-        else match ← layout types ty with
+        let target := direct ty
+        if let some head := heads.lookup target.text then pure (.edge ⟨head, []⟩ nullable writable none)
+        else match ← layout types target with
           | .array target element => pure (.edge ⟨target, []⟩ nullable writable (some element))
           | .record target => pure (.edge target.target nullable writable none)
           | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
@@ -478,7 +480,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
       | .region name fields | .record name none fields =>
         if d.published then publish := name :: publish
-        records := (name, fields, d.item matches .region ..) :: records
+        records := (name, ← fresh next, fields, d.item matches .region ..) :: records
         continue
       | .schema name parameters fields =>
         let names := parameters.map Prod.fst
@@ -543,21 +545,23 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let shape := { row with arguments := params.map Prod.snd }
     types := (name.text, .schema shape defaults) :: types
 
-  -- The admitted inline rows contain only scalar fields. Form those records
-  -- before their arrays, then the records that can hold links to the arrays.
+  -- A stored record link needs only its head. Inline fields and array
+  -- elements still need the completed layout, through either spelling.
+  let heads := records.filterMap fun (name, id, _, region) =>
+    if region then none else some (name.text, id)
   let targets := synonyms.map fun (name, target) => (name.text, target)
-  let elements := arrays.reverse.map fun (name, element) =>
-    (name, (targets.lookup element.text).getD element)
-  let (rows, containers) := records.reverse.partition fun (name, _, region) =>
+  let direct := fun (ty : Token) => (targets.lookup ty.text).getD ty
+  let elements := arrays.reverse.map fun (name, element) => (name, direct element)
+  let (rows, containers) := records.reverse.partition fun (name, _, _, region) =>
     !region && elements.any (fun (_, element) => element.text == name.text)
-  for (name, fields, _) in rows do
-    let shape ← ofExcept (recordLayout types ceilings (← fresh next) name fields)
+  for (name, id, fields, _) in rows do
+    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
     types ← ofExcept (addType types name (.record shape))
   for (name, element) in elements do
     let kind ← ofExcept (arrayElement types element)
     types ← ofExcept (addType types name (.array (← fresh next) kind))
-  for (name, fields, region) in containers do
-    let shape ← ofExcept (recordLayout types ceilings (← fresh next) name fields)
+  for (name, id, fields, region) in containers do
+    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
 
   for (name, parent, fields) in builders do
