@@ -379,10 +379,15 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
 export proc expression_sources() -> void {
     own region slots:SyntaxTree <- new_tree(32)
     own region expressions:SyntaxTree <- new_tree(64)
+    own region leaves:SyntaxTree <- new_tree(32)
     try {
         observe("streams", "pcl/ExpressionSlots.cod", "bundled", true, "", slots.root)
         observe("streams", "pcl/Expressions.cod", "bundled", true, "", expressions.root)
+        observe(".", "examples/slots/Leaves.cod", "bundled", true, "", leaves.root)
     } catch (failure:const IOException) { assert false }
+    check_declarations(leaves.root, "private data Name first:UInt64 past:UInt64\nprivate data Decimal first:UInt64 past:UInt64\nprivate type NameSlot:ResultSlot[Name]\nprivate data Binding ptr name:const Name ptr number:const Decimal\nprivate region Tree ref root:Binding\n")
+    compiler_routines(leaves.root, 11, 5, 6,
+        "new_tree\ndigit\npublish\nbinding\nread\nparse source:const SourceBytes in S lines:const SourceLines in S name:NameSlot in N number:ResultSlot[Decimal] in N -> void const owner S owner N\n{\nown region run:ParseRun fresh_run(32)\ncall read(source,lines,run.session,run.issue,name,number)\n}\ntake here accept(ref value:const T in N)->void output:ResultSlot[T] in N -> void T const owner N\nforward here accept(ref value:const A in R)->void output:ResultSlot[A] in R -> void A const owner R\ncollect\nmeasure\nleaves\n")
     check_declarations(slots.root, "data ResultSlot type T ptr node:const T\n")
 
     const ref types = make StringBuilder()

@@ -145,7 +145,7 @@ export data Variant {
 
 export data TypeDeclaration {
     form:TypeForm, published:bool, first:UInt64, past:UInt64,
-    name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan,
+    name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 

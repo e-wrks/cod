@@ -50,7 +50,15 @@ data Requirement {
 # The admitted native constructor is private. Only this world's head
 # refers to its written declaration.
 data LocalHandle { ptr constructor:const Routine }
+# A flat application needs both nominal keys. Its argument supplies
+# neither a local spelling nor permission to extend the family.
+enum ProductShape:UInt8 { Other, Plain, Unary }
+data AppliedTo {
+    package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
+}
+
 data Binding {
+    shape:ProductShape, ptr argument:const AppliedTo,
     ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
@@ -185,6 +193,24 @@ func copy_parent(dest:Bindings in W, target:Binding in W, parent:const Parent in
 
 # Only one library supplies this view. Reuse the receiving world's list
 # under another spelling, copying the ordered keys on first selection.
+func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const owner A, const owner B] {
+    if (a.kind != b.kind || a.package != b.package ||
+        !same(a.filename, b.filename) || !same(a.original, b.original)) return false
+    case a.argument of {
+        null -> { case b.argument of { null -> { return true }; _ -> {} } };
+        ref left:const AppliedTo in A -> {
+            case b.argument of {
+                null -> {};
+                ref right:const AppliedTo in B -> {
+                    return left.package == right.package && same(left.filename, right.filename) &&
+                        same(left.original, right.original)
+                }
+            }
+        }
+    }
+    return false
+}
+
 func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
     ptr cursor:const Parent in O = origin.parents
@@ -195,8 +221,7 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
         case prior of {
             null -> { more <- false };
             ref item:Binding in W -> {
-                if (item.kind == origin.kind && item.package == origin.package &&
-                    same(item.filename, origin.filename) && same(item.original, origin.original)) {
+                if (same_head(item, origin)) {
                     target.parents = item.parents
                     return
                 }
@@ -225,7 +250,20 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         null -> {};
         ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
     }
+    ptr argument:const AppliedTo in W = null
+    case origin.argument of {
+        null -> {};
+        ref actual:const AppliedTo in O -> {
+            const ref key = make AppliedTo in W {
+                package <- actual.package
+                filename = copy(dest, actual.filename, 0, actual.filename.size)
+                original = copy(dest, actual.original, 0, actual.original.size)
+            }
+            argument = key
+        }
+    }
     const ref item = make Binding in W {
+        shape <- origin.shape; argument = argument
         kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
@@ -354,6 +392,16 @@ func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[own
         null -> { out.append(" ") append(out, family.original) };
         _ -> { out.append(" (") append(out, family.original) out.append(")") }
     }
+    case family.argument of {
+        null -> {};
+        ref actual:const AppliedTo in W -> {
+            out.append("[")
+            append_filename(out, actual.filename, actual.package)
+            out.append(" ")
+            append(out, actual.original)
+            out.append("]")
+        }
+    }
 }
 
 func conflict(existing:const Binding in W, other:const Binding in D, source:const SourceBytes in I, at:UInt64, past:UInt64,
@@ -411,8 +459,7 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, pas
     case prior of {
         null -> {};
         ref existing:Binding in W -> {
-            if (existing.kind != other.kind || existing.package != other.package ||
-                !same(existing.filename, other.filename) || !same(existing.original, other.original)) {
+            if (!same_head(existing, other)) {
                 conflict(existing, other, source, first, past, run, issue)
             } else {
                 existing.published <- existing.published || published
@@ -718,6 +765,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref digits = copy(scope, source, start, decl.digits.past)
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
+        shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
@@ -742,6 +790,7 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
+        shape <- Other:ProductShape; argument = null
         kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null; local_handle = null
         published <- published; extend <- true; next = scope.first
     }
@@ -786,6 +835,17 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         const ref parent = define_head(scope, file, package, source, decl.name.first, decl.name.past,
             Nominal:Head, decl.published)
         parent.abstract <- decl.form == (Abstract:TypeForm)
+        if (decl.form == (Product:TypeForm)) {
+            case decl.binders of {
+                null -> { parent.shape <- Plain:ProductShape };
+                ref parameter:const Binder in N -> {
+                    case parameter.next of {
+                        null -> { parent.shape <- Unary:ProductShape };
+                        _ -> {}
+                    }
+                }
+            }
+        }
         if (decl.form == (Handle:TypeForm)) {
             const ref local = make LocalHandle in N { constructor = null }
             parent.local_handle = local
@@ -821,14 +881,9 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
     }
 }
 
-# An unfinished or failed synonym supplies no identity. Each head follows
-# its own target once, even if a chain encounters the same head again.
-func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings in N, source:const SourceBytes in I)
-    -> ptr const Binding in N ∀[const owner N, const owner I] {
-    if (head.started) return head.target
-    head.started <- true
-    val first <- head.base.first
-    val past <- head.base.past
+func nominal(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
     ptr cursor:SynonymHead in N = aliases.first
     val more <- true
     while (more) {
@@ -836,8 +891,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings 
             null -> { more <- false };
             ref other:SynonymHead in N -> {
                 if (matches(other.name, source, first, past)) {
-                    head.target = resolve(other, aliases, scope, source)
-                    return head.target
+                    return resolve(other, aliases, scope, source, run, issue)
                 }
                 cursor = other.next
             }
@@ -847,7 +901,78 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings 
     case binding of {
         null -> {};
         ref item:const Binding in N -> {
-            if (item.kind == (Nominal:Head)) { head.target = item }
+            if (item.kind == (Nominal:Head)) return item
+        }
+    }
+    return null in N
+}
+
+# These are local facts about a type. The synonym's spelling and any
+# extension permission enter the scope only at merge.
+func apply_product(family:const Binding in N, actual:const Binding in N)
+    -> ref const Binding in N ∀[owner N] {
+    const ref key = make AppliedTo in N {
+        package <- actual.package; filename = actual.filename; original = actual.original
+    }
+    const ref member = make Binding in N {
+        shape <- Other:ProductShape; argument = key
+        kind <- Nominal:Head; abstract <- false; parents = null
+        spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
+        fixity = null; constructors = null; ceiling = null; local_handle = null
+        published <- false; extend <- false; next = null
+    }
+    return member
+}
+
+# An unfinished or failed synonym supplies no identity. Follow both
+# written names in the declaring scope, even through forward aliases.
+func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
+    if (head.started) return head.target
+    head.started <- true
+    val first <- head.base.first
+    val past <- head.base.past
+    ptr base:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+    case base of {
+        null -> {
+            issue.expected_failure(source, first, past - first, Label:Expectation, "declared or selected nominal type")
+            run.register_diagnostic(issue)
+        };
+        ref family:const Binding in N -> {
+            case head.decl.arguments of {
+                null -> { head.target = family };
+                ref argument:const Argument in N -> {
+                    if (family.shape != (Unary:ProductShape)) {
+                        issue.expected_failure(source, first, past - first, Label:Expectation, "single-parameter product")
+                        run.register_diagnostic(issue)
+                        return null in N
+                    }
+                    case argument.next of {
+                        null -> {};
+                        ref extra:const Argument in N -> {
+                            issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
+                                Label:Expectation, "one product argument")
+                            run.register_diagnostic(issue)
+                            return null in N
+                        }
+                    }
+                    first <- argument.value.first
+                    past <- argument.value.past
+                    ptr target:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+                    case target of {
+                        null -> {};
+                        ref actual:const Binding in N -> {
+                            if (actual.shape == (Plain:ProductShape)) {
+                                head.target = apply_product(family, actual)
+                                return head.target
+                            }
+                        }
+                    }
+                    issue.expected_failure(source, first, past - first, Label:Expectation, "plain named product")
+                    run.register_diagnostic(issue)
+                }
+            }
         }
     }
     return head.target
@@ -863,13 +988,9 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
         case cursor of {
             null -> { more <- false };
             ref head:SynonymHead in N -> {
-                target = resolve(head, aliases, scope, source)
+                target = resolve(head, aliases, scope, source, run, issue)
                 case target of {
-                    null -> {
-                        issue.expected_failure(source, head.base.first, head.base.past - head.base.first,
-                            Label:Expectation, "declared or selected nominal type")
-                        run.register_diagnostic(issue)
-                    };
+                    null -> {};
                     ref origin:const Binding in N -> {
                         # A synonym of a local declaration keeps its authority.
                         # An import grant is specific to its selected spelling.

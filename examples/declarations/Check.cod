@@ -164,6 +164,14 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             if (decl.form == (Product:TypeForm)) { out.append("<") }
             out.append(":")
             append(out, source, base.first, base.past)
+            case decl.arguments of {
+                null -> {};
+                ref first:const Argument in N -> {
+                    assert decl.form == (Synonym:TypeForm)
+                    assert base.past < first.value.first && first.value.past < decl.past
+                    arguments(out, source, first)
+                }
+            }
         }
     }
     case decl.members of {
