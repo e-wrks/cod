@@ -12,6 +12,11 @@ abbrev Vocabulary := List (String × Infix)
 inductive Expr where
   | atom (token : Token)
   | word (literal : Token)
+  | rune (literal : Token) (value : Char)
+  | cast (name : Token) (value : Expr)
+  | call (callee : Token) (args : List Expr)
+  | construct (name : Token) (fields : List (Token × Expr))
+  | both (op : Token) (left right : Expr)
   | bytes (site : Token) (items : List Token)
   | field (base name : Token)
   | index (base : Token) (coordinate : Expr)
@@ -22,9 +27,14 @@ def Expr.bareNumeral? : Expr → Option Token
   | .atom t => if t.text.toNat?.isSome then some t else none
   | _ => none
 
+structure Selector where
+  name : Token
+  members : List Token := []
+  deriving Inhabited
+
 structure Selection where
   path : Token
-  names : List Token
+  names : List Selector
 
 inductive Command where
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
@@ -34,6 +44,9 @@ inductive Command where
   | makeArray (name ty : Token) (size fill : Expr)
   | makeRecord (name ty : Token) (fields : List (Token × Expr))
   | store (dest value : Expr)
+  | deliver (site : Token) (value : Expr)
+  | cases (site : Token) (subject : Expr)
+      (arms : List (Token × List (Token × Token) × List Command))
   | check (site : Token) (condition : Expr)
   | branch (condition : Expr) (yes no : List Command)
   | loop (condition : Expr) (body : List Command)
@@ -49,6 +62,7 @@ structure Function where
   params : List (Token × ParamType)
   owners : List Token
   fields : List Token
+  single : Option Token
   body : List Command
   results : List (Expr × Token)
 
@@ -57,6 +71,7 @@ inductive Item where
   | function (fn : Function)
   | array (name element : Token)
   | synonym (name target : Token)
+  | sum (name : Token) (variants : List (Token × List (Token × Token)))
   | record (name : Token) (fields : List Token)
 
 structure Declaration where

@@ -5,6 +5,7 @@ A developer edits a dependency and runs the client with `cod`. With `cfe` they s
 **The Lean seed builds native diagnostic examples.** The
 [CoD source-position code](compiler/SourcePosition.cod) indexes a UTF-8 revision
 and locates both endpoints of a selected span. It uses the [first public pcl operations](bundled/pcl/README.md).
+A [bounded Rune probe](examples/runes/README.md) uses the same source type.
 The production commands above and self-hosting remain ahead.
 
 ## Run the first caller
@@ -18,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions; do
+    for example in positions indexed revisions runes; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -30,7 +31,8 @@ Each program prints one number per line. The [original caller](examples/position
 prints `1 5 2 8` from supplied line starts. The [indexed caller](examples/indexed/README.md)
 prints `1 5 2 8` and `2 1 2 8` from two byte arrays.
 The [revisions caller](examples/revisions/README.md) prints `1 5 2 8`, `2 4 2 13`
-and `2 1 2 9` across two live revisions. Run
+and `2 1 2 9` across two live revisions. The [Rune probe](examples/runes/README.md)
+prints `2 128640 5` for a four-byte scalar starting at offset 1. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

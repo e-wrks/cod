@@ -42,7 +42,7 @@ before resolving local signatures. A re-export keeps the defining declaration
 link. The schedule ends at formation. The checker sees the resulting bindings
 through its own abstract reference type.
 
-The seed currently handles explicit named groups, empty default groups,
+The seed currently handles explicit names and groups, constructor selections, empty default groups,
 module doclets, and acyclic `using` and standalone publications. Cycles,
 aliases, nonempty defaults, extension grants, parent access to private
 definitions and dependency packages remain outside this slice.

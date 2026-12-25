@@ -38,8 +38,8 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
       continue
     if doclet then continue
     if quoted then
-      if c == '\n' || c == '\r' || c == '\\' then
-        throw s!"{here.describe}: unsupported character in module path"
+      if c == '\n' || c == '\r' then
+        throw s!"{here.describe}: newline in quoted token"
       buf := buf.push c
       if c == '"' then
         tokens := tokens.push ⟨beginAt, buf⟩
@@ -62,7 +62,7 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
     else
       tokens := tokens.push ⟨here, String.singleton c⟩
   if doclet then throw s!"{beginAt.describe}: unterminated module doclet"
-  if quoted then throw s!"{beginAt.describe}: unterminated module path"
+  if quoted then throw s!"{beginAt.describe}: unterminated quoted token"
   if !buf.isEmpty then tokens := tokens.push ⟨beginAt, buf⟩
   return tokens.push ⟨pos, ""⟩
 
@@ -114,7 +114,21 @@ private def commaList (left right : String) (item : Parser α) : Parser (List α
 private def path : Parser Token := do
   let t ← pop
   unless t.text.startsWith "\"" do throw (t.error "expected a quoted module path")
+  if t.text.contains '\\' then throw (t.error "unsupported character in module path")
   return { t with text := ((t.text.drop 1).dropEnd 1).toString }
+
+private def runeLiteral (t : Token) : Parser Char := do
+  let s := ((t.text.drop 1).dropEnd 1).toString
+  if let [c] := s.toList then return c
+  if s == "\\0" then return '\x00'
+  if s.startsWith "\\u{" && s.endsWith "}" && s.length > 4 then
+    let mut n := 0
+    for c in ((s.drop 3).dropEnd 1).toString.toList do
+      let some digit := "0123456789abcdef".toList.idxOf? c.toLower
+        | throw (t.error "expected a hexadecimal Rune escape")
+      n := n * 16 + digit
+    if n < 0xd800 || (n > 0xdfff && n <= 0x10ffff) then return Char.ofNat n
+  throw (t.error "expected one supported Rune scalar")
 
 private def operatorName : Parser Token := do
   expect "("
@@ -154,17 +168,34 @@ private def header : Parser (List Selection) := do
     discard (accept ";")
   while ← accept "using" do
     let p ← path
-    if (← peek).text != "{" then throw (p.error "seed requires an explicit selection group")
-    let item := if p.text == "cod/operators" then operatorName else name
-    let names ← commaList "{" "}" do
-      let t ← item
+    let item : Parser Selector := do
+      let t ← if p.text == "cod/operators" then operatorName else name
       if (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support selection aliases")
-      return t
+      let members ← if (← peek).text == "{" then commaList "{" "}" name else pure []
+      if p.text == "cod/operators" && !members.isEmpty then
+        throw (t.error "unsupported operator member selection")
+      return ⟨t, members⟩
+    let names ← if (← peek).text == "{" then commaList "{" "}" item else do
+      if !(← peek).isName && (← peek).text != "(" then
+        throw (p.error "seed requires an explicit selection")
+      pure [← item]
     if names.isEmpty then throw (p.error "expected a named selection")
     uses := ⟨p, names⟩ :: uses
     discard (accept ";")
   return uses.reverse
+
+private def initializerFields (read : Parser Expr) : Parser (List (Token × Expr)) := do
+  expect "{"
+  let mut fields := []
+  while !(← accept "}") do
+    let label ← name
+    expect "<-"
+    fields := (label, ← read) :: fields
+    unless (← accept ";") || (← accept ",") do
+      expect "}"
+      break
+  return fields.reverse
 
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser Expr := do
   let mut lhs ← if ← accept "(" then do
@@ -173,9 +204,19 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       pure inner
     else do
       let t ← pop
-      unless t.isName || t.text.toNat?.isSome do
+      if t.text == "make" then
+        let ctor ← name
+        let fields ← if (← peek).text == "{" then initializerFields (expression ops 0) else pure []
+        pure (Expr.construct ctor fields)
+      else if t.text.startsWith "\"" then
+        expect ":"
+        expect "Rune"
+        pure (Expr.rune t (← runeLiteral t))
+      else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
-      if t.text == "UInt8" && (← peek).text == "[" then
+      else if (← peek).text == "(" then
+        pure (Expr.call t (← commaList "(" ")" (expression ops 0)))
+      else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
       else if ← accept "[" then
         let index ← expression ops 0
@@ -187,6 +228,17 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         pure (Expr.atom t)
   repeat
     let t ← peek
+    if ← accept ":" then
+      let ty ← name
+      if let some lit := lhs.bareNumeral? then
+        unless ty.text == "UInt64" do throw (ty.error "seed expects a UInt64 numeral")
+        lhs := .word lit
+      else lhs := .cast ty lhs
+      continue
+    if t.text == "&&" && minRank <= 1100 then
+      discard pop
+      lhs := .both t lhs (← expression ops 1101)
+      continue
     let some op := ops.lookup t.text | break
     if op.rank < minRank then break
     discard pop
@@ -221,9 +273,10 @@ private def printSymbol : Parser Token := do
   return t
 
 private def parameter : Parser (Token × ParamType) := do
+  let byRef ← accept "ref"
   let n ← name
   expect ":"
-  if ← accept "UInt64" then return (n, .number)
+  if !byRef && (← accept "UInt64") then return (n, .number)
   let readonly ← accept "const"
   if ← accept "array" then
     unless readonly do throw (n.error "seed needs readonly input bytes")
@@ -250,11 +303,7 @@ private def construct (ops : Vocabulary) : Parser Command := do
     let fill ← expression ops
     expect ")"
     return .makeArray n ty size fill
-  let fields ← commaList "{" "}" do
-    let field ← name
-    expect "<-"
-    return (field, ← expression ops)
-  return .makeRecord n ty fields
+  return .makeRecord n ty (← initializerFields (expression ops))
 
 private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
     (inLoop : Bool := false) : Parser Command := do
@@ -272,11 +321,20 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     let n ← name
     expect "<-"
     let e ← expression ops
-    if let some lit := e.bareNumeral? then
-      expect ":"
-      expect "UInt64"
-      return .localVal n (.word lit)
     return .localVal n e
+  if ← accept "return" then return .deliver t (← expression ops)
+  if ← accept "case" then
+    let subject ← expression ops
+    expect "of"
+    expect "{"
+    let mut arms := []
+    while !(← accept "}") do
+      let ctor ← name
+      let fields ← if (← peek).text == "{" then commaList "{" "}" (binding false) else pure []
+      expect "->"
+      arms := (ctor, fields, ← block inLoop) :: arms
+      discard (accept ";")
+    return .cases t subject arms.reverse
   if ← accept "assert" then return .check t (← expression ops)
   if ← accept "while" then
     expect "("
@@ -287,13 +345,15 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     expect "("
     let test ← expression ops
     expect ")"
-    let yes ← block inLoop
+    let yes ← if (← peek).text == "return" then do
+        let site ← pop
+        pure [Command.deliver site (← expression ops)]
+      else block inLoop
     let no ← if ← accept "else" then block inLoop else pure []
     return .branch test yes no
   let dest ← expression ops
-  if let .atom n := dest then
-    if (← peek).text == "(" then
-      return .invoke n (← commaList "(" ")" (expression ops))
+  if let .call n args := dest then return .invoke n args
+  if let .atom _ := dest then
     if (← peek).text == "<-:+" then
       let op ← pop
       let some add := ops.lookup "+" | throw (op.error "addition is unavailable")
@@ -313,7 +373,8 @@ private def function (ops : Vocabulary) : Parser Function := do
   let fn ← name
   let params ← commaList "(" ")" parameter
   expect "->"
-  let fields ← if ← accept "void" then pure [] else do
+  let single ← if ← accept "val" then pure (some (← name)) else pure none
+  let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
@@ -325,7 +386,7 @@ private def function (ops : Vocabulary) : Parser Function := do
       name
   expect "{"
   let mut body := []
-  while (← peek).text != "}" && (← peek).text != "return" do
+  while (← peek).text != "}" && (fields.isEmpty || (← peek).text != "return") do
     body := (← statement ops (block ops)) :: body
     discard (accept ";")
   let mut results := []
@@ -337,7 +398,9 @@ private def function (ops : Vocabulary) : Parser Function := do
       return (e, ← name)
     discard (accept ";")
   expect "}"
-  return ⟨fn, params, owners, fields, body.reverse, results⟩
+  if single.isSome && !(body.head? matches some (.deliver ..)) then
+    throw (fn.error "seed needs a final value return")
+  return ⟨fn, params, owners, fields, single, body.reverse, results⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if ← accept "func" then return .function (← function ops)
@@ -354,6 +417,17 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .synonym n (← name)
   if ← accept "data" then
     let n ← name
+    if ← accept "=" then
+      let mut variants := []
+      repeat
+        let ctor ← name
+        let fields ← commaList "{" "}" do
+          let label ← name
+          expect ":"
+          return (label, ← name)
+        variants := (ctor, fields) :: variants
+        unless ← accept "|" do break
+      return .sum n variants.reverse
     return .record n (← commaList "{" "}" scalar)
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")

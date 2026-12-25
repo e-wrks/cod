@@ -2,8 +2,11 @@
 default {}
 
 using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
+using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 
 export SourceBytes
 export SourceLines
 export SourcePosition
 export locate_source_position
+export RuneRead
+export read_rune

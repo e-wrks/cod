@@ -1,0 +1,25 @@
+"""Show the outcome and byte extent of a bounded scalar probe."""
+default {}
+
+using "compiler/SourcePosition.cod" { copy_source }
+using "pcl" { SourceBytes, RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
+
+# For the numeric observer a miss leaves the supplied byte offset unchanged.
+export func probe(input:const array[UInt8, UInt64] in B, first:UInt64, limit:UInt64)
+    -> { status:UInt64, point:UInt64, past:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    val status <- 0:UInt64
+    val point <- 0:UInt64
+    val past <- first
+    case read_rune(source, first, limit) of {
+        AtEnd -> {};
+        InvalidUtf8 -> { status <- 1 };
+        Decoded { val scalar <- value, val next <- past } -> {
+            status <- 2
+            point <- (scalar:UInt32):UInt64
+            past <- next
+        }
+    }
+    return { status -> status, point -> point, past -> past }
+}

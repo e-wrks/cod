@@ -75,9 +75,13 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
   for s in selections do
     if s.path.text == "cod/operators" then
       let catalog ← operators root
-      for name in s.names do
+      for item in s.names do
+        let name := item.name
         let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
         ops := (name.text, op) :: ops
+      continue
+    if s.path.text == "std:text-storage" then
+      uses := Form.Use.textStorage s.names :: uses
       continue
     let src ← resolve root caller s.path
     if active.contains src then throw (s.path.error "seed does not yet support declaration cycles")
@@ -90,7 +94,7 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
         let i := (← get).libraries.size
         modify fun p => { p with libraries := p.libraries.push lib, completed := (src, i) :: p.completed }
         pure i
-    uses := Form.Use.mk step s.names :: uses
+    uses := Form.Use.earlier step s.names :: uses
   return (ops, uses.reverse)
 
 private def translate (root : System.FilePath) (entry : String) : Load Program := do

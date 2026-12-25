@@ -17,7 +17,7 @@ The two scalars `界🚀` occupy seven bytes. These observations follow from
 [CoD v0.8.5 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations).
 
 Run [`examples/positions/check.sh`](../positions/check.sh) from the repository root.
-Both clean builds run all three examples. A scratch edit replaces the first revision's
+Both clean builds run this example. A scratch edit replaces the first revision's
 LF with a space, keeping the byte count and both spans fixed. Its past position
 becomes **(1, 14)**. The second revision retains both original positions.
 Reusing the old line starts based on byte count alone would miss the change.
