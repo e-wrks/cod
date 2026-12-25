@@ -103,9 +103,7 @@ proc comma_list(here element() -> void, source:const SourceBytes in I,
         more <- spells(source, token, ",")
         if (more) {
             advance(source, run, issue, token)
-            if (spells(source, token, ")")) {
-                fail_at(run, issue, token.first, "trailing comma in routine or call not yet supported")
-            }
+            more <- !spells(source, token, ")")
         }
     }
 }

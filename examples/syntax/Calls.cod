@@ -45,7 +45,8 @@ func argument(expr:const Expression in N, source:const SourceBytes in N, i:UInt6
 
 func application(expr:const Expression in N, source:const SourceBytes in N)
     -> void ∀[const owner N] {
-    assert expr.kind == (Call:ExpressionKind) && expr.first == 99 && expr.past == 113
+    val past <- if (source[112] == 44) { 114:UInt64 } else { 113:UInt64 }
+    assert expr.kind == (Call:ExpressionKind) && expr.first == 99 && expr.past == past
     case expr.child of {
         null -> { assert false };
         ref callee:const Expression in N -> {
