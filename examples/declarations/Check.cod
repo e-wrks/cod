@@ -421,14 +421,14 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
 func requests(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
     -> void ∀[owner D, const owner N] {
     if (request.published) { out.append("export ") }
+    val symbol_only <- false
     case request.first of {
-        null -> { assert false };
-        ref first:const Selection in N -> {
-            if (first.kind == (SymbolFrom:SelectionKind)) { out.append("symbol from ") }
-            else {
-                if (request.extend) { out.append("import ") } else { out.append("using ") }
-            }
-        }
+        null -> {};
+        ref first:const Selection in N -> { symbol_only <- first.kind == (SymbolFrom:SelectionKind) }
+    }
+    if (symbol_only) { out.append("symbol from ") }
+    else {
+        if (request.extend) { out.append("import ") } else { out.append("using ") }
     }
     append(out, source, request.path.first, request.path.past)
     ptr cursor:const Selection in N = request.first

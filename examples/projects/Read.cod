@@ -272,11 +272,11 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nmissing_node\nmissing_expression\nvalue_argument\nbranches\ncondition_head\nconditional\nclaim_clause\ncall_clause\nreject_span\ncall_argument\nreport_gaps\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
-    expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nnested_default\nfollowing_item\nselected_member\nmember_list\nselected_name\nselector\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nreadonly_field\nenum_code\nmember\nfields\nvariant\nvariants\n")
+    expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nnested_default\nfollowing_item\nselected_member\nmember_list\nselected_name\nselector\nomitted\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nreadonly_field\nenum_code\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 141, 0, 1, text)
+    compiler_routines(doc, 142, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -748,11 +748,19 @@ export proc enum_sources() -> void {
     own region ascii:SyntaxTree <- new_tree(32)
     own region status:SyntaxTree <- new_tree(64)
     own region client:SyntaxTree <- new_tree(32)
+    own region guide:SyntaxTree <- new_tree(64)
+    own region adapter:SyntaxTree <- new_tree(32)
+    own region paths:SyntaxTree <- new_tree(64)
     try {
         observe("bundled", "ASCII/__modu__.cod", "bundled", true, "", ascii.root)
         observe("types", "Status.cod", "bundled", true, "", status.root)
         observe("types", "Scanner.cod", "bundled", true, "", client.root)
+        observe("types", "Guide.cod", "bundled", true, "", guide.root)
+        observe("types", "DefaultControl.cod", "bundled", true, "", adapter.root)
+        observe("types", "Paths.cod", "bundled", true, "", paths.root)
     } catch (failure:const IOException) { assert false }
+    check_request(adapter.root, 33, "export import ./Characters.cod\n")
+    compiler_routines(guide.root, 2, 0, 2, "scan byte:UInt8 prior:bool -> bool\n{\nval comment prior\ncomment<-((byte!=LF)&&[(comment||(byte==HASH))])\nreturn comment\n}\nescape byte:UInt8 -> bool\n{\nreturn (byte==ESC:ASCII)\n}\n")
     check_declarations(status.root, "enum Status:Int8 Error=-1 Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
     const ref expected = make StringBuilder()
     expected.append("enum ASCII:UInt8")

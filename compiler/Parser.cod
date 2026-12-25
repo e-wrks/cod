@@ -2512,6 +2512,25 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
     list.last = selected
 }
 
+# Leave the following item for its own reader. A contextual name
+# such as data may instead be the last explicit selector.
+func omitted(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind == (End:TokenKind) || spells(source, token, ";")) return true
+    if (token.kind == (TripleQuoted:TokenKind) || token.kind == (Malformed:TokenKind) ||
+        token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind)) return true
+    if (spells(source, token, "knowhow") || spells(source, token, "while")) return true
+    if (!identifier(source, token)) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (transfer_marker(source, next)) return true
+    if (!following_item(source, token, true)) return false
+    if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
+        return !standalone(source, token)
+    }
+    return true
+}
+
 proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:UInt64 in R) -> void
     ∀[owner N, const owner I, owner P, const owner L, const owner R] {
@@ -2534,7 +2553,9 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
         advance(source, run, token)
         cut()
     }
-    selector(list, source, run, issue, token, grouped, identity, nested)
+    if (identity || grouped || !omitted(source, token)) {
+        selector(list, source, run, issue, token, grouped, identity, nested)
+    }
     stage(pending, list, run)
     # This group owns its new request until it closes. The checkpoint
     # at item entry can only reach the earlier requests.
