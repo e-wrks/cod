@@ -173,7 +173,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         }
     }
     out.append(" -> ")
-    case routine.result_ref of {
+    case routine.result_mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
             assert routine.result.first == mode.first

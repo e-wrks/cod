@@ -296,6 +296,26 @@ separate from these syntax checks. See CoD v0.8.5 [Delimiters and literals](http
 and [Expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#expected-enum-members)
 for the distinction between the subject and the result arms.
 
+## Read the bounded rune decoder
+
+[Read the actual decoder](../../bundled/pcl/RuneDecode.cod) through its
+relative [source storage](../../bundled/pcl/SourceStorage.cod) dependency,
+the operator file and the text resource. The [project client](__main__.cod)
+checks the three alternatives of `RuneRead` in declaration order.
+Only `Decoded` carries the two labeled fields `value` and `past`.
+An alternative keeps its own extent and list of fields. The parser shares
+the [field list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
+with products. The current sum subset covers empty or labeled payloads.
+
+The routine observer retains the `val` result mode, the quoted Rune
+initializer as written, both single-return guards and the final field
+writes. The distinction between `make AtEnd`, `make AtEnd {}` and
+`make AtEnd()` survives in the syntax tree. Interpreting the selected
+initializer belongs to [construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#nominal-declarations-and-construction).
+The bare form is recognized before a closing delimiter, comma or semicolon.
+Nested constructor selections, positional payload fields and validation
+of unknown escapes and invalid scalar escapes remain open.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
