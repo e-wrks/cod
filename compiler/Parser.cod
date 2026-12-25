@@ -1529,6 +1529,35 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     return ValueTransfer:StatementKind
 }
 
+# Immediately after a handler or deferred group, a catch input and
+# block belong to that statement. A receipt can follow an ordinary
+# call named catch, and a semicolon has already ended the statement.
+func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "catch")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "(")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        val qualifier <- spells(source, next, "const")
+        scan(source, next.past, source.size, next)
+        if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
+        if (spells(source, next, "[")) {
+            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            if (!name_run(source, next.past, word, next) || !spells(source, next, "]")) return false
+            scan(source, next.past, source.size, next)
+        }
+    }
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "{") && !starts_receipt(source, next)
+}
+
 proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const CatchClause in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1578,6 +1607,9 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
             const ref handler = catch_clause(draft, source, run, issue, token)
             nested.handler = handler
             nested.past <- handler.body.past
+        }
+        if (kind != (Scoped:StatementKind) && handler_follows(source, token)) {
+            reject(source, run, issue, token, Label:Expectation, "single typed catch on try")
         }
         return nested
     }

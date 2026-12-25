@@ -772,9 +772,12 @@ spans and the handler block. In `catch (failure:const IOException)`,
 [project observer](Read.cod) is also a clean entry through the
 installed library.
 
-This stage covers one typed handler on a statement. It leaves untyped
-and multiple handlers, `finally`, deferred catches, exception matching
-and cleanup outside the observed scope. See CoD v0.8.5
+This stage covers one typed handler on a statement. Another handler
+after that one, or one attached to a deferred block, stops at `catch`.
+The call `catch(e)` can stand alone or precede a receiving list.
+A semicolon before `catch(e) { touch() }` starts a separate call with
+a supplier. Untyped and multiple handlers, `finally`, deferred catches,
+exception matching and cleanup remain outside the observed scope. See CoD v0.8.5
 [Public module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/UUID.md#public-module)
 and the examples in
 [Exception declarations and catch bindings](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ExceptionControl.md#exception-declarations-and-catch-bindings).
