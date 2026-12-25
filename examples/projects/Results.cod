@@ -7,6 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
+    ActionContract, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -168,6 +169,29 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     }
     out.append(utf8_slice(text, item.name.first, item.name.past))
     out.append(":")
+    case item.contract of {
+        null -> {};
+        ref contract:const ActionContract in N -> {
+            assert item.name.past <= contract.signature.first && contract.signature.first < contract.arrow.first
+            assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
+            assert contract.signature.past < contract.capability.first && contract.capability.past < contract.owner_name.first
+            out.append("[")
+            case contract.input of {
+                null -> {};
+                ref input:const ByteSpan in N -> {
+                    assert contract.signature.first < input.first && input.past <= contract.arrow.first
+                    out.append(utf8_slice(text, input.first, input.past))
+                }
+            }
+            out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
+            out.append(utf8_slice(text, contract.output.first, contract.output.past))
+            out.append("] with ")
+            out.append(utf8_slice(text, contract.capability.first, contract.capability.past))
+            out.append(" in ")
+            out.append(utf8_slice(text, contract.owner_name.first, contract.owner_name.past))
+            return
+        }
+    }
     case item.target of {
         null -> { assert false };
         ref ty:const TypeUse in N -> { target(out, text, ty) }
@@ -196,6 +220,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         null -> {};
         ref receiver:const TypeUse in N -> {
             assert receiver.past <= routine.name.first
+            if (utf8_byte(text, routine.name.first) == 40) { assert routine.operator_name }
             out.append("(")
             target(out, text, receiver)
             out.append(").")
@@ -415,6 +440,18 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.binding of {
         null -> {};
         ref variable:const ByteSpan in N -> {
+            if (item.kind == (ActionBinding:StatementKind)) {
+                case item.qualification of {
+                    null -> { assert false };
+                    ref use:const Qualification in N -> {
+                        assert use.assertion && use.cap_name.first == item.first && use.suffix.past <= variable.first
+                        out.append(utf8_slice(text, use.cap_name.first, use.cap_name.past))
+                        out.append(utf8_slice(text, use.separator.first, use.separator.past))
+                        out.append(utf8_slice(text, use.suffix.first, use.suffix.past))
+                        out.append(" ")
+                    }
+                }
+            }
             if (item.kind == (PlaceAlias:StatementKind)) { out.append("var ") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append("view ") }
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }

@@ -1,4 +1,4 @@
-using "./Read.cod" { reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -376,6 +376,7 @@ installed_client("streams", "pcl/DiagnosticBundles.cod", 7, 0, 0,
 regional_sources()
 input_sources()
 expression_sources()
+frame_source()
 installed_sites("examples/groups/Group.cod", 3257,
     "reduce\ngrouped\nname\nparse trailing{{1627-1856 trailing{{1645-1849 c0(1685:1686-1691:1693-1698:1700-1704:1706-1712)1713=>1714{1717-1754 c1(1772:1773-1779)1780=>1781{1784-1800\nread\ncheck 2399+ 2800+\nparse_group 3229+\n")
 installed_sites("examples/expressions/Recursive.cod", 4486,

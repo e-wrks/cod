@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request }
+using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, TypeDefault, Argument, Expression, ExpressionKind }
@@ -74,9 +74,22 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
                 if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") }
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
+                if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
                 append(out, source, entry.name.first, entry.name.past)
+                case entry.contract of {
+                    null -> { assert entry.mode != (StoredAction:FieldMode) };
+                    ref contract:const ActionContract in N -> {
+                        assert entry.mode == (StoredAction:FieldMode) && entry.name.past <= contract.signature.first
+                        out.append(":")
+                        append(out, source, contract.signature.first, contract.signature.past)
+                        out.append(" with ")
+                        append(out, source, contract.capability.first, contract.capability.past)
+                        out.append(" in ")
+                        append(out, source, contract.owner_name.first, contract.owner_name.past)
+                    }
+                }
                 case entry.field_type of {
-                    null -> { assert enumeration };
+                    null -> { assert enumeration || entry.mode == (StoredAction:FieldMode) };
                     ref field:const ByteSpan in N -> {
                         assert !enumeration
                         out.append(":")
@@ -131,7 +144,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
                     assert decl.form == (Product:TypeForm)
                     out.append(" type ")
                 } else {
-                    assert decl.form == (LexicalRecord:TypeForm)
+                    assert decl.form == (LexicalRecord:TypeForm) || decl.form == (Product:TypeForm)
                     if (role.kind == (ConstOwner:BinderKind)) { out.append(" const") }
                     out.append(" owner ")
                 }

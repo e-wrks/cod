@@ -191,8 +191,6 @@ func copy_parent(dest:Bindings in W, target:Binding in W, parent:const Parent in
     add_parent(target, file, original)
 }
 
-# Only one library supplies this view. Reuse the receiving world's list
-# under another spelling, copying the ordered keys on first selection.
 func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const owner A, const owner B] {
     if (a.kind != b.kind || a.package != b.package ||
         !same(a.filename, b.filename) || !same(a.original, b.original)) return false
@@ -211,6 +209,8 @@ func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const own
     return false
 }
 
+# Only one library supplies this view. Reuse the receiving world's list
+# under another spelling, copying the ordered keys on first selection.
 func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
     ptr cursor:const Parent in O = origin.parents
@@ -748,8 +748,13 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
             null -> { more <- false };
             ref routine:const Routine in N -> {
                 if (routine.operator_name && matches(spelling, source, routine.name.first, routine.name.past)) {
-                    found <- true
-                    exported <- exported || routine.published
+                    case routine.receiver of {
+                        null -> {
+                            found <- true
+                            exported <- exported || routine.published
+                        };
+                        _ -> {}
+                    }
                 }
                 cursor = routine.next
             }
@@ -840,7 +845,9 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
                     case parameter.next of {
-                        null -> { parent.shape <- Unary:ProductShape };
+                        null -> {
+                            if (parameter.kind == (TypeParameter:BinderKind)) { parent.shape <- Unary:ProductShape }
+                        };
                         _ -> {}
                     }
                 }
@@ -1386,7 +1393,9 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
         null -> {};
         ref head:const Binding in N -> {
             if (head.kind == (Capability:Head)) {
-                ptr selected:const Requirement in N = member_named(head, source, use.member.first, use.member.past)
+                # A local action asserts the cap itself. Only a symbol use names a member.
+                if (use.assertion) { return }
+                ptr selected:const Requirement in N = member_named(head, source, use.suffix.first, use.suffix.past)
                 case selected of {
                     null -> {};
                     ref member:const Requirement in N -> {
@@ -1397,13 +1406,13 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
                 out.append("no visible member ")
                 append(out, head.spelling)
                 out.append("::")
-                val valid <- try_append_utf8_span(out, source, use.member.first, use.member.past)
+                val valid <- try_append_utf8_span(out, source, use.suffix.first, use.suffix.past)
                 assert valid
                 out.append(" from ")
                 identify(out, head)
                 const ref text = make String(out)
-                issue.custom_failure(use.member.first, text)
-                issue.unexpected_at(source, use.member.first, use.member.past - use.member.first)
+                issue.custom_failure(use.suffix.first, text)
+                issue.unexpected_at(source, use.suffix.first, use.suffix.past - use.suffix.first)
                 run.register_diagnostic(issue)
                 return
             }

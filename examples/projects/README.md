@@ -779,6 +779,34 @@ and cleanup belong to later stages. See CoD v0.8.5
 [Callable result inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/CallableResultInference.md#L152-L156)
 and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 
+One remaining opening-brace limit is `return { {{ v }} -> x }`. The
+reader stops at the third brace. A grouped first operand or an
+immediate invocation after a preceding field is supported. Double-brace
+receipt syntax remains separate.
+
+## Read the stored frame actions
+
+The [4,862-byte frame reader](../actions/Frame.cod) selects `Parsing`
+from the installed pcl entry. After the read session closes,
+[frame_source](Read.cod) checks the six data and region declarations
+and eleven routines. The three `(())` names stay on `Count`, `Fixed`
+and `Body`. They contribute no free operator or infix rank.
+
+The action inputs and stored fields retain a nullary or unary
+signature, the cap spelling and the owner. The two fields of
+`Readers[owner G]` both use G. An owner binder cannot supply a type
+parameter for a type application. In `Readers[owner]` the
+single word instead names a type parameter.
+
+Both factories declare `Parsing::action length = …` and
+`Parsing::action body = …`. Formation resolves the cap at the complete
+local declaration. Only a qualified symbol use requires member lookup.
+This slice leaves ordinary qualified calls such as `T::action()`,
+packs, throwing contracts, invocation and checking for later callers.
+See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions),
+[Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

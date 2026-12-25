@@ -190,11 +190,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         case value.qualification of {
             null -> { assert utf8_byte(text, value.first) == 64 };
             ref use:const Qualification in N -> {
-                assert use.cap_name.first == value.first && use.member.past == value.past
-                assert use.cap_name.past <= use.separator.first && use.separator.past <= use.member.first
+                assert !use.assertion && use.cap_name.first == value.first && use.suffix.past == value.past
+                assert use.cap_name.past <= use.separator.first && use.separator.past <= use.suffix.first
                 assert use.separator.past == use.separator.first + 2
                 assert utf8_byte(text, use.separator.first) == 58 && utf8_byte(text, use.separator.first + 1) == 58
-                assert utf8_byte(text, use.member.first) == 64
+                assert utf8_byte(text, use.suffix.first) == 64
             }
         }
         out.append(utf8_slice(text, value.first, value.past))

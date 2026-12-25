@@ -65,7 +65,7 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try, ActionBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
@@ -79,8 +79,13 @@ export data TypeUse {
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
+export data ActionContract {
+    signature:ByteSpan, ptr input:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
+    capability:ByteSpan, owner_name:ByteSpan,
+}
+
 export data Parameter {
-    ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr next:Parameter,
+    ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
 export data HereInput {
@@ -130,13 +135,14 @@ export data Request {
 
 export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Handle, Sum, Enumeration, NamedArray }
 
-export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
+export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
     first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
-    name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan, ptr next:Member,
+    name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
+    ptr contract:const ActionContract, ptr next:Member,
 }
 
 export data Variant {
@@ -154,7 +160,7 @@ export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
 export data ExportName { first:UInt64, name:ByteSpan, ptr next:ExportName }
 
 export data Qualification {
-    cap_name:ByteSpan, separator:ByteSpan, member:ByteSpan, ptr next:Qualification,
+    cap_name:ByteSpan, separator:ByteSpan, suffix:ByteSpan, assertion:bool, ptr next:Qualification,
 }
 
 export data CapMember {
