@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
@@ -179,8 +179,9 @@ data Draft {
     ptr binders:Binder,
 }
 
-# Both ambiguous heads share a prefix of comma-separated names. Look
-# only to the first non-name or non-comma. Leave the parser cursor alone.
+# Look to the first distinction in a run of comma-separated names.
+# On true, word holds the last name and after the token following it.
+# On false, word holds the token in a name position, possibly a closer.
 func name_run(source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
     scan(source, start, source.size, word)
@@ -659,6 +660,14 @@ proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes
     return past
 }
 
+proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    first:UInt64, past:UInt64, label:const String in T) -> ⊥ ∀[const owner I, owner P, const owner T] {
+    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+    run.error.offset <- first
+    run.outcome <- EmptyFailure:ParseOutcome
+    behave Parsing::@reject()
+}
+
 proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -673,6 +682,22 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         }}
         val past <- token.past
         expect(")", source, run, issue, token)
+        # A bare header would have joined the preceding call. Report the
+        # first non-name from the closed list before publishing this draft.
+        if (spells(source, token, "=>")) {
+            ptr cursor:const Argument in N = args.first
+            while (true) {
+                case cursor of {
+                    null -> { reject(source, run, issue, token, Label:Expectation, "call before callback header") };
+                    ref item:const Argument in N -> {
+                        if (item.value.kind != (Name:ExpressionKind)) {
+                            reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
+                        }
+                        cursor = item.next
+                    }
+                }
+            }
+        }
         if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
         if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
@@ -684,7 +709,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
             past <- body.past
         }
         else {
-            if (literal_head(source, token)) {
+            if (literal_head(source, token, false)) {
                 const ref supplied = callback_literal(draft, source, run, issue, token)
                 args.trailing = supplied
                 past <- supplied.body.past
@@ -845,20 +870,52 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     return node
 }
 
-# Without the arrow, leave the parentheses for a grouped operand
-# or the next call suffix, including an empty argument list.
-func literal_head(source:const SourceBytes in I, token:const Lexeme in L)
+# A comma after the first name rules out grouping in operand position.
+# After a call, even a complete list of names can be ordinary arguments.
+func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operand:bool)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "(")) return false
+    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    scan(source, token.past, source.size, next)
-    if (identifier(source, next)) {
-        scan(source, next.past, source.size, next)
-        if (spells(source, next, ",")) { scan(source, next.past, source.size, next) }
+    if (operand) {
+        scan(source, token.past, source.size, next)
+        if (identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, ",")) return true
+        }
+    } else {
+        if (!name_run(source, token.past, word, next)) {
+            if (!spells(source, word, ")")) return false
+            scan(source, word.past, source.size, next)
+            return spells(source, next, "=>")
+        }
     }
     if (!spells(source, next, ")")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "=>")
+}
+
+data CallbackParameters { ptr first:CallbackParameter, ptr last:CallbackParameter }
+
+proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, token) || !(spells(source, next, ",") || spells(source, next, ")"))) {
+        const ref value = expression(draft, source, run, issue, token, Free:Edge)
+        reject_span(source, run, issue, value.first, value.past, "callback binding name")
+    }
+    val input <- name(source, run, issue, token)
+    const ref item = make CallbackParameter in N {
+        name <- make ByteSpan { first <- input.first; past <- input.past }
+        next = null
+    }
+    case names.last of {
+        null -> { names.first = item };
+        ref last:CallbackParameter in N -> { last.next = item }
+    }
+    names.last = item
 }
 
 proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -866,13 +923,10 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     -> ref const CallbackLiteral in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    ptr binding:const ByteSpan in N = null
-    if (!spells(source, token, ")")) {
-        val input <- name(source, run, issue, token)
-        const ref label = make ByteSpan in N { first <- input.first; past <- input.past }
-        binding = label
-        if (spells(source, token, ",")) { advance(source, run, token) }
-    }
+    const ref names = make CallbackParameters in N { first = null; last = null }
+    comma_list(")", source, run, issue, token) {{
+        callback_parameter(names, draft, source, run, issue, token)
+    }}
     val past <- token.past
     expect(")", source, run, issue, token)
     val start <- token.first
@@ -881,7 +935,7 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     const ref body = group(draft, source, run, issue, token)
     const ref head = make CallbackHead in N {
         parameters <- make ByteSpan { first <- first; past <- past }
-        name = binding; arrow <- make ByteSpan { first <- start; past <- end }
+        first = names.first; arrow <- make ByteSpan { first <- start; past <- end }
     }
     const ref literal = make CallbackLiteral in N { head = head; body = body }
     return literal
@@ -915,7 +969,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     val first <- token.first
     val past <- token.past
     if (spells(source, token, "(")) {
-        if (literal_head(source, token)) {
+        if (literal_head(source, token, true)) {
             const ref literal = callback_literal(draft, source, run, issue, token)
             const ref node = make Expression in N {
                 kind <- Callback:ExpressionKind; first <- first; past <- literal.body.past
@@ -926,8 +980,14 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
         advance(source, run, token)
         const ref inner = expression(draft, source, run, issue, token, Parenthesized:Edge)
+        if (spells(source, token, ",")) {
+            reject_span(source, run, issue, inner.first, inner.past, "callback binding name")
+        }
         past <- token.past
         expect(")", source, run, issue, token)
+        if (spells(source, token, "=>")) {
+            reject_span(source, run, issue, inner.first, inner.past, "callback binding name")
+        }
         const ref group = make Expression in N {
             kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
@@ -1555,10 +1615,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
         const ref dest = expression(draft, source, run, issue, token, Destination:Edge)
         if (dest.kind == (Ungrouped:ExpressionKind) && !transfer_marker(source, token)) {
             if (indexed) {
-                issue.expected_failure(source, first, past - first, Label:Expectation, "labeled call clause or indexed transfer")
-                run.error.offset <- first
-                run.outcome <- EmptyFailure:ParseOutcome
-                behave Parsing::@reject()
+                reject_span(source, run, issue, first, past, "labeled call clause or indexed transfer")
             }
             const ref standalone = make Statement in N {
                 kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest

@@ -17,7 +17,8 @@ export data Expression {
 }
 
 # A block supplied directly after a call has no written parameter list or arrow.
-export data CallbackHead { parameters:ByteSpan, ptr name:const ByteSpan, arrow:ByteSpan }
+export data CallbackParameter { name:ByteSpan, ptr next:CallbackParameter }
+export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParameter, arrow:ByteSpan }
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
 export data CallClause {
