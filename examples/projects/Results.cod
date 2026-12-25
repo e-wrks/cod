@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionContract, Qualification,
+    ActionContract, ActionExits, ArgumentDemand, Knowhow, RequiredOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -132,6 +132,50 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     }
 }
 
+func action_type(out:StringBuilder in D, text:const String in S, contract:const ActionContract in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert contract.signature.first < contract.arrow.first
+    assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
+    assert contract.signature.past < contract.capability.first && contract.capability.past < contract.owner_name.first
+    out.append("[")
+    case contract.input of {
+        null -> {};
+        ref input:const ByteSpan in N -> {
+            assert contract.signature.first < input.first && input.past <= contract.arrow.first
+            out.append(utf8_slice(text, input.first, input.past))
+        }
+    }
+    out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
+    out.append(utf8_slice(text, contract.output.first, contract.output.past))
+    out.append("] with ")
+    out.append(utf8_slice(text, contract.capability.first, contract.capability.past))
+    case contract.exits of {
+        null -> {};
+        ref exits:const ActionExits in N -> {
+            assert contract.capability.past <= exits.keyword.first && exits.first.past <= contract.owner_name.first
+            out.append(" ")
+            out.append(utf8_slice(text, exits.keyword.first, exits.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, exits.first.first, exits.first.past))
+            case exits.bar of {
+                null -> { case exits.second of { null -> {}; _ -> { assert false } } };
+                ref bar:const ByteSpan in N -> {
+                    out.append(utf8_slice(text, bar.first, bar.past))
+                    case exits.second of {
+                        null -> { assert false };
+                        ref right:const ByteSpan in N -> {
+                            assert exits.first.past <= bar.first && bar.past <= right.first && right.past <= contract.owner_name.first
+                            out.append(utf8_slice(text, right.first, right.past))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.append(" in ")
+    out.append(utf8_slice(text, contract.owner_name.first, contract.owner_name.past))
+}
+
 func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case item.callback of {
@@ -160,6 +204,22 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             return
         }
     }
+    case item.demand of {
+        null -> {};
+        ref demand:const ArgumentDemand in N -> {
+            assert demand.extent.first == demand.quantifier.first && demand.extent.past <= item.name.first
+            assert demand.argument.past <= demand.source.first && demand.source.past <= demand.arrow.first
+            assert demand.arrow.past <= demand.target.first && demand.target.past < demand.extent.past
+            out.append(utf8_slice(text, demand.quantifier.first, demand.quantifier.past))
+            out.append("[arg ")
+            out.append(utf8_slice(text, demand.argument.first, demand.argument.past))
+            out.append(",")
+            out.append(utf8_slice(text, demand.source.first, demand.source.past))
+            out.append(utf8_slice(text, demand.arrow.first, demand.arrow.past))
+            out.append(utf8_slice(text, demand.target.first, demand.target.past))
+            out.append("] ")
+        }
+    }
     case item.mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
@@ -172,23 +232,8 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     case item.contract of {
         null -> {};
         ref contract:const ActionContract in N -> {
-            assert item.name.past <= contract.signature.first && contract.signature.first < contract.arrow.first
-            assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
-            assert contract.signature.past < contract.capability.first && contract.capability.past < contract.owner_name.first
-            out.append("[")
-            case contract.input of {
-                null -> {};
-                ref input:const ByteSpan in N -> {
-                    assert contract.signature.first < input.first && input.past <= contract.arrow.first
-                    out.append(utf8_slice(text, input.first, input.past))
-                }
-            }
-            out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
-            out.append(utf8_slice(text, contract.output.first, contract.output.past))
-            out.append("] with ")
-            out.append(utf8_slice(text, contract.capability.first, contract.capability.past))
-            out.append(" in ")
-            out.append(utf8_slice(text, contract.owner_name.first, contract.owner_name.past))
+            assert item.name.past <= contract.signature.first
+            action_type(out, text, contract)
             return
         }
     }
@@ -300,9 +345,68 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
             ref role:const Binder in N -> {
                 out.append(" ")
                 if (role.kind == (ConstOwner:BinderKind)) { out.append("const ") }
-                if (role.kind != (TypeParameter:BinderKind)) { out.append("owner ") }
+                if (role.kind == (ViewParameter:BinderKind)) { out.append("view ") }
+                if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) { out.append("owner ") }
                 out.append(utf8_slice(text, role.name.first, role.name.past))
                 cursor = role.next
+            }
+        }
+    }
+}
+
+func operation(out:StringBuilder in D, text:const String in S, op:const RequiredOperation in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert op.first <= op.name.first && op.name.past < op.inputs.first
+    assert op.inputs.past <= op.arrow.first && op.arrow.past <= op.result_mode.first
+    assert op.result_mode.past <= op.result.signature.first && op.result.owner_name.past <= op.clause.first
+    assert op.clause.past == op.past
+    if (op.published) { out.append("export ") }
+    out.append(utf8_slice(text, op.name.first, op.name.past))
+    ptr cursor:const Parameter in N = op.parameters
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Parameter in N -> {
+                assert op.inputs.first < item.name.first && item.name.past < op.inputs.past
+                out.append(" ")
+                parameter(out, text, item)
+                cursor = item.next
+            }
+        }
+    }
+    out.append(" ")
+    out.append(utf8_slice(text, op.arrow.first, op.arrow.past))
+    out.append(" ")
+    out.append(utf8_slice(text, op.result_mode.first, op.result_mode.past))
+    action_type(out, text, op.result)
+    case op.binders of {
+        null -> { assert false };
+        ref first:const Binder in N -> { binders(out, text, first) }
+    }
+    out.append("\n")
+}
+
+func requirements(out:StringBuilder in D, text:const String in S, head:const Knowhow in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    if (head.published) { out.append("export ") }
+    out.append(utf8_slice(text, head.name.first, head.name.past))
+    out.append(" ")
+    out.append(utf8_slice(text, head.cap_mode.first, head.cap_mode.past))
+    out.append(" ")
+    out.append(utf8_slice(text, head.parameter.first, head.parameter.past))
+    out.append("\n")
+    ptr cursor:const RequiredOperation in N = head.operations
+    val previous <- head.parameter.past
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref op:const RequiredOperation in N -> {
+                assert previous < op.first && op.past < head.past
+                operation(out, text, op)
+                previous <- op.past
+                cursor = op.next
             }
         }
     }
@@ -657,6 +761,19 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     const ref text = make String(copy)
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
+    ptr heads:const Knowhow in N = rev.syntax.heads
+    val pending <- true
+    while (pending) {
+        case heads of {
+            null -> { pending <- false };
+            ref head:const Knowhow in N -> {
+                assert past <= head.first && head.first < head.name.first
+                requirements(out, text, head)
+                past <- head.past
+                heads = head.next
+            }
+        }
+    }
     val annotated <- false
     case rev.syntax.caps of {
         null -> {};

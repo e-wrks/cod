@@ -79,12 +79,20 @@ export data TypeUse {
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
+export data ActionExits { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
+
 export data ActionContract {
     signature:ByteSpan, ptr input:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
-    capability:ByteSpan, owner_name:ByteSpan,
+    capability:ByteSpan, ptr exits:const ActionExits, owner_name:ByteSpan,
+}
+
+export data ArgumentDemand {
+    extent:ByteSpan, quantifier:ByteSpan, argument:ByteSpan,
+    source:ByteSpan, arrow:ByteSpan, target:ByteSpan,
 }
 
 export data Parameter {
+    ptr demand:const ArgumentDemand,
     ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
@@ -92,7 +100,7 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, Owner, ConstOwner }
+export enum BinderKind:UInt8 { TypeParameter, ViewParameter, Owner, ConstOwner }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data Binder {
     first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
@@ -178,7 +186,20 @@ export data RefSymbol {
     const ref target:const TypeUse, ptr owners:Binder, ptr next:RefSymbol,
 }
 
+export data RequiredOperation {
+    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
+    inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_mode:ByteSpan,
+    const ref result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
+    ptr next:RequiredOperation,
+}
+
+export data Knowhow {
+    first:UInt64, past:UInt64, published:bool, name:ByteSpan, cap_mode:ByteSpan, parameter:ByteSpan,
+    ptr operations:RequiredOperation, ptr last:RequiredOperation, ptr next:Knowhow,
+}
+
 export data Unit {
+    ptr heads:Knowhow,
     ptr caps:Cap, ptr symbols:RefSymbol,
     ptr exports:ExportName,
     ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,

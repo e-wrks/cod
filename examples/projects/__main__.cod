@@ -1,4 +1,4 @@
-using "./Read.cod" { frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -321,25 +321,25 @@ declarations_and_routines("string/Builder.cod", "abstract Utf8StreamOut\ndata St
 routines("OutputContract.cod", "(Sink in D).write -> void owner D\nproc;\n(Discard in D).write -> void owner D\n{\n}\n")
 
 const ref lookup = make StringBuilder()
-lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nconst ref scope make Bindings in B{first=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nconst ref scope make Bindings in B{first=null;fresh=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("text_bytes text:const String in T -> ref const SourceBytes in W owner W const owner T\n{\nconst ref bytes make SourceBytes(utf8_size(text),0) in W\nfor i (0:UInt64..bytes.size)\n{\nbytes[i]<-utf8_byte(text,i)\n}\nreturn bytes\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:UInt64 past:UInt64 -> ref const SourceBytes in W owner W const owner I\n{\nconst ref bytes make SourceBytes((past-first),0) in W\nfor i (0:UInt64..bytes.size)\n{\nbytes[i]<-source[(first+i)]\n}\nreturn bytes\n}\n")
 lookup.append("matches a:const SourceBytes in A b:const SourceBytes in B first:UInt64 past:UInt64 -> bool const owner A const owner B\n{\nif (a.size!=(past-first))\nsingle return false\nfor i (0:UInt64..a.size)\n{\nif (a[i]!=b[(first+i)])\nsingle return false\n}\nreturn true\n}\n")
 lookup.append("same a:const SourceBytes in A b:const SourceBytes in B -> bool const owner A const owner B\n{\nreturn matches(a,b,0,b.size)\n}\n")
 lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I first:UInt64 past:UInt64 -> ptr const Binding in N const owner N const owner I\n{\nptr cursor:const Binding in N scope.first\nval more true\nwhile more\n{\ncase cursor\nnull ->\n{\nmore<-false\n}\nref item:const Binding in N ->\n{\nif matches(item.spelling,source,first,past)\nsingle return item\ncursor=item.next\n}\n}\nreturn null in N\n}\n")
-lookup.append("operator_row dest:Bindings in W name:const SourceBytes in W digits:const SourceBytes in W direction:Associativity -> ref const Operator in W owner W\n{\n")
-lookup.append("const ref row make Operator in W{spelling=name;digits=digits;direction<-direction;next=dest.operators.first}\ndest.operators.first=row\nreturn row\n}\n")
+lookup.append("operator_row visible:bool dest:Bindings in W name:const SourceBytes in W digits:const SourceBytes in W direction:Associativity -> ref const Operator in W owner W\n{\n")
+lookup.append("const ref row make Operator in W{spelling=name;digits=digits;direction<-direction;next=null}\nif visible\n{\nrow.next=dest.operators.first\ndest.operators.first=row\n}\nreturn row\n}\n")
 lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n{\n")
-lookup.append("const ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\nconst ref row operator_row(scope,name,digits,direction)\n}\n")
-lookup.append("copy_row\nadd_constructor\nadd_parent\ncopy_parent\nsame_head\ncopy_parents\nadd\nfile_package\nnote_source\nrecord_source\npublish\npublish_item\nappend\nappend_filename\nreport_path\nidentify\nconflict\nlocal_entry\nmerge\n")
+lookup.append("const ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\nconst ref row operator_row(true,scope,name,digits,direction)\n}\n")
+lookup.append("copy_row\nadd_constructor\nadd_parent\ncopy_parent\nsame_head\ncopy_parents\ncopy_binding\nadd\ncopy_requirement\nfile_package\nnote_source\nrecord_source\npublish\npublish_item\nappend\nappend_filename\nreport_path\nidentify\nconflict\nlocal_entry\nmerge\n")
 lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\nresource_head\nselect_resource\nstarts_with\n")
 lookup.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 lookup.append("select_source here request_file(ref query:const FileRequest in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N package:Package source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
-lookup.append("declare\ndefine_head\ndeclare_name\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
+lookup.append("declare\nnew_head\ndefine_head\ndeclare_name\ncollect_operation\ncollect_knowhow\nfresh_family\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
 lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\nnative_constructor\n")
 lookup.append("form here request_file(ref query:const FileRequest in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
-source_routines("compiler/Formation.cod", 69, 0, 8, formation_text)
+source_routines("compiler/Formation.cod", 75, 0, 8, formation_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
     "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
 const ref grouping = make StringBuilder()
@@ -377,6 +377,10 @@ regional_sources()
 input_sources()
 expression_sources()
 frame_source()
+operation_contracts(
+    "export Monad cap M\nexport >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
+installed_client("types", "Compose.cod", 2, 0, 2,
+    "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a>>=(b<|>k))\n}\n")
 installed_sites("examples/groups/Group.cod", 3257,
     "reduce\ngrouped\nname\nparse trailing{{1627-1856 trailing{{1645-1849 c0(1685:1686-1691:1693-1698:1700-1704:1706-1712)1713=>1714{1717-1754 c1(1772:1773-1779)1780=>1781{1784-1800\nread\ncheck 2399+ 2800+\nparse_group 3229+\n")
 installed_sites("examples/expressions/Recursive.cod", 4486,
