@@ -110,7 +110,12 @@ third copy with `result.line <- ;`. It checks the written owner binders,
 the `const` targets of `source` and `lines`, and the writable target of
 `result` under `const owner R`. The loop and both branches retain their
 ordinary single braces. Each transfer has a destination, a marker and
-a source. The marker takes no part in infix grouping.
+a source. The marker groups right at
+[rank 100](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
+The [syntax observer](../syntax/__main__.cod) checks both operand boundaries.
+A right-associative operator at 100 can stay on the source side. Opposing
+ties need parentheses, and groupings that would nest the transfer inside
+another expression remain unsupported. An initializer has no such boundary.
 
 In both files `result.line` occupies bytes [1317,1328) and `<-` occupies
 [1329,1331). The original source `line` spans [1332,1336). The edit leaves
