@@ -83,7 +83,7 @@ export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultFie
 
 export data Routine {
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
+    ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
     ptr block:const Block, ptr next:Routine,
 }
@@ -107,7 +107,7 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
-export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Product, Sum, Enumeration, NamedArray }
+export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, Sum, Enumeration, NamedArray }
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 
@@ -124,7 +124,7 @@ export data Variant {
 
 export data TypeDeclaration {
     form:TypeForm, published:bool, first:UInt64, past:UInt64,
-    name:ByteSpan, ptr axis:const ByteSpan, ptr base:const ByteSpan,
+    name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan,
     ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 

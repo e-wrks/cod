@@ -454,7 +454,7 @@ the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
-The observer visits all 44 routines in order and checks the first
+The observer visits all 50 routines in order and checks the first
 eight bodies through `fixed`. In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next
@@ -507,23 +507,42 @@ and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blo
 
 ## Follow the installed writer
 
-The project prepares the first 17 lines of [Output.cod](../../bundled/string/Output.cod)
-through both `emit` bodies. It reads [Field.cod](../output/Field.cod) and
-[Relay.cod](../output/Relay.cod) unchanged. The retained tree distinguishes
+The [supplied read](Read.cod) retains the complete installed
+[Output.cod](../../bundled/string/Output.cod), with its 15 routines and
+four declaration-only relations. A separate project discovers the same
+file through [Field.cod](../output/Field.cod) and [Relay.cod](../output/Relay.cod). The retained tree distinguishes
 the published `ref symbol` and owner binder, the grouped `(@sout)` receiver
-and the installation in `during`. [Writers.cod](types/Writers.cod) selects
+and the installation in `during`. [Writers.cod](writers/Writers.cod) selects
 one identity through both the declaration and the re-export. The ordinary
-`log` and the alias `@log` coexist. [WriterConflict.cod](types/WriterConflict.cod)
+`log` and the alias `@log` coexist. [WriterConflict.cod](writers/WriterConflict.cod)
 selects a different declaration under the same symbolic name and fails
 even without a use.
 
 This stage accepts a semicolon-terminated reference symbol, `var` selectors,
 single-name `symbol from`, standalone publication and direct installations.
 It retains uses for later checks. The [native client](../output/README.md)
-exercises execution. Standard capability contributions in the remainder of
-Output are still pending. See CoD
+exercises execution. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
+
+## Keep the builtin under the rendering view
+
+In the installed `string/Output.cod`, each declaration such as
+`data UInt64 <: DisplayRenderable;` names an existing builtin and
+a public abstract type declared in this library. The relation retains
+both names, the marker and the semicolon. The builtin key uses its
+original type name in the builtin package with no source filename.
+The ordered parent keys belong to the selected view. Neither the
+parent's name nor the file defining it replaces the builtin key.
+
+[Read](writers/Read.cod) and [Reverse](writers/Reverse.cod) select the
+same types directly and through a [renaming adapter](writers/Display.cod)
+in opposite orders. The two requirements retain their semicolons and
+have no blocks. The concrete implementations retain their receivers.
+No member becomes a free name. Other libraries, general merging of
+parent orders, implementation checks and dispatch remain separate.
+See CoD v0.8.5 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#named-library-capabilities)
+and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 
 ## Read the diagnostic renderer
 
