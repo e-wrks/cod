@@ -924,6 +924,22 @@ factory roles, checking calls and inferring requirements remain open.
 See CoD v0.8.5 [Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#operation-families)
 and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
 
+## Keep the missing argument in its slot
+
+In `f(a,,g(x,y),,z)` the [reader](Read.cod) sees all five argument
+positions. The second and fourth point to empty expressions at the
+offending commas. The third retains its own two arguments. In
+`f(a,g(x,,y,),z,)` the gap belongs to the inner call. Both trailing
+commas are legal under the [ordinary call rule](https://github.com/e-wrks/cod-lang/pull/175).
+The observer checks the trees after reading another file and compares
+the ordered reports and the later return of 42. All damaged reads fail.
+See [Recovering a missing argument](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#recovering-a-missing-argument).
+
+A closing brace after a local initializer marker, transfer or reference
+assignment stays with its enclosing block. The missing value retains
+its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
+also checks that an unclosed call cannot publish the routine.
+
 ## Recover a missing requirement after a bar
 
 The [prepared input](prepare.sh) ends the first requirement list at

@@ -130,6 +130,13 @@ export proc suffix(input:const array[UInt8, UInt64] in B, at:UInt64, closed:bool
     check_partial(root, closed)
 }
 
+export proc unclosed_call(input:const array[UInt8, UInt64] in B, gap:UInt64, stop:UInt64)
+    -> void ∀[const owner B] {
+    const ref root = make Document { revision = null }
+    read(input, root, 32, 2, gap, stop)
+    check_partial(root, false)
+}
+
 func check_partial(root:const Document in N, closed:bool) -> void ∀[const owner N] {
     case root.revision of {
         null -> { assert false };

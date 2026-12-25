@@ -426,7 +426,12 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     case cursor of {
                         null -> { more <- false };
                         ref arg:const Argument in N -> {
-                            show(out, text, arg.value)
+                            if (arg.value.kind == (MissingArgument:ExpressionKind)) {
+                                assert kind == (Call:ExpressionKind) && arg.value.first == arg.value.past
+                                assert value.first < arg.value.first && arg.value.past < value.past
+                                assert utf8_byte(text, arg.value.first) == 44
+                                out.append("?")
+                            } else { show(out, text, arg.value) }
                             case arg.ellipsis of {
                                 null -> {};
                                 ref mark:const ByteSpan in N -> {

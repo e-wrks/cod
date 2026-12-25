@@ -752,12 +752,21 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         }
     }
     if (expr.kind == (MissingInitializer:ExpressionKind)) {
-        assert expr.first == expr.past && item.past == expr.first + 1 && utf8_byte(text, expr.first) == 59
+        case item.transfer of { null -> {}; _ -> { assert false } }
+        assert expr.first == expr.past
+        if (utf8_byte(text, expr.first) == 125) { assert item.past == expr.first }
+        else { assert item.past == expr.first + 1 && utf8_byte(text, expr.first) == 59 }
         out.append("?")
         out.append("\n")
         return
     }
     if (expr.kind == (MissingSource:ExpressionKind)) {
+        case item.transfer of { null -> { assert false }; _ -> {} }
+        if (utf8_byte(text, expr.first) == 125) {
+            assert expr.first == expr.past && item.past == expr.first
+            out.append("?\n")
+            return
+        }
         val at <- if (item.kind == (ReferenceAssignment:StatementKind)) { 2209:UInt64 } else { 1332:UInt64 }
         assert expr.first == at && expr.past == at && item.past == at + 1
         case item.next of {
