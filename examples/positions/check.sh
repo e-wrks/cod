@@ -34,11 +34,8 @@ predicates=examples/predicates/__main__.cod
 unicode=examples/unicode/__main__.cod
 lines=examples/lines/__main__.cod
 state=examples/state/__main__.cod
-mkdir -p "$work/examples/positions" "$work/examples/indexed"
-cp "$indexed" "$work/$indexed"
-cp -R examples/revisions examples/runes examples/predicates examples/unicode examples/lines examples/state "$work/examples/"
-cp -R bundled compiler "$work/"
-cp "$entry" "$work/$entry"
+expectations=examples/expectations/__main__.cod
+cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
     cp -R lean-toolchain lakefile.toml Main.lean Seed "$work/$build-build/"
@@ -60,15 +57,23 @@ for build in first second; do
     run_case "$build-lines" "$lines"
     printf '%s\n' 3 2 4 4 11 1 4 8 > "$work/expected"
     run_case "$build-state" "$state"
+    echo 7 > "$work/expected"
+    run_case "$build-expectations" "$expectations"
 done
 cmp "$work/first.c" "$work/second.c"
-cmp "$work/first-indexed.c" "$work/second-indexed.c"
-cmp "$work/first-revisions.c" "$work/second-revisions.c"
-cmp "$work/first-runes.c" "$work/second-runes.c"
-cmp "$work/first-predicates.c" "$work/second-predicates.c"
-cmp "$work/first-unicode.c" "$work/second-unicode.c"
-cmp "$work/first-lines.c" "$work/second-lines.c"
-cmp "$work/first-state.c" "$work/second-state.c"
+for example in indexed revisions runes predicates unicode lines state expectations; do
+    cmp "$work/first-$example.c" "$work/second-$example.c"
+done
+
+# A label contributes no token bytes. An empty list contributes nothing.
+report=examples/expectations/Report.cod
+sed '/const ref head =/s/Token:Expectation/Label:Expectation/' "$report" > "$work/$report"
+echo 3 > "$work/expected"
+run_case label "$expectations"
+sed 's/expected = head/expected = null/' "$report" > "$work/$report"
+echo 0 > "$work/expected"
+run_case no_items "$expectations"
+cp "$report" "$work/$report"
 
 # Change only the enclosing mark, then give the speculative operator a name.
 sed 's/], 2, 4)/], 6, 4)/' "$state" > "$work/$state"
@@ -265,4 +270,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, edits, failures and source locations.'

@@ -15,21 +15,31 @@ inductive ValueType where
 
 /-- Managed arrays and record fields in the seed store only these elements. -/
 inductive Element where
-  | byte | word | brand (id : Link)
+  | byte | word | brand (id : Link) | enumeration (id : Link)
   deriving Inhabited
 
 def Element.valueType : Element → ValueType
   | .byte => .byte
   | .word => .word
   | .brand id => .brand id
+  | .enumeration id => .enumeration id
 
 def Element.width : Element → Nat
-  | .byte => 1
+  | .byte | .enumeration _ => 1
   | .word | .brand _ => 8
+
+inductive FieldKind where
+  | bits (kind : Element)
+  | edge (target : Link) (nullable : Bool)
+  deriving Inhabited
+
+def FieldKind.width : FieldKind → Nat
+  | .bits k => k.width
+  | .edge .. => 4  -- the seed currently admits only 32-bit lexical backing
 
 structure Field where
   name : String
-  kind : Element
+  kind : FieldKind
   offset : Nat
   deriving Inhabited
 
@@ -56,6 +66,10 @@ inductive Layout where
   | array (id : Link) (element : Element)
   | record (id : Link) (fields : List Field) (size : Nat)
   deriving Inhabited
+
+def Layout.target? : Layout → Option Link
+  | .record id .. | .array id .. => some id
+  | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
@@ -101,6 +115,15 @@ structure Loan where
   layout : Layout
   owner : Owner
   writable : Bool
+  operand : Operand
+  deriving Inhabited
+
+/-- Stored links have readonly targets in the current slice. A nullable link
+    becomes a loan only inside the present arm. -/
+structure StoredRef where
+  target : Link
+  owner : Owner
+  nullable : Bool
   operand : Operand
   deriving Inhabited
 
@@ -152,6 +175,9 @@ inductive Step where
   | record (id : Nat) (site : Site) (size : Nat)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
+  | readEdge (id : Nat) (base : Loan) (offset : Nat)
+  | writeEdge (base : Loan) (offset : Nat) (source : Option StoredRef)
+  | present (id : Nat) (ref : StoredRef)
   | load (id : Nat) (place : Place)
   | store (place : Place) (value : Value)
   | check (site : Site) (condition : Value)

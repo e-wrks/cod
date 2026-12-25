@@ -1,0 +1,46 @@
+"""Measure the spelling bytes retained by a diagnostic's token expectations."""
+default {}
+
+using "cod/operators" { (+), (==) }
+using "pcl" SourceBytes
+using "pcl/DiagnosticStorage.cod" { Diagnostic, Expectation, ExpectedItem, UnexpectedKind }
+using "compiler/SourcePosition.cod" copy_source
+
+func length(bytes:const SourceBytes in P) -> UInt64 ∀[const owner P] {
+    return bytes.size
+}
+
+func token_bytes(item:const ExpectedItem in P) -> UInt64 ∀[const owner P] {
+    val size <- 0:UInt64
+    if (item.kind == (Token:Expectation)) {
+        size <- length(item.bytes)
+    }
+    case item.next of {
+        null -> {};
+        ref next:const ExpectedItem in P -> { return size + token_bytes(next) }
+    }
+    return size
+}
+
+func retained(issue:const Diagnostic in P) -> UInt64 ∀[const owner P] {
+    case issue.expected of {
+        null -> {};
+        ref first:const ExpectedItem in P -> { return token_bytes(first) }
+    }
+    return 0:UInt64
+}
+
+export func report(left:const array[UInt8, UInt64] in L, right:const array[UInt8, UInt64] in R)
+    -> { total:UInt64 } ∀[const owner L, const owner R] {
+    const ref a = make SourceBytes(left.size, 0)
+    {} := copy_source(left, a)
+    const ref tail = make ExpectedItem { kind <- Token:Expectation; bytes = a; next = null }
+    const ref b = make SourceBytes(right.size, 0)
+    {} := copy_source(right, b)
+    const ref head = make ExpectedItem { kind <- Token:Expectation; bytes = b; next = tail }
+    const ref issue = make Diagnostic {
+        offset <- 0; unexpected <- UnexpectedEnd:UnexpectedKind; unexpected_past <- 0;
+        expected = head; custom = null
+    }
+    return { retained(issue) -> total }
+}

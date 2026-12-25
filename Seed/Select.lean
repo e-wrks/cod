@@ -50,10 +50,21 @@ private def loan (env : Env) (name : Token) : Build Loan := do
   let some (.loan l) := env.lookup name.text | throw (name.error "expected a reference")
   return l
 
-private def field (base : Loan) (name : Token) : Build Place := do
+private def member (base : Loan) (name : Token) : Build Field := do
   let .record _ fields _ := base.layout | throw (name.error "expected a record")
-  let some member := fields.find? (·.name == name.text) | throw (name.error "unknown field")
-  return ⟨member.kind, base, .literal member.offset.toUInt64⟩
+  let some f := fields.find? (·.name == name.text) | throw (name.error "unknown field")
+  return f
+
+private def field (base : Loan) (name : Token) : Build Place := do
+  let f ← member base name
+  let .bits kind := f.kind | throw (name.error "expected a bits field")
+  return ⟨kind, base, .literal f.offset.toUInt64⟩
+
+private def edge (base : Loan) (name : Token) : Build StoredRef := do
+  let f ← member base name
+  let .edge target nullable := f.kind | throw (name.error "expected a stored reference")
+  let id ← fresh fun i => .readEdge i base f.offset
+  return ⟨target, base.owner, nullable, .temporary id⟩
 
 private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
   let kind ← match base.layout with
@@ -82,9 +93,14 @@ private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : B
     if v.kind != k then throw ((exprSite e).error "incompatible value type")
   return v
 
-private def reference (env : Env) (e : Expr) : Build Loan := do
+private def reference (env : Env) (e : Expr) (expected : Layout) : Build Loan := do
   match e with
   | .atom n => loan env n
+  | .field base name =>
+    let ref ← edge (← loan env base) name
+    if ref.nullable || expected.target? != some ref.target then
+      throw (name.error "expected a matching required reference")
+    return ⟨expected, ref.owner, false, ref.operand⟩
   | .text t contents =>
     let bytes := contents.toUTF8
     if bytes.size > 2^32 - 16 then throw (t.error "String exceeds the seed image limit")
@@ -138,7 +154,7 @@ private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Bu
       owners ← bindOwner owners binder target.owner e
       inputs := Argument.slot .word target :: inputs
     | .borrow layout binder writable =>
-      let l ← reference env e
+      let l ← reference env e layout
       unless l.layout.sameType layout do throw ((exprSite e).error "wrong target type")
       if writable && !l.writable then throw ((exprSite e).error "expected writable storage")
       owners ← bindOwner owners binder l.owner e
@@ -218,7 +234,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure ⟨kind, .temporary id⟩
         | .utf8Byte =>
           let [source, index] := args | throw (t.error "expected a String and an offset")
-          let text ← reference env source
+          let text ← reference env source .text
           unless text.layout matches .text do throw ((exprSite source).error "expected a String")
           let atByte ← read index .word
           let id ← fresh fun i => .index i t.site text atByte .byte
@@ -336,14 +352,39 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       for (label, e) in fields do
         if seen.contains label.text then throw (label.error "duplicate initializer")
         seen := label.text :: seen
-        let p ← field l label
-        emit (.store p (← value view env e (some p.kind.valueType)))
+        let f ← member l label
+        match f.kind, e with
+        | .bits kind, .transfer arg =>
+          let p := Place.mk kind l (.literal f.offset.toUInt64)
+          emit (.store p (← value view env arg (some kind.valueType)))
+        | .edge target nullable, .bind (.atom name) =>
+          if name.text == "null" then
+            unless nullable do throw (name.error "required reference cannot be null")
+            emit (.writeEdge l f.offset none)
+          else
+            let src ← loan env name
+            unless src.owner == l.owner && src.layout.target? == some target do
+              throw (name.error "expected the field target type in the containing owner")
+            emit (.writeEdge l f.offset (some ⟨target, src.owner, false, src.operand⟩))
+        | _, _ => throw (label.error "unsupported field initializer")
       if seen.length != labels.length then throw (ty.error "missing field initializer")
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
     | .deliver site e =>
       let some kind := result | throw (site.error "expected a single value return context")
       emit (.deliver (← value view env e (some kind)))
+    | .presence subject name ty owner absent present =>
+      let .field base label := subject | throw ((exprSite subject).error "expected a pointer field")
+      let .type layout ← ofExcept (resolve view ty) | throw (ty.error "expected a type")
+      let target ← edge (← loan env base) label
+      unless target.nullable && layout.target? == some target.target do
+        throw (label.error "expected a matching pointer field")
+      unless target.owner == .parameter owner.text do throw (owner.error "expected the field owner")
+      let id ← fresh fun i => .present i target
+      let (_, no) ← nested (commands view env absent result)
+      let scope ← bind env name (.loan ⟨layout, target.owner, false, target.operand⟩)
+      let (_, yes) ← nested (commands view scope present result)
+      emit (.branch ⟨.boolean, .temporary id⟩ yes no)
     | .cases site subject arms =>
       let v ← value view env subject
       let .sum link := v.kind | throw (site.error "expected a sum value")

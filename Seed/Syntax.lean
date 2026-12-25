@@ -38,15 +38,23 @@ structure Selection where
   path : Token
   names : List Selector
 
+inductive Initializer where
+  | transfer (value : Expr)
+  | bind (source : Expr)
+
+inductive FieldMode where
+  | bits | required | optional
+
 inductive Command where
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
   | invoke (callee : Token) (args : List Expr)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeArray (name ty : Token) (size fill : Expr)
-  | makeRecord (name ty : Token) (fields : List (Token × Expr))
+  | makeRecord (name ty : Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | deliver (site : Token) (value : Expr)
+  | presence (subject : Expr) (name ty owner : Token) (absent present : List Command)
   | cases (site : Token) (subject : Expr)
       (arms : List (Token × List (Token × Token) × List Command))
   | check (site : Token) (condition : Expr)
@@ -77,7 +85,7 @@ inductive Item where
   | sum (name : Token) (variants : List (Token × List (Token × Token)))
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
-  | record (name : Token) (fields : List (Token × Token))
+  | record (name : Token) (fields : List (Token × FieldMode × Token))
 
 structure Declaration where
   published : Bool

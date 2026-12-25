@@ -1,0 +1,6 @@
+using "./Report.cod" report
+symbol from "std:io" @print
+
+# The two possible tokens are 界 and 🚀.
+{ val total <- } := report(UInt8[231, 149, 140], UInt8[240, 159, 154, 128])
+behave @print(total)
