@@ -179,6 +179,19 @@ data Draft {
     ptr binders:Binder,
 }
 
+# Both ambiguous heads share a prefix of comma-separated names. Look
+# only to the first non-name or non-comma. Leave the parser cursor alone.
+func name_run(source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
+    -> bool ∀[const owner I, const owner W, const owner A] {
+    scan(source, start, source.size, word)
+    while (identifier(source, word)) {
+        scan(source, word.past, source.size, after)
+        if (!spells(source, after, ",")) return true
+        scan(source, after.past, source.size, word)
+    }
+    return false
+}
+
 # The type forall[Item] and an owner named forall remain ordinary names.
 func starts_owners(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -186,16 +199,10 @@ func starts_owners(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
-    scan(source, next.past, source.size, next)
-    # One initial type parameter still leaves an unambiguous owner
-    # declaration in "ref forall[T, const owner A]".
-    if (identifier(source, next)) {
-        const ref separator = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-        scan(source, next.past, source.size, separator)
-        if (spells(source, separator, ",")) { scan(source, separator.past, source.size, next) }
-    }
-    if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
-    if (!spells(source, next, "owner")) return false
+    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    if (!name_run(source, next.past, word, next)) return false
+    if (spells(source, word, "owner")) return identifier(source, next)
+    if (!spells(source, word, "const") || !spells(source, next, "owner")) return false
     scan(source, next.past, source.size, next)
     return identifier(source, next)
 }
@@ -974,7 +981,16 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     if (maybe_make && identifier(source, token)) {
         const ref open = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, open)
-        if (spells(source, open, "{") || spells(source, open, "(") || spells(source, open, "[") || spells(source, open, "in") || ends_make(source, open) ||
+        # In "val x <- make table[i] <- x" the indexed destination
+        # begins a new statement. A type list alone cannot claim it.
+        if (spells(source, open, "[")) {
+            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref after = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            if (name_run(source, open.past, word, after) && spells(source, after, "]")) {
+                scan(source, after.past, source.size, open)
+            }
+        }
+        if (spells(source, open, "{") || spells(source, open, "(") || spells(source, open, "in") || ends_make(source, open) ||
             named_head(source, token, "own", "handle")) {
             return construction(first, draft, source, run, issue, token)
         }
@@ -1856,6 +1872,7 @@ func readonly_field(source:const SourceBytes in I, token:const Lexeme in L, form
     scan(source, token.past, source.size, next)
     if (form != (LexicalRecord:TypeForm) || !spells(source, next, "in")) return identifier(source, next)
     scan(source, next.past, source.size, next)
+    if (spells(source, next, "[")) return true
     if (!spells(source, next, "in")) return false
     return followed_by_name(source, next)
 }
