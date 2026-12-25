@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (==) }
 using "std:text-storage" { utf8_size, utf8_byte }
 using "pcl" {
     ParseRun, fresh_run, ParseSession, ParseOutcome, Diagnostic, SourceBytes,
-    ordered_choice, with_recovery, observing, sequence_with_diagnostics,
+    ordered_choice, with_recovery, observing, sequence_with_diagnostics, take_byte_run, expect_chunk,
 }
 using "pcl" { Expectation, ExpectedItem, CustomMessage, UnexpectedKind }
 using "./Frame.cod" { frame, route }
@@ -18,22 +18,27 @@ proc select_header(session:ParseSession in P, issue:Diagnostic in P, source:cons
         () => { route(session, issue, source) },
         session, issue
     )
-    assert session.outcome == (EmptyFailure:ParseOutcome)
-    assert session.state.offset == 0
-    assert session.error.recovery == issue.offset
 }
 
-proc recover(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+# Attempt to synchronize at a semicolon. These inputs have none.
+func before_stop(byte:UInt8) -> bool { return byte != 59 }
+
+proc recover(here choose() -> void, here retry() -> void,
+    session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[owner P, const owner S] {
     with_recovery(
-        () => { select_header(session, issue, source) },
+        () => {{
+            choose()
+            assert session.outcome == (EmptyFailure:ParseOutcome)
+            assert session.state.offset == 0 && session.error.recovery == issue.offset
+        }},
         (original) => {
             assert session.state.offset == original.offset
+            check_saved(original, source)
             assert session.cuts == 0
-            session.cuts <- session.cuts + 1
-            issue.expected_failure(source, original.offset, 1, Token:Expectation, ";")
-            session.move_cursor(source.size)
-            session.outcome <- ConsumedFailure:ParseOutcome
+            retry()
+            assert session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)
+            check_saved(original, source)
         },
         session, issue
     )
@@ -84,7 +89,7 @@ func adjacent(saved:const Diagnostic in P) -> void ∀[const owner P] {
     }
 }
 
-func check_saved(saved:const Diagnostic in P, source:const SourceBytes in S)
+export func check_saved(saved:const Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[const owner P, const owner S] {
     case saved.custom of {
         null -> {
@@ -143,11 +148,32 @@ proc observe(here parser() -> void, session:ParseSession in P, issue:Diagnostic 
     }
 }
 
-proc inspect(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+export proc probe(here choose() -> void, here retry() -> void,
+    session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> UInt64 ∀[owner P, const owner S] {
     session.cuts <- 3
     val offset <- 0:UInt64
-    observe(() => { recover(session, issue, source) }, session, issue, source, offset)
+    observe(() => { recover(choose, retry, session, issue, source) }, session, issue, source, offset)
+    return offset
+}
+
+proc inspect(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> UInt64 ∀[owner P, const owner S] {
+    val offset <- probe(
+        () => { select_header(session, issue, source) },
+        () => {{
+            session.cuts <- session.cuts + 1
+            sequence_with_diagnostics(
+                () => { assert take_byte_run(before_stop, before_stop, session, source, issue, "remainder") },
+                () => { expect_chunk(session, source, issue, ";"):void },
+                session, issue
+            )
+            assert session.state.offset == source.size && issue.offset == source.size
+            assert session.outcome == (ConsumedFailure:ParseOutcome)
+            assert issue.expects_only(Token:Expectation, ";")
+        }},
+        session, issue, source
+    )
     resume(session, issue, source)
     return offset
 }

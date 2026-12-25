@@ -50,6 +50,7 @@ output=examples/output/__main__.cod
 display=examples/display/__main__.cod
 stream=examples/stream/__main__.cod
 context=examples/context/__main__.cod
+manifest=examples/manifest/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -104,11 +105,18 @@ for build in first second; do
     run_case "$build-stream" "$stream"
     echo 9 > "$work/expected"
     run_case "$build-context" "$context"
+    printf '%s\n' 332 83 123 98 > "$work/expected"
+    run_case "$build-manifest" "$manifest"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Each fixture must retain its route and render the same bytes at either width.
+sed 's/^], 32:UInt64/], narrow/;s/^], 64:UInt64/], 32:UInt64/;s/^], narrow/], 64:UInt64/' "$manifest" > "$work/$manifest"
+run_case swapped_manifest "$manifest"
+cp "$manifest" "$work/$manifest"
 
 # Repeat the grammar with two independent wide sessions.
 sed 's/32:UInt64/64:UInt64/' "$context" > "$work/$context"
@@ -427,4 +435,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, edits, failures and source locations.'

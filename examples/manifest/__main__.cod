@@ -1,0 +1,44 @@
+using "./Replay.cod" replay
+symbol from "std:io" @print
+
+val recover <- replay(UInt8[
+    # frame broken [x]:abc
+    102,114,97,109,101,32,98,114,111,107,101,110,32,91,120,93,58,97,98,99,10,
+    # frame short [4]:ok
+    102,114,97,109,101,32,115,104,111,114,116,32,91,52,93,58,111,107,10,
+    # frame absent =
+    102,114,97,109,101,32,97,98,115,101,110,116,32,61,10,
+    # unknown declaration
+    117,110,107,110,111,119,110,32,100,101,99,108,97,114,97,116,105,111,110,10,
+    # route daily -> valid
+    114,111,117,116,101,32,100,97,105,108,121,32,45,62,32,118,97,108,105,100,10,
+], 32:UInt64, 14:UInt64, 75:UInt64, "valid",
+    "1:15: error\n  frame broken [x]:abc\n  unexpected \"x\"\n  expected label \"payload length\"\n2:19: error\n  frame short [4]:ok\n  unexpected \"\\n\"\n  expected label \"payload byte\"\n3:15: error\n  frame absent =\n  unexpected \"\\n\"\n  expected label \"source frame\"\n4:1: error\n  unknown declaration\n  unexpected \"unkno\"\n  expected \"frame\" or \"route\"\n")
+
+val oversize <- replay(UInt8[
+    # frame oversized [65536]:ignored
+    102,114,97,109,101,32,111,118,101,114,115,105,122,101,100,32,91,54,53,53,51,54,93,58,105,103,110,111,114,101,100,10,
+    # route daily -> valid
+    114,111,117,116,101,32,100,97,105,108,121,32,45,62,32,118,97,108,105,100,10,
+], 64:UInt64, 22:UInt64, 32:UInt64, "valid",
+    "1:23: error\n  frame oversized [65536]:ignored\n  payload length exceeds 65535 bytes\n")
+
+val length_adjacent <- replay(UInt8[
+    # frame broken [12x]:abc
+    102,114,97,109,101,32,98,114,111,107,101,110,32,91,49,50,120,93,58,97,98,99,10,
+    # route daily -> frame
+    114,111,117,116,101,32,100,97,105,108,121,32,45,62,32,102,114,97,109,101,10,
+], 32:UInt64, 16:UInt64, 23:UInt64, "frame",
+    "1:17: error\n  frame broken [12x]:abc\n  unexpected \"x\"\n  expected label \"closing payload bracket\" or label \"payload length\"\n")
+
+val length_spaced <- replay(UInt8[
+    # frame broken [12 x]:abc
+    102,114,97,109,101,32,98,114,111,107,101,110,32,91,49,50,32,120,93,58,97,98,99,10,
+    # route daily -> frame
+    114,111,117,116,101,32,100,97,105,108,121,32,45,62,32,102,114,97,109,101,10,
+], 64:UInt64, 17:UInt64, 24:UInt64, "frame",
+    "1:18: error\n  frame broken [12 x]:abc\n  unexpected \"x\"\n  expected label \"closing payload bracket\"\n")
+behave @print(recover)
+behave @print(oversize)
+behave @print(length_adjacent)
+behave @print(length_spaced)
