@@ -2,9 +2,15 @@ import Seed.Select
 
 namespace Seed.Form
 
+/-- A dependency on the public facts from an earlier step of this invocation. -/
+structure Use where
+  step : Nat
+  names : List Token
+  deriving Inhabited
+
 structure Library where
+  uses : List Use
   declarations : List Declaration
-  selected : List Token
 
 private abbrev Bindings := List (String × Fact)
 private abbrev Build (σ : Type) := ExceptT String (ST σ)
@@ -41,16 +47,20 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   next.set (n + 1)
   return ⟨n⟩
 
-private def collect (next : ST.Ref σ Nat) (items : List Declaration) :
+private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List Declaration) :
     Build σ (Bindings × Bindings × List Function) := do
-  let mut types : Bindings := []
-  let mut exports : Bindings := []
+  let mut types := selected
+  let mut publish : List Token := []
   let mut functions := []
   let mut synonyms := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .publication name =>
+        publish := name :: publish
+        continue
       | .function fn =>
-        functions := (fn, d.published) :: functions
+        if d.published then publish := fn.name :: publish
+        functions := fn :: functions
         continue
       | .array name element => do
         let kind ← match element.text with
@@ -63,23 +73,23 @@ private def collect (next : ST.Ref σ Nat) (items : List Declaration) :
         if fields.isEmpty then throw (name.error "empty record is unsupported")
         pure (name, Layout.record (← fresh next) (fields.map (·.text)))
       | .synonym name target =>
-        synonyms := (name, target, d.published) :: synonyms
+        if d.published then publish := name :: publish
+        synonyms := (name, target) :: synonyms
         continue
     if (types.lookup n.text).isSome then throw (n.error "duplicate type")
     types := (n.text, .type ty) :: types
-    if d.published then exports := (n.text, .type ty) :: exports
+    if d.published then publish := n :: publish
 
   -- A direct synonym can precede the declaration it names.
   let nominals := types
-  for (name, target, published) in synonyms do
+  for (name, target) in synonyms do
     if (types.lookup name.text).isSome then throw (name.error "duplicate type")
     let fact := Fact.type (← ofExcept (layout nominals target))
     types := (name.text, fact) :: types
-    if published then exports := (name.text, fact) :: exports
 
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
-  for (fn, published) in functions do
+  for fn in functions do
     if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
     ofExcept (unique (fn.params.map Prod.fst))
     ofExcept (unique fn.owners)
@@ -87,8 +97,12 @@ private def collect (next : ST.Ref σ Nat) (items : List Declaration) :
     let params ← ofExcept (fn.params.mapM fun p => formal types fn.owners p.2)
     let fact := Fact.function ⟨← fresh next, params, fn.fields.map (·.text)⟩
     bindings := (fn.name.text, fact) :: bindings
-    if published then exports := (fn.name.text, fact) :: exports
-  return (bindings, exports, functions.reverse.map Prod.fst)
+
+  let mut exports := []
+  for name in publish.reverse do
+    let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
+    exports := (name.text, fact) :: exports
+  return (bindings, exports, functions.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
@@ -96,25 +110,35 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .type t, .type u => t.sameType u
   | _, _ => false
 
-private def assemble (libraries : List Library) (cmds : List Command) :
-    Build σ Program := do
-  let next ← ST.mkRef 0
+private def merge (earlier : Array Bindings) (uses : List Use) : Except String Bindings := do
   let mut visible : Bindings := []
-  let mut definitions := []
-  for lib in libraries do
-    let (bindings, published, functions) ← collect next lib.declarations
-    for t in lib.selected do
+  for use in uses do
+    let some published := earlier[use.step]? | throw "missing preceding publication"
+    for t in use.names do
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
       if let some old := visible.lookup t.text then
         unless sameDeclaration old fact do throw (t.error "conflicting selections")
       else
         visible := (t.text, fact) :: visible
+  return visible
+
+private def assemble (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+    Build σ Program := do
+  let next ← ST.mkRef 0
+  let mut publications := #[]
+  let mut definitions := []
+  for lib in libraries do
+    let selected ← ofExcept (merge publications lib.uses)
+    let (bindings, published, functions) ← collect next selected lib.declarations
+    publications := publications.push published
     let bodies ← withWorld bindings fun view => functions.mapM (Select.definition view)
     definitions := definitions ++ bodies
+  let visible ← ofExcept (merge publications uses)
   let entry ← withWorld visible fun view => Select.entry view cmds
   return ⟨definitions, entry⟩
 
-def translate (libraries : List Library) (cmds : List Command) : Except String Program :=
-  runST fun _ => (assemble libraries cmds).run
+def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+    Except String Program :=
+  runST fun _ => (assemble libraries uses cmds).run
 
 end Seed.Form

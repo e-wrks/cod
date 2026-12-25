@@ -1,0 +1,28 @@
+using "pcl" { SourcePosition }
+using "./Compare.cod" { compare_revisions }
+symbol from "std:io" @print
+
+const ref start = make SourcePosition { line <- 0, byte_column <- 0 }
+const ref finish = make SourcePosition { line <- 0, byte_column <- 0 }
+const ref later_start = make SourcePosition { line <- 0, byte_column <- 0 }
+const ref later_finish = make SourcePosition { line <- 0, byte_column <- 0 }
+
+# Move LF from offset 5 to offset 0, preserving the byte count and the first span.
+{ val first_line <-, val first_column <-, val past_line <-, val past_column <- } :=
+    compare_revisions(
+        UInt8[97, 231, 149, 140, 33, 10, 231, 149, 140, 240, 159, 154, 128, 33],
+        UInt8[10, 231, 149, 140, 33, 97, 231, 149, 140, 240, 159, 154, 128, 33],
+        start, finish, later_start, later_finish)
+
+behave @print(start.line)
+behave @print(start.byte_column)
+behave @print(finish.line)
+behave @print(finish.byte_column)
+behave @print(first_line)
+behave @print(first_column)
+behave @print(past_line)
+behave @print(past_column)
+behave @print(later_start.line)
+behave @print(later_start.byte_column)
+behave @print(later_finish.line)
+behave @print(later_finish.byte_column)

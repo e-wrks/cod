@@ -28,8 +28,10 @@ run_case() {
 }
 
 indexed=examples/indexed/__main__.cod
+revisions=examples/revisions/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
+cp -R examples/revisions "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -41,21 +43,57 @@ for build in first second; do
     run_case "$build"
     printf '1\n5\n2\n8\n2\n1\n2\n8\n' > "$work/expected"
     run_case "$build-indexed" "$indexed"
+    printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
+    run_case "$build-revisions" "$revisions"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
+cmp "$work/first-revisions.c" "$work/second-revisions.c"
+
+# A completed relative read still needs a warning at a later logical selection.
+client=examples/revisions/Compare.cod
+mkdir -p "$work/bundled/examples/revisions"
+touch "$work/bundled/$client"
+sed '2a\
+using "examples/revisions/Compare.cod" { compare_revisions }
+' "$revisions" > "$work/$revisions"
+printf '%s\n' "$revisions:3:7: warning: $work/$client shadows $work/bundled/$client" > "$work/warning"
+run_case shadow "$revisions" 2> "$work/shadow.err"
+diff -u "$work/warning" "$work/shadow.err"
+sed '3a\
+using "./Missing.cod" { missing }
+' "$work/$revisions" > "$work/missing"
+mv "$work/missing" "$work/$revisions"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+head -n 1 "$work/actual" | diff -u "$work/warning" -
+grep -Fq 'Missing.cod' "$work/actual"
+
+# Remove only the edited revision's LF. Both lookups in the original must survive.
+sed 's/UInt8\[10, 231/UInt8[32, 231/' "$revisions" > "$work/$revisions"
+printf '1\n5\n2\n8\n1\n5\n1\n14\n2\n1\n2\n9\n' > "$work/expected"
+run_case edited_revision "$revisions"
+
+# The scalar helper belongs to the child. The namespace publishes only the selected API.
+printf 'using "pcl" { source_position }\n' > "$work/$revisions"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf "%s\n" "$revisions:1:15: no such exported name, found 'source_position'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
 
 # The right operand types the literal. Subtraction also observes operand order.
-source_file=compiler/SourcePosition.cod
+source_file=bundled/pcl/SourceStorage.cod
 sed 's/line_index + 1/10 - line_index/' "$source_file" > "$work/$source_file"
 printf '10\n5\n9\n8\n' > "$work/expected"
 run_case descending
+cp "$source_file" "$work/$source_file"
 
 # An ordinary conditional inside a loop cannot introduce a fresh local.
+source_file=compiler/SourcePosition.cod
 sed 's/count <-:+ 1/val old <- count/' "$source_file" > "$work/$source_file"
 expect_status 1 "$seed" "$work" "$indexed" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
-printf "%s\n" "$source_file:49:32: declaration in an ordinary loop body, found 'val'" > "$work/expected"
+printf "%s\n" "$source_file:23:32: declaration in an ordinary loop body, found 'val'" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 cp "$source_file" "$work/$source_file"
 
@@ -70,13 +108,13 @@ printf '1\n5\n2\n4\n' > "$work/expected"
 run_case edited
 
 # C11 must preserve the selected filename when the second subtraction fails.
-cp compiler/SourcePosition.cod "$work/compiler/Mark??=v2.cod"
+cp bundled/pcl/SourceStorage.cod "$work/compiler/Mark??=v2.cod"
 sed 's/SourcePosition/Mark??=v2/;s/1, 6, 13/1, 6, 1/' "$entry" > "$work/$entry"
 compile_case range
 expect_status 1 "$work/range" > "$work/actual" 2> "$work/diagnostic"
 printf '1\n5\n' > "$work/expected"
 diff -u "$work/expected" "$work/actual"
-printf 'compiler/Mark??=v2.cod:7:45: UInt64 - out of range\n' > "$work/expected"
+printf 'compiler/Mark??=v2.cod:10:45: UInt64 - out of range\n' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 
 # The second line contains two three-byte characters before the unsupported alias.

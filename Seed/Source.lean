@@ -2,7 +2,7 @@ import Std
 
 namespace Seed
 
-/-- In a loose invocation all paths are logical names under the same source root. -/
+/-- Keep the logical name relative to the defining source root. -/
 structure Site where
   file : String
   offset : Nat := 0

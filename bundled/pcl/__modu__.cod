@@ -1,0 +1,9 @@
+"""Parser clients select the source types and operations used by their grammar."""
+default {}
+
+using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
+
+export SourceBytes
+export SourceLines
+export SourcePosition
+export locate_source_position

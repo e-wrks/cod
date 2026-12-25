@@ -18,6 +18,7 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
   let mut buf := ""
   let mut comment := false
   let mut quoted := false
+  let mut doclet := false
   while pos.offset < bytes.size do
     let some c := bytes.utf8DecodeChar? pos.offset
       | throw s!"{pos.describe}: malformed UTF-8"
@@ -28,6 +29,14 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
     if comment then
       comment := c != '\n'
       continue
+    if c == '"' && !quoted && buf.isEmpty && tokens.isEmpty &&
+        bytes[pos.offset]? == some 34 && bytes[pos.offset + 1]? == some 34 then
+      pos := { pos with offset := pos.offset + 2 }
+      if doclet then tokens := tokens.push ⟨beginAt, "\"\"\""⟩
+      else beginAt := here
+      doclet := !doclet
+      continue
+    if doclet then continue
     if quoted then
       if c == '\n' || c == '\r' || c == '\\' then
         throw s!"{here.describe}: unsupported character in module path"
@@ -52,6 +61,7 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
       buf := String.singleton c
     else
       tokens := tokens.push ⟨here, String.singleton c⟩
+  if doclet then throw s!"{beginAt.describe}: unterminated module doclet"
   if quoted then throw s!"{beginAt.describe}: unterminated module path"
   if !buf.isEmpty then tokens := tokens.push ⟨beginAt, buf⟩
   return tokens.push ⟨pos, ""⟩
@@ -136,8 +146,15 @@ private def vocabulary : Parser Vocabulary := do
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
 private def header : Parser (List Selection) := do
   let mut uses := []
+  let documented ← accept "\"\"\""
+  if documented || (← peek).text == "default" then
+    expect "default"
+    expect "{"
+    expect "}"
+    discard (accept ";")
   while ← accept "using" do
     let p ← path
+    if (← peek).text != "{" then throw (p.error "seed requires an explicit selection group")
     let item := if p.text == "cod/operators" then operatorName else name
     let names ← commaList "{" "}" do
       let t ← item
@@ -322,7 +339,7 @@ private def function (ops : Vocabulary) : Parser Function := do
   expect "}"
   return ⟨fn, params, owners, fields, body.reverse, results⟩
 
-private def declaration (ops : Vocabulary) : Parser Item := do
+private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if ← accept "func" then return .function (← function ops)
   if ← accept "array" then
     let n ← name
@@ -338,13 +355,14 @@ private def declaration (ops : Vocabulary) : Parser Item := do
   if ← accept "data" then
     let n ← name
     return .record n (← commaList "{" "}" scalar)
+  if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
 
 private def declarations (ops : Vocabulary) : Parser (List Declaration) := do
   let mut items := []
   while !(← peek).text.isEmpty do
     let published ← accept "export"
-    items := ⟨published, ← declaration ops⟩ :: items
+    items := ⟨published, ← declaration ops published⟩ :: items
     discard (accept ";")
   return items.reverse
 
