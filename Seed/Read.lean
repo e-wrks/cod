@@ -184,8 +184,14 @@ private def scalar : Parser Token := do
     throw ((← peek).error "seed supports only UInt64 here")
   return t
 
-private def binding : Parser (Token × Token) := do
+private def checkDeclaration (inLoop : Bool) (t : Token) : Parser Unit := do
+  if inLoop then throw (t.error "declaration in an ordinary loop body")
+
+private def binding (inLoop : Bool) : Parser (Token × Token) := do
+  let t ← peek
+  if t.text == "{" then throw (t.error "seed does not yet support explicit full scopes")
   expect "val"
+  checkDeclaration inLoop t
   let localName ← name
   expect "<-"
   if (← peek).isName then return (localName, ← name)
@@ -233,36 +239,39 @@ private def construct (ops : Vocabulary) : Parser Command := do
     return (field, ← expression ops)
   return .makeRecord n ty fields
 
-private def statement (ops : Vocabulary) (block : Parser (List Command)) : Parser Command := do
+private def statement (ops : Vocabulary) (block : Bool → Parser (List Command))
+    (inLoop : Bool := false) : Parser Command := do
   let t ← peek
   if t.text == "{" then
-    let bindings ← commaList "{" "}" binding
+    let bindings ← commaList "{" "}" (binding inLoop)
     expect ":="
     let fn ← name
     return .receive bindings fn (← commaList "(" ")" (expression ops))
-  if ← accept "const" then return ← construct ops
+  if ← accept "const" then
+    checkDeclaration inLoop t
+    return ← construct ops
   if ← accept "val" then
+    checkDeclaration inLoop t
     let n ← name
     expect "<-"
     let e ← expression ops
-    if let .atom lit := e then
-      if lit.text.toNat?.isSome then
-        expect ":"
-        expect "UInt64"
-        return .localVal n (.word lit)
+    if let some lit := e.bareNumeral? then
+      expect ":"
+      expect "UInt64"
+      return .localVal n (.word lit)
     return .localVal n e
   if ← accept "assert" then return .check t (← expression ops)
   if ← accept "while" then
     expect "("
     let test ← expression ops
     expect ")"
-    return .loop test (← block)
+    return .loop test (← block true)
   if ← accept "if" then
     expect "("
     let test ← expression ops
     expect ")"
-    let yes ← block
-    let no ← if ← accept "else" then block else pure []
+    let yes ← block inLoop
+    let no ← if ← accept "else" then block inLoop else pure []
     return .branch test yes no
   let dest ← expression ops
   if let .atom n := dest then
@@ -275,11 +284,11 @@ private def statement (ops : Vocabulary) (block : Parser (List Command)) : Parse
   expect "<-"
   return .store dest (← expression ops)
 
-private partial def block (ops : Vocabulary) : Parser (List Command) := do
+private partial def block (ops : Vocabulary) (inLoop : Bool) : Parser (List Command) := do
   expect "{"
   let mut body := []
   while !(← accept "}") do
-    body := (← statement ops (block ops)) :: body
+    body := (← statement ops (block ops) inLoop) :: body
     discard (accept ";")
   return body.reverse
 

@@ -66,6 +66,12 @@ establish that arbitrary supplied arrays describe the same revision.
 
 The seed covers the trusted uses here, including byte literals, named arrays,
 UInt64 record fields, synchronous loans, conditional loops and direct calls.
+Under the [CoD v0.8.5 loop body rule](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope),
+`middle` is declared before the search loop. The acquisition loop reads each
+input byte once and tests the copied UInt8. The seed rejects declarations
+inside ordinary loop bodies, including nested conditionals. It does not yet
+translate explicit `{{ ... }}` scopes.
+
 It has no general parser library, file acquisition API, exception handlers or
 selectable backing widths. Compiler log origins through `source_location()`
 are a separate use. Neither production entry is self-hosted.

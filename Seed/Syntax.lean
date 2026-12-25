@@ -18,6 +18,10 @@ inductive Expr where
   | binary (op : Token) (family : Operator) (left right : Expr)
   deriving Inhabited
 
+def Expr.bareNumeral? : Expr → Option Token
+  | .atom t => if t.text.toNat?.isSome then some t else none
+  | _ => none
+
 structure Selection where
   path : Token
   names : List Token

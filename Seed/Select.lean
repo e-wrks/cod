@@ -101,8 +101,13 @@ private def value (env : Env) (e : Expr) (expected : Option Scalar := none) : Bu
       load (← element n.site l k)
     | .bytes t _ => throw (t.error "expected an array context")
     | .binary op family left right => do
-      let a ← value env left none
-      let b ← value env right (some a.kind)
+      -- A bare numeral emits no steps. Its peer supplies the operand type.
+      let (a, b) ← if let some t := left.bareNumeral? then do
+          let b ← value env right none
+          pure (← literal t b.kind, b)
+        else do
+          let a ← value env left none
+          pure (a, ← value env right (some a.kind))
       if a.kind != .word && !(a.kind == .byte && family.result == .boolean) then
         throw (op.error "unsupported operand type")
       let id ← fresh fun i => .binary i op.site family a b

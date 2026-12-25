@@ -45,6 +45,20 @@ done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
 
+# The right operand types the literal. Subtraction also observes operand order.
+source_file=compiler/SourcePosition.cod
+sed 's/line_index + 1/10 - line_index/' "$source_file" > "$work/$source_file"
+printf '10\n5\n9\n8\n' > "$work/expected"
+run_case descending
+
+# An ordinary conditional inside a loop cannot introduce a fresh local.
+sed 's/count <-:+ 1/val old <- count/' "$source_file" > "$work/$source_file"
+expect_status 1 "$seed" "$work" "$indexed" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf "%s\n" "$source_file:49:32: declaration in an ordinary loop body, found 'val'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$source_file" "$work/$source_file"
+
 # Replace LF with a space in the first revision. Neither span changes offsets.
 sed 's/33, 10, 231/33, 32, 231/' "$indexed" > "$work/$indexed"
 printf '1\n5\n1\n14\n2\n1\n2\n8\n' > "$work/expected"
