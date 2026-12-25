@@ -59,8 +59,10 @@ proc test() -> UInt64 { return score(2, 3, 4) }
 ```
 
 The reader handles a nested expression before looking for the next comma.
-An empty interior parameter or argument stops at the second comma. A missing
-outer parenthesis stops at the closing brace. None publishes a closed routine.
+An empty interior parameter stops at the second comma. An empty call
+argument gets a [located missing node](../projects/README.md#keep-the-missing-argument-in-its-slot).
+A missing outer parenthesis stops at the closing brace and leaves the
+unfinished routine unpublished, even after a missing argument.
 See CoD v0.8.5 [call matching](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md)
 and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
 
@@ -142,7 +144,7 @@ The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) al
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
-An explicitly terminated missing initializer recovers. Failed grouping
+Missing initializers recover at a semicolon or their closing brace. Failed grouping
 leaves an ungrouped expression with a finding. A bare prefix without an
 operand stops at the missing expression. Postfixes include calls, fields,
 nonempty bracket lists and annotations with a simple name and optional

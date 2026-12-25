@@ -959,6 +959,25 @@ func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, ")") || spells(source, next, ",")
 }
 
+func missing_node(kind:ExpressionKind, at:UInt64) -> ref const Expression in N ∀[owner N] {
+    const ref gap = make Expression in N {
+        kind <- kind; first <- at; past <- at
+        label = null; placement = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+    return gap
+}
+
+# Leave the delimiter for the enclosing list, arm or statement.
+proc missing_expression(kind:ExpressionKind, label:const String in S, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:const Lexeme in L)
+    -> ref const Expression in N ∀[const owner S, const owner I, owner P, const owner L, owner N] {
+    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, label)
+    run.register_diagnostic(issue)
+    const ref gap = missing_node(kind, token.first) where [N -> N]
+    return gap
+}
+
 proc value_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -995,36 +1014,39 @@ proc branches(first:UInt64, test:const Expression in N, draft:Draft in N,
 
 # The parenthesized input has already been read once. A braced result
 # after a bare if distinguishes the expression from a call to a name.
-proc conditional(chain:Chain in N, args:const Arguments in N, trailing:bool,
-    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> bool ∀[owner N, const owner I, owner P, const owner L] {
+func condition_head(chain:const Chain in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> ptr const Expression in N ∀[const owner N, const owner I, const owner L] {
     ptr atom:const Expression in N = last_operand(chain)
     case atom of {
         null -> {};
         ref head:const Expression in N -> {
-            if (head.kind != (Name:ExpressionKind)) return false
+            if (head.kind != (Name:ExpressionKind)) return null in N
             const ref word = make Lexeme { first <- head.first; past <- head.past; kind <- Word:TokenKind }
-            if (!spells(source, word, "if") || starts_receipt(source, token)) return false
-            case args.first of {
-                null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
-                ref test:const Argument in N -> {
-                    if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    case test.ellipsis of {
-                        null -> {};
-                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    }
-                    case test.next of {
-                        null -> {};
-                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    }
-                    const ref node = branches(head.first, test.value, draft, source, run, issue, token)
-                    set_operand(chain, node)
-                    return true
-                }
-            }
+            if (spells(source, word, "if") && !starts_receipt(source, token)) return head
         }
     }
-    return false
+    return null in N
+}
+
+proc conditional(first:UInt64, chain:Chain in N, args:const Arguments in N, trailing:bool,
+    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    case args.first of {
+        null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
+        ref test:const Argument in N -> {
+            if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            case test.ellipsis of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            }
+            case test.next of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            }
+            const ref node = branches(first, test.value, draft, source, run, issue, token)
+            set_operand(chain, node)
+        }
+    }
 }
 
 # The bracket contents may instead start an indexed destination.
@@ -1077,17 +1099,53 @@ proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
     behave Parsing::@reject()
 }
 
+proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, ",")) {
+        const ref gap = missing_node(MissingArgument:ExpressionKind, token.first) where [N -> N]
+        argument(args, gap)
+        return
+    }
+    if (forwarding(source, token)) { name_argument(true, args, source, run, issue, token) }
+    else { value_argument(args, draft, source, run, issue, token) }
+}
+
+# Inspect only this list's own gaps. A later argument may already have
+# rejected, so preserve the working diagnostic for that departure.
+func report_gaps(args:const Arguments in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:const Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    const ref finding = diagnostic_scratch(issue)
+    ptr cursor:const Argument in N = args.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Argument in N -> {
+                if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                    finding.expected_failure(source, item.value.first, 1, Label:Expectation, "expression")
+                    run.register_diagnostic(finding)
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
 proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null }
+    # Keep the gaps until the suffix decides which list owns them.
+    # An ordinary call reports even on an early departure before ")".
+    val gaps <- false
+    defer { if (gaps) { report_gaps(args, source, run, issue) } }
     if (spells(source, token, "(")) {
         advance(source, run, token)
         val trailing <- false
         comma_list(")", source, run, issue, token) {{
-            if (forwarding(source, token)) { name_argument(true, args, source, run, issue, token) }
-            else { value_argument(args, draft, source, run, issue, token) }
+            gaps <- gaps || spells(source, token, ",")
+            call_argument(args, draft, source, run, issue, token)
             trailing <- spells(source, token, ",")
         }}
         val past <- token.past
@@ -1095,11 +1153,15 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         # A bare header would have joined the preceding call. Report the
         # first non-name from the closed list before publishing this draft.
         if (spells(source, token, "=>")) {
+            gaps <- false
             ptr cursor:const Argument in N = args.first
             while (true) {
                 case cursor of {
                     null -> { reject(source, run, issue, token, Label:Expectation, "call before callback header") };
                     ref item:const Argument in N -> {
+                        if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                            reject_span(source, run, issue, item.value.first, item.value.first + 1, "callback binding name")
+                        }
                         if (item.value.kind != (Name:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
                         }
@@ -1108,7 +1170,17 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                 }
             }
         }
-        if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
+        if (spells(source, token, "{")) {
+            ptr condition:const Expression in N = condition_head(chain, source, token)
+            case condition of {
+                null -> {};
+                ref head:const Expression in N -> {
+                    gaps <- false
+                    conditional(head.first, chain, args, trailing, draft, source, run, issue, token)
+                    return
+                }
+            }
+        }
         if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list instead starts a new statement.
@@ -1290,12 +1362,19 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     if (operand) {
         scan(source, token.past, source.size, next)
+        if (spells(source, next, ",")) return true
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
             if (spells(source, next, ",")) return true
         }
     } else {
-        if (!name_run(false, source, token.past, word, next)) {
+        # A following arrow owns a damaged name list too. Leave each
+        # comma for call_argument when there is no arrow.
+        val named <- name_run(false, source, token.past, word, next)
+        while (!named && spells(source, word, ",")) {
+            named <- name_run(false, source, word.past, word, next)
+        }
+        if (!named) {
             if (!spells(source, word, ")")) return false
             scan(source, word.past, source.size, next)
             return spells(source, next, "=>")
@@ -1311,6 +1390,9 @@ data CallbackParameters { ptr first:CallbackParameter, ptr last:CallbackParamete
 proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, ",")) {
+        reject(source, run, issue, token, Label:Expectation, "callback binding name")
+    }
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (!identifier(source, token) || !(spells(source, next, ",") || spells(source, next, ")"))) {
@@ -1608,23 +1690,17 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((initialized_binding(kind) || write) && spells(source, token, ";")) {
-        # The statement consumes the terminator after insertion.
-        val first <- token.first
-        val form <- MissingInitializer:ExpressionKind
-        if (write) {
-            form <- MissingSource:ExpressionKind
-            if (assignment) { issue.expected_failure(source, first, 1, Label:Expectation, "assignment source") }
-            else { issue.expected_failure(source, first, 1, Label:Expectation, "transfer source") }
-        } else {
-            issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
+    if ((initialized_binding(kind) || write) && (spells(source, token, ";") || spells(source, token, "}"))) {
+        if (!write) {
+            const ref gap = missing_expression(MissingInitializer:ExpressionKind, "initializer", source, run, issue, token) where [N -> N]
+            return gap
         }
-        run.register_diagnostic(issue)
-        const ref missing = make Expression in N {
-            kind <- form; first <- first; past <- first
-            label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        if (assignment) {
+            const ref gap = missing_expression(MissingSource:ExpressionKind, "assignment source", source, run, issue, token) where [N -> N]
+            return gap
         }
-        return missing
+        const ref gap = missing_expression(MissingSource:ExpressionKind, "transfer source", source, run, issue, token) where [N -> N]
+        return gap
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
         val edge <- if (write) { Source:Edge } else { Free:Edge }
@@ -1799,14 +1875,7 @@ proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:Parse
     if (!spells(source, token, "->")) {
         return expression(draft, source, run, issue, token, Free:Edge)
     }
-    # The arrow still belongs to this arm. Record the gap before it.
-    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "case guard")
-    run.register_diagnostic(issue)
-    const ref gap = make Expression in N {
-        kind <- MissingGuard:ExpressionKind; first <- token.first; past <- token.first
-        label = null; placement = null; child = null; arguments = null; clause = null
-        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-    }
+    const ref gap = missing_expression(MissingGuard:ExpressionKind, "case guard", source, run, issue, token) where [N -> N]
     return gap
 }
 
