@@ -17,7 +17,7 @@ The two scalars `界🚀` occupy seven bytes. These observations follow from
 [CoD v0.8.5 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations).
 
 Run [`examples/positions/check.sh`](../positions/check.sh) from the repository root.
-Both clean builds run both examples. A scratch edit replaces the first revision's
+Both clean builds run all three examples. A scratch edit replaces the first revision's
 LF with a space, keeping the byte count and both spans fixed. Its past position
 becomes **(1, 14)**. The second revision retains both original positions.
 Reusing the old line starts based on byte count alone would miss the change.
@@ -28,22 +28,23 @@ The [pcl indexed source contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5
 keeps the bytes and their line index separate. The following choices are local
 to this implementation.
 
-1. `diagnostic_span` creates two result records and lends them to `locate_span`.
+1. `diagnostic_span` creates two result records and lends them to `locate_input`.
    The readonly static literal has intrinsic type `array[UInt8, UInt64]`. Its
    [index domain](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Collections.md#array-size-and-index-type)
    comes from the selected formal. `SourceBytes` aliases a distinct named byte
-   array. The acquisition loop counts LF bytes as it copies the input.
-2. The count plus one determines the exact length of `SourceLines`. The second
-   loop fills the index from the same revision. Entry zero starts at zero. Each
+   array. `copy_source` returns one plus the number of LF bytes.
+2. This count determines the exact length of `SourceLines`. The second
+   loop in `index_lines` fills the index from the same revision. Entry zero starts at zero. Each
    LF adds the offset immediately after it, including an empty final line.
    Looking up either endpoint now requires no further scan.
-3. The free `locate_source_position` borrows those two arrays in the same owner
+3. `locate_span` calls [`locate_source_position`](../../bundled/pcl/SourceStorage.cod)
+   for each endpoint. The free function borrows both arrays in the same owner
    and writes a position under the result's owner. It searches for the last
    line start at or before the offset. The lower bound is always a valid start
    and the exclusive upper bound is beyond it. Equality advances the lower
    bound, so a mark on a new line belongs to that line. The lookup costs
    logarithmic time in the number of lines.
-4. The arrays expire together when `locate_span` returns. The two records remain
+4. The arrays expire together when `locate_input` returns. The two records remain
    live in `diagnostic_span`, which returns four independent UInt64 values.
    A failed call skips that delivery. The example prints the first values only
    after the second call has completed.
@@ -60,8 +61,8 @@ failure. See the [default lexical width](https://github.com/e-wrks/cod-lang/blob
 ## Scope
 
 This consumer handles one span per acquisition. It builds no persistent cache.
-A parser reporting many findings will need to keep the acquired revision and
-its index live across those findings. Passing the same owner alone cannot
+The [revisions caller](../revisions/README.md) keeps an acquisition live
+across multiple findings. Passing the same owner alone cannot
 establish that arbitrary supplied arrays describe the same revision.
 
 The seed covers the trusted uses here, including byte literals, named arrays,

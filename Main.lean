@@ -4,72 +4,118 @@ import Seed.Emit
 
 open Seed
 
-private abbrev Load := ExceptT String IO
+private structure Source where
+  root : System.FilePath
+  logical : String
+  deriving BEq
 
-private def readSource (read : String → ByteArray → Except String α)
-    (file : System.FilePath) (logical : String) : Load α := do
-  ofExcept (read logical (← IO.FS.readBinFile file))
+private def Source.file (s : Source) := s.root / s.logical
 
-private def selectOperators (catalog : Vocabulary) (uses : List Selection) :
-    Except String Vocabulary := do
-  let mut selected := []
-  for s in uses do
-    if s.path.text != "cod/operators" then
-      throw (s.path.error "seed libraries can currently select only cod/operators")
-    for name in s.names do
-      let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
-      selected := (name.text, op) :: selected
-  return selected
+private structure Plan where
+  catalog : Option Vocabulary := none
+  completed : List (Source × Nat) := []
+  libraries : Array Form.Library := #[]
+  shadows : Array (Source × String) := #[]
+
+private abbrev Load := ExceptT String (StateT Plan BaseIO)
+
+-- A later read error must preserve warnings from earlier selections.
+private def input (work : IO α) : Load α := do
+  ofExcept ((← work.toBaseIO).mapError toString)
+
+private def readSource (read : String → ByteArray → Except String α) (src : Source) : Load α := do
+  ofExcept (read src.logical (← input (IO.FS.readBinFile src.file)))
 
 private def sourceName (file : String) : Bool :=
   file.endsWith ".cod" && (file.splitOn "/").all fun part =>
     !part.isEmpty && part != "." && part != ".."
 
-private def translate (root entry : String) : Load Program := do
+private def present (file : System.FilePath) : IO Bool := do
+  try
+    discard file.metadata
+    return true
+  catch e =>
+    if let .noFileOrDirectory .. := e then return false
+    throw e
+
+private def resolve (root : System.FilePath) (caller : Source) (path : Token) : Load Source := do
+  let relative := path.text.startsWith "./"
+  let name := if relative then (path.text.drop 2).toString else path.text
+  let logical := if name.endsWith ".cod" then name else name ++ "/__modu__.cod"
+  unless sourceName logical && (logical.splitOn "/").getLast? != some "__main__.cod" do
+    throw (path.error "expected a library file or namespace")
+  if relative then
+    let dir := (caller.logical.splitOn "/").dropLast
+    return ⟨caller.root, String.intercalate "/" (dir ++ [logical])⟩
+  let project : Source := ⟨root, logical⟩
+  let bundled : Source := ⟨root / "bundled", logical⟩
+  if ← input (present bundled.file) then
+    unless ← input (present project.file) do return bundled
+    unless (← get).shadows.any (·.1 == project) do
+      let msg := s!"{path.site.describe}: warning: {project.file} shadows {bundled.file}"
+      modify fun s => { s with shadows := s.shadows.push (project, msg) }
+  return project
+
+private def operators (root : System.FilePath) : Load Vocabulary := do
+  if let some ops := (← get).catalog then return ops
+  let logical := "cod/operators/__modu__.cod"
+  if ← input (present (root / logical)) then
+    throw "seed cannot use a project replacement for cod/operators"
+  let ops ← readSource Read.catalog ⟨root / "bundled", logical⟩
+  modify fun s => { s with catalog := some ops }
+  return ops
+
+/-- Schedule each selected source once. Only completed publication steps can be
+    dependencies. The source lookup table stays here, outside world formation. -/
+private partial def dependencies (root : System.FilePath) (caller : Source)
+    (active : List Source) (selections : List Selection) :
+    Load (Vocabulary × List Form.Use) := do
+  let mut ops := []
+  let mut uses := []
+  for s in selections do
+    if s.path.text == "cod/operators" then
+      let catalog ← operators root
+      for name in s.names do
+        let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
+        ops := (name.text, op) :: ops
+      continue
+    let src ← resolve root caller s.path
+    if active.contains src then throw (s.path.error "seed does not yet support declaration cycles")
+    let step ← match (← get).completed.lookup src with
+      | some i => pure i
+      | none => do
+        let pending ← readSource Read.library src
+        let (vocab, inputs) ← dependencies root src (src :: active) pending.selections
+        let lib := Form.Library.mk inputs (← ofExcept (pending.finish vocab))
+        let i := (← get).libraries.size
+        modify fun p => { p with libraries := p.libraries.push lib, completed := (src, i) :: p.completed }
+        pure i
+    uses := Form.Use.mk step s.names :: uses
+  return (ops, uses.reverse)
+
+private def translate (root : System.FilePath) (entry : String) : Load Program := do
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
-  let file := fun (logical : String) => System.FilePath.mk root / logical
-  let source ← readSource Read.entry (file entry) entry
-  let needsOps := fun (s : Selection) => s.path.text == "cod/operators"
-  let (operators, selections) := source.selections.partition needsOps
-  let mut leaves := []
-  let mut reached := []
-  for s in selections do
-    let path := s.path.text
-    if reached.contains path then continue
-    unless sourceName path && (path.splitOn "/").getLast? != some "__main__.cod" do
-      throw (s.path.error "expected a logical library .cod path")
-    let lib ← readSource Read.library (file path) path
-    let names := (selections.filter (·.path.text == path)).flatMap (·.names)
-    leaves := (lib, names) :: leaves
-    reached := path :: reached
-  -- Read the shared intrinsic declarations once, only when a header requests them.
-  let catalog ← if !operators.isEmpty || leaves.any (fun leaf => leaf.1.selections.any needsOps) then do
-      let logical := "cod/operators/__modu__.cod"
-      if ← (file logical).pathExists then
-        throw "seed cannot use a project replacement for cod/operators"
-      readSource Read.catalog (file ("bundled/" ++ logical)) logical
-    else pure []
-  let libraries ← leaves.reverse.mapM fun (lib, names) => do
-    let localOps ← ofExcept (selectOperators catalog lib.selections)
-    let declarations ← ofExcept (lib.finish localOps)
-    return Form.Library.mk declarations names
-  let ops ← ofExcept (selectOperators catalog operators)
-  let cmds ← ofExcept (source.finish ops)
-  ofExcept (Form.translate libraries cmds)
+  let src : Source := ⟨root, entry⟩
+  let pending ← readSource Read.entry src
+  let (ops, uses) ← dependencies root src [] pending.selections
+  let commands ← ofExcept (pending.finish ops)
+  ofExcept (Form.translate (← get).libraries uses commands)
 
-private def prepare (args : List String) : IO (Except String Program) := do
+private def prepare (args : List String) : IO (Array String × Except String Program) := do
   let [root, entry] := args
-    | return .error "usage: cod-lean ROOT path/to/__main__.cod"
-  try
-    (translate root entry).run
-  catch e =>
-    return .error e.toString
+    | return (#[], .error "usage: cod-lean ROOT path/to/__main__.cod")
+  let (result, plan) ← (translate root entry).run.run {}
+  return (plan.shadows.map Prod.snd, result)
 
 def main (args : List String) : IO UInt32 := do
-  let result ← prepare args
+  let (warnings, result) ← prepare args
   -- Delivery may fail after a prefix has reached the stream. Never report it again.
   try
+    if !warnings.isEmpty then
+      let err ← IO.getStderr
+      for warning in warnings do err.putStrLn warning
+      err.flush
     match result with
     | .ok program =>
       let out ← IO.getStdout

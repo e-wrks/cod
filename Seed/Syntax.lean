@@ -53,6 +53,7 @@ structure Function where
   results : List (Expr × Token)
 
 inductive Item where
+  | publication (name : Token)
   | function (fn : Function)
   | array (name element : Token)
   | synonym (name target : Token)

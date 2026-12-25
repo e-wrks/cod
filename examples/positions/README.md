@@ -4,7 +4,7 @@
 
 A diagnostic needs the line and byte column of the selected token. A reader already
 tracking the line start can supply three zero-based quantities from one revision.
-[`source_position`](../../compiler/SourcePosition.cod) converts those quantities
+[`source_position`](../../bundled/pcl/SourceStorage.cod) converts those quantities
 to the [CoD v0.8.5 coordinates](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations).
 Its caller must supply an offset on that line and representable results.
 
@@ -40,7 +40,7 @@ are removed on exit.
   fail at `as` on line 2, byte column 47, without delivering any C.
 - With an offset before the line start, the second call fails at the subtraction.
   Even when the filename contains the C11 trigraph `??=`, the runtime report must
-  preserve `compiler/Mark??=v2.cod:7:45`. Only the first pair reaches stdout.
+  preserve `compiler/Mark??=v2.cod:10:45`. Only the first pair reaches stdout.
 - The translator returns 0 after delivering C and 1 after delivering a diagnostic.
   A failed command write or final flush takes precedence and returns
   [74](../../design/Diagnostics.md#delivery). Where available, `/dev/full` exercises
@@ -52,7 +52,7 @@ are removed on exit.
 ## What the seed handles
 
 [Main](../../Main.lean) takes a loose source root and a logical entry filename.
-It reads direct named selections of leaf files and the bundled
+It follows acyclic selections of files and namespaces and reads the bundled
 [operator fixities](../../bundled/cod/operators/__modu__.cod) for the intrinsic
 arithmetic and comparison families. Each [reader](../../Seed/Read.lean) resumes after its
 selection header with that file's vocabulary. See CoD v0.8.5
