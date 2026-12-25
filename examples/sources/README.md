@@ -1,0 +1,53 @@
+# Read the compiler's syntax declarations from disk
+
+[File acquisition](../../compiler/Files.cod) · [Bundled file contract](../files/README.md) · [Revision lifetimes](../../design/Parsing.md#locate-a-span-in-the-read-revision) · [CoD v0.8.5 indexed source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+
+Run [the observer](Read.cod) on a POSIX host from the repository root.
+
+```sh
+lake build
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    .lake/build/bin/cod-lean . examples/sources/__main__.cod > "$d/read.c"
+    cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+        -include "$d/read.c" bundled/os/file/InputPosix.c -o "$d/read"
+    ln -s "$PWD/bundled" "$PWD/compiler" "$d"
+    cd "$d"
+    mkdir 编辑
+    printf 'a界!\r\n界🚀!' > 编辑/marks
+    sed 's/visible:GrammarMark/visible:/' bundled/pcl/State.cod > 编辑/State.cod
+    ./read
+)
+```
+
+The program prints `437` and `2742` on separate lines.
+
+* The two exclamation marks in `a界!\r\n界🚀!` occupy [4,5) and [14,15).
+  CR and LF remain at offsets 5 and 6. The second line begins at 7.
+  The diagnostic spans start at (1,5) and (2,8) and end at (1,6) and (2,9).
+* Three independent projects read the same logical `pcl/State.cod`
+  from the original file, an edited file and the original again. The
+  [declaration observer](../declarations/Check.cod) checks the three
+  trees together after the sessions retire. The middle revision is 426
+  bytes. Its missing field type has insertion span [136,136), with the
+  comma at [136,137) reported once. All three line indexes locate byte
+  136 at line 6, byte column 13. The starts of line 7, the enum line and
+  the final empty line shift back by eleven bytes and return on repair. Only
+  the original and repaired revisions pass the clean parse check.
+* A separate outline request reads [compiler/Syntax.cod](../../compiler/Syntax.cod).
+  Its saved spans reconstruct the dependency request, 17 declarations
+  and their members in [written order](__main__.cod), including binding
+  and target qualifiers. The observer runs after file completion and
+  parser cleanup. The outline carries no publication or parser state.
+* For an absent file the compiler gets null. For a directory it gets a
+  checked I/O failure. Neither path publishes a document or a selection,
+  or advances the session. Only absence permits trying another candidate.
+
+The compiler supplies the physical spelling to the shared library and
+uses a separate package-relative name for formation. It counts line
+breaks and builds the index over the returned bytes in CoD. This caller
+supplies dependency order and requests each read independently. Project
+discovery, compilation of named selections and automatic edits in a
+running driver remain open.

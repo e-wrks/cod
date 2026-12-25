@@ -85,8 +85,10 @@ through its unescaped closing delimiter, physical line end or input limit.
 
 ## Current limits
 
-These are supplied bytes. The shared file path, package discovery, cycles
-and persistent declaration identifiers remain open. This stage covers
+This client supplies the bytes and dependency order. The separate
+[file-backed caller](../sources/README.md) uses the shared POSIX reader.
+Automatic project lookup, cycles, persistent declaration identifiers
+and delivery through `cod` and `cfe` remain open. This stage covers
 explicit operator selectors, grouping, renaming and `export import`.
 A damaged operator group can resume at a closing brace, explicit terminator
 or recognized following declaration. An [outline](../declarations/README.md#discover-requests-before-dependency-lookup)

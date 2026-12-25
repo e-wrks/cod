@@ -128,5 +128,7 @@ leaves an ungrouped expression with a finding. A bare prefix without an
 operand stops at the missing expression. Indexing, field selection and
 postfix type annotations are still outside this slice.
 The [supplied project](../worlds/README.md) also selects published infix
-operators across files. General literal syntax, labeled arguments, wider
-recovery, file input and command delivery remain ahead.
+operators across files. The [file-backed client](../sources/README.md)
+reads regular files through the shared POSIX provider. Automatic project
+lookup, general literal syntax, labeled arguments, wider recovery and
+delivery through `cod` and `cfe` remain ahead.

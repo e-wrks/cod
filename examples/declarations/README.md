@@ -61,6 +61,7 @@ chains. There is no conversion from an outline to a successful revision
 or a publication. [Integrated operator formation](../../compiler/Formation.cod)
 reports an unsupported named selection at the original name.
 
+The [file-backed client](../sources/README.md) uses the same observers.
 The complete [compiler syntax source](../../compiler/Syntax.cod) can be
 supplied to `outline_of` with its expected request and declaration list.
 This check exercises the source's own record fields and recursive links.
@@ -69,5 +70,5 @@ The checked-in example keeps a short caller with both kinds of qualifiers.
 This stage reads supplied bytes. It handles a leading module doclet,
 empty defaults, simple type synonyms and brands, named field types and
 enums with a named backing and implicit member codes. Definition doclets,
-generic type applications, named selection in formation, file acquisition
-and checking remain separate work.
+generic type applications, named selection in formation and checking
+remain separate work.
