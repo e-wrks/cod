@@ -42,6 +42,7 @@ runs=examples/runs/__main__.cod
 failures=examples/failures/__main__.cod
 fixities=examples/fixities/__main__.cod
 checkpoint=examples/checkpoint/__main__.cod
+choice=examples/choice/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -80,11 +81,19 @@ for build in first second; do
     run_case "$build-fixities" "$fixities"
     printf '%s\n' 8 4 0 4 7 7 > "$work/expected"
     run_case "$build-checkpoint" "$checkpoint"
+    printf '%s\n' 14 22 16 17 > "$work/expected"
+    run_case "$build-choice" "$choice"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# One more digit pushes the unexpected x and the recovery point one byte farther.
+sed 's/12 x/123 x/' "$choice" > "$work/$choice"
+printf '%s\n' 14 22 16 18 > "$work/expected"
+run_case extra_digit "$choice"
+cp "$choice" "$work/$choice"
 
 # The two-byte name α grows only the successful attempt by one byte.
 sed 's/149,65/149,206,177/' "$checkpoint" > "$work/$checkpoint"
@@ -357,4 +366,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, edits, failures and source locations.'

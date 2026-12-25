@@ -46,6 +46,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .rune => return .bits .rune
   | .predicate => return .predicate
   | .named t =>
+    if t.text == "bool" then return .bits .boolean
     let .enumeration id _ ← layout types t | throw (t.error "seed expects an enum value parameter")
     return .bits (.enumeration id)
   | .observer inputs =>
@@ -78,6 +79,7 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
     let kind ← match mode with
       | .bits => do
         match ty.text with
+        | "bool" => pure (FieldKind.bits .boolean)
         | "UInt8" => pure (FieldKind.bits .byte)
         | "UInt64" => pure (.bits .word)
         | _ =>
@@ -109,7 +111,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
       | .borrow _ binder true | .wordSlot binder => binder == o.text
       | _ => false
     let returns := match fn.single with
-      | some (.borrow _ role _) => role.text == o.text
+      | some (.borrow _ role _) | some (.pointer _ role _) => role.text == o.text
       | _ => false
     unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
@@ -235,6 +237,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .region t =>
         let .region roots ← layout types t | throw (t.error "expected a region schema")
         return Single.region roots
+      | .pointer t o writable =>
+        unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
+        let ty ← layout types t
+        if ty.target?.isNone then throw (t.error "expected a stored target")
+        return .pointer ty o.text writable
       | .borrow t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
         return .borrow (← layout types t) o.text writable

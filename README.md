@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -47,7 +47,9 @@ The [failure client](examples/failures/README.md) prints `4 5 7 9` at each width
 The [fixity lookup](examples/fixities/README.md) prints `1 0 1 2 3 17 41` for
 one fill, four token lookups and two precedence ranks.
 The [speculative parser](examples/checkpoint/README.md) prints `8 4 0` on
-success and `4 7 7` on rejection. Run
+success and `4 7 7` on rejection.
+The [recovery client](examples/choice/README.md) prints `14 22 16 17` for
+four saved failures with a shared retry position. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

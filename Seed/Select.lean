@@ -15,8 +15,9 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
   return view.read x
 
 private inductive Binding where
-  | observer (index : Nat) (inputs : List HereInput)
-  | outer (slot : Slot)
+  | observer (source : Callback) (inputs : List HereInput)
+  | outerCallback (source : Callback)
+  | outer (kind : SlotKind) (slot : Slot)
   | outerLoan (loan : Loan) (canAllocate : Bool)
   | unsupportedCapture
   | bits (value : Value)
@@ -32,7 +33,9 @@ private structure Context where
   voidReturn : Bool := false
   supplier : Option Link := none
   observers : Array HereBody := #[]
-  captures : Array (String × Slot) := #[]
+  captures : Array (String × SlotKind × Slot) := #[]
+  capturedCallbacks : Array (String × Callback) := #[]
+  drain : Option (Array Step) := none
   capturedLoans : Array (String × Loan) := #[]
   allocators : List (String × Operand) := []
   next : Nat := 0
@@ -69,7 +72,7 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
   if binding matches some .unsupportedCapture then
-    throw (n.error "seed captures only lexical UInt64 slots and fixed references")
+    throw (n.error "unsupported capture in here body")
   if let some (.outerLoan l canAllocate) := binding then
     let refs := (← get).capturedLoans
     let i ← if let some i := refs.findIdx? (·.1 == n.text) then pure i else do
@@ -80,12 +83,18 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
       if canAllocate && ((← get).allocators.lookup role).isNone then
         modify fun s => { s with allocators := (role, target) :: s.allocators }
     return some (.loan { l with operand := target })
-  let some (.outer slot) := binding | return binding
+  if let some (.outerCallback cb) := binding then
+    let callbacks := (← get).capturedCallbacks
+    let i ← if let some i := callbacks.findIdx? (·.1 == n.text) then pure i else do
+      modify fun s => { s with capturedCallbacks := callbacks.push (n.text, cb) }
+      pure callbacks.size
+    return some (.observer (.captured i) [])
+  let some (.outer kind slot) := binding | return binding
   let captures := (← get).captures
   let i ← if let some i := captures.findIdx? (·.1 == n.text) then pure i else do
-    modify fun s => { s with captures := captures.push (n.text, slot) }
+    modify fun s => { s with captures := captures.push (n.text, kind, slot) }
     pure captures.size
-  return some (.slot .word (.captured i slot.owner))
+  return some (.slot kind.valueType (.captured i kind slot.owner))
 
 private def signature (view : View X) (env : Env) (name : Token) : Build Signature := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
@@ -220,7 +229,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => return .here
   | .region i => return .region i
-  | .iteration _ => throw (site.error "seed has no iteration backing")
+  | .scope _ => throw (site.error "seed has no nested scope backing")
   | .parameter binder =>
     if let some i := (← get).allocators.lookup binder then return .borrowed i
     throw (site.error "owner does not grant allocation")
@@ -267,7 +276,13 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       continue
     let .expression e := actual | throw (callee.error "expected an expression")
     let arg ← match param with
-      | .observer .. => throw (callee.error "seed expects an inline here body")
+      | .observer expected => do
+        let .atom name := e | throw ((exprSite e).error "expected a here parameter")
+        let some (.observer source actual) ← localBinding env name
+          | throw (name.error "expected a here parameter")
+        unless expected.isEmpty && actual.isEmpty do
+          throw (name.error "seed forwards only zero-input here parameters")
+        pure (Argument.forward source)
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate => do pure (Argument.predicate (← predicate view env e))
       | .wordSlot binder => do
@@ -514,7 +529,11 @@ private def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (o
     | .call name args => do
       let sig ← signature view env name
       let res ← invoke view env (fun e k => value view env e (some k)) name sig args
-      asStored name (← returned name sig res)
+      if let some (.pointer layout binder access) := sig.single then
+        let some role := res.2.lookup binder | throw (name.error "unbound pointer result owner")
+        let some id := layout.target? | throw (name.error "expected stored target")
+        pure (StoredRef.mk id role true access (.temporary res.1))
+      else asStored name (← returned name sig res)
     | _ => readLink env e
   unless src.owner == owner && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
@@ -596,12 +615,32 @@ private def constructRegion (view : View X) (env : Env) (site : Token) (width : 
   if seen.length != roots.fields.length then throw (site.error "missing region root")
   emit (.returnRegion region root)
 
+-- Only if-groups inherit the callable's registration site in this slice.
+-- A shorter-lived binding must never be referenced from its drain.
+private inductive DrainSite where
+  | unavailable
+  | callable
+  | group (outerCount : Nat)
+
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
-    (result : Option Single) (iteration : Option Nat := none) :
+    (result : Option Single) (scopeId : Option Nat := none)
+    (site : DrainSite := .unavailable) :
     Build Env := do
   let mut env := initial
   for cmd in cmds do
     match cmd with
+    | .onExit token body =>
+      let valid := match site with
+        | .unavailable => false
+        | .callable => true
+        | .group n => n == env.length
+      let ctx ← get
+      unless valid && ctx.voidReturn && ctx.drain.isNone do
+        throw (token.error "seed supports one nonrepeated defer in a void callable with function locals")
+      modify fun s => { s with voidReturn := false }
+      let (_, drain) ← nested (commands view env body none)
+      modify fun s => { s with voidReturn := true, drain := some drain }
+      emit .registerDrain
     | .scope body =>
       let owner ← nextId
       let (_, steps) ← nested (commands view env body result (some owner))
@@ -611,10 +650,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       for (dest, label) in bindings do
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
         env ← bind env dest (.slot .word (.field id i))
+    | .discardCall callee args =>
+      let sig ← signature view env callee
+      unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
+      discard (invokeWith view env (fun e k => value view env e (some k)) callee sig args
+        fun _ _ _ _ => throw (callee.error "seed expects forwarded arguments for discarded results"))
     | .invoke receiver callee args =>
       let read := fun e k => value view env e (some k)
       if receiver.isNone then
-        if let some (.observer index inputs) ← localBinding env callee then
+        if let some (.observer cb inputs) ← localBinding env callee then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
           let mut loans := []
           for actual in args, input in inputs do
@@ -624,7 +668,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
                 (!input.writable || l.writable) do
               throw (callee.error "wrong callback input, owner or access")
             loans := { l with writable := input.writable } :: loans
-          emit (.observe index loans.reverse)
+          emit (.observe cb loans.reverse)
           continue
       let (sig, actuals) ← match receiver with
         | some base => do pure (← method view env base callee, .expression (.atom base) :: args)
@@ -636,7 +680,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | throw (callee.error "seed expects a single here level inside a callable")
         if names.length != inputs.length then throw (callee.error "wrong here parameter count")
         let outer := env.map fun (key, arg) => match arg with
-          | .slot .word target => (key, Binding.outer target)
+          | .slot .word target => (key, Binding.outer .word target)
+          | .slot .boolean target => (key, Binding.outer .boolean target)
+          | .observer cb [] => (key, Binding.outerCallback cb)
           | .loan l =>
             let allowed := match l.owner with
               | .parameter role => (ctx.allocators.lookup role).isSome
@@ -658,13 +704,13 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let index := ctx.observers.size
         modify fun s => { s with observers := s.observers.push ⟨loans.reverse, state.steps⟩ }
         pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
-          (state.capturedLoans.toList.map Prod.snd))
+          (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd))
       discard (invokeWith view env read callee sig actuals prepare)
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
-      let slot := iteration.map (Slot.scoped id) |>.getD (.localVal id)
+      let slot := scopeId.map (Slot.scoped id) |>.getD (.localVal id)
       env ← bind env n (.slot v.kind slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
@@ -724,10 +770,17 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .finish site =>
       unless (← get).voidReturn do throw (site.error "expected a void callable")
       emit .finish
+    | .returnNull token owner =>
+      let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
+      if owner.text != role then throw (owner.error "wrong null owner")
+      emit (.deliverPointer none)
     | .deliver site e =>
       match result with
       | some (.region _) => throw (site.error "seed expects direct region construction")
       | some (.bits kind) => emit (.deliver (← value view env e (some kind)))
+      | some (.pointer layout binder writable) =>
+        let some target := layout.target? | throw (site.error "expected stored target")
+        emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
       | some (.borrow layout binder writable) =>
         let ref ← reference view env (fun e k => value view env e (some k)) e layout
         unless ref.layout.sameType layout && ref.owner == .parameter binder && (!writable || ref.writable) do
@@ -737,7 +790,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         if (← get).supplier.isNone then throw (site.error "seed does not support return from a here body")
         throw (site.error "expected a single value return context")
     | .presence subject binding absent present =>
-      let (cond, scope) ← presence view env subject (some binding)
+      let (cond, scope) ← presence view env subject binding
       let (_, no) ← nested (commands view env absent result)
       let (_, yes) ← nested (commands view scope present result)
       emit (.branch cond yes no)
@@ -773,8 +826,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .check site test => emit (.check site.site (← value view env test (some .boolean)))
     | .branch test yes no =>
       let cond ← value view env test (some .boolean)
-      let (_, a) ← nested (commands view env yes result)
-      let (_, b) ← nested (commands view env no result)
+      let child := match site with
+        | .callable => DrainSite.group env.length
+        | other => other
+      let (_, a) ← nested (commands view env yes result none child)
+      let (_, b) ← nested (commands view env no result none child)
       emit (.branch cond a b)
     | .range index start stop body =>
       let lo ← value view env start (some .word)
@@ -795,11 +851,11 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
     let arg := match formal with
       | .bits k => Binding.bits ⟨k, .parameter i⟩
       | .wordSlot owner => .slot .word (.forwarded i owner)
-      | .observer inputs => .observer i inputs
+      | .observer inputs => .observer (.parameter i) inputs
       | .predicate => Binding.predicate (.parameter i)
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env
-  let locals ← commands view env fn.body sig.single
+  let locals ← commands view env fn.body sig.single none .callable
   let mut saved := []
   for (e, label) in fn.results do
     unless sig.fields.contains label.text do throw (label.error "unknown result label")
@@ -814,7 +870,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let (outputs, state) ← (body view sig fn).run {
     caller := sig.kind, supplier := some sig.link, allocators := sig.allocators.map fun (role, i) => (role, .parameter i)
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
-  return ⟨sig, state.steps, outputs, state.observers⟩
+  return ⟨sig, state.steps, outputs, state.observers, state.drain⟩
 
 def entry (view : View X) (cmds : List Command) : Except String (Array Step) := do
   return (← (commands view [] cmds none).run {}).2.steps

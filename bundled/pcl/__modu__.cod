@@ -1,9 +1,13 @@
 """Parser clients select the source types and operations used by their grammar."""
 default {}
 
-using "./Checkpoint.cod" { attempt, look_ahead, succeed }
+using "./Choice.cod" {
+    attempt, look_ahead, succeed, sequence, sequence_with_diagnostics, continue_with, end_of_input,
+    label, observing, ordered_choice, choice_of_three, OptionalMatch, optional,
+    with_recovery, repeat_to_end, repeat_until,
+}
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
-using "./WorkingDiagnostics.cod" Diagnostic
+using "./WorkingDiagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind }
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
@@ -14,6 +18,19 @@ using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 export attempt
 export look_ahead
 export succeed
+export sequence
+export sequence_with_diagnostics
+export continue_with
+export end_of_input
+export label
+export observing
+export ordered_choice
+export choice_of_three
+export OptionalMatch
+export optional
+export with_recovery
+export repeat_to_end
+export repeat_until
 export GrammarMark
 export ParseState
 export Associativity
@@ -27,6 +44,10 @@ export run_in
 export ParseSession
 export DiagnosticBundle
 export Diagnostic
+export Expectation
+export ExpectedItem
+export CustomMessage
+export UnexpectedKind
 export Hints
 export ParseError
 export ParseOutcome

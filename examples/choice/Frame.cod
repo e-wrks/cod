@@ -1,0 +1,60 @@
+"""Probe the first malformed length in a manifest header."""
+default {}
+
+using "cod/operators" { (+), (-), (<), (>), (==) }
+using "std:text-storage" utf8_byte
+using "pcl" { ParseSession, ParseOutcome, GrammarMark, Diagnostic, SourceBytes }
+using "pcl/WorkingDiagnostics.cod" Expectation
+using "pcl/RuneInput.cod" rune_end
+using "pcl/Characters.cod" { initial, following }
+
+# Compare the significant digit span with the limit. No magnitude is needed.
+func oversized(source:const SourceBytes in S, first:UInt64, past:UInt64)
+    -> bool ∀[const owner S] {
+    val start <- first
+    while (start < past && source[start] == 48) { start <- start + 1 }
+    if (past - start != 5) return past - start > 5;
+    for (i in 0:UInt64 .. 5:UInt64) {
+        if (source[start + i] != utf8_byte("65535", i))
+            return source[start + i] > utf8_byte("65535", i)
+    }
+    return false
+}
+
+# These probes have a frame keyword, an identifier, one space and '['.
+export proc frame(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    assert session.state.offset == 0
+    for (i in 0:UInt64 .. 6:UInt64) { assert source[i] == utf8_byte("frame ", i) }
+    val name_end <- rune_end(initial, following, source, 6, source.size)
+    assert name_end > 6 && source[name_end] == 32 && source[name_end + 1] == 91
+    session.state.visible <- 1:GrammarMark
+    val first <- name_end + 2
+    val past <- first
+    while (past < source.size && 47 < source[past] && source[past] < 58) {
+        past <- past + 1
+    }
+    if (past == first) {
+        issue.expected_failure(source, past, 1, Label:Expectation, "payload length")
+    } else {
+        if (oversized(source, first, past)) {
+            issue.custom_failure(past, "payload length exceeds 65535 bytes")
+        } else {
+            while (past < source.size && source[past] == 32) { past <- past + 1 }
+            assert past < source.size && source[past] != 93
+            issue.expected_failure(source, past, 1, Label:Expectation, "closing payload bracket")
+            if (source[past - 1] != 32) { issue.expect(Label:Expectation, "payload length") }
+        }
+    }
+    session.finish_error(1:UInt8, past)
+    session.outcome <- ConsumedFailure:ParseOutcome
+}
+
+export proc route(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    assert session.state.offset == 0 && session.state.visible:UInt64 == 0
+    assert source[0] != utf8_byte("route", 0)
+    issue.expected_failure(source, 0, 5, Token:Expectation, "route")
+    session.error.offset <- 0
+    session.outcome <- EmptyFailure:ParseOutcome
+}

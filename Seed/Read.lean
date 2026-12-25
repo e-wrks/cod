@@ -422,6 +422,13 @@ private def arguments (ops : Vocabulary) (block : Scope → Parser (List Command
   if ← callbackAhead then return args ++ [← callback]
   return args
 
+private def returned (ops : Vocabulary) (site : Token) : Parser Command := do
+  if [";", "}"].contains (← peek).text then return .finish site
+  if ← accept "null" then
+    expect "in"
+    return .returnNull site (← name)
+  return .deliver site (← expression ops)
+
 private def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
@@ -430,6 +437,9 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     expect ":="
     let fn ← name
     return .receive bindings fn (← commaList "(" ")" (expression ops))
+  if ← accept "defer" then
+    unless scope matches .ordinary | .group do throw (t.error "unsupported defer scope")
+    return .onExit t (← block .observer)
   if ← accept "own" then
     unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
     expect "region"
@@ -468,8 +478,7 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
         expect "make"
         return (← name, ← recordFields ops)
       return .returnRegion t width (roots.map fun (label, ty, fields) => ⟨label, ty, fields⟩)
-    if [";", "}"].contains (← peek).text then return .finish t
-    return .deliver t (← expression ops)
+    return ← returned ops t
   if ← accept "case" then
     let subject ← expression ops
     expect "of"
@@ -478,8 +487,9 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
       expect "->"
       let absent ← block scope
       discard (accept ";")
-      expect "ref"
-      let binding ← pointerPattern
+      let binding ← if ← accept "_" then pure none else do
+        expect "ref"
+        pure (some (← pointerPattern))
       expect "->"
       let present ← block scope
       discard (accept ";")
@@ -514,14 +524,18 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     expect ")"
     let yes ← if (← peek).text == "return" then do
         let site ← pop
-        if [";", "}"].contains (← peek).text then pure [Command.finish site]
-        else pure [Command.deliver site (← expression ops)]
+        pure [← returned ops site]
       else block scope
     let no ← if ← accept "else" then block scope else pure []
     return .branch test yes no
   let cursor ← get
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(") then
-    return .invoke none (← name) (← arguments ops block)
+    let fn ← name
+    let args ← arguments ops block
+    if ← accept ":" then
+      expect "void"
+      return .discardCall fn args
+    return .invoke none fn args
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == ".") &&
       cursor.tokens[cursor.next+3]?.any (·.text == "(") then
     let receiver ← name
@@ -554,17 +568,33 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
   expect "<-"
   return .store dest (← expression ops)
 
+-- A group can start with a labelled receipt, as in { { val n <- } := f() }.
+private def receiptAhead : Parser Bool := do
+  let s ← get
+  if (← peek).text != "{" then return false
+  let mut i := s.next + 1
+  while s.tokens[i]?.any (·.text == "val") do
+    if !s.tokens[i+1]?.any (·.isName) || !s.tokens[i+2]?.any (·.text == "<-") then return false
+    i := i + 3
+    if s.tokens[i]?.any (·.isName) then i := i + 1
+    if !s.tokens[i]?.any (·.text == ",") then break
+    i := i + 1
+  return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
+
 private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
   expect "{"
-  let full ← if scope matches .loop then accept "{" else pure false
-  let scope := if full || (scope matches .ordinary) then Scope.group else scope
+  let full ← if ← receiptAhead then pure false else accept "{"
+  let loopScope := scope matches .loop
+  let scope := if (full && loopScope) || (scope matches .ordinary) then Scope.group else scope
   let mut body := []
   while !(← accept "}") do
     let site ← peek
     let cmd ← statement ops (block ops) scope
     if full then
-      unless cmd matches .localVal .. | .store .. | .check .. do
-        throw (site.error "seed expects scalar locals, assignments or assertions in an iteration scope")
+      let simple := cmd matches .localVal .. | .store .. | .check ..
+      let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind ..
+      unless simple || (!loopScope && borrowed) do
+        throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")
   if full then
@@ -573,7 +603,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
   return body.reverse
 
 private partial def delivers : Command → Bool
-  | .deliver .. | .returnRegion .. => true
+  | .deliver .. | .returnRegion .. | .returnNull .. => true
   | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
   | _ => false
 
@@ -596,11 +626,14 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
       expect "region"
       expect ":"
       pure (some (ResultType.region (← name)))
-    else if ← accept "ref" then do
+    else if ["ref", "ptr"].contains (← peek).text then do
+      let nullable ← accept "ptr"
+      unless nullable do expect "ref"
       let readonly ← accept "const"
       let ty ← name
       expect "in"
-      pure (some (.borrow ty (← name) (!readonly)))
+      let owner ← name
+      pure (some (if nullable then .pointer ty owner (!readonly) else .borrow ty owner (!readonly)))
     else if (← accept "val") || ((← peek).isName && (← peek).text != "void") then
       pure (some (.scalar (← name)))
     else pure none
