@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
@@ -142,6 +142,49 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     }
 }
 
+func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case item.callback of {
+        null -> {};
+        ref callback:const HereInput in N -> {
+            assert callback.keyword.past <= item.name.first && item.name.past <= callback.arrow.first
+            out.append(utf8_slice(text, callback.keyword.first, callback.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, item.name.first, item.name.past))
+            out.append("(")
+            ptr cursor:const Parameter in N = callback.inputs
+            val more <- true
+            while (more) {
+                case cursor of {
+                    null -> { more <- false };
+                    ref inner:const Parameter in N -> {
+                        parameter(out, text, inner)
+                        cursor = inner.next
+                        case cursor of { null -> {}; _ -> { out.append(",") } }
+                    }
+                }
+            }
+            out.append(")")
+            out.append(utf8_slice(text, callback.arrow.first, callback.arrow.past))
+            out.append(utf8_slice(text, callback.result.first, callback.result.past))
+            return
+        }
+    }
+    case item.reference of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            out.append(utf8_slice(text, mode.first, mode.past))
+            out.append(" ")
+        }
+    }
+    out.append(utf8_slice(text, item.name.first, item.name.past))
+    out.append(":")
+    case item.target of {
+        null -> { assert false };
+        ref ty:const TypeUse in N -> { target(out, text, ty) }
+    }
+}
+
 func signature(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case routine.doclet of {
@@ -169,16 +212,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             null -> { more <- false };
             ref item:const Parameter in N -> {
                 out.append(" ")
-                case item.reference of {
-                    null -> {};
-                    ref mode:const ByteSpan in N -> {
-                        out.append(utf8_slice(text, mode.first, mode.past))
-                        out.append(" ")
-                    }
-                }
-                out.append(utf8_slice(text, item.name.first, item.name.past))
-                out.append(":")
-                target(out, text, item.target)
+                parameter(out, text, item)
                 input = item.next
             }
         }
@@ -435,9 +469,59 @@ export func results(doc:const Document in N, expected:const String in E)
         null -> { assert false };
         ref rev:const Revision in N -> { describe(out, rev) }
     }
+    compare(out, expected)
+}
+
+func compare(out:const StringBuilder in D, expected:const String in E)
+    -> void ∀[const owner D, const owner E] {
     const ref actual = make String(out)
     assert utf8_size(actual) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(actual)) {
         assert utf8_byte(actual, i) == utf8_byte(expected, i)
     }
+}
+
+# Inspect the bodies through fixed, then the remaining names and both
+# supplier signatures. All routines belong to this one retained read.
+func formed_routines(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner D, const owner N] {
+    const ref copy = make StringBuilder()
+    assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
+    const ref text = make String(copy)
+    ptr cursor:const Routine in N = rev.syntax.first
+    val past <- 0:UInt64
+    for (index in 0:UInt64 .. 40:UInt64) {
+        case cursor of {
+            null -> { assert false };
+            ref routine:const Routine in N -> {
+                assert past <= routine.first && routine.first <= routine.name.first
+                assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
+                if (index <= 7 || index == 30 || index == 39) {
+                    signature(out, text, routine)
+                } else {
+                    out.append(utf8_slice(text, routine.name.first, routine.name.past))
+                    out.append("\n")
+                }
+                case routine.block of {
+                    null -> { assert false };
+                    ref block:const Block in N -> {
+                        assert block.past == routine.past
+                        if (index <= 7) { statements(out, text, block) }
+                    }
+                }
+                past <- routine.past
+                cursor = routine.next
+            }
+        }
+    }
+    case cursor of { null -> {}; _ -> { assert false } }
+    assert past + 1 == rev.source.size
+}
+
+export func formation(doc:const Document in N, expected:const String in E) -> void ∀[const owner N, const owner E] {
+    const ref out = make StringBuilder()
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> { formed_routines(out, rev) }
+    }
+    compare(out, expected)
 }

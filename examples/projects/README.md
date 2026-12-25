@@ -430,13 +430,14 @@ Conformance checks, dispatch and general inheritance remain open.
 
 ## Follow a binding through lookup
 
-[Preparation](prepare.sh) writes the opening 3,592 bytes of
-[Formation.cod](../../compiler/Formation.cod) through the complete
-`lookup` routine to `compiler/Lookup.cod` in the temporary project.
+[Preparation](prepare.sh) copies [Formation.cod](../../compiler/Formation.cod)
+unchanged to its original logical path. The file-backed read follows
+the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
-The observer walks the six routines in order. It checks the nullable
+The observer visits all 40 routines in order and checks the first
+eight bodies through `fixed`. In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next
 entry. On exhaustion `return null in N` carries the written owner span.
@@ -447,6 +448,20 @@ and [reference identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Sou
 This slice accepts a named `ptr` local with an explicit target and
 initializer, a named `ptr` result and a typed direct `ref` case head.
 Type checking, refinements and access checks remain open.
+
+## Read the supplier contract
+
+The same [retained tree](Results.cod) contains both written
+`here request_file(ref path:const SourceBytes in N) -> void` inputs,
+one in `select_source` and the other in `form`. The observer reads
+each signature in its own parameter order. The nested parameter
+list uses the ordinary parameter reader, including the reference
+mode, target access and owner. A parameter named `here` with a colon
+remains an ordinary input.
+
+See CoD v0.8.5 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
+This covers named callback inputs with simple named results. Callback
+literals, nonlocal control and contract checking are separate work.
 
 ## Keep each clause on its call
 

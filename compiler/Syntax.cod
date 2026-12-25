@@ -63,7 +63,11 @@ export data TypeUse {
 }
 
 export data Parameter {
-    ptr reference:const ByteSpan, name:ByteSpan, const ref target:const TypeUse, ptr next:Parameter,
+    ptr reference:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr next:Parameter,
+}
+
+export data HereInput {
+    keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
 export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpan, ptr next:OwnerBinder }
