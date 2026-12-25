@@ -867,6 +867,30 @@ layouts or validate type arguments. See CoD v0.8.5
 [Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
 and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
+## Read the field rules
+
+[Fields.cod](../rules/Fields.cod) uses `Ordinary` outside the parser and
+`Parsing` for the two parsing choices. The [observer](Read.cod) checks
+the location and spelling of each qualified action binding and each
+ordinary `action name = …` initializer in `quota`. The three retained trees
+are `initial >>= cap_value`, `(on <|> off) >>= amount` and
+`(modern <|> legacy) >>= check`. A call named `action` still takes the
+ordinary call path. An empty cap written with a semicolon retains that
+form separately from a braced declaration.
+
+[Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
+and supplies a limited project entry for `monad`. It takes the re-export
+through `Monad[Ordinary]` from the [library entry](../../bundled/monad/__modu__.cod).
+The five fixity declarations above that range belong to families later
+in the file. Those families are outside this read. The preparation
+changes the relative request to the logical `monad/Operations.cod` so
+both implementations reach the same installed child. The project
+entry shadows the installed entry and the observer expects one warning.
+Reading the full installed entry is still pending.
+
+See CoD v0.8.5 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
+and [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected
