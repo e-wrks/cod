@@ -20,6 +20,8 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 3. Use distinct types or opaque identities where confusing two roles would change the result.
 4. If a meaningful obligation remains, consider a local proof about the actual implementation. State what the proof assumes and which mistake it rules out.
 
+Follow the [Lean proof exploration workflow](design/LeanProofs.md) for the seed. Exploration runs independently and remains optional during CoD¹. Keep exploratory artifacts out of Git history. Report minimized counterexamples to the design mainline, which coordinates fixes with development. Before opening a proof PR, obtain design review of both the valuable defect the proof exposed and the continuing value of keeping it after correction.
+
 ## Prohibitions
 
 **Reject the “external module” mental model in both compilers.** “Which source module's implementation should this use pick?” assumes the wrong operation. Ask where the contributions merge. In one module world [all aliases of a type see one effective definition](design/ModuleWorlds.md#one-world-two-aliases). Even a checker with no origin flag can get this wrong if its caller picks a method by import path.
@@ -34,6 +36,7 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 | [Production source input](design/Native.md#reading-compiler-source-files) | Both compiler commands must use the bundled file API. Forbid compiler-specific native readers, line splitters and line-index providers. Keep the revision and [line index](design/Parsing.md#locate-a-span-in-the-read-revision) in CoD. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
 | [Representations and proofs](design/CompilerState.md#enforce-invariants-at-the-use) | Reject wrappers that enforce no distinction, parallel proof models that can drift from execution, and proofs that assume the disputed fact. Never require information before its producer can legitimately establish it. |
+| [Lean exploration](design/LeanProofs.md#review-the-claim) | Do not reshape production for proof convenience, exclude legal callers to make a theorem hold, or claim evidence beyond the verified operation. No proof quotas or mandatory proof gate for production work. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 
 ## Before handing off
