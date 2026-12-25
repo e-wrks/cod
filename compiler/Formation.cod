@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModePair, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -54,7 +54,10 @@ data LocalHandle { ptr constructor:const Routine }
 # neither a local spelling nor permission to extend the family.
 enum ProductShape:UInt8 { Other, Plain, Unary, General, ByMode }
 
-data LocalModes { ptr value:const TypeDeclaration, ptr reference:const TypeDeclaration }
+data LocalModes {
+    const ref parameter:const Binder,
+    ptr left:const TypeDeclaration, ptr right:const TypeDeclaration,
+}
 data AppliedTo {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
@@ -1039,11 +1042,80 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
     return found
 }
 
-# A copied binding carries the family identity, never the defining
-# world's right to add a narrower head.
-func specialize(scope:Bindings in N, source:const SourceBytes in I, decl:const TypeDeclaration in N,
-    mode:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
+# The narrower callable layout inherits the placement owner. Count the
+# written kind and type slots independently of the owner parameters.
+func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
+    val count <- 0:UInt64
+    ptr cursor:const Binder in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref slot:const Binder in N -> {
+                if (slot.kind != (Owner:BinderKind) && slot.kind != (ConstOwner:BinderKind)) {
+                    count <- count + 1
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return count
+}
+
+func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceBytes in I,
+    decl:const TypeDeclaration in N, slot:const Binder in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
+    val first <- slot.name.first
+    val past <- slot.name.past
+    case slot.prefix of {
+        null -> {};
+        ref mark:const ByteSpan in N -> { first <- mark.first; past <- mark.past }
+    }
+    val left <- false
+    val right <- false
+    case modes.parameter.modes of {
+        null -> { assert false };
+        ref pair:const ModePair in N -> {
+            left <- same_word(source, first, past, pair.left.first, pair.left.past)
+            right <- same_word(source, first, past, pair.right.first, pair.right.past)
+        }
+    }
+    val callable <- modes.parameter.kind == (CallableParameter:BinderKind)
+    if ((!left && !right) || (!callable && slot.kind != (NarrowMode:BinderKind)) ||
+        (callable && slot.past != slot.name.past)) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "declared product alternative")
+        run.register_diagnostic(issue)
+        return
+    }
+    if (callable && member_slots(slot) != member_slots(modes.parameter)) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "same number of member arguments")
+        run.register_diagnostic(issue)
+        return
+    }
+    val repeated <- false
+    if (left) {
+        case modes.left of { null -> { modes.left = decl }; _ -> { repeated <- true } }
+    } else {
+        case modes.right of { null -> { modes.right = decl }; _ -> { repeated <- true } }
+    }
+    if (!repeated) {
+        head.published <- head.published || decl.published
+        return
+    }
+    if (callable) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "distinct callable kind")
+    } else {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "distinct element mode")
+    }
+    run.register_diagnostic(issue)
+}
+
+# A copied binding carries the family identity, never the defining
+# world's right to add a narrower head. A bare word like proc is a
+# binder unless a local callable-kind parameter governs that slot.
+func relate_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
+    source:const SourceBytes in I, decl:const TypeDeclaration in N, slot:const Binder in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr found:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
     case found of {
         null -> {};
@@ -1051,32 +1123,15 @@ func specialize(scope:Bindings in N, source:const SourceBytes in I, decl:const T
             case head.local_modes of {
                 null -> {};
                 ref modes:LocalModes in N -> {
-                    if (named(source, mode.first, mode.past, "val")) {
-                        case modes.value of {
-                            null -> {
-                                modes.value = decl
-                                head.published <- head.published || decl.published
-                                return
-                            };
-                            _ -> {}
-                        }
-                    } else {
-                        case modes.reference of {
-                            null -> {
-                                modes.reference = decl
-                                head.published <- head.published || decl.published
-                                return
-                            };
-                            _ -> {}
-                        }
-                    }
-                    issue.expected_failure(source, mode.first, mode.past - mode.first,
-                        Label:Expectation, "distinct element mode")
-                    run.register_diagnostic(issue)
+                    specialize(head, modes, source, decl, slot, run, issue)
                     return
                 }
             }
         }
+    }
+    if (slot.kind == (TypeParameter:BinderKind)) {
+        collect_type(aliases, scope, file, package, source, decl, run, issue)
+        return
     }
     issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
         Label:Expectation, "local product with element modes")
@@ -1112,14 +1167,14 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
+                    if (parameter.kind == (ModeParameter:BinderKind) || parameter.kind == (CallableParameter:BinderKind)) {
+                        parent.shape <- ByMode:ProductShape
+                        const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
+                        parent.local_modes = modes
+                    }
                     case parameter.next of {
                         null -> {
                             if (parameter.kind == (TypeParameter:BinderKind)) { parent.shape <- Unary:ProductShape }
-                            if (parameter.kind == (ModeParameter:BinderKind)) {
-                                parent.shape <- ByMode:ProductShape
-                                const ref modes = make LocalModes in N { value = null; reference = null }
-                                parent.local_modes = modes
-                            }
                         };
                         _ -> {}
                     }
@@ -1901,7 +1956,16 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
                 if (decl.operator_name) {
-                    collect_type(aliases, products, file, package, source, decl, run, issue)
+                    # A bare first name can belong to a callable-kind family
+                    # declared later. Resolve it with the other relations.
+                    case decl.binders of {
+                        null -> { assert false };
+                        ref first:const Binder in N -> {
+                            if (first.kind != (TypeParameter:BinderKind)) {
+                                collect_type(aliases, products, file, package, source, decl, run, issue)
+                            }
+                        }
+                    }
                 } else {
                     collect_type(aliases, scope, file, package, source, decl, run, issue)
                 }
@@ -1986,14 +2050,11 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 case decl.binders of {
                     null -> {};
                     ref first:const Binder in N -> {
-                        if (first.kind == (NarrowMode:BinderKind)) {
-                            case first.prefix of {
-                                null -> { assert false };
-                                ref mode:const ByteSpan in N -> {
-                                    if (decl.operator_name) { specialize(products, source, decl, mode, run, issue) }
-                                    else { specialize(scope, source, decl, mode, run, issue) }
-                                }
-                            }
+                        if (decl.operator_name && (first.kind == (TypeParameter:BinderKind) || first.kind == (NarrowMode:BinderKind))) {
+                            relate_product(aliases, products, file, package, source, decl, first, run, issue)
+                        }
+                        if (!decl.operator_name && first.kind == (NarrowMode:BinderKind)) {
+                            relate_product(aliases, scope, file, package, source, decl, first, run, issue)
                         }
                     }
                 }

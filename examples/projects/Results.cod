@@ -311,8 +311,16 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         }
     }
     case routine.receiver of {
-        null -> {};
+        null -> {
+            if (routine.operator_name) {
+                if (routine.published) { out.append("export ") }
+                if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
+            }
+        };
         ref receiver:const TypeUse in N -> {
+            if (receiver.operator_name) {
+                if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
+            }
             assert receiver.past <= routine.name.first
             if (utf8_byte(text, routine.name.first) == 40) { assert routine.operator_name }
             out.append("(")
