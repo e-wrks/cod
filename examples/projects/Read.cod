@@ -251,16 +251,16 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nstarts_owners\ntype_word\nnamed_type\nparameter_mark\nparameter\nowner_binder\nowner_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_owners\ntype_word\nnamed_type\nparameter_mark\nparameter\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nowner_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 105, 0, 1, text)
+    compiler_routines(doc, 106, 0, 1, text)
 }
 
 func entry_warning(out:StringBuilder in D, name:const String in T) -> void ∀[owner D, const owner T] {
@@ -411,4 +411,48 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
     const ref read = make String(driver)
     compiler_routines(doc, 9, 6, 7, read)
+}
+
+export proc expression_sources() -> void {
+    own region slots:SyntaxTree <- new_tree(32)
+    own region expressions:SyntaxTree <- new_tree(64)
+    try {
+        observe("streams", "pcl/ExpressionSlots.cod", "bundled", true, "", slots.root)
+        observe("streams", "pcl/Expressions.cod", "bundled", true, "", expressions.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(slots.root, "data ResultSlot type T ptr node:const T\n")
+
+    const ref types = make StringBuilder()
+    types.append("private enum Boundary:UInt8 Outer Operand Grouped Arguments\n")
+    types.append("private data Level ptr parent:Level ptr child:Level boundary:Boundary first:UInt64 past:UInt64 next:UInt64 row:UInt64 rank:UInt64 mode:UInt64 last_rank:UInt64 last_mode:UInt64 can_close:bool trailing_comma:bool\n")
+    types.append("private enum ExpressionAction:UInt8 ReadAtom SaveLeft BuildBinary BuildGroup BeginCall AddArgument BuildCall MissingArgument\n")
+    types.append("data ExpressionStep action:ExpressionAction first:UInt64 past:UInt64 name_past:UInt64 call:bool ready:bool trailing_comma:bool\n")
+    types.append("private data Pending type T type D ptr outer:Pending[T,D] ptr spare:Pending[T,D] ptr left:const T ptr draft:D\n")
+    types.append("data ExpressionDrafts type T type D=T ptr first:Pending[T,D] ptr active:Pending[T,D] ptr draft:D\n")
+    const ref heads = make String(types)
+    check_declarations(expressions.root, heads)
+
+    const ref calls = make StringBuilder()
+    calls.append("expression_rejected\nmissing_result\ncommit\nstart_scan\nadmits\nconflicts\nremaining\noperator_first\noperator_past\noperator_next\noperator_row\noperator_rank\noperator_mode\nconsume_operator\nrestore_operator\nreset_exit\nstart_operand\nfinish_exit\nstopped_at_conflict\nfinish_stop\nreport_conflict\nfinish_expression\nexpression_end\nparse_offset\nopen_parenthesis\nclose_parenthesis\n")
+    calls.append("parenthesized_expression here trivia()->void here inner(ref output:ResultSlot[T] in N,ref exit:Diagnostic in P)->void here group(ref child:const T in N,first:UInt64,past:UInt64,ref output:ResultSlot[T] in N)->void ref source:const SourceBytes in S ref session:ParseSession in P ref issue:Diagnostic in P ref output:ResultSlot[T] in N label:const String in L -> bool T const owner S owner P owner N const owner L\n")
+    calls.append("empty_failure\nclose_empty_arguments\nconsume_comma\nrequire_argument_progress\nfinish_arguments\n")
+    calls.append("expression_arguments here item(ref output:ResultSlot[T] in N,ref exit:Diagnostic in P)->void here accept(ref argument:const T in N)->void here trivia()->void ref source:const SourceBytes in S ref session:ParseSession in P ref issue:Diagnostic in P ref output:ResultSlot[T] in N label:const String in L -> bool T const owner S owner P owner N const owner L\n")
+    calls.append("climb here term(ref output:ResultSlot[T] in N)->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void here binary(ref left:const T in N,ref right:const T in N,ref operator:const OperatorSpan in P,ref output:ResultSlot[T] in N)->void ref output:ResultSlot[T] in N ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref exit:Diagnostic in P ref table:const InfixTable in G mode:UInt64 line_stop:UInt64 -> void T owner N owner P const owner G\n")
+    calls.append("infix_expression here term(ref output:ResultSlot[T] in N)->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void here binary(ref left:const T in N,ref right:const T in N,ref operator:const OperatorSpan in P,ref output:ResultSlot[T] in N)->void ref output:ResultSlot[T] in N ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref exit:Diagnostic in P ref table:const InfixTable in G -> void T owner N owner P const owner G\n")
+    calls.append("indexed_line_stop\nclose_line\n")
+    calls.append("infix_expression_line here term(ref output:ResultSlot[T] in N)->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void here binary(ref left:const T in N,ref right:const T in N,ref operator:const OperatorSpan in P,ref output:ResultSlot[T] in N)->void ref output:ResultSlot[T] in N ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S line_past:UInt64 label:const String in L -> bool T owner N owner P const owner G const owner S const owner L\n")
+    calls.append("infix_phrase here term(ref output:ResultSlot[T] in N)->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void here binary(ref left:const T in N,ref right:const T in N,ref operator:const OperatorSpan in P,ref output:ResultSlot[T] in N)->void ref output:ResultSlot[T] in N ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S ref exit:Diagnostic in P complete_line:bool line_past:UInt64 label:const String in L -> void T owner N owner P const owner G const owner S const owner L\n")
+    calls.append("root_level\nnew_level\ndescend\nmissing_argument\nargument_delimiter\nopen_call\nfailed_expression\n")
+    calls.append("expression_phrase here build(ref step:ExpressionStep in P)->void here trivia()->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S ref exit:Diagnostic in P complete_line:bool line_past:UInt64 label:const String in L -> bool owner P const owner G const owner S const owner L\n")
+    calls.append("expression_line here build(ref step:ExpressionStep in P)->void here trivia()->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S line_past:UInt64 label:const String in L -> bool owner P const owner G const owner S const owner L\n")
+    calls.append("expression_line_sites here build(ref step:ExpressionStep in P)->void here trivia()->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S line_past:UInt64 label:const String in L ref prior:ByteSpan in A -> bool owner P const owner G const owner S const owner L const owner A\n")
+    calls.append("conflict_site\n")
+    calls.append("expression_loop here build(ref step:ExpressionStep in P)->void here trivia()->void here scan(ref token:OperatorSpan in P,ref table:const InfixTable in G)->void ref session:ParseSession in P ref issue:Diagnostic in P ref token:OperatorSpan in P ref table:const InfixTable in G ref source:const SourceBytes in S ref exit:Diagnostic in P line_stop:UInt64 private_exit:bool ref prior:ByteSpan in A -> void owner P const owner G const owner S const owner A\n")
+    calls.append("create_frame ref slots:ExpressionDrafts[T,D] in N -> void T D owner N\n")
+    calls.append("{\nconst ref added make Pending[T,D] in N{outer=slots.active;spare=null;left=null;draft=null}\ncase slots.active\nnull ->\n{\ndiscard [(slots.first=added)]:void\n}\nref parent:Pending[T,D] in N ->\n{\ndiscard [(parent.spare=added)]:void\n}\ndiscard [(slots.active=added)]:void\n}\n")
+    calls.append("push_child\npush\nsave\nis_read_atom\nis_save_left\nis_build_group\nis_build_binary\nis_begin_call\nis_build_call\nis_add_argument\nsignal_empty\nsignal_ready\n")
+    calls.append("build_terms here atom(ref step:ExpressionStep in P,ref draft:ResultSlot[T] in N)->void here group(ref child:const T in N,ref span:const ExpressionStep in P,ref draft:ResultSlot[T] in N)->void here binary(ref left:const T in N,ref right:const T in N,ref operator:const OperatorSpan in P,ref output:ResultSlot[T] in N)->void ref slots:ExpressionDrafts[T,D] in N ref output:ResultSlot[T] in N ref step:ExpressionStep in P ref token:OperatorSpan in P -> void T D owner N owner P\n")
+    calls.append("build_arguments here start(ref next:ExpressionDrafts[T,D] in N)->void here append(ref list:D in N,ref item:const T in N)->void here finish(ref list:D in N,ref draft:ResultSlot[T] in N,ref span:const ExpressionStep in P)->void ref slots:ExpressionDrafts[T,D] in N ref output:ResultSlot[T] in N ref step:ExpressionStep in P -> void T D owner N owner P\n")
+    const ref text = make String(calls)
+    compiler_routines(expressions.root, 66, 51, 52, text)
 }

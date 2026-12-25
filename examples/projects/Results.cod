@@ -7,9 +7,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
-using "examples/syntax/Infix.cod" { show, show_guard }
+using "examples/syntax/Infix.cod" { show, show_guard, show_types }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -117,19 +117,9 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
             out.append(utf8_slice(text, fn.output.first, fn.output.past))
         }
     }
-    ptr args:const Argument in N = ty.arguments
-    case args of { null -> {}; _ -> { out.append("[") } }
-    val more <- true
-    while (more) {
-        case args of {
-            null -> { more <- false };
-            ref item:const Argument in N -> {
-                assert item.value.past <= ty.past
-                show(out, text, item.value)
-                args = item.next
-                case args of { null -> { out.append("]") }; _ -> { out.append(",") } }
-            }
-        }
+    case ty.arguments of {
+        null -> {};
+        ref first:const Argument in N -> { show_types(out, text, first, ty.past) }
     }
     case ty.owner_name of {
         null -> {};
@@ -268,26 +258,26 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(utf8_slice(text, clause.name.first, clause.name.past))
         }
     }
-    case routine.owners of {
+    case routine.binders of {
         null -> {};
-        ref start:const OwnerBinder in N -> { owners(out, text, start) }
+        ref start:const Binder in N -> { binders(out, text, start) }
     }
     out.append("\n")
 }
 
-func owners(out:StringBuilder in D, text:const String in S, first:const OwnerBinder in N)
+func binders(out:StringBuilder in D, text:const String in S, first:const Binder in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    ptr owner_role:const OwnerBinder in N = first
+    ptr cursor:const Binder in N = first
     val more <- true
     while (more) {
-        case owner_role of {
+        case cursor of {
             null -> { more <- false };
-            ref role:const OwnerBinder in N -> {
+            ref role:const Binder in N -> {
                 out.append(" ")
-                if (role.readonly) { out.append("const ") }
-                out.append("owner ")
+                if (role.kind == (ConstOwner:BinderKind)) { out.append("const ") }
+                if (role.kind != (TypeParameter:BinderKind)) { out.append("owner ") }
                 out.append(utf8_slice(text, role.name.first, role.name.past))
-                owner_role = role.next
+                cursor = role.next
             }
         }
     }
@@ -330,7 +320,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                         target(out, text, ty)
                         case member.owners of {
                             null -> {};
-                            ref start:const OwnerBinder in N -> { owners(out, text, start) }
+                            ref start:const Binder in N -> { binders(out, text, start) }
                         }
                     }
                 }
@@ -671,8 +661,8 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             target(out, text, symbol.target)
             case symbol.owners of {
                 null -> { assert false };
-                ref role:const OwnerBinder in N -> {
-                    assert symbol.target.past < role.first && role.past < symbol.past && !role.readonly
+                ref role:const Binder in N -> {
+                    assert symbol.target.past < role.first && role.past < symbol.past && role.kind == (Owner:BinderKind)
                     out.append(" ")
                     out.append(utf8_slice(text, role.first, role.past))
                     case role.next of { null -> {}; _ -> { assert false } }

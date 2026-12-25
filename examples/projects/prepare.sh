@@ -104,3 +104,4 @@ sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::@reject/not:
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
 cp compiler/Files.cod compiler/Project.cod "$work/original-reader/compiler/"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
+cp examples/projects/reader/TakeNode.cod "$work/original-reader/"

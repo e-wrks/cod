@@ -1,7 +1,7 @@
 """Read the real checkpoint definitions, drop one field type, then repair it."""
 default {}
 
-using "cod/operators" { (+), (-), (<), (==) }
+using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
@@ -10,7 +10,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, OwnerBinder }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, TypeDefault, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -42,6 +42,25 @@ func append(out:StringBuilder in D, source:const SourceBytes in N, first:UInt64,
     assert copied
 }
 
+func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:const Argument in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    out.append("[")
+    ptr cursor:const Argument in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Argument in N -> {
+                assert item.value.kind == (Name:ExpressionKind)
+                append(out, source, item.value.first, item.value.past)
+                cursor = item.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+    out.append("]")
+}
+
 func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const Member in N, enumeration:bool)
     -> void ∀[owner D, const owner N] {
     ptr cursor:const Member in N = first
@@ -67,6 +86,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                             out.append("?")
                         } else {
                             append(out, source, field.first, field.past)
+                            case entry.type_arguments of {
+                                null -> {};
+                                ref head:const Argument in N -> { arguments(out, source, head) }
+                            }
                         }
                     }
                 }
@@ -98,16 +121,30 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (Handle:TypeForm)) { out.append("handle type ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
     append(out, source, decl.name.first, decl.name.past)
-    ptr roles:const OwnerBinder in N = decl.owners
+    ptr roles:const Binder in N = decl.binders
     val pending <- true
     while (pending) {
         case roles of {
             null -> { pending <- false };
-            ref role:const OwnerBinder in N -> {
-                assert decl.form == (LexicalRecord:TypeForm) && role.name.past == role.past
-                if (role.readonly) { out.append(" const") }
-                out.append(" owner ")
+            ref role:const Binder in N -> {
+                if (role.kind == (TypeParameter:BinderKind)) {
+                    assert decl.form == (Product:TypeForm)
+                    out.append(" type ")
+                } else {
+                    assert decl.form == (LexicalRecord:TypeForm)
+                    if (role.kind == (ConstOwner:BinderKind)) { out.append(" const") }
+                    out.append(" owner ")
+                }
                 append(out, source, role.name.first, role.name.past)
+                case role.fallback of {
+                    null -> { assert role.name.past == role.past };
+                    ref fallback:const TypeDefault in N -> {
+                        assert fallback.name.past == role.past && role.name.past <= fallback.marker.first
+                        assert fallback.marker.past <= fallback.name.first
+                        append(out, source, fallback.marker.first, fallback.marker.past)
+                        append(out, source, fallback.name.first, fallback.name.past)
+                    }
+                }
                 roles = role.next
             }
         }
