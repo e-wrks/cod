@@ -73,6 +73,12 @@ private structure Cursor where
   next : Nat := 0
   deriving Inhabited
 
+-- The fixity available through a head is carried for its implementation.
+-- Only an explicit operation selection enters the expression vocabulary.
+structure Fixities where
+  bare : Vocabulary := []
+  heads : List (String × String × Infix) := []
+
 namespace Read
 
 private def start (file : String) (bytes : ByteArray) : Except String Cursor := do
@@ -1383,24 +1389,35 @@ private def commands (ops : Vocabulary) : Parser (List Command) := do
     discard (accept ";")
   return cmds.reverse
 
-/-- Only the selected vocabulary is missing. The token array and the position
-    after the header stay together inside the continuation. -/
-structure Pending (α : Type) where
-  selections : List Selection
-  declared : Vocabulary
-  finish : Vocabulary → Except String (List α)
+abbrev Load (σ : Type) := ExceptT String (StateT σ BaseIO)
 
-private def afterHeader (body : Vocabulary → Parser (List α)) (file : String)
-    (bytes : ByteArray) : Except String (Pending α) := do
-  let ((declared, selections), rest) ← header.run (← start file bytes)
-  return ⟨selections, declared, fun ops => do
-    for (key, op) in declared do
-      if (ops.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
-    (body (declared ++ ops)).run' rest⟩
+private def readHeader (file : String) (bytes : ByteArray) :
+    Except String ((Vocabulary × List Selection) × Cursor) := do
+  header.run (← start file bytes)
 
-def entry := afterHeader commands
+-- Dependency resolution can see the selections. Only the reader keeps the
+-- token position that follows them, and runs the body with the answer.
+def library (file : String) (bytes : ByteArray)
+    (resolve : List Selection → Load σ (Fixities × α)) :
+    Load σ (Vocabulary × Fixities × α × List Declaration) := do
+  let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
+  let (ops, inputs) ← resolve selections
+  for (key, op) in declared do
+    if (ops.bare.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
+  let items ← ofExcept ((declarations (declared ++ ops.bare)).run' rest)
+  let mut names := []
+  for selection in selections do
+    if selection.published then
+      for item in selection.names do
+        names := Declaration.mk true (.publication item.name) :: names
+  return (declared, ops, inputs, names.reverse ++ items)
 
-def library := afterHeader declarations
+def entry (file : String) (bytes : ByteArray)
+    (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Command) := do
+  let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
+  let (ops, inputs) ← resolve selections
+  if let (_, op) :: _ := declared then throw (op.token.error "entry cannot declare fixities")
+  return (inputs, ← ofExcept ((commands ops.bare).run' rest))
 
 def catalog (file : String) (bytes : ByteArray) : Except String Vocabulary := do
   vocabulary.run' (← start file bytes)
