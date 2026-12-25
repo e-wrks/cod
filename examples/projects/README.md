@@ -79,6 +79,31 @@ The [formation step](../../compiler/Formation.cod) uses the defining key
 within this project. The [vocabulary](../../compiler/Vocabulary.cod)
 receives only operator spellings, ranks and associativities.
 
+## Keep each result list in source order
+
+[Preparation](prepare.sh) places the unchanged prefix of
+[SourceStorage.cod](../../bundled/pcl/SourceStorage.cod) through the
+`SourcePosition` declaration and [a caller](Receive.cod) in the same
+temporary file. This exercises the actual `source_position` definition
+with its selected operators. The remainder of the child still needs
+owner-qualified formals, transfers and control flow.
+
+The [observer](Results.cod) reads the three lists independently after
+the session ends. The producer declares `line`, then `byte_column`.
+Its second result groups as `(offset - line_start) + 1`. The caller
+binds `row` from the explicit label `line` and binds `byte_column`
+with no written label. Both belong to one call with arguments 1, 6, 13.
+A separate empty receipt retains a call with arguments 0, 0, 4.
+The caller declares `number` before `column`, then delivers `column`
+before `number`. The syntax tree preserves that order without deciding
+the correspondence between the lists.
+
+See CoD v0.8.5 [structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
+and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+This step covers simple named field types, named return items and fresh
+`val` receipts. Other modes, forwarding checks and result delivery remain
+outside the syntax observation.
+
 ## Limits
 
 This is synchronous discovery of explicit operator and type selections under one

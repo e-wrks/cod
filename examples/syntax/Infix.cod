@@ -81,7 +81,7 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
 
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
-func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
     if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind)) {
