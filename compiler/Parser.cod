@@ -282,7 +282,9 @@ func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, const
     return spells(source, next, "[") || (constructor && spells(source, next, "("))
 }
 
-proc function_type(bound:bool, source:const SourceBytes in I, run:ParseSession in P,
+enum ClauseSite:UInt8 { ResultType, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, NativeTerms }
+
+proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
@@ -299,8 +301,8 @@ proc function_type(bound:bool, source:const SourceBytes in I, run:ParseSession i
         exits = null
     }
     # On a routine result the next clause belongs to the routine.
-    if (bound && spells(source, token, "throwing")) {
-        const ref written = contract_set(FunctionTerms:ClauseSite, source, run, issue, token) where [N -> N]
+    if (site != (ResultType:ClauseSite) && spells(source, token, "throwing")) {
+        const ref written = contract_set(site, source, run, issue, token) where [N -> N]
         fn.exits = written
     }
     return fn
@@ -320,7 +322,8 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
         past <- head.past; readonly = null; arguments = null; owner_name = null; function = null
     }
     if (maybe_func && spells(source, token, "(")) {
-        const ref fn = function_type(formal, source, run, issue, token) where [N -> N]
+        val site <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
+        const ref fn = function_type(site, source, run, issue, token) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
         if (!formal) return current
@@ -385,8 +388,6 @@ func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "ref") || spells(source, token, "handle") || spells(source, token, "action")
 }
 
-enum ClauseSite:UInt8 { FunctionTerms, ActionTerms, RoutineTerms, NativeTerms }
-
 # "in in O" still has a term named in before the owner clause.
 func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -400,20 +401,25 @@ func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
 
 func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (site == (RoutineTerms:ClauseSite) || site == (NativeTerms:ClauseSite)) {
-        if (site == (RoutineTerms:ClauseSite) && spells(source, token, "{")) return true
-        if (site == (NativeTerms:ClauseSite) && spells(source, token, ";")) return true
+    if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
+        # A field still needs its owner. Only a formal can end here.
+        if (site == (FunctionParameter:ClauseSite) && (spells(source, token, ",") || spells(source, token, ")"))) return true
+        return owner_tail(source, token)
+    }
+    val action <- site == (ActionTerms:ClauseSite)
+    if (action) {
+        if (owner_tail(source, token)) return true
+    } else {
+        if (site != (NativeTerms:ClauseSite) && spells(source, token, "{")) return true
+        if (site != (RoutineTerms:ClauseSite) && spells(source, token, ";")) return true
         if (spells(source, token, "∀")) return true
         if (spells(source, token, "forall") && !term_name(source, token)) return true
-    } else {
-        if (owner_tail(source, token)) return true
     }
-    if (!ceiling || site == (FunctionTerms:ClauseSite) || !spells(source, token, "from")) return false
+    if (!ceiling || !spells(source, token, "from")) return false
     # Prefer a real term in "X | from {", "X | from in O" and
     # "X | from from F". Otherwise leave "from F" for the next clause.
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    val action <- site == (ActionTerms:ClauseSite)
     if (!term_name(source, next) || (action && owner_tail(source, next))) return false
     if (!spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
@@ -2511,7 +2517,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             val ty <- name(source, run, issue, token)
             field.past <- ty.past
             if (fn && spells(source, token, "(")) {
-                const ref signature = function_type(true, source, run, issue, token) where [N -> N]
+                const ref signature = function_type(FunctionField:ClauseSite, source, run, issue, token) where [N -> N]
                 entry.function = signature
                 expect("in", source, run, issue, token)
                 val owner <- name(source, run, issue, token)
@@ -3191,7 +3197,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     } else {
         expect("->", source, run, issue, token)
         result <- result_type(draft, source, run, issue, token)
-        val site <- if (native) { NativeTerms:ClauseSite } else { RoutineTerms:ClauseSite }
+        val site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
+        if (native) { site <- NativeTerms:ClauseSite }
         if (spells(source, token, "throws")) {
             val left <- token.first
             val right <- token.past

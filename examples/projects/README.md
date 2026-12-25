@@ -942,7 +942,9 @@ the first finding. Only the fully repaired revision succeeds. The
 observer reads all three trees after the last read.
 
 Insertion after a bar leaves the next clause, owner, binder list or
-body opener for its reader. A native head ends at its semicolon.
+body opener for its reader. A native head or a method requirement can
+end at a semicolon. An ownerless function parameter can end at a comma
+or closing parenthesis. A stored function still needs its owner.
 A complete reading with a term named `from` or `in` takes precedence.
 A missing first term or damage without a recognized boundary can
 still stop the declaration read.
