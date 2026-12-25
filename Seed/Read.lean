@@ -678,8 +678,14 @@ private partial def delivers : Command → Bool
   | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
   | _ => false
 
-private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function := do
-  let receiver ← if ← accept "(" then do
+private def function (ops : Vocabulary) (kind : CallableKind) (constant := false) : Parser Function := do
+  let short ← if constant then do
+      let ty ← name
+      expect "."
+      pure (some ty)
+    else pure none
+  let receiver ← if !constant && (← peek).text == "(" then do
+      expect "("
       let readonly ← accept "const"
       let ty ← name
       expect "in"
@@ -692,6 +698,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
   let mut params ← commaList "(" ")" parameter
   if let some (ty, owner, readonly) := receiver then
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly)) :: params
+  let subject := short <|> receiver.map (·.1)
   expect "->"
   let single ← if ← accept "own" then do
       expect "region"
@@ -719,7 +726,10 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
       expect "owner"
       return (← name, !readonly)
   if (← peek).text == ";" then
-    return ⟨kind, fn, params, receiver.map (·.1), owners, fields, single, [], [], true⟩
+    return ⟨kind, fn, params, subject, owners, fields, single, [], [], true⟩
+  if let some ty := short then
+    if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
+    params := (⟨ty.site, "self"⟩, ParamType.number) :: params
   expect "{"
   let mut body := []
   while (← peek).text != "}" && (fields.isEmpty || (← peek).text != "return") do
@@ -736,7 +746,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
   expect "}"
   if single.isSome && !body.head?.any delivers then
     throw (fn.error "seed needs a final value return")
-  return ⟨kind, fn, params, receiver.map (·.1), owners, fields, single, body.reverse, results, false⟩
+  return ⟨kind, fn, params, subject, owners, fields, single, body.reverse, results, false⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if published && (← accept "var") then return .publication (← symbolName)
@@ -753,6 +763,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect owner.text
     expect "]"
     return .writer symbol ty
+  if ← accept "const" then
+    expect "proc"
+    return .function (← function ops .procedure true)
   if ← accept "func" then return .function (← function ops .function)
   if ← accept "proc" then return .function (← function ops .procedure)
   if ← accept "region" then
@@ -798,6 +811,8 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         unless ← accept "|" do break
       return .sum n variants.reverse
     let parent ← if ← accept "<:" then pure (some (← name)) else pure none
+    if let some contract := parent then
+      if (← peek).text == ";" then return .conformance n contract
     let fields ← commaList "{" "}" do
       let reference ← if ← accept "const" then do
           expect "ref"

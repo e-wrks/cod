@@ -126,6 +126,7 @@ structure Function where
 
 inductive Item where
   | writer (symbol ty : Token)
+  | conformance (name parent : Token)
   | contract (name : Token)
   | publication (name : Token)
   | function (fn : Function)

@@ -1,0 +1,33 @@
+"""Write a byte count in display and diagnostic forms."""
+default {}
+
+using "cod/operators" (==)
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" { UInt64, String, emit, var @sout }
+using "std:text-storage" { utf8_byte, utf8_size }
+
+proc describe(subject:const String in S, maximum:UInt64) -> void ∀[const owner S] {
+    subject.emitStr()
+    emit(": ")
+    maximum.emitStr()
+    if (maximum == 1) { emit(" byte") } else { emit(" bytes") }
+    emit("\n")
+    subject.emitRepr()
+    emit(" = ")
+    maximum.emitRepr()
+}
+
+export proc limit(subject:const String in S, maximum:UInt64, expected:const String in T)
+    -> UInt64 ∀[const owner S, const owner T] {
+    const ref text = make StringBuilder()
+    {{
+        effect @sout = text
+        describe(subject, maximum)
+    }}
+    const ref message = make String(text)
+    assert utf8_size(message) == utf8_size(expected)
+    for (i in 0:UInt64 .. utf8_size(message)) {
+        assert utf8_byte(message, i) == utf8_byte(expected, i)
+    }
+    return utf8_size(message)
+}

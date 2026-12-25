@@ -356,9 +356,21 @@ private def textPiece (env : Env) (e : Expr) : Build TextPiece := do
 
 /-- Only inspect the selected input type. Ordinary invocation prepares the
     receiver and argument in order, including any nested call, exactly once. -/
+private def bindingLayout (env : Env) (name : Token) : Build Layout := do
+  match ← localBinding env name with
+  | some (.loan l) => return l.layout
+  | some (.bits ⟨.word, _⟩) | some (.slot .word _) => return .word
+  | _ => throw (name.error "unsupported receiver or argument type")
+
 private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
   match arg with
-    | .atom t => do pure (← loan env t).layout
+    | .atom t => bindingLayout env t
+    | .cast t _ => do
+      if t.text != "UInt64" then throw (t.error "expected a UInt64")
+      pure .word
+    | .binary op family .. => do
+      unless family.result == .word do throw (op.error "expected an integer")
+      pure .word
     | .text .. | .choice _ _ (.text ..) (.text ..) => pure Layout.text
     | .call t actuals => do
       if (← localBinding env t).isSome then throw (t.error "expected a declared callable")
@@ -385,12 +397,12 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
 
 private def method (view : View X) (env : Env) (receiver name : Token)
     (args : List (Actual (List Command)) := []) : Build Signature := do
-  let base ← loan env receiver
-  if base.layout matches .contract _ then
+  let layout ← bindingLayout env receiver
+  if layout matches .contract _ then
     throw (receiver.error "seed does not yet dispatch through a contract")
-  let some row := view.receiver base.layout | throw (receiver.error "unknown receiver type")
-  let .type _ methods := view.read row | throw (receiver.error "expected a receiver type")
-  selectMember view env name methods args
+  let some row := view.receiver layout | throw (receiver.error "unknown receiver type")
+  let .type _ members := view.read row | throw (receiver.error "expected a receiver type")
+  selectMember view env name members.methods args
 
 private def freeCall (view : View X) (env : Env) (name : Token) (heads : List Signature)
     (args : List (Actual (List Command))) : Build Signature := do
@@ -398,9 +410,8 @@ private def freeCall (view : View X) (env : Env) (name : Token) (heads : List Si
   if choices.length <= 1 then return ← applicable name heads args.length
   let [.expression arg] := args | throw (name.error "expected one input")
   let ty ← pieceLayout view env arg
-  let some head := choices.find? (fun head => match head.params with
-      | [.borrow input ..] => input.sameType ty
-      | _ => false) | throw (name.error "no matching callable input")
+  let some head := choices.find? (fun head => head.unaryInput.any (·.sameType ty))
+    | throw (name.error "no matching callable input")
   return { head with family := heads.map (·.link) }
 
 private def writerSymbol (view : View X) (name : Token) : Build Writer := do
@@ -422,7 +433,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   return (⟨.boolean, .temporary id⟩, scope)
 
 private partial def value (view : View X) (env : Env) (e : Expr)
-    (expected : Option ValueType := none) : Build Value := do
+    (expected : Option ValueType := none) (transfer := false) : Build Value := do
   let v ← match e with
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
@@ -603,6 +614,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         throw (op.error "unsupported operand type")
       let id ← fresh fun i => .binary i op.site family a b
       pure (Value.mk family.result (.temporary id))
+  if transfer && expected == some .word && v.kind == .byte then
+    return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected
 
 private def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
@@ -615,7 +628,7 @@ private def call (view : View X) (env : Env) (callee : Token) (args : List Expr)
 private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
     match ← localBinding env n with
-    | some (.slot kind target) => emit (.assign target (← value view env e (some kind)))
+    | some (.slot kind target) => emit (.assign target (← value view env e (some kind) true))
     | some (.loan l) =>
       unless l.writable && (l.layout matches .boolean) do throw (n.error "expected a writable scalar")
       emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env e (some .boolean)))
@@ -763,12 +776,13 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         throw (sym.error "seed needs a direct installation in a full scope")
       let writer ← writerSymbol view sym
       let target ← reference view env (fun e k => value view env e (some k)) source (.contract writer.contract)
-      let .builder _ parent := target.layout | throw (sym.error "expected a concrete writer")
-      unless target.writable && parent == writer.contract do
-        throw (sym.error "expected a writable conforming writer")
+      let .builder _ := target.layout | throw (sym.error "expected a concrete writer")
       discard (backing sym target.owner)
       let some row := view.receiver target.layout | throw (sym.error "unknown writer type")
-      let .type _ methods := view.read row | throw (sym.error "expected a writer type")
+      let .type _ members := view.read row | throw (sym.error "expected a writer type")
+      unless target.writable && members.contracts.contains writer.contract do
+        throw (sym.error "expected a writable conforming writer")
+      let methods := members.methods
       let targets ← writer.methods.mapM fun (key, requirement) => do
         let some head := requirement.witness key methods | throw (sym.error "missing writer method")
         return (requirement.link, head)
