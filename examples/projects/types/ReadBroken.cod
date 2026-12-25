@@ -1,0 +1,3 @@
+using "./AbsentFile.cod" { Missing, Result { Decoded,, } }
+using "pcl" RuneRead { AtEnd }
+export RuneRead

@@ -239,7 +239,7 @@ Its [pcl entry](pcl/__modu__.cod) now also selects and publishes
 `ByteSpan` from [IndexedSource.cod](../../bundled/pcl/IndexedSource.cod)
 and `Associativity` from [Fixities.cod](../../bundled/pcl/Fixities.cod).
 Both children ultimately use the same source storage. This is an
-explicit project entry with six names. The complete bundled entry and
+explicit project entry. The [rune selectors](#select-a-constructor-through-a-renamed-type) below add two further names. The complete bundled entry and
 automatic bundled discovery remain open.
 
 After the parser and dependency readers return, the [client](__main__.cod)
@@ -313,8 +313,34 @@ writes. The distinction between `make AtEnd`, `make AtEnd {}` and
 `make AtEnd()` survives in the syntax tree. Interpreting the selected
 initializer belongs to [construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#nominal-declarations-and-construction).
 The bare form is recognized before a closing delimiter, comma or semicolon.
-Nested constructor selections, positional payload fields and validation
+Positional payload fields and validation
 of unknown escapes and invalid scalar escapes remain open.
+
+## Select a constructor through a renamed type
+
+The [project entry](pcl/__modu__.cod) selects `RuneRead` with its
+three public constructors from the unchanged decoder. It publishes
+the type and `read_rune`. [ReadResult.cod](types/ReadResult.cod)
+selects the type alone and publishes it as `Result`.
+[FirstRune.cod](types/FirstRune.cod) requests `Result { Decoded }`
+alongside a direct selection of the same type under the same spelling.
+The two paths agree. The entry uses the same nested list as
+[RuneInput.cod](../../bundled/pcl/RuneInput.cod).
+
+Formation copies each constructor name under its original type key.
+A plain type re-export retains the constructor table. A constructor
+does not create a free family. See CoD v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors),
+[Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity)
+and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
+
+[An independent Result](types/ReadConflict.cod) conflicts at 2:25
+despite its identically spelled `Decoded`. [A free Missing](types/ReadMissing.cod)
+cannot fill a missing constructor at 1:46. A [damaged list](types/ReadBroken.cod)
+reports the second comma at 1:54. Recovery consumes the inner and outer
+closings and drops the entire request, so the absent file causes no
+lookup error. The next selection remains available. This stage supports
+named sum alternatives. Wildcards, member aliases, general member
+selection and checking a constructor use remain open.
 
 ## Limits
 

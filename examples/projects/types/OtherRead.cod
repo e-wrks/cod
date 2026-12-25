@@ -1,0 +1,1 @@
+export data Result = Decoded { value:Rune, past:UInt64 }

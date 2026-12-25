@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, Selection, Request }
+using "compiler/Syntax.cod" { FieldMode, Selection, SelectedMember, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant }
@@ -217,6 +217,24 @@ export proc discover(source:const SourceBytes in N, lines:const SourceLines in N
     return outline
 }
 
+func names(out:StringBuilder in D, source:const SourceBytes in N, first:const SelectedMember in N)
+    -> void ∀[owner D, const owner N] {
+    out.append(" {")
+    ptr cursor:const SelectedMember in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref selected:const SelectedMember in N -> {
+                out.append(" ")
+                append(out, source, selected.name.first, selected.name.past)
+                cursor = selected.next
+            }
+        }
+    }
+    out.append(" }")
+}
+
 func requests(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
     -> void ∀[owner D, const owner N] {
     if (request.published) { out.append("export ") }
@@ -235,6 +253,10 @@ func requests(out:StringBuilder in D, source:const SourceBytes in N, request:con
                 if (entry.local.first != entry.original.first) {
                     out.append(" as ")
                     append(out, source, entry.local.first, entry.local.past)
+                }
+                case entry.members of {
+                    null -> {};
+                    ref first:const SelectedMember in N -> { names(out, source, first) }
                 }
                 cursor = entry.next
             }

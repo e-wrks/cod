@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, TypeUse, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, Alternatives, Argument, InfixDeclaration, Selection, Request }
+using "./Syntax.cod" { Unit, Routine, Parameter, TypeUse, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, Alternatives, Argument, InfixDeclaration, Selection, SelectedMember, Request }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
@@ -1030,9 +1030,27 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
     advance(source, run, token)
 }
 
+data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
+
+proc selected_member(list:SelectedMembers in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    const ref item = make SelectedMember in N {
+        name <- make ByteSpan { first <- label.first; past <- label.past }
+        next = null
+    }
+    case list.last of {
+        null -> { list.first = item };
+        ref previous:SelectedMember in N -> { previous.next = item }
+    }
+    list.last = item
+}
+
 # A group contributes no selectors until its closing brace succeeds.
 proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    issue:Diagnostic in P, token:Lexeme in L, grouped:bool, ref nested:UInt64 in R)
+    -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val symbolic <- spells(source, token, "(")
     val original <- family_name(source, run, issue, token)
     val first <- original.first
@@ -1050,7 +1068,19 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
         symbolic <- symbolic
         original <- make ByteSpan { first <- original.first; past <- original.past }
         local <- make ByteSpan { first <- first; past <- past }
-        next = null
+        members = null; next = null
+    }
+    if (!symbolic && spells(source, token, "{")) {
+        if (grouped) { nested <- 1 } else { cut() }
+        advance(source, run, token)
+        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "member name") }
+        const ref members = make SelectedMembers in N { first = null; last = null }
+        comma_list("}", source, run, issue, token) {{
+            selected_member(members, source, run, issue, token)
+        }}
+        expect("}", source, run, issue, token)
+        nested <- 0
+        selected.members = members.first
     }
     case list.last of {
         null -> { list.first = selected };
@@ -1060,8 +1090,8 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
 }
 
 proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, published:bool) -> void
-    ∀[owner N, const owner I, owner P, const owner L] {
+    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:UInt64 in R) -> void
+    ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (token.first != run.state.offset) { look(source, run, token) }
     val extend <- spells(source, token, "import")
     if (published && !extend) { fail_at(run, issue, token.first, "expected import after export") }
@@ -1079,14 +1109,14 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
         advance(source, run, token)
         cut()
     }
-    selector(list, source, run, issue, token)
+    selector(list, source, run, issue, token, grouped, nested)
     stage(pending, list, run)
     # This group owns its new request until it closes. The checkpoint
     # at item entry can only reach the earlier requests.
     if (grouped) {
         while (spells(source, token, ",")) {
             advance(source, run, token)
-            if (!spells(source, token, "}")) { selector(list, source, run, issue, token) }
+            if (!spells(source, token, "}")) { selector(list, source, run, issue, token, grouped, nested) }
         }
         require("}", source, run, issue, token)
     }
@@ -1293,13 +1323,13 @@ func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:
 # Synchronize only a committed selector group. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
 func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
-    original:const Diagnostic in P, token:Lexeme in L) -> void ∀[const owner I, owner P, const owner L] {
+    original:const Diagnostic in P, token:Lexeme in L, nested:UInt64) -> void ∀[const owner I, owner P, const owner L] {
     if (run.cuts == 0) {
         run.outcome <- EmptyFailure:ParseOutcome
         return
     }
     if (token.first != run.state.offset) { look(source, run, token) }
-    val depth <- 0:UInt64
+    val depth <- nested
     while (token.kind != (End:TokenKind)) {
         if (depth == 0 && (spells(source, token, "}") || spells(source, token, ";") ||
             declaration_start(source, token))) {
@@ -1406,9 +1436,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (spells(source, token, "using") || spells(source, token, "import")) {
+        # Only the recovery arm for this invocation needs the extra open brace.
+        val nested <- 0:UInt64
         with_recovery(
-            () => {{ item() {{ selection(pending, source, run, issue, token, published) }} }},
-            (original) => {{ item() {{ recover_selection(source, run, original, token) }} }},
+            () => {{ item() {{ selection(pending, source, run, issue, token, published, nested) }} }},
+            (original) => {{ item() {{ recover_selection(source, run, original, token, nested) }} }},
             run, issue
         )
         if (run.outcome == (ConsumedFailure:ParseOutcome) || run.outcome == (EmptyFailure:ParseOutcome)) {
