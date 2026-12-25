@@ -531,9 +531,10 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
   let ctx ← get
-  let handler := if sig.throwsIO then ctx.handler else none
-  if sig.throwsIO && handler.isNone && !ctx.throwsIO then
-    throw (callee.error "IOException requires a handler or a throws clause")
+  let handler ← if !sig.throwsIO then pure IOExit.propagate
+    else if let some label := ctx.handler then pure (.caught label)
+    else if !ctx.throwsIO then throw (callee.error "IOException requires a handler or a throws clause")
+    else pure (if ctx.inObserver then .supplier else .propagate)
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
@@ -1133,7 +1134,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (_, attempt) ← nested (commands view env body result)
       modify fun s => { s with handler := none }
       unless attempt.any (fun op => match op with
-        | .invoke _ _ _ _ (some label) => label == id
+        | .invoke _ _ _ _ (.caught label) => label == id
         | _ => false) do throw (ty.error "seed needs a direct checked call in try")
       let scope ← bind env error .caught
       let (_, recover) ← nested (commands view scope handler result)
@@ -1330,9 +1331,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.lexical shape.link fields)
     | .receiveRef n base name args placement =>
       let (sig, actuals) ← match base with
-        | some receiver => do pure (← method view env (.atom receiver) name, .atom receiver :: args)
+        | some receiver => do pure (← method view env (.atom receiver) name, .expression (.atom receiver) :: args)
         | none => do pure (← signature view env name args.length, args)
-      let res ← invoke view env (fun e k => value view env e (some k)) name sig actuals placement
+      let res ← invokeWith view env (fun e k => value view env e (some k)) name sig actuals
+        (prepareObserver view env name) placement
       env ← bind env n (.loan (← returned name sig res))
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
@@ -1530,13 +1532,14 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- A double-braced body has a local return destination. In this slice it
   -- completes by falling through and cannot supply an outward value.
   let outward := if body matches [.scope ..] then none else ctx.outward
-  let target := if outward.isNone then ReturnTarget.unavailable
+  let throwsIO := ctx.throwsIO && ctx.handler.isNone && ctx.scopeId.isNone && !(body matches [.scope ..])
+  let target := if outward.isNone && !throwsIO then ReturnTarget.unavailable
     else if ctx.inObserver then .enclosing else .localFrame
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next,
-      allocators, supplier := some supplier, observers := ctx.observers, outward, inObserver := true })
+      allocators, supplier := some supplier, observers := ctx.observers, outward, throwsIO, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size

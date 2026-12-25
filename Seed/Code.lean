@@ -498,6 +498,14 @@ inductive NativeResult where
   | unit | boolean | word
   deriving Inhabited
 
+/-- A checked error from a single-braced here body bypasses intervening
+    handlers until it reaches the particular supplying activation. -/
+inductive IOExit where
+  | propagate
+  | caught (label : Nat)
+  | supplier
+  deriving Inhabited
+
 inductive Step where
   | acquire (id : Nat) (name : String)
   | native (name : String) (bytes : Option Bool) (result : NativeResult)
@@ -564,7 +572,7 @@ inductive Step where
   | loop (test : Array Step) (condition : Value) (body : Array Step)
   | observe (source : Callback) (inputs : List HereArgument)
   | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
-      (handler : Option Nat)
+      (handler : IOExit)
   | print (value : Value)
   deriving Inhabited
 

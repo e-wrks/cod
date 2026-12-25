@@ -20,14 +20,17 @@ export data Binding {
 
 export data Bindings { ptr first:Binding }
 
+enum Availability:UInt8 { Absent, Reading, Complete }
+
 data Publication {
+    state:Availability,
     catalog:bool, const ref path:const SourceBytes, ptr entries:const Bindings,
-    ptr next:const Publication,
+    ptr next:Publication,
 }
 
-export data Sources { ptr first:const Publication }
+export data Sources { ptr first:Publication }
 
-func text_bytes(anchor:Bindings in W, text:const String in T)
+func text_bytes(text:const String in T)
     -> ref const SourceBytes in W ∀[owner W, const owner T] {
     const ref bytes = make SourceBytes(utf8_size(text), 0) in W
     for (i in 0:UInt64 .. bytes.size) { bytes[i] <- utf8_byte(text, i) }
@@ -67,26 +70,48 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
     dest.first = item
 }
 
-# The source tree and private bindings may retire after publication.
-# A present source with no usable publication blocks fallback on later reads.
+# Once the file call completes, record absence or mark this project file
+# active before visiting any of its own requests.
+export func note_project(sources:Sources in D, path:const String in T, present:bool)
+    -> void ∀[owner D, const owner T] {
+    const ref filename = text_bytes(path) where [D -> W]
+    ptr prior:Publication in D = find(sources, filename, false)
+    case prior of { null -> {}; _ -> { assert false } }
+    const ref file = make Publication in D {
+        state <- if (present) { Reading:Availability } else { Absent:Availability }
+        catalog <- false; path = filename; entries = null; next = sources.first
+    }
+    sources.first = file
+}
+
+# Only copied facts survive the source tree. A completed file without
+# usable entries blocks fallback, including when another path reaches it.
 export func record_source(sources:Sources in D, path:const String in T, role:SourceRole,
     scope:const Bindings in W, clean:bool)
     -> void ∀[owner D, const owner T, const owner W] {
-    const ref entries = make Bindings in D { first = null }
-    const ref filename = text_bytes(entries, path)
+    const ref filename = text_bytes(path) where [D -> W]
     val catalog <- role == (OperatorCatalog:SourceRole)
-    ptr prior:const Publication in D = find(sources, filename, catalog)
-    case prior of { null -> {}; _ -> { assert false } }
     ptr visible:const Bindings in D = null
     if (clean) {
+        const ref entries = make Bindings in D { first = null }
         publish(entries, scope)
         visible = entries
     }
-    const ref file = make Publication in D {
-        catalog <- catalog; path = filename
-        entries = visible; next = sources.first
+    ptr prior:Publication in D = find(sources, filename, catalog)
+    case prior of {
+        null -> {
+            const ref file = make Publication in D {
+                state <- Complete:Availability
+                catalog <- catalog; path = filename; entries = visible; next = sources.first
+            }
+            sources.first = file
+        };
+        ref file:Publication in D -> {
+            assert file.state == (Reading:Availability)
+            file.entries = visible
+            file.state <- Complete:Availability
+        }
     }
-    sources.first = file
 }
 
 func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner D, const owner W] {
@@ -192,14 +217,14 @@ func select_family(entries:const Bindings in D, scope:Bindings in W, source:cons
     run.register_diagnostic(issue)
 }
 
-func find(sources:const Sources in D, path:const SourceBytes in L, catalog:bool)
-    -> ptr const Publication in D ∀[const owner D, const owner L] {
-    ptr cursor:const Publication in D = sources.first
+func find(sources:Sources in D, path:const SourceBytes in L, catalog:bool)
+    -> ptr Publication in D ∀[const owner D, const owner L] {
+    ptr cursor:Publication in D = sources.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref item:const Publication in D -> {
+            ref item:Publication in D -> {
                 if (item.catalog == catalog && same(item.path, path)) return item
                 cursor = item.next
             }
@@ -254,7 +279,8 @@ func select_group(entries:const Bindings in D, scope:Bindings in N, source:const
     }
 }
 
-func select_source(sources:const Sources in D, scope:Bindings in N, file:const SourceBytes in N,
+func select_source(here request_file(ref path:const SourceBytes in N) -> void,
+    sources:Sources in D, scope:Bindings in N, file:const SourceBytes in N,
     source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     val first <- request.path.first
@@ -263,8 +289,27 @@ func select_source(sources:const Sources in D, scope:Bindings in N, file:const S
     const ref out = make StringBuilder()
     if (path_text(out, file, source, first, past, relative)) {
         const ref path = make String(out)
-        const ref bytes = text_bytes(scope, path)
+        const ref bytes = text_bytes(path) where [N -> W]
         ptr candidate:const Publication in D = find(sources, bytes, false)
+        case candidate of {
+            null -> {
+                request_file(bytes)
+                candidate = find(sources, bytes, false)
+            };
+            _ -> {}
+        }
+        case candidate of {
+            null -> {};
+            ref project:const Publication in D -> {
+                if (project.state == (Reading:Availability)) {
+                    issue.custom_failure(first, "cyclic module selection is not yet supported")
+                    issue.unexpected_at(source, first, past - first)
+                    run.register_diagnostic(issue)
+                    return
+                }
+                if (project.state == (Absent:Availability)) { candidate = null }
+            }
+        }
         if (!relative) {
             ptr bundled:const Publication in D = find(sources, bytes, true)
             case candidate of {
@@ -290,7 +335,7 @@ func select_source(sources:const Sources in D, scope:Bindings in N, file:const S
             }
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "supplied module path")
+    issue.expected_failure(source, first, past - first, Label:Expectation, "module path")
     run.register_diagnostic(issue)
 }
 
@@ -347,11 +392,12 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, catalog:bool, uni
     scope.first = item
 }
 
-export func form(sources:const Sources in D, path:const String in T, role:SourceRole,
+export func form(here request_file(ref path:const SourceBytes in N) -> void,
+    sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const Bindings in N ∀[const owner D, const owner T, owner N, const owner I, owner P] {
     const ref scope = make Bindings in N { first = null }
-    const ref file = text_bytes(scope, path)
+    const ref file = text_bytes(path) where [N -> W]
     ptr cursor:const InfixDeclaration in N = unit.fixities
     val more <- true
     while (more) {
@@ -369,7 +415,7 @@ export func form(sources:const Sources in D, path:const String in T, role:Source
         case request of {
             null -> { more <- false };
             ref select:Request in N -> {
-                select_source(sources, scope, file, source, select, run, issue)
+                select_source(request_file, sources, scope, file, source, select, run, issue)
                 request = select.next
             }
         }

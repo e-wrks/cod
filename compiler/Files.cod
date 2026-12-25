@@ -31,7 +31,7 @@ export proc read_file(filename:const String in F, path:const String in T, role:S
         null -> { return null in P };
         ref source:const SourceBytes in N -> {
             const ref lines = source_lines(source) where [N -> B]
-            const ref reports = read_module(dest, source, lines, run, issue, sources, path, role)
+            const ref reports = read_module((requested) => {}, dest, source, lines, run, issue, sources, path, role)
             return reports
         }
     }

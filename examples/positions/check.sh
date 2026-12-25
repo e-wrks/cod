@@ -73,11 +73,12 @@ declarations=examples/declarations/__main__.cod
 checkpoint_text=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$declarations" | sed 's/\\"/"/g')
 printf '%b' "$checkpoint_text" > "$work/checkpoint"
 cmp bundled/pcl/State.cod "$work/checkpoint"
-# The supplied catalog is a literal in the caller until shared file input lands.
+# Keep the supplied catalog identical to the file-backed one.
 catalog=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$worlds")
 printf '%b' "$catalog" > "$work/catalog"
 cmp bundled/cod/operators/__modu__.cod "$work/catalog"
 cp -R examples bundled compiler "$work/"
+examples/projects/prepare.sh "$work"
 mkdir "$work/input" "$work/编辑"
 printf 'a界!\r\n界🚀!' > "$work/编辑/marks"
 sed 's/visible:GrammarMark/visible:/' bundled/pcl/State.cod > "$work/编辑/State.cod"
@@ -162,9 +163,11 @@ for build in first second; do
     run_file_case files "$work/input"
     printf '%s\n' 437 2742 > "$work/expected"
     run_file_case sources "$work"
+    echo 10 > "$work/expected"
+    run_file_case projects "$work"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
@@ -571,4 +574,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, nested parser actions, parser bind and choice, file input, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, nested parser actions, parser bind and choice, file input, project discovery, edits, failures and source locations.'

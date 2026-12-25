@@ -48,13 +48,14 @@ func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes i
     return parsed_cleanly(revision)
 }
 
-# Supply one revision per resolved package-relative filename and source
-# role in dependency order. The caller gives each world a fresh tree.
-export proc read_module(dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
+# One fresh tree per resolved package-relative filename and source role.
+# Ask for unresolved dependencies while the private collection stays live.
+export proc read_module(here request_file(ref path:const SourceBytes in N) -> void,
+    dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
     const ref unit = new_unit(dest)
-    const ref scope = parse_source(unit, source, lines, run, issue, sources, path, role)
+    const ref scope = parse_source(request_file, unit, source, lines, run, issue, sources, path, role)
     const ref bundle = run.finish_diagnostics(issue)
     val clean <- retain(dest, unit, source, lines, run, bundle.size)
     record_source(sources, path, role, scope, clean)

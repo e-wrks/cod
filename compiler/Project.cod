@@ -1,0 +1,137 @@
+"""Discover operator dependencies of one entry while its collected syntax stays live."""
+default {}
+
+using "std:exceptions" IOException
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ParseSession, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic }
+using "./Files.cod" read_bytes
+using "./Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "./Syntax.cod" { Unit, Request }
+using "./SourcePosition.cod" source_lines
+using "./Formation.cod" { Sources, SourceRole, note_project }
+
+func append_path(text:StringBuilder in M, name:const SourceBytes in K)
+    -> void ∀[owner M, const owner K] {
+    val copied <- try_append_utf8_span(text, name, 0, name.size)
+    assert copied
+}
+
+# Only the normalized spelling crosses into the acquisition operation.
+# Complete each dependency in its own world before using its publication.
+proc request(name:const SourceBytes in K, root:const String in R,
+    sources:Sources in D, messages:StringBuilder in M) -> void throws IOException
+    ∀[const owner K, const owner R, owner D, owner M] {
+    const ref text = make StringBuilder()
+    append_path(text, name)
+    const ref path = make String(text)
+    own region child:SyntaxTree <- new_tree(32)
+    val ready <- load(root, path, child.root, sources, messages)
+}
+
+func shadows(rev:const Revision in N, path:const String in T, messages:StringBuilder in M)
+    -> void ∀[const owner N, const owner T, owner M] {
+    ptr cursor:const Request in N = rev.syntax.selections
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref selection:const Request in N -> {
+                case selection.shadow of {
+                    null -> {};
+                    ref name:const SourceBytes in N -> {
+                        messages.append(path)
+                        messages.append(": warning: project/")
+                        append_path(messages, name)
+                        messages.append(" shadows bundled/")
+                        append_path(messages, name)
+                        messages.append("\n")
+                    }
+                }
+                cursor = selection.next
+            }
+        }
+    }
+}
+
+proc analyze(source:const SourceBytes in N, dest:Document in N, run:ParseSession in P, issue:Diagnostic in P,
+    path:const String in T, role:SourceRole, root:const String in R, sources:Sources in D, messages:StringBuilder in M)
+    -> bool throws IOException ∀[owner N, owner P, const owner T, const owner R, owner D, owner M] {
+    const ref lines = source_lines(source) where [N -> B]
+    const ref reports = read_module((name) => { request(name, root, sources, messages) },
+        dest, source, lines, run, issue, sources, path, role)
+    val rendered <- false
+    reports.visit() (error) => {
+        messages.append(path)
+        messages.append(":")
+        rendered <- render_diagnostic(messages, error, source, lines)
+        assert rendered
+    }
+    case dest.revision of {
+        null -> { assert false };
+        ref revision:const Revision in N -> {
+            shadows(revision, path, messages)
+            return parsed_cleanly(revision)
+        }
+    }
+    return false
+}
+
+proc load(root:const String in R, path:const String in T, dest:Document in N,
+    sources:Sources in D, messages:StringBuilder in M)
+    -> bool throws IOException ∀[const owner R, const owner T, owner N, owner D, owner M] {
+    const ref text = make StringBuilder()
+    text.append(root)
+    text.append("/")
+    text.append(path)
+    const ref filename = make String(text)
+    ptr bytes:const SourceBytes in N = read_bytes(filename) where [N -> N]
+    own region run:ParseRun <- fresh_run(64)
+    case bytes of {
+        null -> {
+            note_project(sources, path, false)
+            return false
+        };
+        ref source:const SourceBytes in N -> {
+            note_project(sources, path, true)
+            return analyze(source, dest, run.session, run.issue, path, ProjectFile:SourceRole,
+                root, sources, messages)
+        }
+    }
+}
+
+proc catalog(filename:const String in F, dest:Document in N, root:const String in R,
+    sources:Sources in D, messages:StringBuilder in M)
+    -> bool throws IOException ∀[const owner F, owner N, const owner R, owner D, owner M] {
+    ptr bytes:const SourceBytes in N = read_bytes(filename) where [N -> N]
+    own region run:ParseRun <- fresh_run(64)
+    case bytes of {
+        null -> {
+            messages.append("missing operator catalog\n")
+            return false
+        };
+        ref source:const SourceBytes in N -> {
+            return analyze(source, dest, run.session, run.issue, "cod/operators/__modu__.cod",
+                OperatorCatalog:SourceRole, root, sources, messages)
+        }
+    }
+}
+
+# Use a fresh destination and acquisition set for each request. The driver
+# supplies the installed catalog separately from the project root.
+export proc read_project(root:const String in R, entry:const String in T, operators:const String in F,
+    dest:Document in N, messages:StringBuilder in M)
+    -> bool throws IOException ∀[const owner R, const owner T, const owner F, owner N, owner M] {
+    const ref sources = make Sources { first = null }
+    own region builtins:SyntaxTree <- new_tree(32)
+    if (!catalog(operators, builtins.root, root, sources, messages)) return false
+    val clean <- load(root, entry, dest, sources, messages)
+    case dest.revision of {
+        null -> {
+            messages.append(entry)
+            messages.append(": missing entry\n")
+        };
+        _ -> {}
+    }
+    return clean
+}

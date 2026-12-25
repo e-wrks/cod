@@ -1,0 +1,23 @@
+using "./Read.cod" { check, reports, check_io }
+using "string/Builder.cod" StringBuilder
+symbol from "std:io" @print
+
+behave @print(check())
+check_io()
+
+const ref out = make StringBuilder()
+out.append("low/Math.cod:5:14: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/Math.cod:5:25: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/__modu__.cod:1:16: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  unexpected \"./Math.cod\"\n  expected label \"usable module\"\n")
+out.append("low/__modu__.cod:5:14: error\n      return a ⊙ b + c\n  unexpected \"⊙\"\n  expected label \"visible infix operator\"\n")
+out.append("Main.cod:1:8: error\n  using \\\"low\\\" (⊙) as (⊗)\n  unexpected \"low\"\n  expected label \"usable module\"\n")
+out.append("Main.cod:2:8: error\n  using \\\"low/Math.cod\\\" (⊗)\n  unexpected \"low/Math.cod\"\n  expected label \"usable module\"\n")
+out.append("Main.cod:6:14: error\n      return a ⊗ b + c\n  unexpected \"⊗\"\n  expected label \"visible infix operator\"\n")
+const ref expected = make String(out)
+reports("broken", "Main.cod", false, expected)
+reports("examples/projects/graph", "Loop.cod", false,
+    "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:8: error\n  using \\\"Again.cod\\\" (+)\n  unexpected \"Again.cod\"\n  expected label \"usable module\"\n")
+reports("examples/projects/graph", "Relative.cod", false,
+    "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
+reports("shadow", "Standard.cod", true,
+    "Standard.cod: warning: project/cod/operators/__modu__.cod shadows bundled/cod/operators/__modu__.cod\n")

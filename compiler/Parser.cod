@@ -763,13 +763,14 @@ export proc read_outline(source:const SourceBytes in N, lines:const SourceLines 
     return outline
 }
 
-export proc parse_source(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P, sources:const Sources in D, path:const String in T, role:SourceRole)
+export proc parse_source(here request_file(ref path:const SourceBytes in N) -> void,
+    unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
     const ref pending = collect(unit, source, lines, run, issue)
     # Preserve a terminal syntax failure while forming bindings and grouping.
     const ref scratch = diagnostic_scratch(issue)
-    const ref scope = form(sources, path, role, unit, source, run, scratch)
+    const ref scope = form(request_file, sources, path, role, unit, source, run, scratch)
     case pending.latest of { null -> { return scope }; _ -> {} }
     val prefix_rank <- 0:UInt64
     val call_rank <- 0:UInt64
@@ -791,5 +792,5 @@ export proc parse_source(unit:Unit in N, source:const SourceBytes in I, lines:co
 export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     const ref empty = make Sources { first = null }
-    const ref scope = parse_source(unit, source, lines, run, issue, empty, "", ProjectFile:SourceRole)
+    const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, empty, "", ProjectFile:SourceRole)
 }

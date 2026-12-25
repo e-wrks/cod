@@ -149,7 +149,7 @@ private def controller : Backing → String
   | .borrowed source => s!"{operand source}.frame"
 
 private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
-    (destination : Option Backing) (handler : Option Nat) : String :=
+    (destination : Option Backing) (handler : IOExit) : String :=
   let n := sig.link.index
   let params := args.map fun
     | .handle i => s!"v{i}"
@@ -185,11 +185,13 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     -- Only a successful call delivers the initialized result to CoD.
     | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
-  if let some id := handler then
-    decl ++ s!"\{ Departure d = {call}; if (d.io_error) goto caught{id}; " ++
-    s!"if (d.failed || d.target) {leave pending "d"} }\n"
-  else if sig.single matches some .bottom then leave pending call ++ "\n"
-  else decl ++ checked pending call
+  let route := match handler with
+    | .propagate => ""
+    | .caught id => s!"if (d.io_error && !d.target) goto caught{id}; "
+    | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
+  let exit := if sig.single matches some .bottom then leave pending "d"
+    else s!"if (d.failed || d.target) {leave pending "d"}"
+  decl ++ s!"\{ Departure d = {call}; {route}{exit} }\n"
 
 private def pointer (source : Option StoredRef) : String :=
   (source.map fun r => operand r.operand).getD "(Ref){0}"

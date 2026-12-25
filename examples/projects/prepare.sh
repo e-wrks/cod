@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run from the repository root with a fresh temporary directory.
+set -eu
+work=$1
+graph=examples/projects/graph
+for project in changed broken; do
+    mkdir -p "$work/$project/low"
+    cp "$graph/Main.cod" "$work/$project/"
+    cp "$graph/low/__modu__.cod" "$work/$project/low/"
+done
+sed 's/1450/1550/' "$graph/low/Math.cod" > "$work/changed/low/Math.cod"
+sed 's/return x/val a <- ; val b <- ; return x/' "$graph/low/Math.cod" > "$work/broken/low/Math.cod"
+
+# A directory in the project slot must block fallback to the installed catalog.
+mkdir -p "$work/unreadable/cod/operators/__modu__.cod"
+cp "$graph/Standard.cod" "$work/unreadable/"
+
+mkdir -p "$work/shadow/cod/operators"
+printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/shadow/Standard.cod"
+cat > "$work/shadow/cod/operators/__modu__.cod" <<'COD'
+infix left 70 (⊗)
+export func (⊗)(x:UInt64, y:UInt64) -> UInt64 { return x }
+infix left 80 (⊙)
+export func (⊙)(x:UInt64, y:UInt64) -> UInt64 { return y }
+COD

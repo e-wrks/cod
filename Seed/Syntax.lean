@@ -118,7 +118,7 @@ inductive Command where
   | constant (name : Token) (init : Expr)
   | makeWord (name ty : Token) (init : Expr)
   | makeBool (name ty : Token) (value : Expr)
-  | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
+  | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Actual)
       (placement : Option (Token × Token))
   | pointer (binding : Pattern) (init : Expr) (placement : Option (Token × Token))
   | rebind (dest : Expr) (source : Expr)

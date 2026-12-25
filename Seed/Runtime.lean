@@ -47,6 +47,7 @@ static inline Departure finish(Frame *frame, Departure status) {
     for (Frame *region = frame->owned; region; region = region->next)
         free(region->data);
     free(frame->data);
+    if (status.io_error && status.target == frame) status.target = NULL;
     if (!status.failed && status.target == frame) {
         if (frame->word_delivery) *frame->word_delivery = status.value;
         else *frame->delivery = status.value;

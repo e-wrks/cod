@@ -87,7 +87,8 @@ through its unescaped closing delimiter, physical line end or input limit.
 
 This client supplies the bytes and dependency order. The separate
 [file-backed caller](../sources/README.md) uses the shared POSIX reader.
-Automatic project lookup, cycles, persistent declaration identifiers
+The [project reader](../projects/README.md) discovers operator dependencies.
+General project lookup, cycles, persistent declaration identifiers
 and delivery through `cod` and `cfe` remain open. This stage covers
 explicit operator selectors, grouping, renaming and `export import`.
 A damaged operator group can resume at a closing brace, explicit terminator

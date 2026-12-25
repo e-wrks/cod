@@ -1,0 +1,83 @@
+default {}
+
+using "cod/operators" { (==), (-) }
+using "std:text-storage" { utf8_size, utf8_byte }
+using "std:exceptions" IOException
+using "string/Builder.cod" StringBuilder
+using "compiler/Project.cod" read_project
+using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
+using "examples/worlds/Score.cod" result
+
+proc read(root:const String in R, entry:const String in T, doc:Document in N)
+    -> void throws IOException ∀[const owner R, const owner T, owner N] {
+    const ref messages = make StringBuilder()
+    val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", doc, messages)
+    const ref text = make String(messages)
+    assert clean && utf8_size(text) == 0
+}
+
+proc changed() -> UInt64 throws IOException {
+    own region old:SyntaxTree <- new_tree(64)
+    read("examples/projects/graph", "Main.cod", old.root)
+    assert result(old.root) == 14
+    own region high:SyntaxTree <- new_tree(32)
+    read("examples/projects/graph", "High.cod", high.root)
+    assert result(high.root) == 10
+    own region current:SyntaxTree <- new_tree(32)
+    read("changed", "Main.cod", current.root)
+    assert result(current.root) == 10
+    assert result(old.root) == 14
+    return result(current.root)
+}
+
+export proc check() -> UInt64 {
+    try { return changed() } catch (failure:const IOException) { assert false }
+    return 0:UInt64
+}
+
+export proc reports(root:const String in R, entry:const String in T, ok:bool, expected:const String in E)
+    -> void ∀[const owner R, const owner T, const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    try {
+        val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", tree.root, messages)
+        assert clean == ok
+    } catch (failure:const IOException) { assert false }
+    const ref actual = make String(messages)
+    assert utf8_size(actual) == utf8_size(expected)
+    for (i in 0:UInt64 .. utf8_size(actual)) {
+        assert utf8_byte(actual, i) == utf8_byte(expected, i)
+    }
+}
+
+proc unavailable() -> void throws IOException {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    val clean <- read_project("unreadable", "Standard.cod", "bundled/cod/operators/__modu__.cod", tree.root, messages)
+    assert false
+}
+
+# This handler belongs to the relay. It must never catch an exception
+# directed to the procedure that supplied the body.
+proc forward(here body() -> void, depth:UInt64, trace:StringBuilder in M) -> void throws IOException ∀[owner M] {
+    defer { trace.append("!") }
+    if (depth == 0) { body() }
+    else { guard(body, depth - 1, trace) }
+}
+
+proc guard(here body() -> void, depth:UInt64, trace:StringBuilder in M) -> void ∀[owner M] {
+    try { forward(body, depth, trace) } catch (failure:const IOException) { assert false }
+}
+
+proc supply(trace:StringBuilder in M) -> void throws IOException ∀[owner M] {
+    guard(() => { unavailable() }, 2, trace)
+}
+
+export proc check_io() -> void {
+    const ref trace = make StringBuilder()
+    try { supply(trace) } catch (failure:const IOException) { trace.append(".") }
+    const ref recorded = make String(trace)
+    assert utf8_size(recorded) == 4
+    assert utf8_byte(recorded, 0) == 33 && utf8_byte(recorded, 1) == 33 &&
+        utf8_byte(recorded, 2) == 33 && utf8_byte(recorded, 3) == 46
+}

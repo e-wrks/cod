@@ -1,0 +1,6 @@
+using "cod/operators" (*)
+infix left 1550 (⊗)
+
+export func (⊗)(x:UInt64, y:UInt64) -> UInt64 {
+    return x * y
+}
