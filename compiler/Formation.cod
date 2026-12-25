@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, OwnerBinder, Argument, Expression, ExpressionKind }
+using "./Syntax.cod" { Unit, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, OwnerBinder, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -47,7 +47,11 @@ data Requirement {
     ptr view_type:const ViewContract, ptr next:Requirement,
 }
 
+# The admitted native constructor is private. Only this world's head
+# refers to its written declaration.
+data LocalHandle { ptr constructor:const Routine }
 data Binding {
+    ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
     const ref spelling:const SourceBytes,
@@ -222,7 +226,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
     }
     const ref item = make Binding in W {
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null
+        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
     }
@@ -550,7 +554,7 @@ func select_group(entries:const Bindings in D, scope:Bindings in N, source:const
 
 # The catalog defines one head per public name under the resource key.
 # A selector or re-export can change only the receiving spelling.
-func text_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
+func resource_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
     kind:Head) -> void ∀[owner D, const owner T] {
     const ref name = text_bytes(text) where [here -> W]
     const ref head = define_head(entries, resource, Builtin:Package, name, 0, name.size, kind, true)
@@ -560,20 +564,26 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- request.path.first
     val past <- request.path.past
+    const ref entries = bindings() where [here -> B]
+    if (named(source, first, past, "std:exceptions")) {
+        const ref exceptions = text_bytes("std:exceptions") where [here -> W]
+        resource_head(entries, exceptions, "IOException", Nominal:Head)
+        select_group(entries, scope, source, request, run, issue)
+        return
+    }
     const ref resource = text_bytes("std:text-storage") where [here -> W]
     if (!matches(resource, source, first, past)) {
         issue.expected_failure(source, first, past - first, Label:Expectation, "supported catalog resource")
         run.register_diagnostic(issue)
         return
     }
-    const ref entries = bindings() where [here -> B]
-    text_head(entries, resource, "utf8_byte", Family:Head)
-    text_head(entries, resource, "utf8_size", Family:Head)
-    text_head(entries, resource, "utf8_slice", Family:Head)
-    text_head(entries, resource, "try_decode_utf8", Family:Head)
-    text_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
-    text_head(entries, resource, "append_utf8", Family:Head)
-    text_head(entries, resource, "try_append_utf8_span", Family:Head)
+    resource_head(entries, resource, "utf8_byte", Family:Head)
+    resource_head(entries, resource, "utf8_size", Family:Head)
+    resource_head(entries, resource, "utf8_slice", Family:Head)
+    resource_head(entries, resource, "try_decode_utf8", Family:Head)
+    resource_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
+    resource_head(entries, resource, "append_utf8", Family:Head)
+    resource_head(entries, resource, "try_append_utf8_span", Family:Head)
     select_group(entries, scope, source, request, run, issue)
 }
 
@@ -709,7 +719,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null
+        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -732,7 +742,7 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null
+        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null; local_handle = null
         published <- published; extend <- true; next = scope.first
     }
     scope.first = item
@@ -776,6 +786,10 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         const ref parent = define_head(scope, file, package, source, decl.name.first, decl.name.past,
             Nominal:Head, decl.published)
         parent.abstract <- decl.form == (Abstract:TypeForm)
+        if (decl.form == (Handle:TypeForm)) {
+            const ref local = make LocalHandle in N { constructor = null }
+            parent.local_handle = local
+        }
         ptr cursor:const Variant in N = decl.variants
         val more <- true
         while (more) {
@@ -1278,6 +1292,33 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
     run.register_diagnostic(issue)
 }
 
+func native_constructor(scope:Bindings in N, source:const SourceBytes in I, routine:const Routine in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val first <- routine.name.first
+    val past <- routine.name.past
+    ptr found:Binding in N = local_entry(scope, source, first, past)
+    case found of {
+        null -> {};
+        ref head:Binding in N -> {
+            case head.local_handle of {
+                null -> {};
+                ref resource:LocalHandle in N -> {
+                    case resource.constructor of {
+                        null -> { resource.constructor = routine return };
+                        _ -> {
+                            issue.expected_failure(source, first, past - first, Label:Expectation, "unique handle constructor")
+                            run.register_diagnostic(issue)
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+    issue.expected_failure(source, first, past - first, Label:Expectation, "local handle type")
+    run.register_diagnostic(issue)
+}
+
 export func form(here request_file(ref query:const FileRequest in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -1332,14 +1373,20 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         }
     }
     ptr routines:const Routine in N = unit.first
+    val constructor <- false
     more <- true
     while (more) {
         case routines of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
+                case routine.native of {
+                    null -> { constructor <- false };
+                    ref head:const NativeHead in N -> { constructor <- head.constructor }
+                }
+                if (constructor) { native_constructor(scope, source, routine, run, issue) }
                 case routine.receiver of {
                     null -> {
-                        if (!routine.operator_name) {
+                        if (!routine.operator_name && !constructor) {
                             declare_name(scope, file, package, source,
                                 routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
                         }

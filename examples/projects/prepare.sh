@@ -67,7 +67,8 @@ done
 
 # Retain ByteStream or Parsing as the entry with its package-relative children.
 # Logical string selections still reach the installed library.
-mkdir -p "$work/streams/pcl"
+mkdir -p "$work/streams/pcl" "$work/streams/os/file"
+cp bundled/os/file/Input.cod bundled/os/file/Storage.cod "$work/streams/os/file/"
 cp bundled/pcl/*.cod "$work/streams/pcl/"
 
 mkdir -p "$work/writers/output"
@@ -101,3 +102,4 @@ done
 cp compiler/Parser.cod "$work/original-reader/compiler/"
 sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::@reject/not::@reject/g' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
+cp compiler/Files.cod "$work/original-reader/compiler/"

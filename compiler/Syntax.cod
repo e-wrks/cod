@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, Construction, BareMake, Positional, Discard }
+export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, Construction, BareMake, Positional, HandleAcquisition, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -58,7 +58,7 @@ export data CaseArm {
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
@@ -73,7 +73,7 @@ export data TypeUse {
 }
 
 export data Parameter {
-    ptr reference:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr next:Parameter,
+    ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr next:Parameter,
 }
 
 export data HereInput {
@@ -84,7 +84,13 @@ export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpa
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
 
+# An empty result extent on the native constructor candidate records
+# the absence of an arrow. Formation still has to find the local handle.
+export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
+export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
+
 export data Routine {
+    ptr native:const NativeHead, ptr failure:const ThrowsClause,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
@@ -110,7 +116,7 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
-export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Sum, Enumeration, NamedArray }
+export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Handle, Sum, Enumeration, NamedArray }
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 

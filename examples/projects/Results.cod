@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard }
 
@@ -169,7 +169,7 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             return
         }
     }
-    case item.reference of {
+    case item.mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
             out.append(utf8_slice(text, mode.first, mode.past))
@@ -211,6 +211,24 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(").")
         }
     }
+    case routine.native of {
+        null -> {};
+        ref native:const NativeHead in N -> {
+            assert routine.first < native.linkage.first && native.linkage.past <= routine.name.first
+            assert routine.name.past <= native.inputs.first && native.inputs.past <= routine.result.first
+            assert utf8_byte(text, native.inputs.first) == 40 && utf8_byte(text, native.inputs.past - 1) == 41
+            if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
+            out.append(utf8_slice(text, native.linkage.first, native.linkage.past))
+            out.append(" ")
+            if (native.constructor) {
+                assert routine.result.first == routine.result.past && !routine.procedure
+                out.append(utf8_slice(text, routine.name.first, routine.name.past))
+                out.append(utf8_slice(text, native.inputs.first, native.inputs.past))
+                out.append("\n")
+                return
+            }
+        }
+    }
     out.append(utf8_slice(text, routine.name.first, routine.name.past))
     ptr input:const Parameter in N = routine.parameters
     val more <- true
@@ -238,6 +256,16 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         ref ty:const TypeUse in N -> {
             assert routine.result.past == ty.past
             target(out, text, ty)
+        }
+    }
+    case routine.failure of {
+        null -> {};
+        ref clause:const ThrowsClause in N -> {
+            assert routine.result.past < clause.keyword.first && clause.keyword.past < clause.name.first
+            out.append(" ")
+            out.append(utf8_slice(text, clause.keyword.first, clause.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, clause.name.first, clause.name.past))
         }
     }
     case routine.owners of {
@@ -406,13 +434,14 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
+            if (item.kind == (OwnedHandle:StatementKind)) { out.append("own handle ") }
             out.append(utf8_slice(text, variable.first, variable.past))
             if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             case item.target of {
-                null -> { assert item.kind != (PointerBinding:StatementKind) };
+                null -> { assert item.kind != (PointerBinding:StatementKind) && item.kind != (OwnedHandle:StatementKind) };
                 ref ty:const TypeUse in N -> {
-                    assert item.kind == (PointerBinding:StatementKind) && ty.past <= expr.first
+                    assert (item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind)) && ty.past <= expr.first
                     binding_type(out, text, variable, ty)
                 }
             }
@@ -654,6 +683,8 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
                 annotated <- false
                 case routine.qualifier of { null -> {}; _ -> { annotated <- true } }
+                case routine.native of { null -> {}; _ -> { annotated <- true } }
+                case routine.failure of { null -> {}; _ -> { annotated <- true } }
                 if ((first <= index && index < past_body) || starts_with_supplier(routine) || annotated) {
                     signature(out, text, routine)
                 } else {
