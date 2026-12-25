@@ -2,6 +2,29 @@
 # Run from the repository root with a fresh temporary directory.
 set -eu
 work=$1
+mkdir -p "$work/installed/cod/operators"
+cp bundled/cod/operators/__modu__.cod "$work/installed/cod/operators/"
+
+# Ordinary fallback and a relative request for the same bytes. A hidden
+# damaged file only contributes a finding when its sibling selects it.
+mkdir -p "$work/libraries/string" "$work/local/string" "$work/fallback" "$work/failed/string"
+cp bundled/string/Builder.cod "$work/libraries/string/"
+echo 'export import "./Builder.cod" StringBuilder as Output' > "$work/libraries/string/Facade.cod"
+echo 'export data Local { n:UInt64 }' > "$work/local/string/Builder.cod"
+echo 'export data Local { n: }' > "$work/failed/string/Builder.cod"
+echo 'using "string/Builder.cod" StringBuilder' > "$work/fallback/Direct.cod"
+cp "$work/fallback/Direct.cod" "$work/failed/"
+echo 'using "string/Builder.cod" Local' > "$work/local/First.cod"
+echo 'using "string/Facade.cod" Output' >> "$work/local/First.cod"
+echo 'using "string/Facade.cod" Output' > "$work/local/Reverse.cod"
+echo 'using "string/Builder.cod" Local' >> "$work/local/Reverse.cod"
+echo 'export data Hidden { n: }' > "$work/libraries/string/Hidden.cod"
+echo 'export import "./Hidden.cod" Hidden' > "$work/libraries/string/Inspect.cod"
+echo 'export type Visible;' > "$work/local/string/Hidden.cod"
+echo 'using "string/Hidden.cod" Visible' > "$work/local/Hidden.cod"
+cp "$work/local/Hidden.cod" "$work/local/Inspect.cod"
+echo 'using "string/Inspect.cod" Hidden' >> "$work/local/Inspect.cod"
+
 graph=examples/projects/graph
 for project in changed broken; do
     mkdir -p "$work/$project/low"

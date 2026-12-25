@@ -23,12 +23,24 @@ lake build
 The program prints `10` for the edited project and exits successfully.
 [Main.cod](graph/Main.cod) selects the same family from [Math.cod](graph/low/Math.cod)
 directly and through [the renamed re-export](graph/low/__modu__.cod).
-The driver supplies the installed operator catalog separately. Formation
-asks for a project file by its normalized logical spelling. An absent
-project candidate permits bundled lookup for a logical selection only.
+The third argument of `read_project` is the bundled root. The [preparation
+script](prepare.sh) supplies `installed` with the operator catalog for the
+earlier graphs, and `libraries` with the real [Builder](../../bundled/string/Builder.cod)
+for the two-root checks. Only bundled `cod/operators/__modu__.cod` has
+the catalog role. It is read on demand.
+
+A logical request tries the project first. Only absence permits fallback.
+A relative request stays in the selecting package. When a project file
+wins a logical lookup, a [regular-file presence check](../files/README.md#delivery-and-cleanup)
+can establish a shadow without reading or parsing the hidden file.
+A checked failure propagates. If a bundled sibling later needs those
+bytes, its relative request loads the file once. In reverse order the
+completed entry also establishes presence. The tests check both orders,
+a damaged project file blocking fallback and a hidden syntax error that
+appears only on direct selection.
 Each new file has its own syntax tree and parse run. While a dependency
 is being read, the requesting file retains its collected declarations
-and ungrouped expressions. The supplier receives only the spelling.
+and ungrouped expressions. The supplier receives only the normalized spelling and the requested operation.
 The caller groups once using the completed vocabulary.
 
 For inputs 2, 3 and 4, rank 1450 gives `2 * (3 + 4) = 14`.
@@ -437,7 +449,7 @@ the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
-The observer visits all 40 routines in order and checks the first
+The observer visits all 42 routines in order and checks the first
 eight bodies through `fixed`. In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next
@@ -452,9 +464,9 @@ Type checking, refinements and access checks remain open.
 
 ## Read the supplier contract
 
-The same [retained tree](Results.cod) contains both written
-`here request_file(ref path:const SourceBytes in N) -> void` inputs,
-one in `select_source` and the other in `form`. The observer reads
+The same [retained tree](Results.cod) contains the written
+`here request_file(ref query:const FileRequest in N) -> void` inputs
+in `obtain`, `select_source` and `form`. The observer reads
 each signature in its own parameter order. The nested parameter
 list uses the ordinary parameter reader, including the reference
 mode, target access and owner. A parameter named `here` with a colon
@@ -504,7 +516,7 @@ This stage accepts a semicolon-terminated reference symbol, `var` selectors,
 single-name `symbol from`, standalone publication and direct installations.
 It retains uses for later checks. The [native client](../output/README.md)
 exercises execution. Standard capability contributions in the remainder of
-Output and package lookup from a bundled root are still pending. See CoD
+Output are still pending. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
 
@@ -595,18 +607,17 @@ labels and binder checks remain open.
 
 ## Limits
 
-This is synchronous discovery of explicit operator, type and free family selections under one
-project root. Supply a normalized entry filename and a fresh document.
-Each request reads the trusted installed catalog up front. Completed and
-missing files are remembered for that request only. Errors are rendered
+This is synchronous discovery under one project root and one bundled root. Supply a normalized entry filename and a fresh document.
+The package and original path distinguish absent, present, active and
+completed files for that request only. A failed file has no available entries. Errors are rendered
 per file in dependency completion order, then shadow advisories for that
 file. The driver retains only the entry tree, copied publications during
 formation and the rendered messages. The ordinary type path covers named declarations and transparent synonyms
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
-spans without checking the types. General packages, bundled discovery
-beyond the separate operator catalog, module cycles, applied receiver types, general family extensions,
+spans without checking the types. General packages, discovery of the full pcl entry,
+module cycles, applied receiver types, general family extensions,
 overload checking, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).

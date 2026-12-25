@@ -14,7 +14,7 @@ using "./Returns.cod" control_sites
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
     const ref messages = make StringBuilder()
-    val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", doc, messages)
+    val clean <- read_project(root, entry, "installed", doc, messages)
     const ref text = make String(messages)
     assert clean && utf8_size(text) == 0
 }
@@ -38,10 +38,10 @@ export proc check() -> UInt64 {
     return 0:UInt64
 }
 
-proc observe(root:const String in R, entry:const String in T, ok:bool, expected:const String in E, doc:Document in N)
-    -> void throws IOException ∀[const owner R, const owner T, const owner E, owner N] {
+proc observe(root:const String in R, entry:const String in T, libraries:const String in B, ok:bool, expected:const String in E, doc:Document in N)
+    -> void throws IOException ∀[const owner R, const owner T, const owner B, const owner E, owner N] {
     const ref messages = make StringBuilder()
-    val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", doc, messages)
+    val clean <- read_project(root, entry, libraries, doc, messages)
     assert clean == ok
     const ref actual = make String(messages)
     assert utf8_size(actual) == utf8_size(expected)
@@ -52,14 +52,19 @@ proc observe(root:const String in R, entry:const String in T, ok:bool, expected:
 
 export proc reports(root:const String in R, entry:const String in T, ok:bool, expected:const String in E)
     -> void ∀[const owner R, const owner T, const owner E] {
+    in_roots(root, entry, "installed", ok, expected)
+}
+
+export proc in_roots(root:const String in R, entry:const String in T, libraries:const String in B,
+    ok:bool, expected:const String in E) -> void ∀[const owner R, const owner T, const owner B, const owner E] {
     own region tree:SyntaxTree <- new_tree(32)
-    try { observe(root, entry, ok, expected, tree.root) } catch (failure:const IOException) { assert false }
+    try { observe(root, entry, libraries, ok, expected, tree.root) } catch (failure:const IOException) { assert false }
 }
 
 proc unavailable() -> void throws IOException {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    val clean <- read_project("unreadable", "Standard.cod", "bundled/cod/operators/__modu__.cod", tree.root, messages)
+    val clean <- read_project("unreadable", "Standard.cod", "installed", tree.root, messages)
     assert false
 }
 
@@ -112,7 +117,7 @@ export proc routines(path:const String in T, expected:const String in E) -> void
 export proc missing_guard(expected:const String in E) -> void ∀[const owner E] {
     own region broken:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "pcl/MissingGuard.cod", false,
+        observe("types", "pcl/MissingGuard.cod", "installed", false,
             "pcl/MissingGuard.cod:76:54: error\n          Decoded { val value <-, val end <- past, } | -> {\n  unexpected \"->\"\n  expected label \"case guard\"\n",
             broken.root)
     } catch (failure:const IOException) { assert false }
@@ -122,7 +127,7 @@ export proc missing_guard(expected:const String in E) -> void ∀[const owner E]
 export proc missing_history(expected:const String in E) -> void ∀[const owner E] {
     own region broken:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "pcl/MissingHistory.cod", false,
+        observe("types", "pcl/MissingHistory.cod", "installed", false,
             "pcl/MissingHistory.cod:63:20: error\n      self.history = ;\n  unexpected \";\"\n  expected label \"assignment source\"\n",
             broken.root)
     } catch (failure:const IOException) { assert false }
@@ -136,7 +141,7 @@ export proc position_results(original:const String in O, damaged:const String in
     own region tree:SyntaxTree <- new_tree(32)
     try {
         read("types", "pcl/SourceStorage.cod", source.root)
-        observe("types", "pcl/Damaged.cod", false,
+        observe("types", "pcl/Damaged.cod", "installed", false,
             "pcl/Damaged.cod:38:20: error\n      result.line <- ;\n  unexpected \";\"\n  expected label \"transfer source\"\n",
             broken.root)
         read("types", "pcl/Position.cod", tree.root)

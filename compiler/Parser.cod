@@ -11,7 +11,7 @@ using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
-using "./Formation.cod" { Bindings, Sources, SourceRole, form }
+using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -2038,7 +2038,7 @@ export proc read_outline(source:const SourceBytes in N, lines:const SourceLines 
     return outline
 }
 
-export proc parse_source(here request_file(ref path:const SourceBytes in N) -> void,
+export proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
