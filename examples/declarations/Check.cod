@@ -226,13 +226,21 @@ func describe(out:StringBuilder in D, outline:const Outline in N)
             }
         }
     }
-    ptr next:const TypeDeclaration in N = outline.types
-    more <- true
+    case outline.types of {
+        null -> {};
+        ref first:const TypeDeclaration in N -> { declarations(out, outline.source, first) }
+    }
+}
+
+func declarations(out:StringBuilder in D, source:const SourceBytes in N, first:const TypeDeclaration in N)
+    -> void ∀[owner D, const owner N] {
+    ptr next:const TypeDeclaration in N = first
+    val more <- true
     while (more) {
         case next of {
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
-                show(out, outline.source, decl)
+                show(out, source, decl)
                 next = decl.next
             }
         }
@@ -257,7 +265,7 @@ export func check_outline(outline:const Outline in N, expected:const String in E
     compare(out, expected)
 }
 
-export func check_declaration(doc:const Document in N, expected:const String in E)
+export func check_declarations(doc:const Document in N, expected:const String in E)
     -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
@@ -267,8 +275,7 @@ export func check_declaration(doc:const Document in N, expected:const String in 
             case rev.syntax.types of {
                 null -> { assert false };
                 ref decl:const TypeDeclaration in N -> {
-                    show(out, rev.source, decl)
-                    case decl.next of { null -> {}; _ -> { assert false } }
+                    declarations(out, rev.source, decl)
                 }
             }
         }
