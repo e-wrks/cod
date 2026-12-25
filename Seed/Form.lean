@@ -883,8 +883,8 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
     for item in selectors do
       let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
-      if importing then imports := t.text :: imports
-      visible ← incorporate visible (item.rename.getD t) fact
+      if importing then imports := item.binding.text :: imports
+      visible ← incorporate visible item.binding fact
       for member in item.members do
         let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
         let some tag := shape.variants.findIdx? (·.name == member.text)

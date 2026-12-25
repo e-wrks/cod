@@ -151,6 +151,8 @@ structure Selector where
   rename : Option Token := none
   deriving Inhabited
 
+def Selector.binding (item : Selector) : Token := item.rename.getD item.name
+
 structure Selection where
   path : Token
   importing : Bool

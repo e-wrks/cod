@@ -223,6 +223,7 @@ private def header : Parser (Vocabulary × List Selection) := do
         cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"") then break
     let verb ← pop
     let importing := verb.text == "import"
+    if published && !importing then throw (verb.error "expected import after export")
     if verb.text == "symbol" then expect "from"
     let p ← path
     if verb.text == "symbol" then
@@ -1477,7 +1478,7 @@ def library (file : String) (bytes : ByteArray)
   for selection in selections do
     if selection.published then
       for item in selection.names do
-        names := Declaration.mk true (.publication item.name) :: names
+        names := Declaration.mk true (.publication item.binding) :: names
   return (declared, ops, inputs, names.reverse ++ items)
 
 def entry (file : String) (bytes : ByteArray)
