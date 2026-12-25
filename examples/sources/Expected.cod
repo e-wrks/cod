@@ -44,7 +44,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum FieldMode:UInt8 Plain Value Required Nullable\n")
     expected.append("data Member first:UInt64 mode:FieldMode fixed:bool readonly:bool name:ByteSpan ptr field_type:const ByteSpan ptr type_arguments:const Argument ptr owner_name:const ByteSpan ptr next:Member\n")
     expected.append("data Variant name:ByteSpan past:UInt64 ptr fields:Member ptr next:Variant\n")
-    expected.append("data TypeDeclaration form:TypeForm published:bool first:UInt64 past:UInt64 name:ByteSpan ptr axis:const ByteSpan ptr relation:const ByteSpan ptr base:const ByteSpan ptr binders:Binder ptr members:Member ptr variants:Variant ptr next:TypeDeclaration\n")
+    expected.append("data TypeDeclaration form:TypeForm published:bool first:UInt64 past:UInt64 name:ByteSpan ptr axis:const ByteSpan ptr relation:const ByteSpan ptr base:const ByteSpan ptr arguments:const Argument ptr binders:Binder ptr members:Member ptr variants:Variant ptr next:TypeDeclaration\n")
     expected.append("data DefaultGroup first:UInt64 past:UInt64 ptr next:DefaultGroup\n")
     expected.append("data ExportName first:UInt64 name:ByteSpan ptr next:ExportName\n")
     expected.append("data Qualification cap_name:ByteSpan separator:ByteSpan member:ByteSpan ptr next:Qualification\n")

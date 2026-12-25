@@ -801,7 +801,24 @@ See CoD v0.8.5 [Declaration and call clauses](https://github.com/e-wrks/cod-lang
 [Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#generic-clause-introducers)
 and [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#values-and-member-types).
 
-This slice admits simple type names as arguments and defaults.
+[Leaves](../slots/Leaves.cod) selects the same `ResultSlot` through the
+installed entry and the slot child. The retained synonym
+`NameSlot = ResultSlot[Name]` keeps the written family and argument
+separate. Its `parse` caller uses `NameSlot` beside `ResultSlot[Decimal]`.
+The two leaf declarations have identical fields.
+
+For this synonym the [formation step](../../compiler/Formation.cod)
+resolves both names in the defining world. The original package, file
+and name of the argument travel with the corresponding family key when
+published. Two paths to the same application merge. Selecting the
+unapplied family or a different member under the same name conflicts.
+The permission to extend a selected type stays at the imported
+spelling. A local argument confers no permission on a selected family.
+
+This step forms applied synonyms only for a one-parameter product and
+one plain named product argument, including aliases of either. It
+does not fill defaults. The syntax admits simple names as arguments
+and defaults.
 Lexical records, cap members and reference symbols still accept only
 owner binders. Constraints, nested applications, substitution and
 checking remain open. The reader reports a located limitation for

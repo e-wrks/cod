@@ -2124,7 +2124,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     const ref decl = make TypeDeclaration in N {
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        axis = null; relation = null; base = null; binders = null; members = null; variants = null; next = null
+        axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
     }
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     if ((lexical || product) && spells(source, token, "[")) {
@@ -2164,6 +2164,14 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         const ref base = make ByteSpan in N { first <- ty.first; past <- ty.past }
         decl.base = base
         decl.past <- ty.past
+        if (decl.form == (Synonym:TypeForm) && spells(source, token, "[")) {
+            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
+            advance(source, run, token)
+            type_arguments(args, source, run, issue, token)
+            decl.arguments = args.first
+            decl.past <- token.past
+            expect("]", source, run, issue, token)
+        }
     }
     if (product && spells(source, token, "=")) {
         decl.form <- Sum:TypeForm
