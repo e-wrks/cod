@@ -287,9 +287,9 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val maybe_const <- spells(source, token, "const")
     val maybe_func <- spells(source, token, "func")
-    val symbolic <- symbolic_head(source, token, false)
-    if (!symbolic && !identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "identifier") }
+    val symbolic <- spells(source, token, "(")
     val head <- family_name(false, source, run, issue, token)
+    if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {
         operator_name <- symbolic
         type_name <- make ByteSpan { first <- head.first; past <- head.past }
@@ -1059,6 +1059,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     if (acquire) {
         advance(source, run, token)
         advance(source, run, token)
+        if (!identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "identifier") }
     }
     val region_head <- !acquire && spells(source, token, "region")
     val ty <- family_name(false, source, run, issue, token)
@@ -1934,7 +1935,7 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
         binding = span
         if (owned || kind == (PointerBinding:StatementKind)) {
             expect(":", source, run, issue, token)
-            const ref named = named_type(true, source, run, issue, token) where [N -> N]
+            const ref named = named_type(false, source, run, issue, token) where [N -> N]
             ty = named
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
@@ -2450,9 +2451,10 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     val enumeration <- spells(source, token, "enum")
     advance(source, run, token)
     if (handle) { expect("type", source, run, issue, token) }
-    val symbolic <- product && spells(source, token, "(")
-    if (!product && !identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "identifier") }
+    val symbolic <- spells(source, token, "(")
+    if (symbolic && !product) { reject(source, run, issue, token, Label:Expectation, "identifier") }
     val label <- family_name(false, source, run, issue, token)
+    if (symbolic) { require("[", source, run, issue, token) }
     const ref decl = make TypeDeclaration in N {
         operator_name <- symbolic
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
