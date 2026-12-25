@@ -7,21 +7,42 @@ structure Link where
   index : Nat
   deriving BEq, Inhabited
 
-inductive Scalar where
-  | byte | word | boolean
+inductive ValueType where
+  | byte | word | boolean | rune | u32 | sum (id : Link)
   deriving BEq, Inhabited
 
-def Operator.result : Operator → Scalar
+/-- Managed arrays and record fields in the seed store only these elements. -/
+inductive Element where
+  | byte | word
+  deriving Inhabited
+
+def Element.valueType : Element → ValueType
+  | .byte => .byte
+  | .word => .word
+
+def Operator.result : Operator → ValueType
   | .lt | .le | .eq => .boolean
   | .add | .sub | .div => .word
 
+structure Variant where
+  name : String
+  fields : List (String × ValueType)
+  deriving Inhabited
+
+structure SumShape where
+  link : Link
+  variants : List Variant
+  deriving Inhabited
+
 inductive Layout where
+  | sum (shape : SumShape)
   | bytes  -- intrinsic array[UInt8, UInt64]
-  | array (id : Link) (element : Scalar)
+  | array (id : Link) (element : Element)
   | record (id : Link) (fields : List String)
   deriving Inhabited
 
 def Layout.sameType : Layout → Layout → Bool
+  | .sum a, .sum b => a.link == b.link
   | .bytes, .bytes => true
   | .array a _, .array b _ | .record a _, .record b _ => a == b
   | _, _ => false
@@ -34,9 +55,12 @@ structure Signature where
   link : Link
   params : List Formal
   fields : List String
+  single : Option ValueType
 
 inductive Fact where
   | type (layout : Layout)
+  | constructor (shape : SumShape) (tag : Nat)
+  | decodeUtf8
   | function (signature : Signature)
 
 inductive Operand where
@@ -47,7 +71,7 @@ inductive Operand where
   deriving Inhabited
 
 structure Value where
-  kind : Scalar
+  kind : ValueType
   operand : Operand
   deriving Inhabited
 
@@ -68,19 +92,25 @@ inductive Argument where
 
 /-- A field or checked element keeps a relative position until the access. -/
 structure Place where
-  kind : Scalar
+  kind : Element
   base : Loan
   offset : Operand
 
 inductive Step where
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
+  | cast (id : Nat) (kind : ValueType) (value : Value)
+  | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
+  | cases (subject : Value) (arms : List (Nat × Array Step))
+  | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
+  | deliver (value : Value)
+  | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)
   | localVal (id : Nat) (init : Value)
   | assign (id : Nat) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
-  | array (id : Nat) (site : Site) (size fill : Value)
+  | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
   | record (id : Nat) (site : Site) (fields : Nat)
   | size (id : Nat) (base : Loan)
-  | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Scalar)
+  | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
   | load (id : Nat) (place : Place)
   | store (place : Place) (value : Value)
   | check (site : Site) (condition : Value)
@@ -96,6 +126,7 @@ structure Definition where
   outputs : List Value
 
 structure Program where
+  sums : List SumShape
   definitions : List Definition
   entry : Array Step
 

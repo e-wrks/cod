@@ -11,6 +11,7 @@ client locates both ends of a diagnostic span.
 | --- | --- | --- |
 | `pcl` and `pcl/SourceStorage.cod` | [SourceStorage.cod](SourceStorage.cod) | `SourceBytes` aliases a named byte array. Its `.size` counts bytes. `SourceLines` holds line starts separately. The free `locate_source_position` fills a `SourcePosition` under the supplied result owner. |
 | `pcl/SourceStorage.cod` only within pcl | [SourceStorage.cod](SourceStorage.cod) | `source_position` converts an already known line index, start and offset into coordinates. The [compiler](../../compiler/SourcePosition.cod) re-exports it for the [original client](../../examples/positions/README.md). |
+| `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../examples/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
 
 ## Sources awaiting seed support
 
@@ -26,11 +27,9 @@ including an empty line after a final LF. [Rendering](Diagnostics.cod) uses
 `byte_column`. Recovery uses the same calculation and preserves the caller's
 output on a miss.
 
-- **Bounded input.** [`read_rune` and `RuneRead`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
-  in [RuneDecode.cod](RuneDecode.cod) must distinguish an empty range, malformed or truncated input, and a decoded
-  scalar with its exclusive byte offset. [RuneInput.cod](RuneInput.cod)
-  also supplies the callback probe `rune_end`. Check `ByteSpan` and the Rune
-  predicates through [Parsing.cod](Parsing.cod).
+- **Predicate scans.** [RuneInput.cod](RuneInput.cod) supplies `rune_end`.
+  Pass separate first and following predicates to the [bounded probe](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input).
+  Check `ByteSpan` and the Rune predicates through [Parsing.cod](Parsing.cod).
 - **Run and working diagnostics.** Exercise [`fresh_run`](Run.cod), `run_in`, `during`,
   `Parsing`, `ParseSession` operations, state, outcomes, errors, hints, typed
   result slots and [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).

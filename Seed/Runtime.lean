@@ -60,6 +60,32 @@ static inline uint8_t read8(Ref base, uint32_t delta) {
     return (base.frame ? base.frame->data : base.image)[base.offset + delta];
 }
 
+/* std:text-storage.try_decode_utf8. A miss leaves the Rune slot intact. */
+static inline bool decode_utf8(uint32_t *dest, uint64_t first, uint64_t limit,
+                               Ref bytes, uint64_t *width) {
+    if (first > limit || limit > read64(bytes, 0)) return false;
+    *width = 0;
+    if (first == limit) return true;
+    uint8_t lead = read8(bytes, (uint32_t)(8 + first));
+    uint32_t n, point;
+    if (lead < 0x80) { n = 1; point = lead; }
+    else if (lead >= 0xc2 && lead <= 0xdf) { n = 2; point = lead & 31; }
+    else if (lead >= 0xe0 && lead <= 0xef) { n = 3; point = lead & 15; }
+    else if (lead >= 0xf0 && lead <= 0xf4) { n = 4; point = lead & 7; }
+    else return true;
+    if (n > limit - first) return true;
+    for (uint32_t j = 1; j < n; ++j) {
+        uint8_t b = read8(bytes, (uint32_t)(8 + first + j));
+        if ((b & 0xc0) != 0x80) return true;
+        point = (point << 6) | (b & 63);
+    }
+    if ((n == 3 && point < 0x800) || (n == 4 && point < 0x10000) ||
+        (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff) return true;
+    *dest = point;
+    *width = n;
+    return true;
+}
+
 static inline void write64(Ref base, uint32_t delta, uint64_t value) {
     memcpy(base.frame->data + base.offset + delta, &value, 8);
 }

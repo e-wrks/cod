@@ -56,63 +56,30 @@ private def field (base : Loan) (name : Token) : Build Place := do
   return ⟨.word, base, .literal (8 * i).toUInt64⟩
 
 private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
-  let width ← match base.layout with
-    | .bytes => pure Scalar.byte
+  let kind ← match base.layout with
+    | .bytes => pure Element.byte
     | .array _ w => pure w
     | _ => throw s!"{site.describe}: expected an array"
-  let id ← fresh fun i => .index i site base index width
-  return ⟨width, base, .temporary id⟩
+  let id ← fresh fun i => .index i site base index kind
+  return ⟨kind, base, .temporary id⟩
 
 private def load (p : Place) : Build Value := do
-  return ⟨p.kind, .temporary (← fresh fun i => .load i p)⟩
+  return ⟨p.kind.valueType, .temporary (← fresh fun i => .load i p)⟩
 
-private def literal (t : Token) (kind : Scalar) : Build Value := do
+private def literal (t : Token) (kind : ValueType) : Build Value := do
   let some n := t.text.toNat? | throw (t.error "expected a decimal integer")
-  if kind == .boolean || n >= (if kind == .byte then 256 else 2^64) then
+  if (kind != .byte && kind != .word) || n >= (if kind == .byte then 256 else 2^64) then
     throw (t.error "integer outside its operand type")
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .both t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .word t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
 
-private def requireKind (e : Expr) (v : Value) (expected : Option Scalar) : Build Value := do
+private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
   if let some k := expected then
-    if v.kind != k then throw ((exprSite e).error "incompatible scalar operand")
+    if v.kind != k then throw ((exprSite e).error "incompatible value type")
   return v
-
-private def value (env : Env) (e : Expr) (expected : Option Scalar := none) : Build Value := do
-  let v ← match e with
-    | .word t => literal t .word
-    | .atom t => do
-      if t.text.toNat?.isSome then
-        let some kind := expected | throw (t.error "seed needs a typed integer context")
-        literal t kind
-      else
-        let some (.bits v) := env.lookup t.text | throw (t.error "expected a scalar")
-        pure v
-    | .field n f => do
-      let l ← loan env n
-      if f.text == "size" && !(l.layout matches .record ..) then
-        pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
-      else load (← field l f)
-    | .index n idx => do
-      let l ← loan env n
-      let k ← value env idx (some .word)
-      load (← element n.site l k)
-    | .bytes t _ => throw (t.error "expected an array context")
-    | .binary op family left right => do
-      -- A bare numeral emits no steps. Its peer supplies the operand type.
-      let (a, b) ← if let some t := left.bareNumeral? then do
-          let b ← value env right none
-          pure (← literal t b.kind, b)
-        else do
-          let a ← value env left none
-          pure (a, ← value env right (some a.kind))
-      if a.kind != .word && !(a.kind == .byte && family.result == .boolean) then
-        throw (op.error "unsupported operand type")
-      let id ← fresh fun i => .binary i op.site family a b
-      pure (Value.mk family.result (.temporary id))
-  requireKind e v expected
 
 private def reference (env : Env) (e : Expr) : Build Loan := do
   match e with
@@ -127,16 +94,19 @@ private def reference (env : Env) (e : Expr) : Build Loan := do
     return ⟨.bytes, .image, false, .temporary id⟩
   | _ => throw ((exprSite e).error "expected an array or record loan")
 
-private def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
-    Build (Nat × Signature) := do
-  let sig ← ofExcept (signature view callee)
+private def constructor (view : View X) (t : Token) : Build (SumShape × Nat × Variant) := do
+  let .constructor shape tag ← ofExcept (resolve view t) | throw (t.error "expected a constructor")
+  return (shape, tag, shape.variants[tag]!)
+
+private def invoke (env : Env) (readWord : Expr → Build Value)
+    (callee : Token) (sig : Signature) (args : List Expr) : Build Nat := do
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
   let mut inputs := []
   for e in args, param in sig.params do
     match param with
-    | .word => inputs := Argument.bits (← value env e (some .word)) :: inputs
+    | .word => inputs := Argument.bits (← readWord e) :: inputs
     | .borrow layout binder writable =>
       let l ← reference env e
       unless l.layout.sameType layout do throw ((exprSite e).error "wrong target type")
@@ -145,24 +115,115 @@ private def call (view : View X) (env : Env) (callee : Token) (args : List Expr)
         if bound != l.owner then throw ((exprSite e).error "expected the same owner")
       else owners := (binder, l.owner) :: owners
       inputs := Argument.loan { l with writable } :: inputs
-  let id ← fresh fun i => .invoke i sig inputs.reverse
+  fresh fun i => .invoke i sig inputs.reverse
+
+private partial def value (view : View X) (env : Env) (e : Expr)
+    (expected : Option ValueType := none) : Build Value := do
+  let v ← match e with
+    | .word t => literal t .word
+    | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
+    | .cast t arg => do
+      let v ← value view env arg none
+      let k ← match v.kind, t.text with
+        | .rune, "UInt32" => pure ValueType.u32
+        | .u32, "UInt64" => pure ValueType.word
+        | _, _ => throw (t.error "unsupported conversion")
+      pure ⟨k, .temporary (← fresh fun i => .cast i k v)⟩
+    | .both _ left right => do
+      let a ← value view env left (some .boolean)
+      let id ← fresh fun i => .localVal i a
+      let (_, yes) ← nested do
+        emit (.assign id (← value view env right (some .boolean)))
+      emit (.branch a yes #[])
+      pure ⟨.boolean, .temporary id⟩
+    | .construct t fields => do
+      let (shape, tag, variant) ← constructor view t
+      let mut saved := []
+      for (label, arg) in fields do
+        let some kind := variant.fields.lookup label.text | throw (label.error "unknown payload field")
+        if (saved.lookup label.text).isSome then throw (label.error "duplicate payload field")
+        let v ← value view env arg (some kind)
+        -- Capture a value now, before another initializer can write its source.
+        let id ← fresh fun i => .localVal i v
+        saved := (label.text, Value.mk kind (.temporary id)) :: saved
+      let payload ← variant.fields.mapM fun (label, _) => do
+        let some v := saved.lookup label | throw (t.error s!"missing field '{label}'")
+        return v
+      let id ← fresh fun i => .construct i shape tag payload
+      pure ⟨.sum shape.link, .temporary id⟩
+    | .call t args => do
+      let readWord := fun a => value view env a (some .word)
+      match ← ofExcept (resolve view t) with
+      | .function sig =>
+        let some kind := sig.single | throw (t.error "expected a single value result")
+        let id ← invoke env readWord t sig args
+        pure ⟨kind, .temporary id⟩
+      | .decodeUtf8 =>
+        let [.atom dest, first, limit, .atom source] := args
+          | throw (t.error "expected a Rune slot, first, limit and byte array")
+        let some (.bits ⟨.rune, .temporary target⟩) := env.lookup dest.text
+          | throw (dest.error "expected a writable Rune local")
+        let start ← readWord first
+        let stop ← readWord limit
+        let bytes ← loan env source
+        unless bytes.layout matches .array _ .byte do throw (source.error "expected a named byte array")
+        let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
+        pure ⟨.word, .temporary id⟩
+      | _ => throw (t.error "expected a function")
+    | .atom t => do
+      if t.text.toNat?.isSome then
+        let some kind := expected | throw (t.error "seed needs a typed integer context")
+        literal t kind
+      else
+        let some (.bits v) := env.lookup t.text | throw (t.error "expected a scalar")
+        pure v
+    | .field n f => do
+      let l ← loan env n
+      if f.text == "size" && !(l.layout matches .record ..) then
+        pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
+      else load (← field l f)
+    | .index n idx => do
+      let l ← loan env n
+      let k ← value view env idx (some .word)
+      load (← element n.site l k)
+    | .bytes t _ => throw (t.error "expected an array context")
+    | .binary op family left right => do
+      -- A bare numeral emits no steps. Its peer supplies the operand type.
+      let (a, b) ← if let some t := left.bareNumeral? then do
+          let b ← value view env right none
+          pure (← literal t b.kind, b)
+        else do
+          let a ← value view env left none
+          pure (a, ← value view env right (some a.kind))
+      if a.kind != .word && !(a.kind == .byte && family.result == .boolean) then
+        throw (op.error "unsupported operand type")
+      let id ← fresh fun i => .binary i op.site family a b
+      pure (Value.mk family.result (.temporary id))
+  requireKind e v expected
+
+private def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
+    Build (Nat × Signature) := do
+  let sig ← ofExcept (signature view callee)
+  if sig.single.isSome then throw (callee.error "expected a void or named result")
+  let id ← invoke env (fun e => value view env e (some .word)) callee sig args
   return (id, sig)
 
-private def store (env : Env) (dest e : Expr) : Build Unit := do
+private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
     let some (.bits ⟨kind, .temporary id⟩) := env.lookup n.text
       | throw (n.error "expected a writable local")
-    emit (.assign id (← value env e (some kind)))
+    emit (.assign id (← value view env e (some kind)))
     return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
     | .field n f => field (← loan env n) f
-    | .index n idx => element n.site (← loan env n) (← value env idx (some .word))
+    | .index n idx => element n.site (← loan env n) (← value view env idx (some .word))
     | _ => throw ((exprSite dest).error "expected a writable destination")
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
-  emit (.store p (← value env e (some p.kind)))
+  emit (.store p (← value view env e (some p.kind.valueType)))
 
-private partial def commands (view : View X) (initial : Env) (cmds : List Command) :
+private partial def commands (view : View X) (initial : Env) (cmds : List Command)
+    (result : Option ValueType) :
     Build Env := do
   let mut env := initial
   for cmd in cmds do
@@ -175,17 +236,17 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .invoke callee args =>
       let (_, sig) ← call view env callee args
       unless sig.fields.isEmpty do throw (callee.error "expected a void call")
-    | .print _ arg => emit (.print (← requireKind arg (← value env arg) (some .word)))
+    | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
-      let v ← value env e
+      let v ← value view env e
       let id ← fresh fun i => .localVal i v
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
     | .makeArray n ty size fill =>
       let .type (layout@(.array _ kind)) ← ofExcept (resolve view ty)
         | throw (ty.error "expected a named array")
-      let count ← value env size (some .word)
-      let init ← value env fill (some kind)
-      let id ← fresh fun i => .array i ty.site count init
+      let count ← value view env size (some .word)
+      let init ← value view env fill (some kind.valueType)
+      let id ← fresh fun i => .array i ty.site kind count init
       env ← bind env n (.loan ⟨layout, .frame, true, .temporary id⟩)
     | .makeRecord n ty fields =>
       let .type (layout@(.record _ labels)) ← ofExcept (resolve view ty)
@@ -197,19 +258,44 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         if seen.contains label.text then throw (label.error "duplicate initializer")
         seen := label.text :: seen
         let p ← field l label
-        emit (.store p (← value env e (some .word)))
+        emit (.store p (← value view env e (some .word)))
       if seen.length != labels.length then throw (ty.error "missing field initializer")
       env ← bind env n (.loan l)
-    | .store dest e => store env dest e
-    | .check site test => emit (.check site.site (← value env test (some .boolean)))
+    | .store dest e => store view env dest e
+    | .deliver site e =>
+      let some kind := result | throw (site.error "expected a single value return context")
+      emit (.deliver (← value view env e (some kind)))
+    | .cases site subject arms =>
+      let v ← value view env subject
+      let .sum link := v.kind | throw (site.error "expected a sum value")
+      let mut branches := []
+      let mut count := 0
+      for (ctor, bindings, body) in arms do
+        let (shape, tag, variant) ← constructor view ctor
+        unless shape.link == link do throw (ctor.error "wrong sum type")
+        if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
+        count := shape.variants.length
+        let (_, arm) ← nested do
+          let mut scope := env
+          for (dest, label) in bindings do
+            let some field := variant.fields.findIdx? (·.1 == label.text)
+              | throw (label.error "unknown payload field")
+            let kind := variant.fields[field]!.2
+            let id ← fresh fun i => .payload i v tag field kind
+            scope ← bind scope dest (.bits ⟨kind, .temporary id⟩)
+          commands view scope body result
+        branches := (tag, arm) :: branches
+      if count == 0 || count != branches.length then throw (site.error "seed requires exhaustive cases")
+      emit (.cases v branches.reverse)
+    | .check site test => emit (.check site.site (← value view env test (some .boolean)))
     | .branch test yes no =>
-      let cond ← value env test (some .boolean)
-      let (_, a) ← nested (commands view env yes)
-      let (_, b) ← nested (commands view env no)
+      let cond ← value view env test (some .boolean)
+      let (_, a) ← nested (commands view env yes result)
+      let (_, b) ← nested (commands view env no result)
       emit (.branch cond a b)
     | .loop test body =>
-      let (cond, setup) ← nested (value env test (some .boolean))
-      let (_, steps) ← nested (commands view env body)
+      let (cond, setup) ← nested (value view env test (some .boolean))
+      let (_, steps) ← nested (commands view env body result)
       emit (.loop setup cond steps)
   return env
 
@@ -220,12 +306,12 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .word => Argument.bits ⟨.word, .parameter i⟩
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env
-  let locals ← commands view env fn.body
+  let locals ← commands view env fn.body sig.single
   let mut saved := []
   for (e, label) in fn.results do
     unless sig.fields.contains label.text do throw (label.error "unknown result label")
     if (saved.lookup label.text).isSome then throw (label.error "duplicate result")
-    let v ← value locals e (some .word)
+    let v ← value view locals e (some .word)
     saved := (label.text, v) :: saved
   sig.fields.mapM fun label => do
     let some v := saved.lookup label | throw (fn.name.error s!"missing result '{label}'")
@@ -237,7 +323,7 @@ def definition (view : View X) (fn : Function) : Except String Definition := do
   return ⟨sig, state.steps, outputs⟩
 
 def entry (view : View X) (cmds : List Command) : Except String (Array Step) := do
-  return (← (commands view [] cmds).run {}).2.steps
+  return (← (commands view [] cmds none).run {}).2.steps
 
 end Select
 end Seed

@@ -11,15 +11,16 @@ private def operand : Operand → String
 
 private def scalar (v : Value) := operand v.operand
 
-private def cType : Scalar → String
+private def cType : ValueType → String
   | .word => "uint64_t"
   | .byte => "uint8_t"
   | .boolean => "bool"
+  | .rune | .u32 => "uint32_t"
+  | .sum link => s!"sum{link.index}"
 
-private def width : Scalar → Nat
+private def width : Element → Nat
   | .byte => 1
   | .word => 8
-  | .boolean => 1
 
 private def location (site : Site) : String :=
   -- C11 replaces trigraphs before it recognizes string literals.
@@ -49,13 +50,28 @@ private def image (i : Nat) (bytes : List UInt8) : String :=
   s!"image{i} = \{UINT64_C(0x436f44696d616765), {count}, \{{elements}}};\n" ++
   s!"Ref v{i} = \{NULL, (const unsigned char *)&image{i}, 8};\n"
 
+private def resultType (sig : Signature) : Option String :=
+  match sig.single with
+  | some k => some (cType k)
+  | none => if sig.fields.isEmpty then none else some s!"result{sig.link.index}"
+
+private def sumType (shape : SumShape) : String :=
+  let members := shape.variants.zipIdx.filterMap fun (v, tag) =>
+    if v.fields.isEmpty then none else
+      let fields := v.fields.zipIdx.map fun ((_, k), i) => s!"{cType k} f{i}; "
+      some ("        struct { " ++ String.join fields ++ s!"} a{tag};\n")
+  let payload := if members.isEmpty then "" else
+    "    union {\n" ++ String.join members ++ "    } data;\n"
+  "typedef struct {\n    uint32_t tag;\n" ++ payload ++ s!"} sum{shape.link.index};\n"
+
 private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String :=
   let n := sig.link.index
   let params := args.map fun
     | .bits v => scalar v
     | .loan l => operand l.operand
-  let (decl, actuals) := if sig.fields.isEmpty then ("", params)
-    else (s!"result{n} v{id};\n", params ++ [s!"&v{id}"])
+  let (decl, actuals) := match resultType sig with
+    | none => ("", params)
+    | some ty => (s!"{ty} v{id};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
   decl ++ s!"if ({call}) return finish(&frame, EXIT_FAILURE);\n"
 
@@ -68,11 +84,26 @@ private partial def steps (ops : Array Step) : String := Id.run do
   for op in ops do
     code := code ++ match op with
       | .binary i site op a b => binary i site op a b
+      | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
+      | .construct i shape tag values =>
+        let payload := if values.isEmpty then "" else
+          s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
+        s!"sum{shape.link.index} v{i} = \{ .tag = {tag}{payload} };\n"
+      | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
+      | .payload i v tag field k =>
+        s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
+      | .cases subject arms =>
+        let cases := arms.map fun (tag, body) =>
+          s!"case {tag}: \{\n" ++ indent (steps body ++ "break;\n") ++ "}\n"
+        s!"switch ({scalar subject}.tag) \{\n" ++ String.join cases ++ "}\n"
+      | .decodeUtf8 i target first limit src site =>
+        let args := s!"&v{target}, {scalar first}, {scalar limit}, {operand src.operand}, &v{i}"
+        s!"uint64_t v{i};\n" ++ failure s!"!decode_utf8({args})" site "invalid UTF-8 input bounds"
       | .localVal i v => s!"{cType v.kind} v{i} = {scalar v};\n"
       | .assign i v => s!"v{i} = {scalar v};\n"
       | .image i bytes => image i bytes
-      | .array i site size fill =>
-        let args := s!"{scalar size}, {width fill.kind}, {scalar fill}, &v{i}"
+      | .array i site kind size fill =>
+        let args := s!"{scalar size}, {width kind}, {scalar fill}, &v{i}"
         s!"Ref v{i};\n" ++ failure s!"!array_fill(&frame, {args})" site "array allocation failed"
       | .record i site fields =>
         s!"Ref v{i};\n" ++ failure s!"!reserve(&frame, {8 * fields}, &v{i})" site "allocation failed"
@@ -83,7 +114,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
       | .load i p =>
         let read := s!"read{width p.kind * 8}({operand p.base.operand}, {operand p.offset})"
-        s!"{cType p.kind} v{i} = {read};\n"
+        s!"{cType p.kind.valueType} v{i} = {read};\n"
       | .store p v =>
         s!"write{width p.kind * 8}({operand p.base.operand}, {operand p.offset}, {scalar v});\n"
       | .check site cond => failure s!"!{scalar cond}" site "assertion failed"
@@ -102,7 +133,9 @@ private def header (sig : Signature) : String :=
     let ty := match param with | .word => "uint64_t" | .borrow .. => "Ref"
     s!"{ty} p{i}"
   let n := sig.link.index
-  let params := if sig.fields.isEmpty then params else params ++ [s!"result{n} *out"]
+  let params := match resultType sig with
+    | some ty => params ++ [s!"{ty} *out"]
+    | none => params
   let args := if params.isEmpty then "void" else String.intercalate ", " params
   s!"static inline int call{n}({args})"
 
@@ -117,10 +150,11 @@ private def definition (fn : Definition) : String :=
     let outputs := String.intercalate ", " (fn.outputs.map scalar)
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
-  result ++ "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
+  result ++ (if fn.signature.single.isSome then "" else "    return finish(&frame, EXIT_SUCCESS);\n") ++
+  "}\n\n"
 
 def program (p : Program) : String :=
-  runtime ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
+  runtime ++ String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
   "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++
   "    return finish(&frame, fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);\n}\n"

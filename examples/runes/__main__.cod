@@ -1,0 +1,9 @@
+using "./Probe.cod" { probe }
+symbol from "std:io" @print
+
+# Select the four-byte rocket after a NUL. The following byte is malformed.
+{ val status <-, val point <-, val past <- } :=
+    probe(UInt8[0, 240, 159, 154, 128, 255], 1, 6)
+behave @print(status)
+behave @print(point)
+behave @print(past)

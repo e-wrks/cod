@@ -29,9 +29,10 @@ run_case() {
 
 indexed=examples/indexed/__main__.cod
 revisions=examples/revisions/__main__.cod
+runes=examples/runes/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
-cp -R examples/revisions "$work/examples/"
+cp -R examples/revisions examples/runes "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -45,10 +46,40 @@ for build in first second; do
     run_case "$build-indexed" "$indexed"
     printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
     run_case "$build-revisions" "$revisions"
+    printf '2\n128640\n5\n' > "$work/expected"
+    run_case "$build-runes" "$runes"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
 cmp "$work/first-revisions.c" "$work/second-revisions.c"
+cmp "$work/first-runes.c" "$work/second-runes.c"
+
+# An exclusive bound inside the rocket leaves a truncated first scalar.
+probe() {
+    sed "s/], 1, 6)/], $1, $2)/" "$runes" > "$work/$runes"
+    printf '%s\n' "$3" "$4" "$5" > "$work/expected"
+    run_case probe "$runes"
+}
+probe 1 4 1 0 1
+probe 1 5 2 128640 5
+probe 5 5 0 0 5
+probe 5 6 1 0 5
+probe 0 1 2 0 1
+
+# Overlong encodings, surrogates and values above U+10FFFF have no Rune.
+for bytes in '192, 128, 128, 128' '237, 160, 128, 128' '244, 144, 128, 128'; do
+    sed "s/240, 159, 154, 128/$bytes/" "$runes" > "$work/$runes"
+    printf '1\n0\n1\n' > "$work/expected"
+    run_case malformed "$runes"
+done
+
+# An invalid range fails in the CoD caller before decoding.
+sed 's/], 1, 6)/], 1, 7)/' "$runes" > "$work/$runes"
+compile_case bad_limit "$runes"
+expect_status 1 "$work/bad_limit" > "$work/actual" 2> "$work/diagnostic"
+test ! -s "$work/actual"
+printf '%s\n' 'pcl/RuneDecode.cod:10:5: assertion failed' > "$work/expected"
+diff -u "$work/expected" "$work/diagnostic"
 
 # A completed relative read still needs a warning at a later logical selection.
 client=examples/revisions/Compare.cod
@@ -58,6 +89,7 @@ sed '2a\
 using "examples/revisions/Compare.cod" { compare_revisions }
 ' "$revisions" > "$work/$revisions"
 printf '%s\n' "$revisions:3:7: warning: $work/$client shadows $work/bundled/$client" > "$work/warning"
+printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
 run_case shadow "$revisions" 2> "$work/shadow.err"
 diff -u "$work/warning" "$work/shadow.err"
 sed '3a\
@@ -133,4 +165,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, bounded Runes, edits, failures and source locations.'

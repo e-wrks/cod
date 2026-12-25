@@ -2,10 +2,9 @@ import Seed.Select
 
 namespace Seed.Form
 
-/-- A dependency on the public facts from an earlier step of this invocation. -/
-structure Use where
-  step : Nat
-  names : List Token
+inductive Use where
+  | earlier (step : Nat) (names : List Selector)
+  | textStorage (names : List Selector)
   deriving Inhabited
 
 structure Library where
@@ -48,9 +47,10 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   return ⟨n⟩
 
 private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List Declaration) :
-    Build σ (Bindings × Bindings × List Function) := do
+    Build σ (Bindings × Bindings × List Function × List SumShape) := do
   let mut types := selected
   let mut publish : List Token := []
+  let mut sums := []
   let mut functions := []
   let mut synonyms := []
   for d in items do
@@ -64,10 +64,27 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
         continue
       | .array name element => do
         let kind ← match element.text with
-          | "UInt8" => pure Scalar.byte
-          | "UInt64" => pure Scalar.word
+          | "UInt8" => pure Element.byte
+          | "UInt64" => pure Element.word
           | _ => throw (element.error "unsupported array element")
         pure (name, Layout.array (← fresh next) kind)
+      | .sum name variants => do
+        ofExcept (unique (variants.map Prod.fst))
+        let choices ← ofExcept (variants.mapM fun (ctor, fields) => do
+          unique (fields.map Prod.fst)
+          let payload ← fields.mapM fun (label, t) => do
+            let kind ← match t.text with
+              | "Rune" => pure ValueType.rune
+              | "UInt64" => pure ValueType.word
+              | _ => throw (t.error "unsupported constructor field")
+            return (label.text, kind)
+          return Variant.mk ctor.text payload)
+        let shape := SumShape.mk (← fresh next) choices
+        for (ctor, _) in variants, tag in [:variants.length] do
+          if (types.lookup ctor.text).isSome then throw (ctor.error "duplicate constructor")
+          types := (ctor.text, .constructor shape tag) :: types
+        sums := shape :: sums
+        pure (name, Layout.sum shape)
       | .record name fields => do
         ofExcept (unique fields)
         if fields.isEmpty then throw (name.error "empty record is unsupported")
@@ -95,47 +112,67 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
     ofExcept (unique fn.owners)
     ofExcept (unique fn.fields)
     let params ← ofExcept (fn.params.mapM fun p => formal types fn.owners p.2)
-    let fact := Fact.function ⟨← fresh next, params, fn.fields.map (·.text)⟩
+    let single ← ofExcept (fn.single.mapM fun t => do
+      let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
+      return ValueType.sum shape.link)
+    let fact := Fact.function ⟨← fresh next, params, fn.fields.map (·.text), single⟩
     bindings := (fn.name.text, fact) :: bindings
 
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     exports := (name.text, fact) :: exports
-  return (bindings, exports, functions.reverse)
+  return (bindings, exports, functions.reverse, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
   | .function f, .function g => f.link == g.link
   | .type t, .type u => t.sameType u
+  | .constructor a i, .constructor b j => a.link == b.link && i == j
+  | .decodeUtf8, .decodeUtf8 => true
   | _, _ => false
+
+private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except String Bindings := do
+  if let some old := visible.lookup t.text then
+    unless sameDeclaration old fact do throw (t.error "conflicting selections")
+    return visible
+  return (t.text, fact) :: visible
 
 private def merge (earlier : Array Bindings) (uses : List Use) : Except String Bindings := do
   let mut visible : Bindings := []
   for use in uses do
-    let some published := earlier[use.step]? | throw "missing preceding publication"
-    for t in use.names do
+    let (published, selectors) ← match use with
+      | .earlier step names => do
+        let some facts := earlier[step]? | throw "missing preceding publication"
+        pure (facts, names)
+      | .textStorage names => pure ([("try_decode_utf8", Fact.decodeUtf8)], names)
+    for item in selectors do
+      let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
-      if let some old := visible.lookup t.text then
-        unless sameDeclaration old fact do throw (t.error "conflicting selections")
-      else
-        visible := (t.text, fact) :: visible
+      visible ← incorporate visible t fact
+      for member in item.members do
+        let .type (.sum shape) := fact | throw (t.error "expected a sum type")
+        let some tag := shape.variants.findIdx? (·.name == member.text)
+          | throw (member.error "unknown constructor")
+        visible ← incorporate visible member (.constructor shape tag)
   return visible
 
 private def assemble (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Build σ Program := do
   let next ← ST.mkRef 0
   let mut publications := #[]
+  let mut sums := []
   let mut definitions := []
   for lib in libraries do
     let selected ← ofExcept (merge publications lib.uses)
-    let (bindings, published, functions) ← collect next selected lib.declarations
+    let (bindings, published, functions, shapes) ← collect next selected lib.declarations
+    sums := sums ++ shapes
     publications := publications.push published
     let bodies ← withWorld bindings fun view => functions.mapM (Select.definition view)
     definitions := definitions ++ bodies
   let visible ← ofExcept (merge publications uses)
   let entry ← withWorld visible fun view => Select.entry view cmds
-  return ⟨definitions, entry⟩
+  return ⟨sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Except String Program :=
