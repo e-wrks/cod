@@ -19,6 +19,7 @@ structure Pattern where
 
 mutual
 inductive Expr where
+  | nullAt (site owner : Token)
   | active (cap member : Token)
   | atom (token : Token)
   | rune (literal : Token) (value : Char)
@@ -115,8 +116,7 @@ structure Selection where
 inductive ParamType where
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
-  | wordObserver
-  | observer (inputs : List Pattern)
+  | observer (inputs : List (Token ⊕ Pattern))
   | wordSlot (owner : Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool) (args : List Token)

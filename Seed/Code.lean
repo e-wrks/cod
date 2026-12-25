@@ -380,6 +380,10 @@ inductive Argument where
   | bits (value : Value)
   | loan (ref : Loan)
 
+inductive HereArgument where
+  | word (value : Value)
+  | loan (target : Loan)
+
 inductive Displacement where
   | field (offset : Measure)
   | element (id : Nat)
@@ -464,8 +468,7 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
-  | observeWord (source : Callback) (value : Value)
-  | observe (source : Callback) (inputs : List Loan)
+  | observe (source : Callback) (inputs : List HereArgument)
   | invoke (id : Nat) (callee : Signature) (args : List Argument)
   | print (value : Value)
   deriving Inhabited

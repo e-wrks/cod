@@ -336,12 +336,14 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
           indent (steps body pending) ++ "}\n"
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
-      | .observeWord cb v =>
-        let f := callback cb
-        checked pending s!"{f}.call(&{f}, NULL, {scalar v}, active)"
       | .observe cb inputs =>
         let f := callback cb
-        checked pending s!"{f}.call(&{f}, {references inputs}, 0, active)"
+        let cells := inputs.map fun
+          | .word v => s!"\{ .word = {scalar v} }"
+          | .loan l => s!"\{ .loan = {operand l.operand} }"
+        let args := if cells.isEmpty then "NULL" else
+          "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
+        checked pending s!"{f}.call(&{f}, {args}, active)"
       | .invoke i sig args => invoke pending i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
@@ -381,10 +383,10 @@ private def definition (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
-      | .word => s!"uint64_t p{j} = word;\n(void)p{j};\n"
-      | .loan .. => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
-    s!"static Departure observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, uint64_t word, Bindings active) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)word; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
+      | .word => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
+      | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
+    s!"static Departure observe{fn.signature.link.index}_{i}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
     indent success ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
   let run := match fn.drain with
@@ -428,9 +430,10 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 }
 
 typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
+typedef union { uint64_t word; Ref loan; } HereInput;
 typedef struct Observer Observer;
 struct Observer {
-    Departure (*call)(const Observer *, const Ref *, uint64_t, Bindings);
+    Departure (*call)(const Observer *, const HereInput *, Bindings);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;

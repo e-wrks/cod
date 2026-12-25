@@ -289,15 +289,9 @@ private def printSymbol : Parser Token := do
 private def parameter : Parser (Token × ParamType) := do
   if ← accept "here" then
     let n ← name
-    let cursor ← get
-    if cursor.tokens[cursor.next + 1]?.any (fun t => t.isName && t.text != "ref") then
-      expect "("
-      discard scalar
-      expect ")"
-      expect "->"
-      expect "void"
-      return (n, .wordObserver)
-    let inputs ← commaList "(" ")" (expect "ref" *> pointerPattern)
+    let inputs ← commaList "(" ")" do
+      if ← accept "ref" then return Sum.inr (← pointerPattern)
+      return Sum.inl (← scalar)
     expect "->"
     expect "void"
     return (n, .observer inputs)
@@ -407,6 +401,9 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         let no ← expression ops 0
         expect "}"
         pure (Expr.choice t cond yes no)
+      else if t.text == "null" && (← peek).text == "in" then
+        discard pop
+        pure (Expr.nullAt t (← name))
       else if t.text == "make" then
         let ctor ← name
         let fields ← if (← peek).text == "{" then initializerFields (expect "<-" *> expression ops 0) else pure []

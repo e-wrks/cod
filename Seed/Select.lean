@@ -188,6 +188,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .nullAt site _ => site
   | .active _ symbol => symbol
   | .presence subject .. | .index subject _ => exprSite subject
   | .callbackCall t _ | .method _ t _ | .enumCase t .. => t
@@ -632,6 +633,7 @@ mutual
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false) : Build Value := do
   let v ← match e with
+    | .nullAt t _ => throw (t.error "expected a pointer context")
     | .active _ sym => throw (sym.error "expected a view component")
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
@@ -865,6 +867,10 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do
+  if let .nullAt site role := e then
+    unless nullable do throw (site.error "required reference cannot be null")
+    unless owner.identity == .parameter role.text do throw (role.error "wrong null owner")
+    return none
   if let .atom n := e then
     if n.text == "null" then
       unless nullable do throw (n.error "required reference cannot be null")
@@ -1055,20 +1061,19 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         if let some (.observer cb inputs) := binding then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
           modify fun s => { s with demands := .invoke callee cb.formal s.supplied :: s.demands }
-          if inputs matches [.word] then
-            let [.expression e] := args | throw (callee.error "expected a UInt64 input")
-            emit (.observeWord cb (← read e .word))
-            continue
-          let mut loans := []
+          let mut prepared := []
           for actual in args, input in inputs do
-            let .expression e := actual | throw (callee.error "expected a reference")
-            let .loan layout binder writable := input | throw (callee.error "expected a loan")
-            let l ← reference view env read e layout
-            unless l.layout.sameType layout && l.owner == .parameter binder &&
-                (!writable || l.writable) do
-              throw (callee.error "wrong callback input, owner or access")
-            loans := { l with writable } :: loans
-          emit (.observe cb loans.reverse)
+            let .expression e := actual | throw (callee.error "expected a here input")
+            let arg ← match input with
+              | .word => do pure (HereArgument.word (← read e .word))
+              | .loan layout binder writable => do
+                let l ← reference view env read e layout
+                unless l.layout.sameType layout && l.owner == .parameter binder &&
+                    (!writable || l.writable) do
+                  throw (callee.error "wrong callback input, owner or access")
+                pure (.loan { l with writable })
+            prepared := arg :: prepared
+          emit (.observe cb prepared.reverse)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
         let fact ← ofExcept (resolve view callee)

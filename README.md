@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -69,7 +69,9 @@ after checking the four rendered messages and surviving routes.
 The [operator scanner](examples/operators/README.md) prints `13` for
 the first byte of an undeclared two-byte operator.
 The [leaf parser](examples/slots/README.md) prints `3 2` for the byte
-lengths of a name and a decimal literal after the parse run closes. Run
+lengths of a name and a decimal literal after the parse run closes.
+The [group constructor](examples/groups/README.md) prints `7` for the
+end of a parenthesized name before trailing trivia. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

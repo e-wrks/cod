@@ -1,0 +1,86 @@
+"""Construct the parent of a single identifier with its delimiter span."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, SourceLines, ResultSlot, ParseRun, fresh_run, ParseOutcome, ParseSession, Diagnostic, during }
+using "pcl/Parsing.cod" { offset, item, lexeme, token, initial, following, end_line }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+using "./Nodes.cod" { Node, Root, SyntaxTree, new_tree, atom, group }
+
+proc reduce(here build(ref child:const T in N, first:UInt64, past:UInt64, ref result:ResultSlot[T] in N) -> void,
+    output:ResultSlot[T] in N, first:UInt64, past:UInt64) -> void ∀[T, owner N] {
+    case output.node of {
+        null -> { assert false };
+        ref completed:const T in N -> {
+            output.node = null in N
+            build(completed, first, past, output)
+        }
+    }
+}
+
+proc grouped(here build(ref child:const A in R, start:UInt64, end:UInt64, ref result:ResultSlot[A] in R) -> void,
+    here leaf(ref result:ResultSlot[A] in R) -> void, output:ResultSlot[A] in R)
+    -> void ∀[A, owner R] {
+    val first <- offset()
+    lexeme("(")
+    leaf(output)
+    token(")")
+    reduce(build, output, first, offset())
+    end_line()
+}
+
+proc name(output:ResultSlot[Node] in N) -> void ∀[owner N] {
+    val span <- lexeme(initial, following, "name")
+    atom(span.first, span.past, output)
+}
+
+proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, output:ResultSlot[Node] in N)
+    -> void ∀[owner P, const owner S, owner N] {
+    during(source, lines, session, issue) {{
+        item() {{
+            grouped(
+                (child, first, past, result) => { group(child, first, past, result) },
+                (result) => { name(result) },
+                output
+            )
+        }}
+    }}
+    assert session.outcome == (ConsumedSuccess:ParseOutcome) && session.state.offset == source.size
+}
+
+proc read(root:Root in N, source:const SourceBytes in S, lines:const SourceLines in S)
+    -> void ∀[owner N, const owner S] {
+    own region run:ParseRun <- fresh_run(32)
+    const ref output = make ResultSlot[Node] in N { node = null in N }
+    parse(run.session, run.issue, source, lines, output)
+    root.tree = output.node
+}
+
+func check(root:const Root in N) -> UInt64 ∀[const owner N] {
+    case root.tree of {
+        null -> { return 0:UInt64 };
+        ref parent:const Node in N -> {
+            assert parent.first == 0
+            case parent.child of {
+                null -> { assert false };
+                ref leaf:const Node in N -> {
+                    assert leaf.first == 2 && leaf.past == 5
+                    case leaf.child of { null -> {}; _ -> { assert false } }
+                }
+            }
+            return parent.past
+        }
+    }
+}
+
+export proc parse_group(input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> UInt64 ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region result:SyntaxTree <- new_tree(width)
+    read(result.root, source, lines)
+    return check(result.root)
+}
