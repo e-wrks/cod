@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, indexed }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines }
 using "string/Builder.cod" StringBuilder
 symbol from "std:io" @print
 
@@ -37,7 +37,7 @@ reports("types", "Unresolved.cod", false,
     "Unresolved.cod:1:23: error\n  export type Content = Unknown\n  unexpected \"Unknown\"\n  expected label \"declared or selected nominal type\"\n")
 
 const ref order = make StringBuilder()
-order.append("source_position line:UInt64 byte_column:UInt64\n{\n")
+order.append("source_position line_index:UInt64 line_start:UInt64 offset:UInt64 -> { line:UInt64 byte_column:UInt64 }\n{\n")
 order.append("(line_index+1) -> line\n((offset-line_start)+1) -> byte_column\n}\n")
 order.append("locate_source_position source:const SourceBytes in S lines:const SourceLines in S offset:UInt64 result:SourcePosition in R -> void const owner S const owner R\n")
 order.append("{\nassert (offset<=source.size)\nval low 0:UInt64\nval high lines.size\nval middle low\n")
@@ -50,7 +50,7 @@ edit.append("result.line<-?\nresult.byte_column<-byte_column\n}\n")
 const ref damaged = make String(edit)
 order.append("result.line<-line\nresult.byte_column<-byte_column\n}\n")
 const ref original = make String(order)
-order.append("format_mark number:UInt64 column:UInt64\n{\n")
+order.append("format_mark -> { number:UInt64 column:UInt64 }\n{\n")
 order.append("row<-line byte_column<- := source_position(1,6,13)\n")
 order.append(":= source_position(0,0,4)\n")
 order.append("byte_column -> column\nrow -> number\n}\n")
@@ -67,7 +67,7 @@ child.append("\"\"\"Write the offset of LF or EOF for the line covering offset.\
 child.append("try_line_past source:const SourceBytes in S lines:const SourceLines in S offset:UInt64 ref past:UInt64 in R -> bool const owner S const owner R\n")
 child.append("{\nconst ref position make SourcePosition{line<-0:UInt64;byte_column<-0:UInt64}\nreturn try_locate_line(source,lines,offset,position,past)\n}\n")
 const ref indexed_text = make String(child)
-indexed(indexed_text)
+routines("pcl/IndexedSource.cod", indexed_text)
 reports("types", "Direct.cod", true, "")
 reports("types", "Indirect.cod", true, "")
 reports("types", "Unrelated.cod", false,
@@ -80,3 +80,28 @@ reports("types", "MissingProduct.cod", false,
     "MissingProduct.cod:1:23: error\n  using \\\"./Product.cod\\\" data\n  unexpected \"data\"\n  expected label \"published name\"\n")
 reports("types", "MissingAlias.cod", false,
     "MissingAlias.cod:1:21: error\n  using \\\"./Alias.cod\\\" default\n  unexpected \"default\"\n  expected label \"published name\"\n")
+
+# The same span routines that built and indexed this syntax revision.
+const ref compiler = make StringBuilder()
+compiler.append("export [source_position]\nexport [SourceBytes]\nexport [SourceLines]\nexport [SourcePosition]\nexport [locate_source_position]\n")
+compiler.append("copy_source input:const array[UInt8,UInt64] in B source:SourceBytes in S -> { count:UInt64 } const owner B const owner S\n")
+compiler.append("{\nassert (input.size==source.size)\nval count 1:UInt64\nval i 0:UInt64\nwhile (i<input.size)\n{\n")
+compiler.append("source[i]<-input[i]\nif (source[i]==10)\n{\ncount<-:+1\n}\ni<-:+1\n}\ncount -> count\n}\n")
+compiler.append("index_lines source:const SourceBytes in S lines:SourceLines in L -> void const owner S const owner L\n")
+compiler.append("{\nlines[0]<-0\nval next 1:UInt64\nval i 0:UInt64\nwhile (i<source.size)\n{\nif (source[i]==10)\n{\n")
+compiler.append("lines[next]<-(i+1)\nnext<-:+1\n}\ni<-:+1\n}\nassert (next==lines.size)\n}\n")
+compiler.append("source_lines source:const SourceBytes in S -> ref const SourceLines in B const owner S owner B\n")
+compiler.append("{\nval count 1:UInt64\nfor i (0:UInt64..source.size)\n{\nif (source[i]==10)\n{\ncount<-:+1\n}\n}\n")
+compiler.append("const ref lines make SourceLines(count,0) in B\ncall index_lines(source,lines)\nreturn lines\n}\n")
+compiler.append("locate_span source:const SourceBytes in S lines:const SourceLines in S first:UInt64 past:UInt64 start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n")
+compiler.append("{\nassert (first<=past)\nassert (past<=source.size)\ncall locate_source_position(source,lines,first,start)\ncall locate_source_position(source,lines,past,finish)\n}\n")
+compiler.append("locate_input input:const array[UInt8,UInt64] in B first:UInt64 past:UInt64 start:SourcePosition in R finish:SourcePosition in R -> void const owner B const owner R\n")
+compiler.append("{\nconst ref source make SourceBytes(input.size,0)\ncount<- := copy_source(input,source)\nconst ref lines make SourceLines(count,0)\n")
+compiler.append("call index_lines(source,lines)\ncall locate_span(source,lines,first,past,start,finish)\n}\n")
+compiler.append("diagnostic_span input:const array[UInt8,UInt64] in B first:UInt64 past:UInt64 -> { first_line:UInt64 first_column:UInt64 past_line:UInt64 past_column:UInt64 } const owner B\n")
+compiler.append("{\nconst ref start make SourcePosition{line<-0;byte_column<-0}\nconst ref finish make SourcePosition{line<-0;byte_column<-0}\n")
+compiler.append("call locate_input(input,first,past,start,finish)\nstart.line -> first_line\nstart.byte_column -> first_column\nfinish.line -> past_line\nfinish.byte_column -> past_column\n}\n")
+const ref compiler_text = make String(compiler)
+routines("compiler/SourcePosition.cod", compiler_text)
+reports("types", "compiler/TwoRanges.cod", false,
+    "compiler/TwoRanges.cod:50:29: error\n      for (i in 0:UInt64 .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\n")

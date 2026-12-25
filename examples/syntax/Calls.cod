@@ -4,7 +4,7 @@ default {}
 using "cod/operators" { (+), (-), (*), (==) }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, SourceBytes }
 using "compiler/Revision.cod" { Document, Revision, read_revision, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Parameter, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Parameter, TypeUse, Argument, Expression, ExpressionKind }
 
 func grouped(expr:const Expression in N, depth:UInt64) -> UInt64 ∀[const owner N] {
     assert expr.first == 62 - depth && expr.past == 63 + depth
@@ -28,7 +28,7 @@ func parameters(score:const Routine in N, source:const SourceBytes in N)
             null -> { assert false };
             ref p:const Parameter in N -> {
                 assert p.name.first == 11 + i * 10 && p.name.past == p.name.first + 1
-                assert p.type_name.first == p.name.first + 2 && p.type_name.past == p.name.first + 8
+                assert p.target.type_name.first == p.name.first + 2 && p.target.type_name.past == p.name.first + 8
                 assert source[p.name.first]:UInt64 == 97 + i
                 current = p.next
             }

@@ -7,13 +7,13 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Routine, Block, Transfer, Parameter, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Routine, Block, Transfer, Parameter, TypeUse, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    out.append(utf8_slice(text, routine.name.first, routine.name.past))
+    out.append("{")
     assert utf8_byte(text, routine.result.first) == 123 && utf8_byte(text, routine.result.past - 1) == 125
     ptr cursor:const ResultField in N = routine.fields
     val more <- true
@@ -29,7 +29,7 @@ func fields(out:StringBuilder in D, text:const String in S, routine:const Routin
             }
         }
     }
-    out.append("\n")
+    out.append(" }")
 }
 
 func returns(out:StringBuilder in D, text:const String in S, value:const Expression in N)
@@ -97,6 +97,40 @@ func receivers(out:StringBuilder in D, text:const String in S, list:const Receip
     out.append(" ")
 }
 
+func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case ty.readonly of {
+        null -> {};
+        ref qualifier:const ByteSpan in N -> {
+            out.append(utf8_slice(text, qualifier.first, qualifier.past))
+            out.append(" ")
+        }
+    }
+    out.append(utf8_slice(text, ty.type_name.first, ty.type_name.past))
+    ptr args:const Argument in N = ty.arguments
+    case args of { null -> {}; _ -> { out.append("[") } }
+    val more <- true
+    while (more) {
+        case args of {
+            null -> { more <- false };
+            ref item:const Argument in N -> {
+                assert item.value.past <= ty.past
+                show(out, text, item.value)
+                args = item.next
+                case args of { null -> { out.append("]") }; _ -> { out.append(",") } }
+            }
+        }
+    }
+    case ty.owner_name of {
+        null -> {};
+        ref role:const ByteSpan in N -> {
+            assert role.past == ty.past
+            out.append(" in ")
+            out.append(utf8_slice(text, role.first, role.past))
+        }
+    }
+}
+
 func signature(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case routine.doclet of {
@@ -124,27 +158,27 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
                 }
                 out.append(utf8_slice(text, item.name.first, item.name.past))
                 out.append(":")
-                case item.readonly of {
-                    null -> {};
-                    ref qualifier:const ByteSpan in N -> {
-                        out.append(utf8_slice(text, qualifier.first, qualifier.past))
-                        out.append(" ")
-                    }
-                }
-                out.append(utf8_slice(text, item.type_name.first, item.type_name.past))
-                case item.owner_name of {
-                    null -> {};
-                    ref role:const ByteSpan in N -> {
-                        out.append(" in ")
-                        out.append(utf8_slice(text, role.first, role.past))
-                    }
-                }
+                target(out, text, item.target)
                 input = item.next
             }
         }
     }
     out.append(" -> ")
-    out.append(utf8_slice(text, routine.result.first, routine.result.past))
+    case routine.result_ref of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            assert routine.result.first == mode.first
+            out.append(utf8_slice(text, mode.first, mode.past))
+            out.append(" ")
+        }
+    }
+    case routine.result_type of {
+        null -> { fields(out, text, routine) };
+        ref ty:const TypeUse in N -> {
+            assert routine.result.past == ty.past
+            target(out, text, ty)
+        }
+    }
     ptr owner_role:const OwnerBinder in N = routine.owners
     more <- true
     while (more) {
@@ -179,7 +213,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> {};
         ref variable:const ByteSpan in N -> {
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
-            else { assert item.kind == (ValueBinding:StatementKind) out.append("val ") }
+            if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
+            if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             out.append(utf8_slice(text, variable.first, variable.past))
             out.append(" ")
         }
@@ -280,10 +315,7 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
         case cursor of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
-                case routine.fields of {
-                    null -> { signature(out, text, routine) };
-                    _ -> { fields(out, text, routine) }
-                }
+                signature(out, text, routine)
                 statements(out, text, routine.block)
                 cursor = routine.next
             }

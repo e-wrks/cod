@@ -1,0 +1,4 @@
+"""Supply the indexed source declarations used by the compiler's span reader."""
+default {}
+
+export import "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }

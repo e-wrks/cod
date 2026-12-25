@@ -27,6 +27,10 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+mkdir -p "$work/types/compiler" "$work/types/pcl"
+cp compiler/SourcePosition.cod "$work/types/compiler/"
+sed 's/0:UInt64 \.\. source.size/0:UInt64 .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
+cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
 for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"

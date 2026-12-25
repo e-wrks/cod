@@ -132,3 +132,10 @@ assert grouped_at("func f()->T { val b <- u || v if (p) return x; return y }") =
 rejected_at("func f()->T { val b <- u || v if (p) return x;; else { return y } }", 46, 47)
 rejected_at("func f()->T { val b <- u || v if (p) return x else return y }", 51, 57)
 rejected_at("func f()->T { val b <- u || v while (p) return x }", 40, 46)
+
+mixed("1399", "a ⊗ b .. c", "(a⊗(b..c))")
+mixed("1401", "a ⊗ b .. c", "((a⊗b)..c)")
+mixed("1500", "make Marks(size, 0) in D", "make Marks(size,0) in D")
+rejected_at("proc f()->void { x <-:+ a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 26, 29)
+rejected_at("proc f()->void { a ⊗ b <-:+ x } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19, 22)
+rejected_at("proc f()->void { x <-:+ ; } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 25)
