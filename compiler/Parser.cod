@@ -315,7 +315,14 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
     val maybe_const <- spells(source, token, "const")
     val maybe_func <- spells(source, token, "func")
     val symbolic <- spells(source, token, "(")
-    val head <- family_name(false, source, run, issue, token)
+    # The formal's colon requires a type. Leave its delimiter to comma_list.
+    val head <- make ByteSpan { first <- token.first; past <- token.first }
+    if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
+        issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
+        run.register_diagnostic(issue)
+    } else {
+        head <- family_name(false, source, run, issue, token)
+    }
     if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {
         operator_name <- symbolic

@@ -562,7 +562,24 @@ func check_gap(doc:const Document in N) -> void ∀[const owner N] {
     }
 }
 
-export proc missing_requirement() -> void {
+proc parameter_types(later:const String in S) -> void ∀[const owner S] {
+    own region broken:SyntaxTree <- new_tree(64)
+    own region fixed:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("Main.cod:1:14: error\n  proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T { return a }\n  unexpected \",\"\n  expected label \"parameter type\"\n")
+    messages.append("Main.cod:1:33: error\n  proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T { return a }\n  unexpected \",\"\n  expected label \"parameter type\"\n")
+    messages.append("Main.cod:1:42: error\n  proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T { return a }\n  unexpected \")\"\n  expected label \"parameter type\"\n")
+    messages.append(later)
+    const ref expected = make String(messages)
+    try {
+        observe("parameters", "Main.cod", "installed", false, expected, broken.root)
+        observe("parameters-fixed", "Main.cod", "installed", true, "", fixed.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(fixed.root, 2, 0, 2, "first a:T here visit(ref x:T,y:T,z:T)->void -> T\n{\nreturn a\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
+    compiler_routines(broken.root, 2, 0, 2, "first a:? here visit(ref x:?,y:T,z:?)->void -> T\n{\nreturn a\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+}
+
+export proc missing_signature_parts() -> void {
     own region broken:SyntaxTree <- new_tree(32)
     own region partial:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -570,6 +587,7 @@ export proc missing_requirement() -> void {
     later.append("Main.cod:2:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref two = make String(later)
+    parameter_types(two)
     const ref all = make StringBuilder()
     all.append("Main.cod:1:28: error\n  proc first() -> A from X | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
     all.append(two)

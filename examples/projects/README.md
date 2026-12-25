@@ -969,6 +969,22 @@ assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
 also checks that an unclosed call cannot publish the routine.
 
+## Keep the delimiter after a missing parameter type
+
+In `proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T` each
+colon requires a type. The reader retains an empty type name at the
+following comma or close and leaves the delimiter for its own list.
+The [observer](Results.cod) checks that the type is present, has zero
+width and points at the delimiter. It sees the written `ref` on `x`,
+the intact `y:T` and the rest of the signature.
+
+The [client](Read.cod) compares the three findings followed by the
+two missing initializers in the next routine. It checks both bodies,
+including `return 42`, after reading the repair. The damaged read
+fails. Missing parameter names, colons and unfinished type applications
+can still stop the routine. See CoD v0.8.5
+[Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#callable-selection-and-storage).
+
 ## Recover a missing requirement after a bar
 
 The [prepared input](prepare.sh) ends the first requirement list at

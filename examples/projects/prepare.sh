@@ -117,6 +117,12 @@ proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
 END
 sed 's/X | {/X | Y {/' "$work/terms/Main.cod" > "$work/terms-partial/Main.cod"
 sed 's/<- ;/<- 1;/g' "$work/terms-partial/Main.cod" > "$work/terms-fixed/Main.cod"
+mkdir -p "$work/parameters" "$work/parameters-fixed"
+cat > "$work/parameters/Main.cod" <<'END'
+proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T { return a }
+proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
+END
+sed 's/:,/:T,/g; s/:)/:T)/; s/<- ;/<- 1;/g' "$work/parameters/Main.cod" > "$work/parameters-fixed/Main.cod"
 
 cat > "$work/types/Outer.cod" <<'END'
 proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }

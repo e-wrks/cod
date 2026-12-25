@@ -324,7 +324,11 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     case item.target of {
         null -> { assert false };
         ref ty:const TypeUse in N -> {
-            target(out, text, ty)
+            if (ty.type_name.first == ty.type_name.past) {
+                assert ty.past == ty.type_name.first && item.name.past < ty.past
+                assert utf8_byte(text, ty.past) == 44 || utf8_byte(text, ty.past) == 41
+                out.append("?")
+            } else { target(out, text, ty) }
             case item.ellipsis of {
                 null -> {};
                 ref mark:const ByteSpan in N -> {
