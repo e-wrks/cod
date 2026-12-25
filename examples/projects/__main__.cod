@@ -105,3 +105,6 @@ const ref compiler_text = make String(compiler)
 routines("compiler/SourcePosition.cod", compiler_text)
 reports("types", "compiler/TwoRanges.cod", false,
     "compiler/TwoRanges.cod:50:29: error\n      for (i in 0:UInt64 .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\n")
+
+# A word introducing the owner clause leaves these result names intact.
+routines("ResultNames.cod", "status x:T in A -> ref const owner A\n{\nreturn Ready:ref\n}\nfinish x:T in A -> const const owner A\n{\nreturn Done:const\n}\n")

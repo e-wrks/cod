@@ -140,6 +140,22 @@ data Draft {
     ptr owners:OwnerBinder, ptr last_owner:OwnerBinder,
 }
 
+# A following word can qualify ref or const, unless it starts the
+# routine's owner clause. The type forall[Item] is still a named type.
+func type_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, token)) return false
+    if (!spells(source, token, "forall")) return true
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "[")) return true
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
+    if (!spells(source, next, "owner")) return true
+    scan(source, next.past, source.size, next)
+    return !identifier(source, next)
+}
+
 proc named_type(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -152,13 +168,13 @@ proc named_type(source:const SourceBytes in I, run:ParseSession in P,
     # In "const in S" the type is const. In "const in" it is in.
     # Keep the possible separator until the following word settles its role.
     val need_role <- false
-    if (maybe_const && identifier(source, token)) {
+    if (maybe_const && type_word(source, token)) {
         val separator <- spells(source, token, "in")
         val second <- name(source, run, issue, token)
-        if (separator && identifier(source, token)) {
+        if (separator && type_word(source, token)) {
             val another <- spells(source, token, "in")
             val third <- name(source, run, issue, token)
-            if (!another || !identifier(source, token)) {
+            if (!another || !type_word(source, token)) {
                 const ref role = make ByteSpan in N { first <- third.first; past <- third.past }
                 current.owner_name = role
                 current.past <- third.past
@@ -273,7 +289,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         if (spells(source, token, "ref")) {
             const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
             scan(source, token.past, source.size, next)
-            if (identifier(source, next)) {
+            if (type_word(source, next)) {
                 const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
                 draft.result_ref = mode
                 advance(source, run, token)
