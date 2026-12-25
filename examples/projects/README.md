@@ -731,6 +731,14 @@ The remaining dependencies are the operator catalog, shared bytes,
 path and file storage, Input, Builder and Output. Only copied publication
 facts cross worlds. No dependency shares its parser with a caller.
 
+The client repeats the entry read after the [Parser edit](#read-the-compilers-parser)
+and its repair. Three private-member findings precede the failed
+requests in Revision, Files and Project. Project reaches Revision both
+directly and through Files. Both paths see the failure and the three
+original diagnostics appear once. The client then compares all three
+retained entry trees. The [reader inventory](../../compiler/Inventory.md)
+records source sizes, time, peak memory and the limits of these reads.
+
 After reading the other file clients, the [observer](Read.cod) checks
 all nine project routines and the body of `analyze`. The local
 `own region run:ParseRun` retains its binding and initializer. The
