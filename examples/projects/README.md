@@ -1024,15 +1024,20 @@ The [reader](Read.cod) checks three findings in order at (1, 28),
 at the brace. A list without a bar has no second term. Both missing
 initializers and the return of 42 survive. Supplying the term removes
 the first finding. Only the fully repaired revision succeeds. The
-observer reads all three trees after the last read.
+observer also reads a fourth revision with both terms missing. In
+`from | {return x}` it finds [23, 23) before the bar and [25, 25) at
+the brace, followed by the same two initializer findings. All four
+trees remain live through the final read.
 
-Insertion after a bar leaves the next clause, owner, binder list or
+A missing first term leaves a written bar for the list. Either
+term can leave the next clause, owner, binder list or
 body opener for its reader. A native head or a method requirement can
 end at a semicolon. An ownerless function parameter can end at a comma
 or closing parenthesis. A stored function still needs its owner.
 A complete reading with a term named `from` or `in` takes precedence.
-A missing first term or damage without a recognized boundary can
-still stop the declaration read.
+Damage without a recognized boundary can still stop the declaration
+read. This covers the written clauses in CoD v0.8.5
+[Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
 
 ## Two operators return one mapped receiver
 

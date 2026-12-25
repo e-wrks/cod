@@ -145,12 +145,13 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
 
 func contract_set(out:StringBuilder in D, text:const String in S, exits:const ContractSet in N, first:UInt64, past:UInt64)
     -> UInt64 ∀[owner D, const owner S, const owner N] {
-    assert exits.keyword.past < exits.first.first
+    assert exits.keyword.past <= exits.first.first
     assert first <= exits.keyword.first && exits.first.past <= past
     out.append(" ")
     out.append(utf8_slice(text, exits.keyword.first, exits.keyword.past))
     out.append(" ")
-    out.append(utf8_slice(text, exits.first.first, exits.first.past))
+    if (exits.first.first == exits.first.past) { out.append("?") }
+    else { out.append(utf8_slice(text, exits.first.first, exits.first.past)) }
     case exits.bar of {
         null -> { case exits.second of { null -> {}; _ -> { assert false } } };
         ref bar:const ByteSpan in N -> {

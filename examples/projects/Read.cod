@@ -267,7 +267,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\nowner_tail\nmissing_term\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\nowner_tail\nmissing_term\ncontract_term\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nmissing_node\nmissing_expression\nvalue_argument\nbranches\ncondition_head\nconditional\nclaim_clause\ncall_clause\nreject_span\ncall_argument\nreport_gaps\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
@@ -276,7 +276,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 140, 0, 1, text)
+    compiler_routines(doc, 141, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -539,20 +539,21 @@ export proc missing_operands() -> void {
         "init -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
 }
 
-func check_gap(doc:const Document in N) -> void ∀[const owner N] {
+func check_gap(doc:const Document in N, both:bool, second:UInt64) -> void ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert rev.complete && rev.errors == 3
+            assert rev.complete && rev.errors == (if (both) { 4:UInt64 } else { 3:UInt64 })
             case rev.syntax.first of {
                 null -> { assert false };
                 ref routine:const Routine in N -> {
                     case routine.incoming of {
                         null -> { assert false };
                         ref clause:const ContractSet in N -> {
+                            if (both) { assert clause.first.first == 23 && clause.first.past == 23 }
                             case clause.second of {
                                 null -> { assert false };
-                                ref gap:const ByteSpan in N -> { assert gap.first == 27 && gap.past == 27 }
+                                ref gap:const ByteSpan in N -> { assert gap.first == second && gap.past == second }
                             }
                         }
                     }
@@ -580,6 +581,7 @@ proc parameter_types(later:const String in S) -> void ∀[const owner S] {
 }
 
 export proc missing_signature_parts() -> void {
+    own region both:SyntaxTree <- new_tree(64)
     own region broken:SyntaxTree <- new_tree(32)
     own region partial:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -592,12 +594,20 @@ export proc missing_signature_parts() -> void {
     all.append("Main.cod:1:28: error\n  proc first() -> A from X | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
     all.append(two)
     const ref three = make String(all)
+    const ref holes = make StringBuilder()
+    holes.append("Main.cod:1:24: error\n  proc first() -> A from | {return x}\n  unexpected \"|\"\n  expected label \"identifier\"\n")
+    holes.append("Main.cod:1:26: error\n  proc first() -> A from | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
+    holes.append(two)
+    const ref four = make String(holes)
     try {
+        observe("terms-both", "Main.cod", "installed", false, four, both.root)
         observe("terms", "Main.cod", "installed", false, three, broken.root)
         observe("terms-partial", "Main.cod", "installed", false, two, partial.root)
         observe("terms-fixed", "Main.cod", "installed", true, "", fixed.root)
     } catch (failure:const IOException) { assert false }
-    check_gap(broken.root)
+    check_gap(both.root, true, 25)
+    check_gap(broken.root, false, 27)
+    compiler_routines(both.root, 2, 0, 2, "first -> A from ?|?\n{\nreturn x\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
     compiler_routines(broken.root, 2, 0, 2, "first -> A from X|?\n{\nreturn x\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
     compiler_routines(partial.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
