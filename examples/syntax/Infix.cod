@@ -62,14 +62,20 @@ proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:UInt64,
 }
 
 export proc grouped_at(text:const String in T) -> UInt64 ∀[const owner T] {
-    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
+    const ref unit = make Unit {
+        doclet = null; defaults = null; types = null
+        first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null
+    }
     read(unit, text, 0, 0, 0)
     return root(unit)
 }
 
 export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     -> void ∀[const owner T] {
-    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
+    const ref unit = make Unit {
+        doclet = null; defaults = null; types = null
+        first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null
+    }
     read(unit, text, 1, first, past)
 }
 
@@ -156,7 +162,10 @@ export proc mixed(rank:const String in R, input:const String in I, expected:cons
     code.append(rank)
     code.append(" (⊗) func (⊗)(a:T,b:T)->T { return a }")
     const ref text = make String(code)
-    const ref unit = make Unit { first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null }
+    const ref unit = make Unit {
+        doclet = null; defaults = null; types = null
+        first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null
+    }
     read(unit, text, 0, 0, 0)
     const ref out = make StringBuilder()
     show_first(out, text, unit)

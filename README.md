@@ -21,7 +21,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -88,7 +88,8 @@ two successful binds, a retry, a committed failure and a miss. The
 the surviving return operand before and after two repairs, `62` for a grouped name
 and `58 64` for the roots of two [infix trees](examples/syntax/README.md#group-after-reading-the-declarations).
 The [supplied project](examples/worlds/README.md) prints `14 10` for the same
-expression under two selected fixities. Run
+expression under two selected fixities. The [declaration client](examples/declarations/README.md)
+prints `437 426 437` for the source sizes before, during and after a missing field type. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

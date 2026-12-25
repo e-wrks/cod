@@ -8,7 +8,7 @@ using "pcl/Characters.cod" { initial, following, symbol }
 using "pcl/RuneInput.cod" rune_end
 
 export enum TokenKind:UInt8 {
-    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Quoted, Unclosed, Malformed, Unexpected,
+    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Quoted, TripleQuoted, Unclosed, Malformed, Unexpected,
 }
 
 export data Lexeme { kind:TokenKind, first:UInt64, past:UInt64 }
@@ -49,19 +49,29 @@ func skip(source:const SourceBytes in I, first:UInt64, limit:UInt64) -> val Byte
     return make ByteSpan { first <- at; past <- at }
 }
 
-# Read the quoted module operand without interpreting # or operators.
+func quote_pair(source:const SourceBytes in I, at:UInt64, limit:UInt64)
+    -> bool ∀[const owner I] {
+    return 2 <= limit - at && source[at] == 34 && source[at + 1] == 34
+}
+
+# Read a quoted token without interpreting # or operators.
 # A backslash and its following scalar remain part of the original span.
 func quoted(source:const SourceBytes in I, limit:UInt64, token:Lexeme in L)
     -> void ∀[const owner I, const owner L] {
     token.kind <- Unclosed:TokenKind
+    val triple <- quote_pair(source, token.past, limit)
+    if (triple) { token.past <- token.past + 2 }
     val escaped <- false
     while (token.past < limit) {
         case read_rune(source, token.past, limit) of {
             Decoded { val value <-, val past <-, } -> {
-                if (same(value, "\n":Rune) || same(value, "\r":Rune)) { return }
+                if (!triple && (same(value, "\n":Rune) || same(value, "\r":Rune))) { return }
                 token.past <- past
-                if (!escaped && same(value, "\"":Rune)) {
-                    if (token.kind != (Malformed:TokenKind)) { token.kind <- Quoted:TokenKind }
+                if (!escaped && same(value, "\"":Rune) && (!triple || quote_pair(source, past, limit))) {
+                    if (triple) { token.past <- past + 2 }
+                    if (token.kind != (Malformed:TokenKind)) {
+                        token.kind <- if (triple) { TripleQuoted:TokenKind } else { Quoted:TokenKind }
+                    }
                     return
                 }
                 escaped <- !escaped && same(value, "\\":Rune)

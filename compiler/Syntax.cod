@@ -46,7 +46,24 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
+export enum TypeForm:UInt8 { Brand, Synonym, Product, Enumeration }
+
+# Enum members have no field type. A missing field type has an empty
+# insertion span where a type name was required.
+export data Member {
+    name:ByteSpan, ptr field_type:const ByteSpan, ptr next:Member,
+}
+
+export data TypeDeclaration {
+    form:TypeForm, published:bool, first:UInt64, past:UInt64,
+    name:ByteSpan, ptr base:const ByteSpan,
+    ptr members:Member, ptr last_member:Member, ptr next:TypeDeclaration,
+}
+
+export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
+
 export data Unit {
+    ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,
     ptr selections:Request, ptr last_selection:Request,
     ptr first:Routine, ptr last:Routine,
     ptr fixities:InfixDeclaration, ptr last_fixity:InfixDeclaration,

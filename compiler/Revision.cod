@@ -28,6 +28,7 @@ export func parsed_cleanly(revision:const Revision in N) -> bool ∀[const owner
 
 func new_unit(dest:Document in N) -> ref Unit in N ∀[owner N] {
     const ref unit = make Unit in N {
+        doclet = null; defaults = null; types = null
         first = null; last = null; fixities = null; last_fixity = null
         selections = null; last_selection = null
     }
