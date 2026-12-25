@@ -5,7 +5,7 @@ using "cod/operators" { (+), (*), (==) }
 using "pcl" SourceBytes
 using "compiler/Formation.cod" Sources
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, Request, Routine, Statement, Expression, ExpressionKind, Operation }
+using "compiler/Syntax.cod" { Unit, Request, Routine, Block, Statement, Expression, ExpressionKind, Operation }
 using "./Read.cod" { load, supply, catalog, rejected, recover_group }
 
 func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
@@ -38,7 +38,7 @@ func score(unit:const Unit in N, bytes:const SourceBytes in N) -> UInt64 ∀[con
     case unit.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            case routine.body of {
+            case routine.block.body of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> { return value(stmt.value, bytes) }
             }

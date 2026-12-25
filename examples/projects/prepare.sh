@@ -27,11 +27,11 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod; do
+for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
 done
 
-# Keep source_position unchanged, then put its consumer in the same world.
-sed '/^export func locate_source_position/,$d' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Position.cod"
-cat examples/projects/Receive.cod >> "$work/types/pcl/Position.cod"
+# The consumer and edit use separate files. Keep the original intact.
+cat bundled/pcl/SourceStorage.cod examples/projects/Receive.cod > "$work/types/pcl/Position.cod"
+sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Damaged.cod"

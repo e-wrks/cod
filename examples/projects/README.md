@@ -81,12 +81,11 @@ receives only operator spellings, ranks and associativities.
 
 ## Keep each result list in source order
 
-[Preparation](prepare.sh) places the unchanged prefix of
-[SourceStorage.cod](../../bundled/pcl/SourceStorage.cod) through the
-`SourcePosition` declaration and [a caller](Receive.cod) in the same
-temporary file. This exercises the actual `source_position` definition
-with its selected operators. The remainder of the child still needs
-owner-qualified formals, transfers and control flow.
+[Preparation](prepare.sh) copies the complete
+[SourceStorage.cod](../../bundled/pcl/SourceStorage.cod) to its logical
+path. A second file appends [a caller](Receive.cod) to the same source.
+Both exercise the actual `source_position` definition with its selected
+operators.
 
 The [observer](Results.cod) reads the three lists independently after
 the session ends. The producer declares `line`, then `byte_column`.
@@ -103,6 +102,28 @@ and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/
 This step covers simple named field types, named return items and fresh
 `val` receipts. Other modes, forwarding checks and result delivery remain
 outside the syntax observation.
+
+## Keep a transfer after a missing source
+
+The observer walks `locate_source_position` in the original file and a
+third copy with `result.line <- ;`. It checks the written owner binders,
+the `const` targets of `source` and `lines`, and the writable target of
+`result` under `const owner R`. The loop and both branches retain their
+ordinary single braces. Each transfer has a destination, a marker and
+a source. The marker takes no part in infix grouping.
+
+In both files `result.line` occupies bytes [1317,1328) and `<-` occupies
+[1329,1331). The original source `line` spans [1332,1336). The edit leaves
+a missing source at [1332,1332) and a diagnostic on the semicolon at
+line 38, byte column 20. The next transfer starts at 1338 and still writes
+`byte_column` to `result.byte_column`. The project fails with that one
+finding. All three trees remain readable after their sessions end.
+
+See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses)
+and [loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope).
+This covers simple named parameter types, owner binders, assertions,
+braced `while` and `if` bodies and ordinary `<-` transfers. It does not
+check access or establish that an expression is writable.
 
 ## Limits
 

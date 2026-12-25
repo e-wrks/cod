@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, Routine, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, Routine, Block, Transfer, Parameter, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
@@ -85,30 +85,139 @@ func receivers(out:StringBuilder in D, text:const String in S, list:const Receip
     out.append(" ")
 }
 
-func statements(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+func signature(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    ptr cursor:const Statement in N = routine.body
+    out.append(utf8_slice(text, routine.name.first, routine.name.past))
+    ptr input:const Parameter in N = routine.parameters
+    val more <- true
+    while (more) {
+        case input of {
+            null -> { more <- false };
+            ref item:const Parameter in N -> {
+                out.append(" ")
+                out.append(utf8_slice(text, item.name.first, item.name.past))
+                out.append(":")
+                case item.readonly of {
+                    null -> {};
+                    ref qualifier:const ByteSpan in N -> {
+                        out.append(utf8_slice(text, qualifier.first, qualifier.past))
+                        out.append(" ")
+                    }
+                }
+                out.append(utf8_slice(text, item.type_name.first, item.type_name.past))
+                case item.owner_name of {
+                    null -> {};
+                    ref role:const ByteSpan in N -> {
+                        out.append(" in ")
+                        out.append(utf8_slice(text, role.first, role.past))
+                    }
+                }
+                input = item.next
+            }
+        }
+    }
+    out.append(" -> ")
+    out.append(utf8_slice(text, routine.result.first, routine.result.past))
+    ptr owner_role:const OwnerBinder in N = routine.owners
+    more <- true
+    while (more) {
+        case owner_role of {
+            null -> { more <- false };
+            ref role:const OwnerBinder in N -> {
+                out.append(" ")
+                if (role.readonly) { out.append("const ") }
+                out.append("owner ")
+                out.append(utf8_slice(text, role.name.first, role.name.past))
+                owner_role = role.next
+            }
+        }
+    }
+    out.append("\n")
+}
+
+func inspect(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    if (item.kind == (Return:StatementKind)) {
+        returns(out, text, item.value)
+        return
+    }
+    if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
+    if (item.kind == (Branch:StatementKind)) { out.append("if ") }
+    if (item.kind == (Loop:StatementKind)) { out.append("while ") }
+    case item.binding of {
+        null -> {};
+        ref variable:const ByteSpan in N -> {
+            assert item.kind == (ValueBinding:StatementKind)
+            out.append("val ")
+            out.append(utf8_slice(text, variable.first, variable.past))
+            out.append(" ")
+        }
+    }
+    case item.transfer of {
+        null -> {};
+        ref transfer:const Transfer in N -> {
+            assert item.kind == (ValueTransfer:StatementKind)
+            assert transfer.destination.first == item.first && transfer.destination.past <= transfer.marker.first
+            assert transfer.marker.past <= item.value.first
+            if (item.first == 1317) {
+                assert transfer.destination.past == 1328
+                assert transfer.marker.first == 1329 && transfer.marker.past == 1331
+                assert item.value.first == 1332
+                if (item.value.kind != (MissingSource:ExpressionKind)) { assert item.value.past == 1336 }
+            }
+            show(out, text, transfer.destination)
+            out.append(utf8_slice(text, transfer.marker.first, transfer.marker.past))
+        }
+    }
+    case item.receipt of {
+        null -> {};
+        ref list:const Receipt in N -> {
+            assert item.kind == (Reception:StatementKind) && item.value.kind == (Call:ExpressionKind)
+            receivers(out, text, list)
+        }
+    }
+    if (item.value.kind == (MissingSource:ExpressionKind)) {
+        assert item.value.first == 1332 && item.value.past == 1332 && item.past == 1333
+        case item.next of {
+            null -> { assert false };
+            ref following:const Statement in N -> { assert following.first == 1338 }
+        }
+        out.append("?")
+    } else {
+        show(out, text, item.value)
+    }
+    out.append("\n")
+    case item.group of {
+        null -> {};
+        ref body:const Block in N -> { statements(out, text, body) }
+    }
+    case item.alternative of {
+        null -> {};
+        ref body:const Block in N -> {
+            out.append("else\n")
+            statements(out, text, body)
+        }
+    }
+}
+
+func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    out.append(utf8_slice(text, block.first, block.first + 1))
+    out.append("\n")
+    ptr cursor:const Statement in N = block.body
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref item:const Statement in N -> {
-                case item.receipt of {
-                    null -> {
-                        assert item.kind == (Return:StatementKind)
-                        returns(out, text, item.value)
-                    };
-                    ref list:const Receipt in N -> {
-                        assert item.kind == (Reception:StatementKind) && item.value.kind == (Call:ExpressionKind)
-                        receivers(out, text, list)
-                        show(out, text, item.value)
-                        out.append("\n")
-                    }
-                }
+                assert block.first <= item.first && item.past <= block.past
+                inspect(out, text, item)
                 cursor = item.next
             }
         }
     }
+    out.append(utf8_slice(text, block.past - 1, block.past))
+    out.append("\n")
 }
 
 func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner D, const owner N] {
@@ -122,8 +231,11 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
         case cursor of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
-                fields(out, text, routine)
-                statements(out, text, routine)
+                case routine.fields of {
+                    null -> { signature(out, text, routine) };
+                    _ -> { fields(out, text, routine) }
+                }
+                statements(out, text, routine.block)
                 cursor = routine.next
             }
         }

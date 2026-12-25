@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Receipt, Receiver, ResultField, Expression, ExpressionKind, Argument, InfixDeclaration, Selection, Request }
+using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, Transfer, Expression, ExpressionKind, Argument, InfixDeclaration, Selection, Request }
 using "./Syntax.cod" { DefaultGroup, TypeDeclaration, TypeForm, Member, FieldMode }
 using "./Vocabulary.cod" vocabulary
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
@@ -136,24 +136,55 @@ data Draft {
     ptr latest:Chain,
     ptr parameters:Parameter, ptr tail:Parameter,
     ptr fields:ResultField, ptr last_field:ResultField,
-    ptr last:Statement,
+    ptr owners:OwnerBinder, ptr last_owner:OwnerBinder,
 }
 
 proc parameter(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
+    ptr readonly:const ByteSpan in N = null
+    if (spells(source, token, "const")) {
+        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
+        readonly = qualifier
+        advance(source, run, token)
+    }
     val type_name <- name(source, run, issue, token)
     const ref current = make Parameter in N {
         name <- make ByteSpan { first <- label.first; past <- label.past }
         type_name <- make ByteSpan { first <- type_name.first; past <- type_name.past }
-        next = null
+        readonly = readonly; owner_name = null; next = null
+    }
+    if (spells(source, token, "in")) {
+        advance(source, run, token)
+        val role <- name(source, run, issue, token)
+        const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
+        current.owner_name = owner_name
     }
     case draft.tail of {
         null -> { draft.parameters = current };
         ref previous:Parameter in N -> { previous.next = current }
     }
     draft.tail = current
+}
+
+proc owner_binder(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    val readonly <- spells(source, token, "const")
+    if (readonly) { advance(source, run, token) }
+    expect("owner", source, run, issue, token)
+    val label <- name(source, run, issue, token)
+    const ref current = make OwnerBinder in N {
+        first <- first; past <- label.past; readonly <- readonly
+        name <- make ByteSpan { first <- label.first; past <- label.past }
+        next = null
+    }
+    case draft.last_owner of {
+        null -> { draft.owners = current };
+        ref previous:OwnerBinder in N -> { previous.next = current }
+    }
+    draft.last_owner = current
 }
 
 # Lists end at the closing delimiter. Each element consumes its
@@ -229,7 +260,7 @@ proc postfix_argument(args:Arguments in N, draft:Draft in N, source:const Source
         }
         argument(args, item)
     } else {
-        const ref value = expression(draft, source, run, issue, token, false)
+        const ref value = expression(draft, source, run, issue, token)
         argument(args, value)
     }
 }
@@ -277,7 +308,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     val past <- token.past
     if (spells(source, token, "(")) {
         advance(source, run, token)
-        const ref inner = expression(draft, source, run, issue, token, false)
+        const ref inner = expression(draft, source, run, issue, token)
         past <- token.past
         expect(")", source, run, issue, token)
         const ref group = make Expression in N {
@@ -330,23 +361,13 @@ proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes i
 
 func continues(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (token.kind == (Symbolic:TokenKind)) return !spells(source, token, "->")
+    if (token.kind == (Symbolic:TokenKind)) return !spells(source, token, "->") && !spells(source, token, "<-")
     return spells(source, token, "(") || spells(source, token, "[")
 }
 
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, initializer:bool)
+    issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (initializer && spells(source, token, ";")) {
-        val first <- token.first
-        # The statement consumes the terminator after insertion.
-        issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
-        run.register_diagnostic(issue)
-        const ref missing = make Expression in N {
-            kind <- MissingInitializer:ExpressionKind; first <- first; past <- first; label = null; child = null; arguments = null; operation = null
-        }
-        return missing
-    }
     val first <- token.first
     ptr initial:const Expression in N = null
     if (prefix(source, token) == (Ungrouped:ExpressionKind)) {
@@ -379,7 +400,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
 proc delivery(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref value = expression(draft, source, run, issue, token, false)
+    const ref value = expression(draft, source, run, issue, token)
     expect("->", source, run, issue, token)
     val label <- name(source, run, issue, token)
     const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
@@ -390,8 +411,26 @@ proc delivery(args:Arguments in N, draft:Draft in N, source:const SourceBytes in
 proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if ((kind == (ValueBinding:StatementKind) || kind == (ValueTransfer:StatementKind)) &&
+        spells(source, token, ";")) {
+        # The statement consumes the terminator after insertion.
+        val first <- token.first
+        val form <- MissingInitializer:ExpressionKind
+        if (kind == (ValueTransfer:StatementKind)) {
+            form <- MissingSource:ExpressionKind
+            issue.expected_failure(source, first, 1, Label:Expectation, "transfer source")
+        } else {
+            issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
+        }
+        run.register_diagnostic(issue)
+        const ref missing = make Expression in N {
+            kind <- form; first <- first; past <- first
+            label = null; child = null; arguments = null; operation = null
+        }
+        return missing
+    }
     if (kind != (Return:StatementKind) || !spells(source, token, "{")) {
-        return expression(draft, source, run, issue, token, kind == (ValueBinding:StatementKind))
+        return expression(draft, source, run, issue, token)
     }
     val first <- token.first
     advance(source, run, token)
@@ -453,45 +492,108 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
     return list
 }
 
-proc statement(routine:Routine in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref block = make Block in N { first <- token.first; past <- token.past; body = null; last = null }
+    expect("{", source, run, issue, token)
+    while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
+        statement(block, draft, source, run, issue, token)
+    }
+    block.past <- token.past
+    expect("}", source, run, issue, token)
+    return block
+}
+
+proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
-    val kind <- Return:StatementKind
+    advance(source, run, token)
+    expect("(", source, run, issue, token)
+    const ref condition = expression(draft, source, run, issue, token)
+    expect(")", source, run, issue, token)
+    const ref body = group(draft, source, run, issue, token)
+    const ref current = make Statement in N {
+        kind <- kind; first <- first; past <- body.past; value = condition
+        group = body; alternative = null; transfer = null
+        binding = null; receipt = null; next = null
+    }
+    if (kind == (Branch:StatementKind) && spells(source, token, "else")) {
+        advance(source, run, token)
+        const ref other = group(draft, source, run, issue, token)
+        current.alternative = other
+        current.past <- other.past
+    }
+    return current
+}
+
+func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
+    -> StatementKind ∀[const owner I, const owner L] {
+    if (spells(source, token, "val")) return ValueBinding:StatementKind
+    if (spells(source, token, "return")) return Return:StatementKind
+    if (spells(source, token, "{")) return Reception:StatementKind
+    if (spells(source, token, "assert")) return Assertion:StatementKind
+    if (spells(source, token, "if")) return Branch:StatementKind
+    if (spells(source, token, "while")) return Loop:StatementKind
+    return ValueTransfer:StatementKind
+}
+
+proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
+    val kind <- statement_kind(source, token)
+    if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind)) {
+        return control(kind, draft, source, run, issue, token)
+    }
+    val first <- token.first
     ptr binding:const ByteSpan in N = null
     ptr receivers:const Receipt in N = null
-    if (spells(source, token, "val")) {
-        kind <- ValueBinding:StatementKind
+    ptr transfer:const Transfer in N = null
+    if (kind == (ValueBinding:StatementKind)) {
         advance(source, run, token)
         val label <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
         binding = span
         expect("<-", source, run, issue, token)
-    } else {
-        if (spells(source, token, "{")) {
-            kind <- Reception:StatementKind
-            const ref list = receipt(source, run, issue, token) where [N -> N]
-            receivers = list
-        } else {
-            expect("return", source, run, issue, token)
-        }
     }
-
-    const ref expr = payload(kind, draft, source, run, issue, token)
-    val past <- expr.past
-    if (spells(source, token, ";")) {
-        past <- token.past
+    if (kind == (Reception:StatementKind)) {
+        const ref list = receipt(source, run, issue, token) where [N -> N]
+        receivers = list
+    }
+    if (kind == (Return:StatementKind) || kind == (Assertion:StatementKind)) {
         advance(source, run, token)
     }
-    const ref current = make Statement in N {
-        kind <- kind; first <- first; past <- past; binding = binding; value = expr
-        receipt = receivers; next = null
+    if (kind == (ValueTransfer:StatementKind)) {
+        const ref dest = expression(draft, source, run, issue, token)
+        const ref target = make Transfer in N {
+            destination = dest
+            marker <- make ByteSpan { first <- token.first; past <- token.past }
+        }
+        expect("<-", source, run, issue, token)
+        transfer = target
     }
-    case draft.last of {
-        null -> { routine.body = current };
+    const ref expr = payload(kind, draft, source, run, issue, token)
+    const ref current = make Statement in N {
+        kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
+        receipt = receivers; transfer = transfer; group = null; alternative = null; next = null
+    }
+    return current
+}
+
+proc statement(block:Block in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref current = read_statement(draft, source, run, issue, token)
+    if (spells(source, token, ";")) {
+        current.past <- token.past
+        advance(source, run, token)
+    }
+    case block.last of {
+        null -> { block.body = current };
         ref previous:Statement in N -> { previous.next = current }
     }
-    draft.last = current
+    block.last = current
 }
 
 # Match the entire spelling. Fixed grammatical markers have no user
@@ -855,26 +957,36 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val operator_name <- spells(source, token, "(")
     val label <- family_name(source, run, issue, token)
     expect("(", source, run, issue, token)
-    const ref draft = make Draft in N { latest = pending.latest; parameters = null; tail = null; fields = null; last_field = null; last = null }
+    const ref draft = make Draft in N {
+        latest = pending.latest; parameters = null; tail = null
+        fields = null; last_field = null; owners = null; last_owner = null
+    }
     comma_list(")", source, run, issue, token) {{
         parameter(draft, source, run, issue, token)
     }}
     expect(")", source, run, issue, token)
     expect("->", source, run, issue, token)
     val result <- result_type(draft, source, run, issue, token)
-    expect("{", source, run, issue, token)
+    if (spells(source, token, "∀") || spells(source, token, "forall")) {
+        advance(source, run, token)
+        expect("[", source, run, issue, token)
+        owner_binder(draft, source, run, issue, token)
+        while (spells(source, token, ",")) {
+            advance(source, run, token)
+            owner_binder(draft, source, run, issue, token)
+        }
+        expect("]", source, run, issue, token)
+    }
+    # Seal the draft after the closing brace. A bad lookahead belongs to the next declaration.
+    const ref body = group(draft, source, run, issue, token)
     const ref routine = make Routine in N {
         published <- published; operator_name <- operator_name
-        procedure <- procedure; first <- first; past <- token.first
+        procedure <- procedure; first <- first; past <- body.past
         name <- make ByteSpan { first <- label.first; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
-        parameters = draft.parameters; fields = draft.fields; body = null; next = null
+        parameters = draft.parameters; fields = draft.fields; owners = draft.owners
+        block = body; next = null
     }
-    while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
-        statement(routine, draft, source, run, issue, token)
-    }
-    require("}", source, run, issue, token)
-    routine.past <- token.past
     case unit.last of {
         null -> { unit.first = routine };
         ref prior:Routine in N -> { prior.next = routine }
@@ -882,8 +994,6 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     unit.last = routine
     pending.latest = draft.latest
     run.state.published <- run.state.published + 1
-    # A lexical error after the closing brace belongs to the next item.
-    advance(source, run, token)
 }
 
 proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
