@@ -350,7 +350,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         s!"if (!element({args}, \"{location site}\")) {failed pending}\n"
       | .embedded i base delta =>
         s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {displacement base delta};\n"
-      | .pointer i src => s!"Ref v{i} = {pointer src};\n"
+      | .pointer i src => s!"Ref v{i} = {pointer src};\n(void)v{i};\n"
       | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
       | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
       | .readEdge i base delta =>
