@@ -1,2 +1,2 @@
-using "./Locate.cod" locate
+using "./Locate.cod" type as locate
 using "pcl/OtherStorage.cod" locate_source_position as locate

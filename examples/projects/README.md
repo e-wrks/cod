@@ -138,8 +138,12 @@ check access or establish that an expression is writable.
 dependency. The observer marks each retained export name with brackets
 and compares all four in written order. Formation resolves the marks
 against local heads, selections and completed synonyms.
-[Locate.cod](types/Locate.cod) publishes `locate` before selecting the
-family under that name.
+[Locate.cod](types/Locate.cod) publishes `type` before selecting the
+family under that name. The following `using` and quoted path begin the
+selection. A consumer renames that contextual name to `locate`.
+The spelling `export data default {}` has two possible readings and
+currently gives a located limitation. Write `export data; default {}`
+for separate items or `data default {} export default` for the product.
 
 [Direct.cod](types/Direct.cod) and [Indirect.cod](types/Indirect.cod)
 select `locate_source_position` directly and through both re-exports in

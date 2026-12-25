@@ -1,2 +1,2 @@
-export locate
-using "pcl/IndexedSource.cod" locate_source_position as locate
+export type
+using "pcl/IndexedSource.cod" locate_source_position as type

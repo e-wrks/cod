@@ -1,2 +1,2 @@
-using "./Locate.cod" locate
+using "./Locate.cod" type as locate
 type Position = locate

@@ -945,6 +945,41 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
     run.outcome <- EmptyFailure:ParseOutcome
 }
 
+# Look only past a possible declaration prefix. A name like "using"
+# can also name the new routine in "export func using(x:T) ...".
+# Consult the opening token before treating it as the next declaration.
+proc standalone(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    if (!identifier(source, token)) return false
+    val selection <- spells(source, token, "using") || spells(source, token, "import")
+    val routine <- spells(source, token, "func") || spells(source, token, "proc")
+    if (!selection && !routine && !type_start(source, token)) return true
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (next.kind == (End:TokenKind) || spells(source, next, ";")) return true
+    if (!declaration_start(source, next)) return false
+    if (selection) return true
+    val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
+    val defaults <- spells(source, next, "default")
+    scan(source, next.past, source.size, next)
+    if (routine) {
+        if (!spells(source, next, "(")) return true
+        if (!another_routine) return false
+        # A symbolic family inside parentheses cannot name a parameter.
+        scan(source, next.past, source.size, next)
+        return next.kind == (Symbolic:TokenKind)
+    }
+    if (spells(source, token, "data")) {
+        if (defaults && spells(source, next, "{")) {
+            fail_at(run, issue, token.first, "ambiguous export data default group is not yet supported")
+        }
+        return !spells(source, next, "{")
+    }
+    if (spells(source, token, "array")) return !spells(source, next, "[")
+    if (spells(source, token, "enum")) return !spells(source, next, ":")
+    return !spells(source, next, "=") && !spells(source, next, "=:")
+}
+
 proc export_name(unit:Unit in N, pending:Pending in N, first:UInt64, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -972,7 +1007,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val first <- token.first
     val published <- spells(source, token, "export")
-    if (published) { advance(source, run, token) }
+    if (published) {
+        advance(source, run, token)
+        if (standalone(source, run, issue, token)) {
+            export_name(unit, pending, first, source, run, issue, token)
+            return
+        }
+    }
     if (spells(source, token, "using") || spells(source, token, "import")) {
         with_recovery(
             () => {{ item() {{ selection(pending, source, run, issue, token, published) }} }},
@@ -990,10 +1031,6 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val procedure <- spells(source, token, "proc")
     if (!procedure && !spells(source, token, "func")) {
-        if (published && identifier(source, token)) {
-            export_name(unit, pending, first, source, run, issue, token)
-            return
-        }
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
     }
     advance(source, run, token)
