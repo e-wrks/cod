@@ -28,20 +28,35 @@ def Element.width : Element → Nat
   | .byte | .enumeration _ => 1
   | .word | .brand _ => 8
 
-inductive FieldKind where
-  | bits (kind : Element)
-  | edge (target : Link) (nullable : Bool)
-  deriving Inhabited
+mutual
+  inductive FieldKind where
+    | bits (kind : Element)
+    | edge (target : Link) (nullable : Bool)
+    | embedded (shape : RecordShape)
+    deriving Inhabited
+
+  structure Field where
+    name : String
+    kind : FieldKind
+    offset : Nat
+    deriving Inhabited
+
+  structure RecordShape where
+    link : Link
+    fields : List Field
+    size : Nat
+    alignment : Nat
+    deriving Inhabited
+end
 
 def FieldKind.width : FieldKind → Nat
   | .bits k => k.width
   | .edge .. => 4  -- the seed currently admits only 32-bit lexical backing
+  | .embedded shape => shape.size
 
-structure Field where
-  name : String
-  kind : FieldKind
-  offset : Nat
-  deriving Inhabited
+def FieldKind.alignment : FieldKind → Nat
+  | .embedded shape => shape.alignment
+  | kind => kind.width
 
 def Operator.result : Operator → ValueType
   | .lt | .le | .ge | .eq => .boolean
@@ -64,17 +79,19 @@ inductive Layout where
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (element : Element)
-  | record (id : Link) (fields : List Field) (size : Nat)
+  | record (shape : RecordShape)
   deriving Inhabited
 
 def Layout.target? : Layout → Option Link
-  | .record id .. | .array id .. => some id
+  | .record shape => some shape.link
+  | .array id .. => some id
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
   | .text, .text | .bytes, .bytes => true
-  | .array a _, .array b _ | .record a .., .record b ..
+  | .record a, .record b => a.link == b.link
+  | .array a _, .array b _
   | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
   | _, _ => false
 
@@ -89,6 +106,7 @@ inductive Single where
   | borrow (layout : Layout) (owner : String)
 
 structure Signature where
+  kind : CallableKind
   link : Link
   params : List Formal
   fields : List String
@@ -187,6 +205,7 @@ inductive Step where
   | record (id : Nat) (site : Site) (backing : Backing) (size : Nat)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
+  | embedded (id : Nat) (base : Loan) (offset : Nat)
   | readEdge (id : Nat) (base : Loan) (offset : Nat)
   | writeEdge (base : Loan) (offset : Nat) (source : Option StoredRef)
   | present (id : Nat) (ref : StoredRef)

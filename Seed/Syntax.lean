@@ -20,7 +20,7 @@ inductive Expr where
   | text (literal : Token) (contents : String)
   | logical (op : Token) (left right : Expr)
   | bytes (site : Token) (items : List Token)
-  | field (base name : Token)
+  | field (base : Expr) (name : Token)
   | index (base : Token) (coordinate : Expr)
   | binary (op : Token) (family : Operator) (left right : Expr)
   deriving Inhabited
@@ -47,12 +47,13 @@ inductive FieldMode where
 
 inductive Command where
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
+  | invokeMethod (receiver method : Token) (args : List Expr)
   | invoke (callee : Token) (args : List Expr)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeArray (name ty : Token) (size fill : Expr)
   | receiveRef (name base method : Token) (args : List Expr)
-  | rebind (base field : Token) (source : Expr)
+  | rebind (base : Expr) (field : Token) (source : Expr)
   | makeRecord (name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | deliver (site : Token) (value : Expr)
@@ -65,12 +66,13 @@ inductive Command where
   deriving Inhabited
 
 inductive ParamType where
-  | number | rune | predicate
+  | number | byte | rune | predicate
   | wordSlot (owner : Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool)
 
 structure Function where
+  kind : CallableKind
   name : Token
   params : List (Token × ParamType)
   receiver : Option Token

@@ -144,6 +144,8 @@ private partial def steps (ops : Array Step) : String := Id.run do
         let args := s!"{operand base.operand}, {scalar idx}, {kind.width}, &v{i}"
         s!"uint32_t v{i};\n" ++
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
+      | .embedded i base delta =>
+        s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {delta};\n"
       | .readEdge i base delta =>
         s!"Ref v{i} = read_edge({operand base.operand}, {delta});\n"
       | .writeEdge base delta source =>

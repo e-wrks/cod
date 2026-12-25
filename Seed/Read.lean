@@ -194,9 +194,8 @@ private def initializerFields (read : Parser α) : Parser (List (Token × α)) :
   while !(← accept "}") do
     let label ← name
     fields := (label, ← read) :: fields
-    unless (← accept ";") || (← accept ",") do
-      expect "}"
-      break
+    -- A labelled initializer can start as soon as the previous expression ends.
+    unless ← accept ";" do discard (accept ",")
   return fields.reverse
 
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser Expr := do
@@ -243,12 +242,13 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         let index ← expression ops 0
         expect "]"
         pure (Expr.index t index)
-      else if ← accept "." then
-        pure (Expr.field t (← name))
       else
         pure (Expr.atom t)
   repeat
     let t ← peek
+    if ← accept "." then
+      lhs := .field lhs (← name)
+      continue
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
@@ -299,6 +299,7 @@ private def parameter : Parser (Token × ParamType) := do
   expect ":"
   if !byRef then
     if ← accept "UInt64" then return (n, .number)
+    if ← accept "UInt8" then return (n, .byte)
     if ← accept "Rune" then return (n, .rune)
     if ← accept "func" then
       expect "("
@@ -428,6 +429,9 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
     return .store dest rhs
   if grouped then expect ")"
   if let .call n args := dest then return .invoke n args
+  if let .field (.atom receiver) method := dest then
+    if (← peek).text == "(" then
+      return .invokeMethod receiver method (← commaList "(" ")" (expression ops))
   if let .atom _ := dest then
     if (← peek).text == "<-:+" then
       let op ← pop
@@ -444,7 +448,7 @@ private partial def block (ops : Vocabulary) (inLoop : Bool) : Parser (List Comm
     discard (accept ";")
   return body.reverse
 
-private def function (ops : Vocabulary) : Parser Function := do
+private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function := do
   let receiver ← if ← accept "(" then do
       let readonly ← accept "const"
       let ty ← name
@@ -494,10 +498,11 @@ private def function (ops : Vocabulary) : Parser Function := do
   expect "}"
   if single.isSome && !(body.head? matches some (.deliver ..)) then
     throw (fn.error "seed needs a final value return")
-  return ⟨fn, params, receiver.map (·.1), owners, resultOwner, fields, single, body.reverse, results⟩
+  return ⟨kind, fn, params, receiver.map (·.1), owners, resultOwner, fields, single, body.reverse, results⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
-  if ← accept "func" then return .function (← function ops)
+  if ← accept "func" then return .function (← function ops .function)
+  if ← accept "proc" then return .function (← function ops .procedure)
   if ← accept "array" then
     let n ← name
     expect "["
