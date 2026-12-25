@@ -161,7 +161,7 @@ for build in first second; do
     run_case "$build-declarations" "$declarations"
     printf '%s\n' 0 0 1 2 2 2 > "$work/expected"
     run_file_case files "$work/input"
-    printf '%s\n' 437 2742 > "$work/expected"
+    printf '%s\n' 437 "$(wc -c < compiler/Syntax.cod | tr -d ' ')" > "$work/expected"
     run_file_case sources "$work"
     echo 10 > "$work/expected"
     run_file_case projects "$work"

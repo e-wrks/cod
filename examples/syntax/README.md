@@ -92,12 +92,12 @@ target receives the final span and operation. Readonly access through
 either the base or target still forbids writing. See [CoD v0.8.5 binding
 access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
 
-## Prefixes and calls in the same chain
+## Prefixes and postfixes in the same chain
 
 The [working mixed precedence rule after v0.8.5](https://github.com/e-wrks/cod-lang/blob/3c5a4297fdceceb765ae50684a57a9d7e7210b9a/spec/Source.md#user-defined-infix-fixity)
-gives the infix priority at equality. The reader saves each call with its
-arguments and closing byte. Grouping decides which expression is its
-callee. For each unary boundary the vocabulary counts all strictly lower
+gives the infix priority at equality. The reader saves each written postfix with
+its closing byte and any name and arguments. Grouping decides which
+expression is its head. For each unary boundary the vocabulary counts all strictly lower
 ranks, using the same order as the infix table. This works even when
 the exact boundary rank is absent.
 
@@ -105,6 +105,7 @@ the exact boundary rank is absent.
 | --- | --- | --- | --- |
 | `-a ⊗ b` | 1799 gives `(-a) ⊗ b` | 1800 gives `-(a ⊗ b)` | 1801 gives `-(a ⊗ b)` |
 | `a ⊗ b(1)` | 1899 gives `a ⊗ (b(1))` | 1900 gives `(a ⊗ b)(1)` | 1901 gives `(a ⊗ b)(1)` |
+| `a ⊗ lines[low].size:UInt64` | 1899 gives `a ⊗ (lines[low].size:UInt64)` | 1900 gives `(a ⊗ lines)[low].size:UInt64` | 1901 gives the same grouping as 1900 |
 
 In `a ⊗ -b(1)` at 1901 the call belongs to `b`. The prefix needs its operand
 before the earlier infix can reduce. The observer also checks explicit
@@ -112,6 +113,16 @@ parentheses, successive calls, argument order and the difference between
 `-1` and `- 1` under [numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
 Only an adjacent minus with a complete integer operand joins its span.
 These are syntax checks. Callable applicability remains a later decision.
+
+[The observer](Infix.cod) reads `lines[low]`, `source.size` and
+`0:UInt64` as used in [the line locator](../../bundled/pcl/SourceStorage.cod).
+It prints annotation arguments in angle brackets and explicit expression
+groups in square brackets in its comparisons. Thus `x:T[i]` gives `x:T<i>`,
+while `(x:T)[i]` gives `[x:T][i]`. The former has one type argument and
+the latter has a bracket operation on a group. [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals)
+specifies this distinction. A bracket operation retains its head and
+contents until [name resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#type-literals)
+can distinguish indexing, a static array literal and type application.
 
 ## Current scope
 
@@ -125,8 +136,10 @@ both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
 An explicitly terminated missing initializer recovers. Failed grouping
 leaves an ungrouped expression with a finding. A bare prefix without an
-operand stops at the missing expression. Indexing, field selection and
-postfix type annotations are still outside this slice.
+operand stops at the missing expression. Postfixes include calls, fields,
+nonempty bracket lists and annotations with a simple name and optional
+list of named type arguments. Empty or trailing-comma bracket lists,
+nested type arguments and other type forms are outside this slice.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)

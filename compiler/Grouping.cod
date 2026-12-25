@@ -2,16 +2,16 @@
 default {}
 
 using "cod/operators" { (-), (<), (==) }
-using "pcl" { SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
+using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 
-export data Arguments { ptr first:Argument, ptr last:Argument }
+export data Postfix { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument }
 
 # Visit the written sites on next. Only pending prefixes and infixes
 # use below. A pending infix also retains its completed left operand.
 data Step {
     kind:ExpressionKind, first:UInt64, past:UInt64, ptr next:Step,
-    ptr operand:const Expression, ptr arguments:const Argument,
+    ptr operand:const Expression, ptr suffix:const Postfix,
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
@@ -24,7 +24,7 @@ func append(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
     -> ref Step in N ∀[owner N] {
     const ref step = make Step in N {
         kind <- kind; first <- first; past <- past; next = null
-        operand = null; arguments = null; row <- 0; left = null; below = null
+        operand = null; suffix = null; row <- 0; left = null; below = null
     }
     case chain.last of {
         null -> { chain.first = step };
@@ -50,10 +50,10 @@ export func set_operand(chain:Chain in N, atom:const Expression in N) -> void �
     chain.result.past <- atom.past
 }
 
-export func append_call(chain:Chain in N, first:UInt64, past:UInt64, args:const Arguments in N)
+export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64, suffix:const Postfix in N)
     -> void ∀[owner N] {
-    const ref step = append(chain, Call:ExpressionKind, first, past)
-    step.arguments = args.first
+    const ref step = append(chain, kind, first, past)
+    step.suffix = suffix
 }
 
 func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:const Expression in N)
@@ -63,7 +63,7 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
     }
     const ref node = make Expression in N {
         kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
-        child = null; arguments = null; operation = op
+        label = null; child = null; arguments = null; operation = op
     }
     chain.value = node
 }
@@ -76,7 +76,7 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
                 null -> {
                     const ref unary = make Expression in N {
                         kind <- step.kind; first <- step.first; past <- right.past
-                        child = right; arguments = null; operation = null
+                        label = null; child = right; arguments = null; operation = null
                     }
                     # Only the complete operand can supply a numeral's sign.
                     if (step.kind == (Negative:ExpressionKind) && step.past == right.first &&
@@ -124,7 +124,7 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
-func apply_call(chain:Chain in N, step:Step in N, table:const InfixTable in G, call_rank:UInt64)
+func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Postfix in N, table:const InfixTable in G, postfix_rank:UInt64)
     -> void ∀[owner N, const owner G] {
     # A pending prefix still needs its operand. Never reduce through it.
     val ready <- false
@@ -132,24 +132,24 @@ func apply_call(chain:Chain in N, step:Step in N, table:const InfixTable in G, c
         case chain.top of {
             null -> { ready <- true };
             ref top:Step in N -> {
-                ready <- top.kind != (Binary:ExpressionKind) || table.rows[top.row].rank < call_rank
+                ready <- top.kind != (Binary:ExpressionKind) || table.rows[top.row].rank < postfix_rank
                 if (!ready) { pop(chain, top) }
             }
         }
     }
     case chain.value of {
         null -> { assert false };
-        ref callee:const Expression in N -> {
+        ref head:const Expression in N -> {
             const ref node = make Expression in N {
-                kind <- Call:ExpressionKind; first <- callee.first; past <- step.past
-                child = callee; arguments = step.arguments; operation = null
+                kind <- step.kind; first <- head.first; past <- step.past
+                label = suffix.label; child = head; arguments = suffix.first; operation = null
             }
             chain.value = node
         }
     }
 }
 
-export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_rank:UInt64, call_rank:UInt64,
+export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_rank:UInt64, postfix_rank:UInt64,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner I, owner P] {
     ptr cursor:Step in N = chain.first
@@ -173,12 +173,15 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
                         return
                     }
                 } else {
-                    if (step.kind == (Call:ExpressionKind)) {
-                        apply_call(chain, step, table, call_rank)
-                    } else {
-                        step.below = chain.top
-                        chain.top = step
-                        chain.value = step.operand
+                    case step.suffix of {
+                        null -> {
+                            step.below = chain.top
+                            chain.top = step
+                            chain.value = step.operand
+                        };
+                        ref suffix:const Postfix in N -> {
+                            apply_postfix(chain, step, suffix, table, postfix_rank)
+                        }
                     }
                 }
                 cursor = step.next
@@ -196,6 +199,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
         null -> { assert false };
         ref done:const Expression in N -> {
             chain.result.kind <- done.kind
+            chain.result.label = done.label
             chain.result.child = done.child
             chain.result.arguments = done.arguments
             chain.result.operation = done.operation

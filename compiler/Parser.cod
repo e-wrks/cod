@@ -12,7 +12,7 @@ using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Expre
 using "./Syntax.cod" { DefaultGroup, TypeDeclaration, TypeForm, Member, FieldMode }
 using "./Vocabulary.cod" vocabulary
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
-using "./Grouping.cod" { Chain, Arguments, append_operator, set_operand, append_call, group_chain }
+using "./Grouping.cod" { Chain, Postfix, append_operator, set_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
@@ -171,10 +171,7 @@ proc comma_list(here element() -> void, close:const String in T, source:const So
     }
 }
 
-proc argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref value = expression(draft, source, run, issue, token, false)
+func argument(args:Postfix in N, value:const Expression in N) -> void ∀[owner N] {
     const ref current = make Argument in N { value = value; next = null }
     case args.last of {
         null -> { args.first = current };
@@ -183,18 +180,58 @@ proc argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in
     args.last = current
 }
 
-proc call_site(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+# A bracket immediately after the type name belongs to the annotation.
+# Here type arguments are simple names. Leave other heads unresolved.
+proc postfix_argument(args:Postfix in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, kind:ExpressionKind)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (kind == (Annotation:ExpressionKind)) {
+        val ty <- name(source, run, issue, token)
+        const ref item = make Expression in N {
+            kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
+            label = null; child = null; arguments = null; operation = null
+        }
+        argument(args, item)
+    } else {
+        const ref value = expression(draft, source, run, issue, token, false)
+        argument(args, value)
+    }
+}
+
+proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
+    const ref args = make Postfix in N { label = null; first = null; last = null }
+    if (spells(source, token, "(")) {
+        advance(source, run, token)
+        comma_list(")", source, run, issue, token) {{
+            postfix_argument(args, draft, source, run, issue, token, Call:ExpressionKind)
+        }}
+        append_postfix(chain, Call:ExpressionKind, first, token.past, args)
+        expect(")", source, run, issue, token)
+        return
+    }
+    val kind <- Brackets:ExpressionKind
+    if (!spells(source, token, "[")) {
+        kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
+        advance(source, run, token)
+        val label <- name(source, run, issue, token)
+        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+        args.label = span
+        if (kind == (Field:ExpressionKind) || !spells(source, token, "[")) {
+            append_postfix(chain, kind, first, label.past, args)
+            return
+        }
+    }
     advance(source, run, token)
-    const ref args = make Arguments in N { first = null; last = null }
-    comma_list(")", source, run, issue, token) {{
-        argument(args, draft, source, run, issue, token)
-    }}
-    val past <- token.past
-    expect(")", source, run, issue, token)
-    append_call(chain, first, past, args)
+    postfix_argument(args, draft, source, run, issue, token, kind)
+    while (spells(source, token, ",")) {
+        advance(source, run, token)
+        postfix_argument(args, draft, source, run, issue, token, kind)
+    }
+    append_postfix(chain, kind, first, token.past, args)
+    expect("]", source, run, issue, token)
 }
 
 proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -208,7 +245,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         past <- token.past
         expect(")", source, run, issue, token)
         const ref group = make Expression in N {
-            kind <- Group:ExpressionKind; first <- first; past <- past; child = inner; arguments = null; operation = null
+            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; child = inner; arguments = null; operation = null
         }
         return group
     }
@@ -221,7 +258,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
     }
     advance(source, run, token)
-    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; child = null; arguments = null; operation = null }
+    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; child = null; arguments = null; operation = null }
     return leaf
 }
 
@@ -255,6 +292,11 @@ proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes i
     operand(chain, draft, source, run, issue, token)
 }
 
+func continues(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Symbolic:TokenKind) || spells(source, token, "(") || spells(source, token, "[")
+}
+
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initializer:bool)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -264,7 +306,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
         run.register_diagnostic(issue)
         const ref missing = make Expression in N {
-            kind <- MissingInitializer:ExpressionKind; first <- first; past <- first; child = null; arguments = null; operation = null
+            kind <- MissingInitializer:ExpressionKind; first <- first; past <- first; label = null; child = null; arguments = null; operation = null
         }
         return missing
     }
@@ -272,12 +314,12 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     ptr initial:const Expression in N = null
     if (prefix(source, token) == (Ungrouped:ExpressionKind)) {
         const ref atom = primary(draft, source, run, issue, token)
-        if (token.kind != (Symbolic:TokenKind) && !spells(source, token, "(")) return atom
+        if (!continues(source, token)) return atom
         initial = atom
     }
     const ref result = make Expression in N {
         kind <- Ungrouped:ExpressionKind; first <- first; past <- first
-        child = null; arguments = null; operation = null
+        label = null; child = null; arguments = null; operation = null
     }
     const ref chain = make Chain in N {
         result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
@@ -287,11 +329,11 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         null -> { operand(chain, draft, source, run, issue, token) };
         _ -> {}
     }
-    while (token.kind == (Symbolic:TokenKind) || spells(source, token, "(")) {
-        if (token.kind == (Symbolic:TokenKind)) {
+    while (continues(source, token)) {
+        if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ".") && !spells(source, token, ":")) {
             continuation(chain, draft, source, run, issue, token)
         } else {
-            call_site(chain, draft, source, run, issue, token)
+            postfix(chain, draft, source, run, issue, token)
         }
     }
     return result
@@ -773,15 +815,15 @@ export proc parse_source(here request_file(ref path:const SourceBytes in N) -> v
     const ref scope = form(request_file, sources, path, role, unit, source, run, scratch)
     case pending.latest of { null -> { return scope }; _ -> {} }
     val prefix_rank <- 0:UInt64
-    val call_rank <- 0:UInt64
-    const ref table = vocabulary(scope, run, prefix_rank, call_rank)
+    val postfix_rank <- 0:UInt64
+    const ref table = vocabulary(scope, run, prefix_rank, postfix_rank)
     ptr cursor:Chain in N = pending.latest
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref chain:Chain in N -> {
-                group_chain(chain, table, prefix_rank, call_rank, source, run, scratch)
+                group_chain(chain, table, prefix_rank, postfix_rank, source, run, scratch)
                 cursor = chain.previous
             }
         }
