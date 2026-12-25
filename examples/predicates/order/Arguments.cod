@@ -1,0 +1,17 @@
+using "cod/operators" { (+) }
+using "pcl" { SourceBytes }
+using "std:text-storage" try_decode_utf8
+using "compiler/SourcePosition.cod" { copy_source }
+
+func pack(r:Rune, width:UInt64) -> UInt64 {
+    return (r:UInt32):UInt64 + width
+}
+
+export func observe(input:const array[UInt8, UInt64] in B)
+    -> { packed:UInt64, after:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    val current <- "A":Rune
+    val got <- pack(current, try_decode_utf8(current, 0:UInt64, input.size, source))
+    return { got -> packed, (current:UInt32):UInt64 -> after }
+}

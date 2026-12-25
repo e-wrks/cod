@@ -64,10 +64,15 @@ private def sumType (shape : SumShape) : String :=
     "    union {\n" ++ String.join members ++ "    } data;\n"
   "typedef struct {\n    uint32_t tag;\n" ++ payload ++ s!"} sum{shape.link.index};\n"
 
+private def predicate : Predicate → String
+  | .declared link => s!"call{link.index}"
+  | .parameter index => s!"p{index}"
+
 private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String :=
   let n := sig.link.index
   let params := args.map fun
     | .bits v => scalar v
+    | .predicate f => predicate f
     | .loan l => operand l.operand
   let (decl, actuals) := match resultType sig with
     | none => ("", params)
@@ -92,10 +97,19 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .payload i v tag field k =>
         s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
-      | .cases subject arms =>
+      | .apply i f v =>
+        s!"bool v{i} = false;\nif ({predicate f}({scalar v}, &v{i})) return finish(&frame, EXIT_FAILURE);\n"
+      | .negate i v => s!"bool v{i} = !{scalar v};\n"
+      | .decide i cond left right a b =>
+        s!"bool v{i};\nif ({scalar cond}) \{\n" ++ indent (steps left ++ s!"v{i} = {scalar a};\n") ++
+        "} else {\n" ++ indent (steps right ++ s!"v{i} = {scalar b};\n") ++ "}\n"
+      | .cases subject arms fallback =>
         let cases := arms.map fun (tag, body) =>
           s!"case {tag}: \{\n" ++ indent (steps body ++ "break;\n") ++ "}\n"
-        s!"switch ({scalar subject}.tag) \{\n" ++ String.join cases ++ "}\n"
+        let rest := match fallback with
+          | none => ""
+          | some body => "default: {\n" ++ indent (steps body ++ "break;\n") ++ "}\n"
+        s!"switch ({scalar subject}.tag) \{\n" ++ String.join cases ++ rest ++ "}\n"
       | .decodeUtf8 i target first limit src site =>
         let args := s!"&v{target}, {scalar first}, {scalar limit}, {operand src.operand}, &v{i}"
         s!"uint64_t v{i};\n" ++ failure s!"!decode_utf8({args})" site "invalid UTF-8 input bounds"
@@ -130,8 +144,10 @@ private partial def steps (ops : Array Step) : String := Id.run do
 
 private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
-    let ty := match param with | .word => "uint64_t" | .borrow .. => "Ref"
-    s!"{ty} p{i}"
+    match param with
+    | .bits k => s!"{cType k} p{i}"
+    | .borrow .. => s!"Ref p{i}"
+    | .predicate => s!"int (*p{i})(uint32_t, bool *)"
   let n := sig.link.index
   let params := match resultType sig with
     | some ty => params ++ [s!"{ty} *out"]

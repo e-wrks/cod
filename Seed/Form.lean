@@ -37,7 +37,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure (Formal.borrow t o.text w)
   match ty with
-  | .number => return .word
+  | .number => return .bits .word
+  | .rune => return .bits .rune
+  | .predicate => return .predicate
   | .bytes o => borrow .bytes o false
   | .borrow t o w => borrow (← layout types t) o w
 
@@ -113,6 +115,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
     ofExcept (unique fn.fields)
     let params ← ofExcept (fn.params.mapM fun p => formal types fn.owners p.2)
     let single ← ofExcept (fn.single.mapM fun t => do
+      if t.text == "UInt64" then return .word
+      if t.text == "bool" then return .boolean
       let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
       return ValueType.sum shape.link)
     let fact := Fact.function ⟨← fresh next, params, fn.fields.map (·.text), single⟩
