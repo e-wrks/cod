@@ -1,0 +1,49 @@
+"""Observe speculative visibility at a cursor with a farther diagnostic."""
+default {}
+
+using "cod/operators" { (+), (==), (<) }
+using "pcl" { GrammarMark, ParseState, ParseOutcome, Hints, ParseError, SourceBytes }
+using "pcl/Characters.cod" { symbol, initial, following }
+using "pcl/RuneInput.cod" rune_end
+using "compiler/SourcePosition.cod" copy_source
+
+# One enclosing layer has already published its visible grammar rows.
+export func checkpoint(input:const array[UInt8, UInt64] in B, rows:UInt64, cursor:UInt64)
+    -> { tried:UInt64, visible:UInt64, offset:UInt64, recovery:UInt64,
+         diagnostic:UInt64, hint:UInt64, hint_at:UInt64, expected:UInt64 }
+    ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    const ref state = make ParseState {
+        visible <- rows:GrammarMark; offset <- cursor; published <- 0; registered <- 0
+    }
+    const ref hints = make Hints { expected <- 1:UInt8; offset <- cursor }
+    const ref error = make ParseError { recovery <- cursor; offset <- cursor; expected <- 0:UInt8 }
+
+    # Probe an operator and its name without committing the cursor.
+    val after_op <- rune_end(symbol, symbol, source, cursor, source.size)
+    assert cursor < after_op
+    val entry <- state.visible
+    val saved <- hints.expected
+    val saved_at <- hints.offset
+    state.visible <- (rows + 1):GrammarMark
+    hints.expected <- 2:UInt8
+    hints.offset <- after_op
+    val tried <- state.visible
+    val past <- rune_end(initial, following, source, after_op, source.size)
+    val outcome <- if (past == after_op) { EmptyFailure:ParseOutcome } else { ConsumedSuccess:ParseOutcome }
+    if (outcome == (EmptyFailure:ParseOutcome)) {
+        error.offset <- after_op
+        error.expected <- 8:UInt8
+        state.visible <- entry
+        hints.expected <- saved
+        hints.offset <- saved_at
+    } else {
+        state.offset <- past
+    }
+    return {
+        tried:UInt64 -> tried, state.visible:UInt64 -> visible, state.offset -> offset,
+        error.recovery -> recovery, error.offset -> diagnostic,
+        hints.expected:UInt64 -> hint, hints.offset -> hint_at, error.expected:UInt64 -> expected,
+    }
+}

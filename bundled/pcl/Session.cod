@@ -1,3 +1,4 @@
+using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./Diagnostics.cod" { Diagnostic, ExpectedItem };
 
 # Published entries are immutable. A checkpoint retains its head even
@@ -7,16 +8,12 @@ export data RegisteredDiagnostic {
     ptr previous:const RegisteredDiagnostic,
 }
 
-export type GrammarMark =: UInt64
-export data ParseState {
-    visible:GrammarMark,
-    offset:UInt64,
-    published:UInt64,
-    registered:UInt64,
-}
-export data Hints { expected:UInt8, offset:UInt64 }
-export data ParseError { recovery:UInt64, offset:UInt64, expected:UInt8 }
-export enum ParseOutcome:UInt8 { ConsumedSuccess, ConsumedFailure, EmptySuccess, EmptyFailure }
+export GrammarMark
+export ParseState
+export Hints
+export ParseError
+export ParseOutcome
+
 export data ParseSession {
     # A choice compares this count with its own entry, not with zero.
     cuts:UInt64,

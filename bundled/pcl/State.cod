@@ -1,0 +1,13 @@
+"""Checkpoint state and outcome of a parser step."""
+default {}
+
+export type GrammarMark =: UInt64
+export data ParseState {
+    visible:GrammarMark,
+    offset:UInt64,
+    published:UInt64,
+    registered:UInt64,
+}
+export data Hints { expected:UInt8, offset:UInt64 }
+export data ParseError { recovery:UInt64, offset:UInt64, expected:UInt8 }
+export enum ParseOutcome:UInt8 { ConsumedSuccess, ConsumedFailure, EmptySuccess, EmptyFailure }

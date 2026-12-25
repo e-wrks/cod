@@ -53,6 +53,27 @@ private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   next.set (n + 1)
   return ⟨n⟩
 
+private def recordLayout (types : Bindings) (id : Link) (name : Token)
+    (fields : List (Token × Token)) : Except String Layout := do
+  unique (fields.map Prod.fst)
+  if fields.isEmpty then throw (name.error "empty record is unsupported")
+  let align := fun (n a : Nat) => (n + a - 1) / a * a
+  let mut offset := 0
+  let mut alignment := 1
+  let mut placed := []
+  for (label, ty) in fields do
+    let kind ← match ty.text with
+      | "UInt8" => pure Element.byte
+      | "UInt64" => pure Element.word
+      | _ => do
+        let .brand link ← layout types ty | throw (ty.error "unsupported record field type")
+        pure (.brand link)
+    offset := align offset kind.width
+    alignment := max alignment kind.width
+    placed := Field.mk label.text kind offset :: placed
+    offset := offset + kind.width
+  return .record id placed.reverse (align offset alignment)
+
 private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List Declaration) :
     Build σ (Bindings × Bindings × List Function × List SumShape) := do
   let mut types := selected
@@ -92,10 +113,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
           types := (ctor.text, .constructor shape tag) :: types
         sums := shape :: sums
         pure (name, Layout.sum shape)
+      | .brand name => pure (name, Layout.brand (← fresh next))
+      | .enumeration name members => do
+        ofExcept (unique members)
+        if members.isEmpty || members.length > 256 then throw (name.error "invalid UInt8 enum size")
+        pure (name, Layout.enumeration (← fresh next) (members.map (·.text)))
       | .record name fields => do
-        ofExcept (unique fields)
-        if fields.isEmpty then throw (name.error "empty record is unsupported")
-        pure (name, Layout.record (← fresh next) (fields.map (·.text)))
+        pure (name, ← ofExcept (recordLayout types (← fresh next) name fields))
       | .synonym name target =>
         if d.published then publish := name :: publish
         synonyms := (name, target) :: synonyms

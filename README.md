@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines; do
+    for example in positions indexed revisions runes predicates unicode lines state; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -35,7 +35,8 @@ and `2 1 2 9` across two live revisions. The [Rune probe](examples/runes/README.
 prints `2 128640 5` for a four-byte scalar starting at offset 1. The
 [predicate scan](examples/predicates/README.md) prints `12` after matching `界🚀🚀`.
 The [Unicode client](examples/unicode/README.md) prints `7 9 15` for `总价2·税率`.
-The [excerpt](examples/lines/README.md) prints `1 5 0 4 10` for a mark at LF. Run
+The [excerpt](examples/lines/README.md) prints `1 5 0 4 10` for a mark at LF.
+The [checkpoint](examples/state/README.md) prints `3 2 4 4 11 1 4 8` on rejection. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

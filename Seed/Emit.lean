@@ -16,15 +16,11 @@ private def slot : Slot → String
 private def scalar (v : Value) := operand v.operand
 
 private def cType : ValueType → String
-  | .word => "uint64_t"
-  | .byte => "uint8_t"
+  | .word | .brand _ => "uint64_t"
+  | .byte | .enumeration _ => "uint8_t"
   | .boolean => "bool"
   | .rune | .u32 => "uint32_t"
   | .sum link => s!"sum{link.index}"
-
-private def width : Element → Nat
-  | .byte => 1
-  | .word => 8
 
 private def location (site : Site) : String :=
   -- C11 replaces trigraphs before it recognizes string literals.
@@ -127,25 +123,27 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .decodeUtf8 i target first limit src site =>
         let args := s!"&v{target}, {scalar first}, {scalar limit}, {operand src.operand}, &v{i}"
         s!"uint64_t v{i};\n" ++ failure s!"!decode_utf8({args})" site "invalid UTF-8 input bounds"
-      | .localVal i v => s!"{cType v.kind} v{i} = {scalar v};\n"
+      | .localVal i v =>
+        -- A saved local can be unused after a caller edit. Still run its initializer.
+        s!"{cType v.kind} v{i} = {scalar v};\n(void)v{i};\n"
       | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
       | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
       | .array i site kind size fill =>
-        let args := s!"{scalar size}, {width kind}, {scalar fill}, &v{i}"
+        let args := s!"{scalar size}, {kind.width}, {scalar fill}, &v{i}"
         s!"Ref v{i};\n" ++ failure s!"!array_fill(&frame, {args})" site "array allocation failed"
-      | .record i site fields =>
-        s!"Ref v{i};\n" ++ failure s!"!reserve(&frame, {8 * fields}, &v{i})" site "allocation failed"
+      | .record i site size =>
+        s!"Ref v{i};\n" ++ failure s!"!reserve(&frame, {size}, &v{i})" site "allocation failed"
       | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
       | .index i site base idx kind =>
-        let args := s!"{operand base.operand}, {scalar idx}, {width kind}, &v{i}"
+        let args := s!"{operand base.operand}, {scalar idx}, {kind.width}, &v{i}"
         s!"uint32_t v{i};\n" ++
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
       | .load i p =>
-        let read := s!"read{width p.kind * 8}({operand p.base.operand}, {operand p.offset})"
+        let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {operand p.offset})"
         s!"{cType p.kind.valueType} v{i} = {read};\n"
       | .store p v =>
-        s!"write{width p.kind * 8}({operand p.base.operand}, {operand p.offset}, {scalar v});\n"
+        s!"write{p.kind.width * 8}({operand p.base.operand}, {operand p.offset}, {scalar v});\n"
       | .check site cond => failure s!"!{scalar cond}" site "assertion failed"
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes) ++ "}" ++

@@ -33,9 +33,10 @@ runes=examples/runes/__main__.cod
 predicates=examples/predicates/__main__.cod
 unicode=examples/unicode/__main__.cod
 lines=examples/lines/__main__.cod
+state=examples/state/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
-cp -R examples/revisions examples/runes examples/predicates examples/unicode examples/lines "$work/examples/"
+cp -R examples/revisions examples/runes examples/predicates examples/unicode examples/lines examples/state "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -57,6 +58,8 @@ for build in first second; do
     run_case "$build-unicode" "$unicode"
     printf '1\n5\n0\n4\n10\n' > "$work/expected"
     run_case "$build-lines" "$lines"
+    printf '%s\n' 3 2 4 4 11 1 4 8 > "$work/expected"
+    run_case "$build-state" "$state"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
@@ -65,6 +68,15 @@ cmp "$work/first-runes.c" "$work/second-runes.c"
 cmp "$work/first-predicates.c" "$work/second-predicates.c"
 cmp "$work/first-unicode.c" "$work/second-unicode.c"
 cmp "$work/first-lines.c" "$work/second-lines.c"
+cmp "$work/first-state.c" "$work/second-state.c"
+
+# Change only the enclosing mark, then give the speculative operator a name.
+sed 's/], 2, 4)/], 6, 4)/' "$state" > "$work/$state"
+printf '%s\n' 7 6 4 4 11 1 4 8 > "$work/expected"
+run_case mark_changed "$state"
+sed 's/32\], 2, 4)/120], 2, 4)/' "$state" > "$work/$state"
+printf '%s\n' 3 3 12 4 4 2 11 0 > "$work/expected"
+run_case named "$state"
 
 # The next start, the empty final line and a miss beyond EOF.
 line_at() {
@@ -253,4 +265,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, edits, failures and source locations.'
