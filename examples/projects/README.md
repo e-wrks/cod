@@ -760,6 +760,25 @@ header fails at the offending expression. Matching these bindings
 against formal inputs belongs to checking. See CoD v0.8.5
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
 
+## Locate a typed catch
+
+The [file observer](../files/Read.cod) returns from both the protected
+group and its handler. In the [source observer](../sources/Read.cod),
+the return at byte 2222 follows the entire `try` statement. The
+[retained sites](Returns.cod) show the protected block, the `catch`
+keyword, the input including its parentheses, the binding and type
+spans and the handler block. In `catch (failure:const IOException)`,
+`const` has its own site. In `catch (e:T)` that site is absent. The
+[project observer](Read.cod) is also a clean entry through the
+installed library.
+
+This stage covers one typed handler on a statement. It leaves untyped
+and multiple handlers, `finally`, deferred catches, exception matching
+and cleanup outside the observed scope. See CoD v0.8.5
+[Public module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/UUID.md#public-module)
+and the examples in
+[Exception declarations and catch bindings](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ExceptionControl.md#exception-declarations-and-catch-bindings).
+
 ## Read the generic expression drafts
 
 [TakeNode.cod](reader/TakeNode.cod) selects the same `ResultSlot` through

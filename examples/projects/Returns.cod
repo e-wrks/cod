@@ -2,8 +2,9 @@
 default {}
 
 using "cod/operators" { (+), (<=), (==) }
+using "pcl" ByteSpan
 using "compiler/Revision.cod" { Document, Revision }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CatchClause, TypeUse, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" { UInt64, var @sout }
@@ -105,6 +106,37 @@ proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[o
     }
 }
 
+proc catch_site(out:StringBuilder in D, clause:const CatchClause in N) -> void ∀[owner D, const owner N] {
+    assert clause.keyword.first + 5 == clause.keyword.past && clause.keyword.past <= clause.input.first
+    assert clause.input.first + 1 <= clause.name.first && clause.name.past <= clause.target.type_name.first
+    assert clause.target.past + 1 <= clause.input.past && clause.input.past <= clause.body.first
+    out.append(" catch")
+    position(clause.keyword.first)
+    out.append("(")
+    position(clause.input.first)
+    out.append(":")
+    position(clause.name.first)
+    out.append("-")
+    position(clause.name.past)
+    case clause.target.readonly of {
+        null -> {};
+        ref word:const ByteSpan in N -> {
+            assert clause.name.past <= word.first && word.first + 5 == word.past
+            assert word.past <= clause.target.type_name.first
+            out.append(" const")
+            position(word.first)
+        }
+    }
+    out.append(":")
+    position(clause.target.type_name.first)
+    out.append("-")
+    position(clause.target.type_name.past)
+    out.append(")")
+    position(clause.input.past)
+    block_site(out, clause.body)
+    sites(out, clause.body)
+}
+
 proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
     ptr cursor:const Statement in N = block.body
     val more <- true
@@ -137,7 +169,7 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                     }
                 }
                 case stmt.group of {
-                    null -> { assert stmt.kind != (Deferred:StatementKind) };
+                    null -> { assert stmt.kind != (Deferred:StatementKind) && stmt.kind != (Try:StatementKind) };
                     ref body:const Block in N -> {
                         if (stmt.kind == (Deferred:StatementKind)) {
                             assert stmt.first + 5 <= body.first && body.past <= stmt.past
@@ -145,7 +177,20 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                             position(stmt.first)
                             block_site(out, body)
                         }
+                        if (stmt.kind == (Try:StatementKind)) {
+                            out.append(" try")
+                            position(stmt.first)
+                            block_site(out, body)
+                        }
                         sites(out, body)
+                        case stmt.handler of {
+                            null -> { assert stmt.kind != (Try:StatementKind) };
+                            ref clause:const CatchClause in N -> {
+                                assert stmt.kind == (Try:StatementKind) && body.past <= clause.keyword.first
+                                assert clause.body.past <= stmt.past
+                                catch_site(out, clause)
+                            }
+                        }
                     }
                 }
                 case stmt.alternative of { null -> {}; ref body:const Block in N -> { sites(out, body) } }
