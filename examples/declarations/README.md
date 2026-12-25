@@ -24,6 +24,24 @@ byte spans to reconstruct the brand, products and enum with their names,
 bases and members in written order. It also checks the module doclet,
 empty default group, publication marks and declaration boundaries.
 
+## Choose where to keep the line index
+
+The [client](Check.cod) supplies bytes in [FileBytes](../../bundled/os/file/Storage.cod).
+The compiler's [source_lines](../../compiler/SourcePosition.cod) counts LF in
+those bytes, reserves the exact number of starts and fills them once.
+`where [N -> B]` places the result beside the retained tree. The outline
+caller uses `where [here -> B]` for a temporary index. The input can be
+readonly in a different owner. The caller must supply allocation authority
+for B. Borrowed array inputs still use `copy_source`, which counts lines
+during the copy.
+
+The seed admits a single labeled allocating owner on a call binding a
+reference result. It checks agreement with ordinary arguments and passes
+a separate backing only when no argument carries that owner. Forwarded
+lexical placement through `owner there` and general explicit clauses remain
+outside this slice. See CoD v0.8.5 [call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses)
+and [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#owner-qualified-construction).
+
 ## Discover requests before dependency lookup
 
 The [outline client](Check.cod) can inspect the request for `ByteSpan` as

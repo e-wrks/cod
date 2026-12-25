@@ -214,11 +214,15 @@ structure Signature where
   params : List Formal
   fields : List String
   single : Option Single
-  /-- Allocating owner binders and the arguments that supply their backing. -/
-  allocators : List (String × Nat)
+  /-- An allocating role uses an ordinary parameter's backing when present.
+      Only the returned target can require a separate backing argument. -/
+  allocators : List (String × Option Nat)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
   parameters : List (String × Link) := []
+
+def Signature.needsBacking (sig : Signature) : Bool :=
+  sig.allocators.any (·.2.isNone)
 
 abbrev Members := List (String × Signature)
 
@@ -231,7 +235,7 @@ def Signature.unaryInput (sig : Signature) : Option Layout := do
 
 def Signature.pieceType (sig : Signature) : Option Layout := do
   let [.borrow _ dest true, .borrow ty source false] := sig.params | none
-  guard (dest != source && sig.allocators == [(dest, 0)])
+  guard (dest != source && sig.allocators == [(dest, some 0)])
   guard (sig.single.isNone && sig.fields.isEmpty)
   return ty
 
@@ -468,6 +472,7 @@ structure Place where
   offset : Displacement
 
 inductive Backing where
+  | destination
   | region (index : Nat)
   | here
   | borrowed (source : Operand)
@@ -546,7 +551,7 @@ inductive Step where
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
   | observe (source : Callback) (inputs : List HereArgument)
-  | invoke (id : Nat) (callee : Signature) (args : List Argument)
+  | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
   | print (value : Value)
   deriving Inhabited
 

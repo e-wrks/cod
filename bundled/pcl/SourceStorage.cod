@@ -1,6 +1,7 @@
 """Locate byte positions in a parser's indexed source revision."""
 default {}
 
+using "bytes/Storage.cod" Bytes
 using "cod/operators" { (+), (-), (/), (<), (<=) }
 
 # The line index and both UTF-8 offsets are zero-based in the same source revision.
@@ -10,8 +11,7 @@ export func source_position(line_index:UInt64, line_start:UInt64, offset:UInt64)
     return { line_index + 1 -> line, offset - line_start + 1 -> byte_column }
 }
 
-array SourceOctets[UInt64]:UInt8
-export type SourceBytes = SourceOctets
+export type SourceBytes = Bytes
 export array SourceLines[UInt64]:UInt64
 
 export data SourcePosition {

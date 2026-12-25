@@ -150,10 +150,11 @@ private def withParameters (types : Bindings) (params : List (String × Link)) :
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
 private def allocationInputs (fn : Function) (params : List Formal) :
-    Except String (List (String × Nat)) := do
+    Except String (List (String × Option Nat)) := do
   let mut inputs := []
   for (o, canAllocate) in fn.owners do
     unless canAllocate do continue
+    if o.text == "there" then throw (o.error "seed does not support forwarded lexical placement")
     let writable := params.any fun
       | .borrow _ binder true | .wordSlot binder => binder == o.text
       | _ => false
@@ -162,9 +163,9 @@ private def allocationInputs (fn : Function) (params : List Formal) :
       | _ => false
     unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
-    let some i := params.findIdx? (fun p => match p with
+    let i := params.findIdx? (fun p => match p with
       | .borrow _ binder _ | .wordSlot binder => binder == o.text
-      | _ => false) | throw (o.error "seed needs a parameter supplying this backing")
+      | _ => false)
     inputs := (o.text, i) :: inputs
   return inputs
 

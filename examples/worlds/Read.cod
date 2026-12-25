@@ -4,10 +4,10 @@ default {}
 using "cod/operators" { (+), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "pcl" {
-    SourceBytes, SourceLines, ParseSession, ParseRun, fresh_run,
+    SourceBytes, ParseSession, ParseRun, fresh_run,
     Diagnostic, DiagnosticBundle, CustomMessage,
 }
-using "compiler/SourcePosition.cod" index_lines
+using "compiler/SourcePosition.cod" source_lines
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree, read_module }
 
@@ -30,13 +30,10 @@ proc read_text(sources:Sources in D, path:const String in T, role:SourceRole, te
     doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner D, const owner T, const owner S, owner N, owner P] {
     const ref bytes = make SourceBytes(utf8_size(text), 0) in N
-    val count <- 1:UInt64
     for (i in 0:UInt64 .. bytes.size) {
         bytes[i] <- utf8_byte(text, i)
-        if (bytes[i] == 10) { count <- count + 1 }
     }
-    const ref lines = make SourceLines(count, 0) in N
-    index_lines(bytes, lines)
+    const ref lines = source_lines(bytes) where [N -> B]
     const ref reports = read_module(doc, bytes, lines, run, issue, sources, path, role)
     return reports
 }

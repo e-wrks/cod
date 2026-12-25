@@ -81,6 +81,8 @@ out-of-line calls.
 
 ## Dependencies and limits
 
+[SourceStorage](SourceStorage.cod) selects the named array
+[Bytes](../bytes/Storage.cod) for `SourceBytes`.
 The [operator catalog](../cod/operators/__modu__.cod) supplies intrinsic
 fixities. [Builder](../string/Builder.cod) and [Output](../string/Output.cod)
 supply the text builder, output contract, scoped writer and display
