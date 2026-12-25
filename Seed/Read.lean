@@ -29,7 +29,7 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
     if comment then
       comment := c != '\n'
       continue
-    if c == '"' && !quoted && buf.isEmpty && tokens.isEmpty &&
+    if c == '"' && !quoted && buf.isEmpty &&
         bytes[pos.offset]? == some 34 && bytes[pos.offset + 1]? == some 34 then
       pos := { pos with offset := pos.offset + 2 }
       if doclet then tokens := tokens.push ⟨beginAt, "\"\"\""⟩
@@ -61,7 +61,7 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
       buf := String.singleton c
     else
       tokens := tokens.push ⟨here, String.singleton c⟩
-  if doclet then throw s!"{beginAt.describe}: unterminated module doclet"
+  if doclet then throw s!"{beginAt.describe}: unterminated doclet"
   if quoted then throw s!"{beginAt.describe}: unterminated quoted token"
   if !buf.isEmpty then tokens := tokens.push ⟨beginAt, buf⟩
   return tokens.push ⟨pos, ""⟩
@@ -225,6 +225,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         let ctor ← name
         let fields ← if (← peek).text == "{" then initializerFields (expression ops 0) else pure []
         pure (Expr.construct ctor fields)
+      else if t.text == "\"\"\"" then
+        throw (t.error "seed does not yet support multiline String expressions")
       else if t.text.startsWith "\"" then
         if ← accept ":" then
           expect "Rune"
@@ -261,11 +263,13 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       discard pop
       lhs := .logical t lhs (← expression ops (rank + 1))
       continue
-    let some op := ops.lookup t.text | break
+    let family := if t.text == "!=" then "==" else t.text
+    let some op := ops.lookup family | break
     if op.rank < minRank then break
     discard pop
     let rhs ← expression ops (op.rank + 1)
     lhs := .binary t op.family lhs rhs
+    if t.text == "!=" then lhs := .negate t lhs
   return lhs
 
 private def scalar : Parser Token := do
@@ -308,6 +312,9 @@ private def parameter : Parser (Token × ParamType) := do
       expect "->"
       expect "bool"
       return (n, .predicate)
+  else if ← accept "UInt64" then
+    expect "in"
+    return (n, .wordSlot (← name))
   let readonly ← accept "const"
   if ← accept "array" then
     unless readonly do throw (n.error "seed needs readonly input bytes")
@@ -477,6 +484,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
 private def declarations (ops : Vocabulary) : Parser (List Declaration) := do
   let mut items := []
   while !(← peek).text.isEmpty do
+    discard (accept "\"\"\"")
     let published ← accept "export"
     items := ⟨published, ← declaration ops published⟩ :: items
     discard (accept ";")

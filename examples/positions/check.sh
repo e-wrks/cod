@@ -32,9 +32,10 @@ revisions=examples/revisions/__main__.cod
 runes=examples/runes/__main__.cod
 predicates=examples/predicates/__main__.cod
 unicode=examples/unicode/__main__.cod
+lines=examples/lines/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
-cp -R examples/revisions examples/runes examples/predicates examples/unicode "$work/examples/"
+cp -R examples/revisions examples/runes examples/predicates examples/unicode examples/lines "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -54,6 +55,8 @@ for build in first second; do
     run_case "$build-predicates" "$predicates"
     printf '7\n9\n15\n' > "$work/expected"
     run_case "$build-unicode" "$unicode"
+    printf '1\n5\n0\n4\n10\n' > "$work/expected"
+    run_case "$build-lines" "$lines"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
@@ -61,6 +64,24 @@ cmp "$work/first-revisions.c" "$work/second-revisions.c"
 cmp "$work/first-runes.c" "$work/second-runes.c"
 cmp "$work/first-predicates.c" "$work/second-predicates.c"
 cmp "$work/first-unicode.c" "$work/second-unicode.c"
+cmp "$work/first-lines.c" "$work/second-lines.c"
+
+# The next start, the empty final line and a miss beyond EOF.
+line_at() {
+    sed "s/], 4)/], $1)/" "$lines" > "$work/$lines"
+    shift
+    printf '%s\n' "$@" > "$work/expected"
+    run_case excerpt "$lines"
+}
+line_at 5 2 1 5 10 11
+line_at 11 3 1 11 11 11
+line_at 12 0 0 12 12 12
+
+# A miss in the forwarded lookup leaves the first end in the same slot.
+excerpt=examples/lines/Excerpt.cod
+sed 's/end + 1, end/source.size + 1, end/; s/assert extended/assert !extended/' "$excerpt" > "$work/$excerpt"
+line_at 4 1 5 0 4 4
+cp "$excerpt" "$work/$excerpt"
 
 # _9·𐐀x includes a supplementary-plane name. In é·∀ the mark continues
 # the name and the separate grammar token stops the operator.
@@ -232,4 +253,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, bounded Runes, predicate calls, Unicode spellings, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, edits, failures and source locations.'

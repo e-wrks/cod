@@ -14,6 +14,13 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../examples/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
 | `pcl/RuneInput.cod` | [RuneInput.cod](RuneInput.cod) | The [spelling client](../../examples/predicates/README.md) passes separate first and following predicates to `rune_end`. The child also re-exports `RuneRead` and `read_rune`. |
 | `pcl/Characters.cod` | [Characters.cod](Characters.cod) and [CharacterData.cod](CharacterData.cod) | The [Unicode client](../../examples/unicode/README.md) calls `rune_end` with `initial`, `following` and `symbol`. The packed tables supply the class of each decoded scalar. |
+| `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. The child also re-exports the source types and locator. |
+| `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. `try_line_past` forwards the caller's end slot when only the boundary is needed. |
+
+[IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
+one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
+at `lines[N] - 1` when another line follows. The last line ends at EOF,
+including an empty line after a final LF.
 
 ## Sources awaiting seed support
 
@@ -22,15 +29,9 @@ below still need translation and native client checks before the entry can
 publish the remaining contracts. Keep direct child selections available to
 their callers.
 
-[IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
-one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
-at `lines[N] - 1` when another line follows. The last line ends at EOF,
-including an empty line after a final LF. [Rendering](Diagnostics.cod) uses
-`byte_column`. Recovery uses the same calculation and preserves the caller's
-output on a miss.
-
-- **Grammar selections.** Exercise `ByteSpan` from the entry and the same Rune
-  predicates through [Parsing.cod](Parsing.cod).
+- **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
+  Use `ByteSpan` with the consuming operations. Check the same indexed line
+  boundaries in [rendering](Diagnostics.cod) and [recovery](ByteStream.cod).
 - **Run and working diagnostics.** Exercise [`fresh_run`](Run.cod), `run_in`, `during`,
   `Parsing`, `ParseSession` operations, state, outcomes, errors, hints, typed
   result slots and [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).

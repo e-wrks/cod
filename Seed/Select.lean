@@ -113,6 +113,13 @@ private def predicate (view : View X) (env : Env) (e : Expr) : Build Predicate :
     throw (name.error "expected func(Rune) -> bool")
   return .declared sig.link
 
+private def bindOwner (owners : List (String × Owner)) (binder : String) (actual : Owner)
+    (e : Expr) : Build (List (String × Owner)) := do
+  if let some bound := owners.lookup binder then
+    if bound != actual then throw ((exprSite e).error "expected the same owner")
+    return owners
+  return (binder, actual) :: owners
+
 private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Expr) : Build Nat := do
   if args.length != sig.params.length then
@@ -123,13 +130,17 @@ private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Bu
     match param with
     | .bits k => inputs := Argument.bits (← read e k) :: inputs
     | .predicate => inputs := Argument.predicate (← predicate view env e) :: inputs
+    | .wordSlot binder =>
+      let .atom name := e | throw ((exprSite e).error "expected a lexical UInt64 slot")
+      let some (.slot .word target) := env.lookup name.text
+        | throw (name.error "expected a writable UInt64 slot")
+      owners ← bindOwner owners binder target.owner e
+      inputs := Argument.slot .word target :: inputs
     | .borrow layout binder writable =>
       let l ← reference env e
       unless l.layout.sameType layout do throw ((exprSite e).error "wrong target type")
       if writable && !l.writable then throw ((exprSite e).error "expected writable storage")
-      if let some bound := owners.lookup binder then
-        if bound != l.owner then throw ((exprSite e).error "expected the same owner")
-      else owners := (binder, l.owner) :: owners
+      owners ← bindOwner owners binder l.owner e
       inputs := Argument.loan { l with writable } :: inputs
   fresh fun i => .invoke i sig inputs.reverse
 
@@ -157,7 +168,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
       let (_, rhs) ← nested do
-        emit (.assign id (← value view env right (some .boolean)))
+        emit (.assign (.localVal id) (← value view env right (some .boolean)))
       emit (if op.text == "&&" then .branch a rhs #[] else .branch a #[] rhs)
       pure ⟨.boolean, .temporary id⟩
     | .construct t fields => do
@@ -197,7 +208,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | .decodeUtf8 =>
           let [.atom dest, first, limit, .atom source] := args
             | throw (t.error "expected a Rune slot, first, limit and byte array")
-          let some (.bits ⟨.rune, .temporary target⟩) := env.lookup dest.text
+          let some (.slot .rune (.localVal target)) := env.lookup dest.text
             | throw (dest.error "expected a writable Rune local")
           let start ← read first .word
           let stop ← read limit .word
@@ -211,12 +222,16 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         let some kind := expected | throw (t.error "seed needs a typed integer context")
         literal t kind
       else
-        let some (.bits v) := env.lookup t.text | throw (t.error "expected a scalar")
-        -- Freeze a local read here. A later argument or initializer can write
-        -- the same slot. Destinations and loans retain their own selections.
-        if v.operand matches .temporary _ then
-          pure ⟨v.kind, .temporary (← fresh fun i => .localVal i v)⟩
-        else pure v
+        match t.text with
+        | "true" => pure ⟨.boolean, .literal 1⟩
+        | "false" => pure ⟨.boolean, .literal 0⟩
+        | _ =>
+          match env.lookup t.text with
+          | some (.bits v) => pure v
+          | some (.slot k target) =>
+            -- A later argument can write this same slot through a loan.
+            pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
+          | _ => throw (t.error "expected a scalar")
     | .field n f => do
       let l ← loan env n
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
@@ -251,9 +266,9 @@ private def call (view : View X) (env : Env) (callee : Token) (args : List Expr)
 
 private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
-    let some (.bits ⟨kind, .temporary id⟩) := env.lookup n.text
+    let some (.slot kind target) := env.lookup n.text
       | throw (n.error "expected a writable local")
-    emit (.assign id (← value view env e (some kind)))
+    emit (.assign target (← value view env e (some kind)))
     return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
@@ -273,7 +288,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
-        env ← bind env dest (.bits ⟨.word, .field id i⟩)
+        env ← bind env dest (.slot .word (.field id i))
     | .invoke callee args =>
       let (_, sig) ← call view env callee args
       unless sig.fields.isEmpty do throw (callee.error "expected a void call")
@@ -281,7 +296,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .localVal n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
-      env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
+      env ← bind env n (.slot v.kind (.localVal id))
     | .makeArray n ty size fill =>
       let .type (layout@(.array _ kind)) ← ofExcept (resolve view ty)
         | throw (ty.error "expected a named array")
@@ -330,7 +345,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
               | throw (label.error "unknown payload field")
             let kind := variant.fields[field]!.2
             let id ← fresh fun i => .payload i v tag field kind
-            scope ← bind scope dest (.bits ⟨kind, .temporary id⟩)
+            scope ← bind scope dest (.slot kind (.localVal id))
           commands view scope body result
         branches := (tag, arm) :: branches
       if fallback.isNone && (count == 0 || count != branches.length) then throw (site.error "seed requires exhaustive cases")
@@ -352,6 +367,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg := match formal with
       | .bits k => Argument.bits ⟨k, .parameter i⟩
+      | .wordSlot owner => .slot .word (.forwarded i owner)
       | .predicate => Argument.predicate (.parameter i)
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env

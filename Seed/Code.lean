@@ -50,6 +50,7 @@ def Layout.sameType : Layout → Layout → Bool
 
 inductive Formal where
   | bits (kind : ValueType)
+  | wordSlot (owner : String)
   | predicate
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
@@ -69,7 +70,6 @@ inductive Operand where
   | literal (n : UInt64)
   | parameter (index : Nat)
   | temporary (index : Nat)
-  | field (call index : Nat)
   deriving Inhabited
 
 structure Value where
@@ -94,7 +94,19 @@ inductive Predicate where
   | parameter (index : Nat)
   deriving Inhabited
 
+/-- Only writable lexical scalar slots. Managed places use relative offsets. -/
+inductive Slot where
+  | localVal (index : Nat)
+  | field (call index : Nat)
+  | forwarded (index : Nat) (binder : String)
+  deriving Inhabited
+
+def Slot.owner : Slot → Owner
+  | .forwarded _ binder => .parameter binder
+  | .localVal _ | .field .. => .frame
+
 inductive Argument where
+  | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
   | loan (ref : Loan)
@@ -117,7 +129,8 @@ inductive Step where
   | deliver (value : Value)
   | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)
   | localVal (id : Nat) (init : Value)
-  | assign (id : Nat) (value : Value)
+  | readSlot (id : Nat) (kind : ValueType) (target : Slot)
+  | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
   | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
   | record (id : Nat) (site : Site) (fields : Nat)
