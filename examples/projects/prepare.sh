@@ -35,3 +35,7 @@ done
 # The consumer and edit use separate files. Keep the original intact.
 cat bundled/pcl/SourceStorage.cod examples/projects/Receive.cod > "$work/types/pcl/Position.cod"
 sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Damaged.cod"
+
+# Include the selections, four standalone exports and the first local type.
+sed '/^export data ByteSpan/q' bundled/pcl/IndexedSource.cod > "$work/types/pcl/IndexedSource.cod"
+cp bundled/pcl/SourceStorage.cod "$work/types/pcl/OtherStorage.cod"

@@ -9,7 +9,7 @@ using "pcl" {
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, Transfer, Expression, ExpressionKind, Argument, InfixDeclaration, Selection, Request }
-using "./Syntax.cod" { DefaultGroup, TypeDeclaration, TypeForm, Member, FieldMode }
+using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, append_postfix, group_chain }
@@ -86,7 +86,7 @@ proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
 }
 
 data Pending {
-    ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup,
+    ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup, ptr last_export:ExportName,
     ptr newest:Request, depth:UInt64,
 }
 
@@ -945,6 +945,21 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
     run.outcome <- EmptyFailure:ParseOutcome
 }
 
+proc export_name(unit:Unit in N, pending:Pending in N, first:UInt64, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    const ref entry = make ExportName in N {
+        first <- first; name <- make ByteSpan { first <- label.first; past <- label.past }; next = null
+    }
+    case pending.last_export of {
+        null -> { unit.exports = entry };
+        ref last:ExportName in N -> { last.next = entry }
+    }
+    pending.last_export = entry
+    run.state.published <- run.state.published + 1
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, "infix")) {
@@ -975,6 +990,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val procedure <- spells(source, token, "proc")
     if (!procedure && !spells(source, token, "func")) {
+        if (published && identifier(source, token)) {
+            export_name(unit, pending, first, source, run, issue, token)
+            return
+        }
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
     }
     advance(source, run, token)
@@ -1042,13 +1061,22 @@ proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLi
     run:ParseSession in P, issue:Diagnostic in P)
     -> ref Pending in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
-        latest = null; last_type = null; last_default = null; newest = null; depth <- 0
+        latest = null; last_type = null; last_default = null; last_export = null; newest = null; depth <- 0
     }
     during(source, lines, run, issue) {{
         item() {{ declarations(unit, pending, source, run, issue) }}
     }}
     finish_requests(unit, pending, run)
     return pending
+}
+
+export func new_unit() -> ref Unit in N ∀[owner N] {
+    const ref unit = make Unit in N {
+        exports = null; doclet = null; defaults = null; types = null
+        first = null; last = null; fixities = null; last_fixity = null
+        selections = null; last_selection = null
+    }
+    return unit
 }
 
 # A dependency outline retains the revision and unresolved declarations.
@@ -1060,10 +1088,7 @@ export data Outline {
 
 export proc read_outline(source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P) -> ref const Outline in N ∀[owner N, owner P] {
-    const ref unit = make Unit in N {
-        doclet = null; defaults = null; types = null
-        first = null; last = null; fixities = null; last_fixity = null; selections = null; last_selection = null
-    }
+    const ref unit = new_unit() where [N -> N]
     const ref pending = collect(unit, source, lines, run, issue)
     const ref outline = make Outline in N {
         source = source; lines = lines; requests = unit.selections; types = unit.types

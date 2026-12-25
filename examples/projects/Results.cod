@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, Routine, Block, Transfer, Parameter, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Routine, Block, Transfer, Parameter, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
@@ -225,8 +225,22 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
     val valid <- try_append_utf8_span(copy, rev.source, 0, rev.source.size)
     assert valid
     const ref text = make String(copy)
-    ptr cursor:const Routine in N = rev.syntax.first
+    ptr mark:const ExportName in N = rev.syntax.exports
     val more <- true
+    while (more) {
+        case mark of {
+            null -> { more <- false };
+            ref item:const ExportName in N -> {
+                out.append(utf8_slice(text, item.first, item.name.first))
+                out.append("[")
+                out.append(utf8_slice(text, item.name.first, item.name.past))
+                out.append("]\n")
+                mark = item.next
+            }
+        }
+    }
+    ptr cursor:const Routine in N = rev.syntax.first
+    more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };

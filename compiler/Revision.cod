@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" Unit
-using "./Parser.cod" { parse_unit, parse_source }
+using "./Parser.cod" { new_unit, parse_unit, parse_source }
 using "./Formation.cod" { Sources, SourceRole, record_source }
 
 export data Revision {
@@ -24,15 +24,6 @@ export func new_tree(width:UInt64) -> own region :SyntaxTree {
 
 export func parsed_cleanly(revision:const Revision in N) -> bool ∀[const owner N] {
     return revision.complete && revision.errors == 0
-}
-
-func new_unit(dest:Document in N) -> ref Unit in N ∀[owner N] {
-    const ref unit = make Unit in N {
-        doclet = null; defaults = null; types = null
-        first = null; last = null; fixities = null; last_fixity = null
-        selections = null; last_selection = null
-    }
-    return unit
 }
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
@@ -54,7 +45,7 @@ export proc read_module(here request_file(ref path:const SourceBytes in N) -> vo
     dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
-    const ref unit = new_unit(dest)
+    const ref unit = new_unit() where [N -> N]
     const ref scope = parse_source(request_file, unit, source, lines, run, issue, sources, path, role)
     const ref bundle = run.finish_diagnostics(issue)
     val clean <- retain(dest, unit, source, lines, run, bundle.size)
@@ -70,7 +61,7 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     { val count <- } := copy_source(input, source)
     const ref lines = make SourceLines(count, 0) in N
     index_lines(source, lines)
-    const ref unit = new_unit(dest)
+    const ref unit = new_unit() where [N -> N]
     parse_unit(unit, source, lines, run, issue)
     const ref bundle = run.finish_diagnostics(issue)
     val clean <- retain(dest, unit, source, lines, run, bundle.size)
