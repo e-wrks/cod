@@ -11,6 +11,14 @@ private structure Source where
 
 private def Source.file (s : Source) := s.root / s.logical
 
+-- Qualify locations before scanning. Relative selection still uses the
+-- original logical filename, even for a project containing bundled/.
+private def Source.displayName (s : Source) (project : System.FilePath) : String :=
+  if s.root != project then "bundled/" ++ s.logical
+  else if s.logical.startsWith "bundled/" || s.logical.startsWith "project/" then
+    "project/" ++ s.logical
+  else s.logical
+
 private structure Plan where
   catalog : Option Vocabulary := none
   fixities : Array Fixities := #[]
@@ -62,7 +70,8 @@ private def operators (root : System.FilePath) : Load Vocabulary := do
   let logical := "cod/operators/__modu__.cod"
   if ← input (present (root / logical)) then
     throw "seed cannot use a project replacement for cod/operators"
-  let ops ← ofExcept (Read.catalog logical (← bytes ⟨root / "bundled", logical⟩))
+  let src : Source := ⟨root / "bundled", logical⟩
+  let ops ← ofExcept (Read.catalog (src.displayName root) (← bytes src))
   modify fun s => { s with catalog := some ops }
   return ops
 
@@ -122,7 +131,7 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
     let step ← match (← get).completed.lookup src with
       | some i => pure i
       | none => do
-        let (declared, vocab, inputs, items) ← Read.library src.logical (← bytes src)
+        let (declared, vocab, inputs, items) ← Read.library (src.displayName root) (← bytes src)
           (dependencies root src (src :: active))
         let published ← ofExcept (publication declared vocab items)
         let lib := Form.Library.mk inputs items
@@ -142,7 +151,7 @@ private def translate (root : System.FilePath) (entry : String) : Load Program :
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
   let src : Source := ⟨root, entry⟩
-  let (uses, commands) ← Read.entry entry (← bytes src) (dependencies root src [])
+  let (uses, commands) ← Read.entry (src.displayName root) (← bytes src) (dependencies root src [])
   ofExcept (Form.translate (← get).libraries uses commands)
 
 private def prepare (args : List String) : IO (Array String × Except String Program) := do

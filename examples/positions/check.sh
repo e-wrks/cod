@@ -344,7 +344,7 @@ sed 's/fresh_run(64:UInt64)/fresh_run(48:UInt64)/' "$parse" > "$work/$parse"
 compile_case bad_width "$runs"
 expect_status 1 "$work/bad_width" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-printf 'pcl/Run.cod:9:5: unsupported region pointer width\n' > "$work/expected"
+printf 'bundled/pcl/Run.cod:9:5: unsupported region pointer width\n' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 cp "$parse" "$work/$parse"
 
@@ -487,7 +487,7 @@ sed 's/], 1, 6)/], 1, 7)/' "$runes" > "$work/$runes"
 compile_case bad_limit "$runes"
 expect_status 1 "$work/bad_limit" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-printf '%s\n' 'pcl/RuneDecode.cod:10:5: assertion failed' > "$work/expected"
+printf '%s\n' 'bundled/pcl/RuneDecode.cod:10:5: assertion failed' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 
 # Executable field writes can be adjacent. A positional comma is an error here.
