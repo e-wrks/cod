@@ -1,0 +1,5 @@
+func choose(p:T) -> T {
+    val saved <- if(p)
+    { val next <- } := read()
+    return saved
+}

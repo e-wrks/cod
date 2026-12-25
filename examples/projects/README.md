@@ -276,6 +276,26 @@ Its `utf8_byte` conflicts with the intrinsic under the name `read` at
 a matching directory. This checks formation and located syntax only.
 Further catalog declarations and intrinsic call checks remain open.
 
+## Follow the lexer's Unicode predicates
+
+The project reads [Characters.cod](../../bundled/pcl/Characters.cod)
+and its [packed table](../../bundled/pcl/CharacterData.cod) unchanged.
+A separate [table client](Read.cod) checks the three routine trees
+after parsing, including the complete quoted spellings at byte ranges
+`[597, 4681)` and `[4736, 20354)` in the 20,498-byte revision. It
+takes the expected ranges directly from the retained bytes. The
+[expression observer](../syntax/Infix.cod) takes its ranges from the
+tree. Both opening and closing quotes belong to each literal.
+
+The [reader](../../compiler/Parser.cod) retains the condition, the two
+braced ranges and the expression in each arm of the final `if`.
+The condition and both arms group under the same selected vocabulary.
+The current subset covers ordinary quoted tokens and one expression
+per arm. Literal decoding, escape validation and result typing remain
+separate from these syntax checks. See CoD v0.8.5 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals)
+and [Expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#expected-enum-members)
+for the distinction between the subject and the result arms.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one

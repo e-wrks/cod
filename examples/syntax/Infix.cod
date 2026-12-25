@@ -1,12 +1,12 @@
 """Observe the root operator and both operands after the parse session ends."""
 default {}
 
-using "cod/operators" { (+), (<=), (==) }
+using "cod/operators" { (+), (-), (<=), (==) }
 using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Argument }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, Argument }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -78,7 +78,7 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
-    if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind)) {
+    if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
         out.append(utf8_slice(text, value.first, value.past))
         return
     }
@@ -149,6 +149,27 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     case value.child of {
         null -> { assert false };
         ref child:const Expression in N -> {
+            if (kind == (Conditional:ExpressionKind)) {
+                case value.alternatives of {
+                    null -> { assert false };
+                    ref arms:const Alternatives in N -> {
+                        assert utf8_byte(text, arms.then_span.first) == 123 && utf8_byte(text, arms.then_span.past - 1) == 125
+                        assert utf8_byte(text, arms.else_span.first) == 123 && utf8_byte(text, arms.else_span.past - 1) == 125
+                        assert child.past <= arms.then_span.first && arms.then_span.past <= arms.else_span.first
+                        assert arms.then_span.first + 1 <= arms.yes.first && arms.yes.past + 1 <= arms.then_span.past
+                        assert arms.else_span.first + 1 <= arms.no.first && arms.no.past + 1 <= arms.else_span.past
+                        assert arms.else_span.past == value.past
+                        out.append("if(")
+                        show(out, text, child)
+                        out.append("){")
+                        show(out, text, arms.yes)
+                        out.append("}else{")
+                        show(out, text, arms.no)
+                        out.append("}")
+                    }
+                }
+                return
+            }
             if (kind == (Group:ExpressionKind)) {
                 out.append("[")
                 show(out, text, child)
