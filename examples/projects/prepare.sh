@@ -32,7 +32,7 @@ cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod "$work/typ
 sed 's/SourceBytes, Associativity }/SourceBytes, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
 sed 's/0:UInt64 \.\. source.size/0:UInt64 .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
-for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod; do
+for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod pcl/DiagnosticStorage.cod pcl/Session.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
 done
@@ -43,6 +43,7 @@ sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$
 
 # Same declaration text under a different original filename.
 cp bundled/pcl/SourceStorage.cod "$work/types/pcl/OtherStorage.cod"
+sed 's/self.history = entry;/self.history = ;/' bundled/pcl/Session.cod > "$work/types/pcl/MissingHistory.cod"
 
 # The logical catalog request ignores both project files. A leading ./
 # still reaches the first file under its ordinary project identity.

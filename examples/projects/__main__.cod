@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, missing_history }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -185,3 +185,24 @@ const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
 lexer_source("same 643+\ndigit 771+\nskip 1460+ 1731+ 1815+ 1898+\nquote_pair 2059+\nquoted 2781 3198\nscan 4183 4596 4794 4989 5180 5447 5671 6022\nspells 6349+ 6457+ 6480+\n")
 routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
+
+routines("pcl/DiagnosticStorage.cod",
+    "(const Diagnostic in P).snapshot_failure -> ref const Diagnostic in P owner P\n{\nconst ref failure make Diagnostic in P{offset<-self.offset;unexpected<-self.unexpected;unexpected_past<-self.unexpected_past;expected=self.expected;custom=self.custom}\nreturn failure\n}\n")
+const ref session = make StringBuilder()
+session.append("export [GrammarMark]\nexport [ParseState]\nexport [Hints]\nexport [ParseError]\nexport [ParseOutcome]\n")
+session.append("set_offset ref session:ParseSession in P past:UInt64 -> void const owner P\n{\n")
+session.append("if (past!=session.state.offset)\n{\ndiscard [(session.continuation=null)]:void\n}\nsession.retry=null\nsession.error.recovery<-0:UInt64\ndiscard [(session.state.offset<-past)]:void\n}\n")
+session.append("(ParseSession in P).move_cursor past:UInt64 -> void const owner P\n{\ncall set_offset(self,past)\n}\n")
+session.append("(ParseSession in P).restore_choice_entry entry:UInt64 -> void const owner P\n{\nself.continuation=null\ncall set_offset(self,entry)\n}\n")
+session.append("(ParseSession in P).finish_error expected:UInt8 offset:UInt64 -> void const owner P\n{\ncall set_offset(self,offset)\nself.error.offset<-offset\nself.error.expected<-expected\n}\n")
+session.append("(ParseSession in P).register_diagnostic ref issue:const Diagnostic in P -> void owner P\n{\nval count (self.state.registered+1:UInt64)\nconst ref saved issue.snapshot_failure()\n")
+session.append("const ref entry make RegisteredDiagnostic in P{issue=saved;previous=self.history}\nself.history=")
+const ref prefix_text = make String(session)
+const ref damaged_session = make StringBuilder()
+damaged_session.append(prefix_text)
+damaged_session.append("?\ndiscard [(self.state.registered<-count)]:void\n}\n")
+const ref history_text = make String(damaged_session)
+missing_history(history_text)
+session.append("entry\ndiscard [(self.state.registered<-count)]:void\n}\n")
+const ref session_text = make String(session)
+routines("pcl/Session.cod", session_text)

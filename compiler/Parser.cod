@@ -623,7 +623,7 @@ proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes i
 
 func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "<-") || spells(source, token, "<-:+")
+    return spells(source, token, "=") || spells(source, token, "<-") || spells(source, token, "<-:+")
 }
 
 func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
@@ -684,14 +684,16 @@ proc delivery(args:Arguments in N, draft:Draft in N, source:const SourceBytes in
 proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if ((kind == (ValueBinding:StatementKind) || kind == (ValueTransfer:StatementKind)) &&
-        spells(source, token, ";")) {
+    val assignment <- kind == (ReferenceAssignment:StatementKind)
+    val write <- assignment || kind == (ValueTransfer:StatementKind)
+    if ((kind == (ValueBinding:StatementKind) || write) && spells(source, token, ";")) {
         # The statement consumes the terminator after insertion.
         val first <- token.first
         val form <- MissingInitializer:ExpressionKind
-        if (kind == (ValueTransfer:StatementKind)) {
+        if (write) {
             form <- MissingSource:ExpressionKind
-            issue.expected_failure(source, first, 1, Label:Expectation, "transfer source")
+            if (assignment) { issue.expected_failure(source, first, 1, Label:Expectation, "assignment source") }
+            else { issue.expected_failure(source, first, 1, Label:Expectation, "transfer source") }
         } else {
             issue.expected_failure(source, first, 1, Label:Expectation, "initializer")
         }
@@ -703,7 +705,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
         return missing
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{")) {
-        val edge <- if (kind == (ValueTransfer:StatementKind)) { Source:Edge } else { Free:Edge }
+        val edge <- if (write) { Source:Edge } else { Free:Edge }
         return expression(draft, source, run, issue, token, edge)
     }
     val first <- token.first
@@ -994,6 +996,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
         if (!transfer_marker(source, token)) {
             reject(source, run, issue, token, Label:Expectation, "transfer marker")
         }
+        if (spells(source, token, "=")) { kind <- ReferenceAssignment:StatementKind }
         advance(source, run, token)
         transfer = target
     }
