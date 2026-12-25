@@ -1,0 +1,66 @@
+"""Restore the parser checkpoint at a speculative boundary."""
+default {}
+
+using "cod/operators" { (==) }
+using "./Session.cod" { ParseOutcome, ParseSession, RegisteredDiagnostic }
+using "./DiagnosticStorage.cod" ExpectedItem
+
+export proc attempt(here parser() -> void, ref session:ParseSession in P) -> void
+    ∀[const owner P] {
+    val offset <- session.state.offset;
+    val visible <- session.state.visible;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    succeed(session);
+    parser();
+    if (session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)) return;
+    # A nested choice's retry hints belong to the cursor at its entry.
+    if (session.state.offset != offset) { (session.retry = null):void }
+    session.state.visible <- visible;
+    session.state.offset <- offset;
+    session.error.recovery <- offset;
+    session.hints.expected <- hint_expected;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    session.outcome <- EmptyFailure:ParseOutcome
+}
+
+export proc look_ahead(here parser() -> void, ref session:ParseSession in P) -> void
+    ∀[const owner P] {
+    val offset <- session.state.offset;
+    val visible <- session.state.visible;
+    val published <- session.state.published;
+    val registered <- session.state.registered;
+    ptr history:const RegisteredDiagnostic in P = session.history;
+    val hint_expected <- session.hints.expected;
+    val hint_offset <- session.hints.offset;
+    ptr hint:const ExpectedItem in P = session.continuation;
+    succeed(session);
+    parser();
+    session.state.visible <- visible;
+    if (session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)) return;
+    session.state.offset <- offset;
+    session.hints.expected <- hint_expected;
+    session.state.published <- published;
+    session.state.registered <- registered;
+    session.history = history;
+    session.hints.offset <- hint_offset;
+    session.continuation = hint;
+    succeed(session)
+}
+
+# A parser accepting no input. Use it as a fallback, or as the first
+# success of a new sequence whose next rule consumes a prior outcome.
+# It leaves the cursor, published state, diagnostics and hints alone.
+export func succeed(ref session:ParseSession in P) -> void ∀[const owner P] {
+    session.retry = null;
+    session.error.recovery <- 0:UInt64;
+    (session.outcome <- EmptySuccess:ParseOutcome):void
+}

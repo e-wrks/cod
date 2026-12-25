@@ -334,7 +334,6 @@ private def parameter : Parser (Token × ParamType) := do
   if ← accept "here" then
     let n ← name
     let inputs ← commaList "(" ")" (expect "ref" *> pointerPattern)
-    if inputs.isEmpty then throw (n.error "seed expects a reference input")
     expect "->"
     expect "void"
     return (n, .observer inputs)

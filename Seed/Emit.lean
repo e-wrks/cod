@@ -4,6 +4,7 @@ import Seed.Runtime
 namespace Seed.Emit
 
 private def operand : Operand → String
+  | .captured i => s!"refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
   | .parameter i => s!"p{i}"
   | .temporary i => s!"v{i}"
@@ -91,13 +92,17 @@ private def predicate : Predicate → String
   | .declared link => s!"call{link.index}"
   | .parameter index => s!"p{index}"
 
+private def references (loans : List Loan) : String :=
+  if loans.isEmpty then "NULL" else
+    "(Ref[]){ " ++ String.intercalate ", " (loans.map fun l => operand l.operand) ++ " }"
+
 private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String :=
   let n := sig.link.index
   let params := args.map fun
-    | .observer supplier i loans =>
-      let slots := if loans.isEmpty then "NULL" else
-        "(uint64_t *[]){ " ++ String.intercalate ", " (loans.map fun t => "&" ++ slot t) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {slots} }"
+    | .observer supplier i slots loans =>
+      let slots := if slots.isEmpty then "NULL" else
+        "(uint64_t *[]){ " ++ String.intercalate ", " (slots.map fun t => "&" ++ slot t) ++ " }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {slots}, {references loans} }"
     | .bits v => scalar v
     | .slot _ (.forwarded i _) => s!"p{i}"
     | .slot _ target => s!"&{slot target}"
@@ -121,7 +126,7 @@ private def indent (s : String) : String :=
 private def controller : Backing → String
   | .here => "&frame"
   | .region n => s!"&v{n}"
-  | .parameter n => s!"p{n}.frame"
+  | .borrowed source => s!"{operand source}.frame"
 
 private partial def steps (ops : Array Step) : String := Id.run do
   let mut code := ""
@@ -215,8 +220,7 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test ++ s!"if (!{scalar cond}) break;\n" ++ steps body) ++ "}\n"
       | .observe i inputs =>
-        let args := String.intercalate ", " (inputs.map fun l => operand l.operand)
-        s!"if (p{i}.call(p{i}.slots, (Ref[])\{{args}})) return finish(&frame, EXIT_FAILURE);\n"
+        s!"if (p{i}.call(p{i}.slots, p{i}.refs, {references inputs})) return finish(&frame, EXIT_FAILURE);\n"
       | .invoke i sig args => invoke i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) return finish(&frame, EXIT_FAILURE);\n"
@@ -249,8 +253,8 @@ private def definition (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (_, j) => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
-    s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, const Ref *inputs) \{\n" ++
-    "    Frame frame = {0};\n    (void)slots;\n" ++ indent (String.join params ++ steps body.steps) ++
+    s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, const Ref *refs, const Ref *inputs) \{\n" ++
+    "    Frame frame = {0};\n    (void)slots; (void)refs; (void)inputs;\n" ++ indent (String.join params ++ steps body.steps) ++
     "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
   String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
@@ -259,7 +263,7 @@ private def definition (fn : Definition) : String :=
   "}\n\n"
 
 def program (p : Program) : String :=
-  runtime ++ "typedef struct { int (*call)(uint64_t **, const Ref *); uint64_t **slots; } Observer;\n" ++
+  runtime ++ "typedef struct { int (*call)(uint64_t **, const Ref *, const Ref *); uint64_t **slots; const Ref *refs; } Observer;\n" ++
   String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
   "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++

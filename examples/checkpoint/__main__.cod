@@ -1,0 +1,16 @@
+using "./Probe.cod" compare
+symbol from "std:io" @print
+
+# 界 ⊕A
+{ val tried <-, val peeked <-, val diagnostic <- } :=
+    compare(UInt8[231,149,140,32,226,138,149,65])
+behave @print(tried)
+behave @print(peeked)
+behave @print(diagnostic)
+
+# 界 ⊕1
+{ val retry <- tried, val failed <- peeked, val offset <- diagnostic } :=
+    compare(UInt8[231,149,140,32,226,138,149,49])
+behave @print(retry)
+behave @print(failed)
+behave @print(offset)

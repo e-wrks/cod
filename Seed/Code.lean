@@ -151,6 +151,7 @@ inductive Fact where
   | function (signature : Signature)
 
 inductive Operand where
+  | captured (index : Nat)
   | literal (n : UInt64)
   | parameter (index : Nat)
   | temporary (index : Nat)
@@ -205,7 +206,7 @@ def Slot.owner : Slot → Owner
   | .localVal _ | .field .. => .frame
 
 inductive Argument where
-  | observer (supplier : Link) (index : Nat) (loans : List Slot)
+  | observer (supplier : Link) (index : Nat) (slots : List Slot) (loans : List Loan)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -225,7 +226,7 @@ structure Place where
 inductive Backing where
   | region (index : Nat)
   | here
-  | parameter (index : Nat)
+  | borrowed (source : Operand)
   deriving Inhabited
 
 structure Cell where

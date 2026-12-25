@@ -1,0 +1,143 @@
+"""Try an operator declaration, then compare the same probe under lookahead."""
+default {}
+
+using "cod/operators" { (+), (-), (==), (<) }
+using "pcl" {
+    ParseRun, fresh_run, ParseSession, ParseOutcome, GrammarMark, Diagnostic,
+    SourceBytes, attempt, look_ahead,
+}
+using "pcl/Session.cod" RegisteredDiagnostic
+using "pcl/WorkingDiagnostics.cod" { continuation_label, Expectation, ExpectedItem }
+using "pcl/Characters.cod" { symbol, initial, following }
+using "pcl/RuneInput.cod" rune_end
+using "compiler/SourcePosition.cod" copy_source
+
+# The enclosing production has one registered finding and a continuation.
+func prepare(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    session.move_cursor(4)
+    session.state.visible <- 2:GrammarMark
+    session.state.published <- 1
+    session.hints.expected <- 1
+    session.hints.offset <- 4
+    session.continuation = continuation_label(issue, "operator")
+    issue.unexpected_at(source, 0, 3)
+    session.register_diagnostic(issue)
+    session.retry = session.continuation
+    session.error.recovery <- 4
+}
+
+# Make the operator visible before checking its name. Register the
+# operator span so that restoring only the history count is observable.
+proc declaration(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    assert session.error.recovery == 0
+    case session.retry of {
+        null -> {};
+        ref stale:const ExpectedItem in P -> { assert false }
+    }
+    val start <- session.state.offset
+    val name <- rune_end(symbol, symbol, source, start, source.size)
+    assert start < name
+    session.state.visible <- (session.state.visible:UInt64 + 1):GrammarMark
+    session.state.published <- session.state.published + 1
+    issue.unexpected_at(source, start, name - start)
+    session.register_diagnostic(issue)
+    val past <- rune_end(initial, following, source, name, source.size)
+    session.move_cursor(past)
+    session.hints.expected <- 0
+    session.hints.offset <- past
+    if (past == name) {
+        issue.expected_failure(source, name, 1, Label:Expectation, "name")
+        session.error.offset <- issue.offset
+        session.retry = issue.expected
+        session.outcome <- ConsumedFailure:ParseOutcome
+    } else {
+        session.outcome <- ConsumedSuccess:ParseOutcome
+    }
+}
+
+func check_history(session:const ParseSession in P, count:UInt64, offset:UInt64)
+    -> void ∀[const owner P] {
+    assert session.state.registered == count
+    case session.history of {
+        null -> { assert false };
+        ref head:const RegisteredDiagnostic in P -> {
+            case head.issue of {
+                null -> { assert false };
+                ref saved:const Diagnostic in P -> { assert saved.offset == offset }
+            }
+        }
+    }
+}
+
+func restored(session:const ParseSession in P) -> void ∀[const owner P] {
+    assert session.state.visible:UInt64 == 2
+    assert session.state.published == 1
+    assert session.state.offset == 4
+    assert session.hints.expected == 1
+    assert session.hints.offset == 4
+    case session.continuation of {
+        null -> { assert false };
+        ref hint:const ExpectedItem in P -> { assert hint.bytes.size == 8 }
+    }
+    check_history(session, 1, 0)
+}
+
+proc try_declaration(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> UInt64 ∀[owner P, const owner S] {
+    prepare(session, issue, source)
+    attempt(() => { declaration(session, issue, source) }, session)
+    case session.retry of {
+        null -> {};
+        ref stale:const ExpectedItem in P -> { assert false }
+    }
+    if (session.outcome == (EmptyFailure:ParseOutcome)) {
+        restored(session)
+        assert session.error.recovery == 4
+        assert session.error.offset == 7
+    } else {
+        assert session.outcome == (ConsumedSuccess:ParseOutcome)
+        assert session.state.visible:UInt64 == 3
+        assert session.state.published == 2
+        check_history(session, 2, 4)
+    }
+    return session.state.offset
+}
+
+proc peek_declaration(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> UInt64 ∀[owner P, const owner S] {
+    prepare(session, issue, source)
+    look_ahead(() => { declaration(session, issue, source) }, session)
+    assert session.state.visible:UInt64 == 2
+    if (session.outcome == (EmptySuccess:ParseOutcome)) {
+        restored(session)
+        assert session.error.recovery == 0
+    } else {
+        assert session.outcome == (ConsumedFailure:ParseOutcome)
+        assert session.error.offset == 7
+        check_history(session, 2, 4)
+        case session.retry of {
+            null -> { assert false };
+            ref hint:const ExpectedItem in P -> { assert hint.bytes.size == 4 }
+        }
+    }
+    return session.state.offset
+}
+
+func failure_offset(session:const ParseSession in P) -> UInt64 ∀[const owner P] {
+    return session.error.offset
+}
+
+export proc compare(input:const array[UInt8, UInt64] in S)
+    -> { tried:UInt64, peeked:UInt64, diagnostic:UInt64 } ∀[const owner S] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    own region a:ParseRun <- fresh_run(32:UInt64)
+    own region b:ParseRun <- fresh_run(64:UInt64)
+    val tried <- try_declaration(a.session, a.issue, source)
+    val peeked <- peek_declaration(b.session, b.issue, source)
+    val diagnostic <- failure_offset(a.session)
+    assert diagnostic == failure_offset(b.session)
+    return { tried -> tried, peeked -> peeked, diagnostic -> diagnostic }
+}
