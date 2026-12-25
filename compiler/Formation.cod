@@ -441,6 +441,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     const ref entries = bindings() where [here -> B]
     text_head(entries, resource, "utf8_byte", Family:Head)
     text_head(entries, resource, "utf8_size", Family:Head)
+    text_head(entries, resource, "utf8_slice", Family:Head)
     text_head(entries, resource, "try_decode_utf8", Family:Head)
     text_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
     text_head(entries, resource, "append_utf8", Family:Head)
