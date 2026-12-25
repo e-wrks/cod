@@ -1,0 +1,13 @@
+using "./Records.cod" records
+symbol from "std:io" @print
+
+# let界 LF, let x9:ABC # ok LF, let z:XY EOF
+{ val first <-, val past <-, val invalid <-, val short <- } := records(UInt8[
+    108,101,116,231,149,140,10,
+    108,101,116,32,120,57,58,65,66,67,32,35,32,111,107,10,
+    108,101,116,32,122,58,88,89,
+], 32:UInt64)
+behave @print(first)
+behave @print(past)
+behave @print(invalid)
+behave @print(short)

@@ -22,7 +22,7 @@ private inductive Binding where
   | unsupportedCapture
   | bits (value : Value)
   | slot (kind : ValueType) (target : Slot)
-  | predicate (target : Predicate)
+  | predicate (input : ValueType) (target : Predicate)
   | loan (ref : Loan)
   | pointer (ref : StoredRef)
 
@@ -96,10 +96,16 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     pure captures.size
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
-private def signature (view : View X) (env : Env) (name : Token) : Build Signature := do
+private def applicable (name : Token) (heads : List Signature) (arity : Nat) : Build Signature := do
+  -- Formation admits only disjoint arities. Selection still checks all inputs.
+  let some head := heads.find? (·.params.length == arity)
+    | throw (name.error "no callable with this argument count")
+  return head
+
+private def signature (view : View X) (env : Env) (name : Token) (arity : Nat) : Build Signature := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
-  let .function sig ← ofExcept (resolve view name) | throw (name.error "expected a declared callable")
-  return sig
+  let .family heads ← ofExcept (resolve view name) | throw (name.error "expected a declared callable")
+  applicable name heads arity
 
 private def loan (env : Env) (name : Token) : Build Loan := do
   let some (.loan l) ← localBinding env name | throw (name.error "expected a reference")
@@ -207,15 +213,17 @@ private def constructor (view : View X) (t : Token) : Build (SumShape × Nat × 
   let .constructor shape tag ← ofExcept (resolve view t) | throw (t.error "expected a constructor")
   return (shape, tag, shape.variants[tag]!)
 
-private def predicate (view : View X) (env : Env) (e : Expr) : Build Predicate := do
+private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType) : Build Predicate := do
   let .atom name := e | throw ((exprSite e).error "expected a function name")
+  let expected := if input == .byte then "expected func(UInt8) -> bool" else "expected func(Rune) -> bool"
   if let some arg ← localBinding env name then
-    let .predicate target := arg | throw (name.error "expected a Rune predicate")
+    let .predicate actual target := arg | throw (name.error expected)
+    unless actual == input do throw (name.error expected)
     return target
-  let sig ← signature view env name
-  unless sig.kind == .function && (sig.params matches [.bits .rune]) &&
-      (sig.single matches some (.bits .boolean)) do
-    throw (name.error "expected func(Rune) -> bool")
+  let sig ← signature view env name 1
+  let [.bits actual] := sig.params | throw (name.error expected)
+  unless sig.kind == .function && actual == input && (sig.single matches some (.bits .boolean)) do
+    throw (name.error expected)
   return .declared sig.link
 
 private def bindOwner (owners : List (String × Owner)) (binder : String) (actual : Owner)
@@ -246,7 +254,7 @@ mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
   if let .call name args := e then
-    let sig ← signature view env name
+    let sig ← signature view env name args.length
     returned name sig (← invoke view env read name sig args)
   else if e matches .index .. then object env e read
   else directLoan env e expected
@@ -284,7 +292,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
           throw (name.error "seed forwards only zero-input here parameters")
         pure (Argument.forward source)
       | .bits k => do pure (Argument.bits (← read e k))
-      | .predicate => do pure (Argument.predicate (← predicate view env e))
+      | .predicate input => do pure (Argument.predicate (← predicate view env e input))
       | .wordSlot binder => do
         let .atom name := e | throw ((exprSite e).error "expected a lexical UInt64 slot")
         let some (.slot .word target) ← localBinding env name
@@ -406,14 +414,15 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .call t args => do
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
-        let .predicate target := arg | throw (t.error "expected a callable value")
-        let [a] := args | throw (t.error "expected one Rune argument")
-        let operand ← read a .rune
+        let .predicate input target := arg | throw (t.error "expected a callable value")
+        let [a] := args | throw (t.error "expected one predicate argument")
+        let operand ← read a input
         let id ← fresh fun i => .apply i target operand
         pure ⟨.boolean, .temporary id⟩
       else
         match ← ofExcept (resolve view t) with
-        | .function sig =>
+        | .family heads =>
+          let sig ← applicable t heads args.length
           let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
           let (id, _) ← invoke view env read t sig args
           pure ⟨kind, .temporary id⟩
@@ -491,7 +500,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
 
 private def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
     Build (Nat × Signature) := do
-  let sig ← signature view env callee
+  let sig ← signature view env callee args.length
   if sig.single.isSome then throw (callee.error "expected a void or named result")
   let (id, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
   return (id, sig)
@@ -527,7 +536,7 @@ private def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (o
       if env.lookup n.text matches some (.pointer _) then readLink env e
       else do asStored n (← loan env n)
     | .call name args => do
-      let sig ← signature view env name
+      let sig ← signature view env name args.length
       let res ← invoke view env (fun e k => value view env e (some k)) name sig args
       if let some (.pointer layout binder access) := sig.single then
         let some role := res.2.lookup binder | throw (name.error "unbound pointer result owner")
@@ -651,7 +660,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
         env ← bind env dest (.slot .word (.field id i))
     | .discardCall callee args =>
-      let sig ← signature view env callee
+      let sig ← signature view env callee args.length
       unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
       discard (invokeWith view env (fun e k => value view env e (some k)) callee sig args
         fun _ _ _ _ => throw (callee.error "seed expects forwarded arguments for discarded results"))
@@ -672,7 +681,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           continue
       let (sig, actuals) ← match receiver with
         | some base => do pure (← method view env base callee, .expression (.atom base) :: args)
-        | none => do pure (← signature view env callee, args)
+        | none => do pure (← signature view env callee args.length, args)
       if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void call")
       let prepare := fun (names : List Token) body (inputs : List HereInput) (owners : List (String × Owner)) => do
         let ctx ← get
@@ -729,13 +738,13 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .receiveRef n base name args =>
       let (sig, actuals) ← match base with
         | some receiver => do pure (← method view env receiver name, .atom receiver :: args)
-        | none => do pure (← signature view env name, args)
+        | none => do pure (← signature view env name args.length, args)
       let res ← invoke view env (fun e k => value view env e (some k)) name sig actuals
       env ← bind env n (.loan (← returned name sig res))
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
-      let sig ← signature view env callee
+      let sig ← signature view env callee args.length
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
       let (region, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
@@ -800,10 +809,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let mut branches := []
       let mut count := 0
       let mut fallback := none
-      for (ctor, bindings, body) in arms do
+      for (ctor, bindings, test, body) in arms do
         if fallback.isSome then throw (ctor.error "expected the wildcard arm last")
         if ctor.text == "_" then
-          unless bindings.isEmpty do throw (ctor.error "unexpected wildcard fields")
+          unless bindings.isEmpty && test.isNone do throw (ctor.error "expected a plain wildcard")
           let (_, steps) ← nested (commands view env body result)
           fallback := some steps
           continue
@@ -811,7 +820,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         unless shape.link == link do throw (ctor.error "wrong sum type")
         if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
         count := shape.variants.length
-        let (_, arm) ← nested do
+        let ((condition, selected), setup) ← nested do
           let mut scope := env
           for (dest, label) in bindings do
             let some field := variant.fields.findIdx? (·.1 == label.text)
@@ -819,10 +828,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             let kind := variant.fields[field]!.2
             let id ← fresh fun i => .payload i v tag field kind
             scope ← bind scope dest (.slot kind (.localVal id))
-          commands view scope body result
-        branches := (tag, arm) :: branches
+          let condition ← test.mapM fun e => value view scope e (some .boolean)
+          let (_, selected) ← nested (commands view scope body result)
+          pure (condition, selected)
+        branches := (tag, setup, condition, selected) :: branches
       if fallback.isNone && (count == 0 || count != branches.length) then throw (site.error "seed requires exhaustive cases")
-      emit (.cases v branches.reverse fallback)
+      let ready ← branches.reverse.mapM fun (tag, setup, condition, selected) => do
+        let some test := condition | return (tag, setup ++ selected)
+        let some other := fallback | throw (site.error "a guarded arm needs a wildcard")
+        return (tag, setup.push (.branch test selected other))
+      emit (.cases v ready fallback)
     | .check site test => emit (.check site.site (← value view env test (some .boolean)))
     | .branch test yes no =>
       let cond ← value view env test (some .boolean)
@@ -852,7 +867,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .bits k => Binding.bits ⟨k, .parameter i⟩
       | .wordSlot owner => .slot .word (.forwarded i owner)
       | .observer inputs => .observer (.parameter i) inputs
-      | .predicate => Binding.predicate (.parameter i)
+      | .predicate input => Binding.predicate input (.parameter i)
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env
   let locals ← commands view env fn.body sig.single none .callable

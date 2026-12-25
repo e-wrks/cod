@@ -44,7 +44,11 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .number => return .bits .word
   | .byte => return .bits .byte
   | .rune => return .bits .rune
-  | .predicate => return .predicate
+  | .predicate t =>
+    match t.text with
+    | "Rune" => return .predicate .rune
+    | "UInt8" => return .predicate .byte
+    | _ => throw (t.error "seed supports Rune or UInt8 predicates")
   | .named t =>
     if t.text == "bool" then return .bits .boolean
     let .enumeration id _ ← layout types t | throw (t.error "seed expects an enum value parameter")
@@ -157,8 +161,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .function fn =>
         if fn.receiver.isSome then
           unless d.published do throw (fn.name.error "seed expects a public method")
-        else if d.published then publish := fn.name :: publish
-        functions := fn :: functions
+        functions := (fn, d.published) :: functions
         continue
       | .array name element =>
         if d.published then publish := name :: publish
@@ -225,7 +228,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
-  for fn in functions do
+  let mut families : List (String × Bool × List Signature) := []
+  for (fn, publicHead) in functions do
     let owners := fn.owners.map Prod.fst
     ofExcept (unique (fn.params.map Prod.fst))
     ofExcept (unique owners)
@@ -267,7 +271,20 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         return (key, fact))
     else
       if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
-      bindings := (fn.name.text, .function sig) :: bindings
+      let key := fn.name.text
+      let heads ← match families.lookup key with
+        | none => do
+          if publicHead then publish := fn.name :: publish
+          pure []
+        | some (visible, prior) => do
+          if visible != publicHead then throw (fn.name.error "seed needs uniform family visibility")
+          if prior.any (fun head => head.params.length == sig.params.length) then
+            throw (fn.name.error "seed does not resolve overlapping callable arities")
+          pure prior
+      families := (key, publicHead, sig :: heads) :: families.filter (·.1 != key)
+
+  for (key, _, heads) in families do
+    bindings := (key, .family heads) :: bindings
 
   let mut exports := []
   for name in publish.reverse do
@@ -277,7 +294,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
-  | .function f, .function g => f.link == g.link
+  | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte | .utf8Size, .utf8Size => true

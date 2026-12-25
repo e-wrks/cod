@@ -1,0 +1,105 @@
+"""Read fixed-size records and retain the last complete payload across recovery."""
+default {}
+
+using "cod/operators" { (==), (<=), (+) }
+using "pcl" {
+    ByteSpan, SourceBytes, SourceLines, try_line_past, ParseRun, fresh_run,
+    ParseSession, Diagnostic, DiagnosticBundle, ParseOutcome, Expectation, match_keyword,
+    match_chunk, expect_chunk, take_byte_run, take_bounded_bytes,
+    take_line_trivia, skip_line_trivia, skip_line, with_line_recovery,
+}
+using "pcl/ByteInput.cod" match_word
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+func lower(byte:UInt8) -> bool { return 97 <= byte && byte <= 122 }
+func tail(byte:UInt8) -> bool { return lower(byte) || (48 <= byte && byte <= 57) }
+func space(byte:UInt8) -> bool { return byte == 32 || byte == 9 }
+
+proc keyword(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    assert !match_keyword(tail, session, source, issue, "le")
+    assert session.state.offset == 0 && issue.offset == 2 && issue.unexpected_past == 3
+    assert !match_word(session, source, issue, "let")
+    assert session.state.offset == 0 && issue.offset == 3 && issue.unexpected_past == 6
+}
+
+proc record(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, payload:ByteSpan in P) -> void ∀[owner P, const owner S] {
+    val limit <- 0:UInt64
+    assert try_line_past(source, lines, session.state.offset, limit)
+    assert match_keyword(tail, session, source, issue, "let")
+    take_line_trivia(space, session, source, limit, "#")
+    const ref name = make ByteSpan { first <- 0; past <- 0 }
+    assert take_byte_run(lower, tail, session, source, issue, name, "name")
+
+    # At the colon neither form consumes a second name.
+    assert !take_byte_run(lower, tail, session, source, issue, "name")
+    assert !take_byte_run(lower, tail, session, source, issue, name, "name")
+    assert issue.expects_only(Label:Expectation, "name")
+    assert session.state.offset == name.past
+    assert source[name.first] == 120 && name.first + 2 == name.past
+    assert expect_chunk(session, source, issue, ":")
+    assert take_bounded_bytes(session, source, issue, payload, 3, limit, "payload")
+    skip_line_trivia(space, session, source, limit, "#")
+    assert session.state.offset == limit
+    assert session.outcome == (ConsumedSuccess:ParseOutcome)
+    skip_line(session, source, lines)
+}
+
+proc short_record(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, payload:ByteSpan in P) -> void ∀[owner P, const owner S] {
+    val limit <- 0:UInt64
+    assert try_line_past(source, lines, session.state.offset, limit)
+    assert match_word(session, source, issue, "let")
+    assert match_chunk(session, source, " ")
+    assert take_byte_run(lower, tail, session, source, issue, "name")
+    assert expect_chunk(session, source, issue, ":")
+    assert !take_bounded_bytes(session, source, issue, payload, 3, limit, "payload")
+    assert session.state.offset == limit
+    assert session.outcome == (ConsumedFailure:ParseOutcome)
+}
+
+proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S)
+    -> { first:UInt64, past:UInt64, invalid:UInt64, short:UInt64 } ∀[owner P, const owner S] {
+    with_line_recovery(() => { keyword(session, issue, source) }, source, lines, session, issue)
+    assert session.state.offset == 7
+    const ref payload = make ByteSpan in P { first <- 0; past <- 0 }
+    record(session, issue, source, lines, payload)
+    val first <- payload.first
+    val past <- payload.past
+    with_line_recovery(
+        () => { short_record(session, issue, source, lines, payload) },
+        source, lines, session, issue
+    )
+    assert session.state.offset == source.size
+    assert session.outcome == (EmptySuccess:ParseOutcome)
+    assert payload.first == first && payload.past == past
+    assert source[first] == 65 && source[first + 2] == 67
+    const ref bundle = session.finish_diagnostics(issue)
+    assert bundle.size == 2
+    val invalid <- 0:UInt64
+    val short <- 0:UInt64
+    bundle.visit() (saved) => {
+        if (saved.offset == 3) {
+            invalid <- saved.offset
+            assert saved.unexpected_past == 6
+        } else {
+            short <- saved.offset
+            assert saved.expects_only(Label:Expectation, "payload")
+        }
+    }
+    return { first -> first, past -> past, invalid -> invalid, short -> short }
+}
+
+export proc records(input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> { first:UInt64, past:UInt64, invalid:UInt64, short:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    { val first <-, val past <-, val invalid <-, val short <- } :=
+        parse(run.session, run.issue, source, lines)
+    return { first -> first, past -> past, invalid -> invalid, short -> short }
+}
