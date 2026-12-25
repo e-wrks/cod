@@ -1,6 +1,7 @@
+using "./Builder.cod" { Utf8StreamOut, StringBuilder }
 using "containers/interfaces" Iterable;
 using "std:text-storage" {
-    Utf8BuilderStorage, append_utf8 as append_piece, result_in_scope, prepare_display_operands,
+    result_in_scope, prepare_display_operands,
     utf8_size, utf8_byte, utf8_slice, utf8_rune_at, utf8_width_at,
 };
 using "std:exceptions" Error;
@@ -41,15 +42,10 @@ export func RuneIter[O].advance() -> void ∀[const owner O] {
     return
 }
 
-export type Utf8StreamOut;
-export proc (Utf8StreamOut in D).writeUtf8(piece:const String in S) -> void
-    ∀[owner D, const owner S];
-export proc (Utf8StreamOut in D).writeUtf8(piece:const StringBuilder in S) -> void
-    ∀[owner D, const owner S];
+export Utf8StreamOut;
+export StringBuilder;
 export data Utf8WriteError <: Error { code:UInt64, }
 export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
-
-export data StringBuilder <: Utf8StreamOut { storage:Utf8BuilderStorage, }
 
 infix left 1500 (++)
 export func (++)(left:const String in A, right:const String in B) -> ref StringBuilder in D
@@ -93,28 +89,6 @@ proc emit_concat_piece(piece:const StringBuilder in S) -> void ∀[const owner S
 
 proc emit_concat_piece(value:const T in V) -> void ∀[T <: DisplayRenderable, const owner V] {
     value.emitStr()
-}
-
-export func (StringBuilder in D).append(piece:const String in S) -> void
-    ∀[owner D, const owner S] {
-    append_piece(self, piece);
-}
-
-export func (StringBuilder in D).append(piece:const StringBuilder in S) -> void
-    ∀[owner D, const owner S] {
-    append_piece(self, piece);
-}
-
-export proc (StringBuilder in D).writeUtf8(piece:const String in S) -> void
-    ∀[owner D, const owner S] {
-    self.append(piece);
-    return;
-}
-
-export proc (StringBuilder in D).writeUtf8(piece:const StringBuilder in S) -> void
-    ∀[owner D, const owner S] {
-    self.append(piece);
-    return;
 }
 
 export proc emit(piece:const String in S) -> void

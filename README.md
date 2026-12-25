@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -51,7 +51,9 @@ success and `4 7 7` on rejection.
 The [recovery client](examples/choice/README.md) prints `14 22 16 17` for
 four saved failures with a shared retry position.
 The [byte reader](examples/bytes/README.md) prints `14 17 3 31` for the
-last complete payload and two diagnostics. Run
+last complete payload and two diagnostics.
+The [message writer](examples/builder/README.md) prints `18 19` for each
+region width after reusing a builder. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

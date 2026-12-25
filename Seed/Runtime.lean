@@ -35,11 +35,17 @@ static inline int finish(Frame *frame, int status) {
     return status;
 }
 
-static inline bool reserve(Frame *frame, uint64_t bytes, Ref *result) {
+static inline uint64_t available(Frame *frame, uint64_t *start) {
     const uint64_t limit = frame->wide ? UINT64_MAX : UINT64_C(1) << 32;
-    if (frame->used > limit - 7) return false;
-    uint64_t start = frame->used ? (frame->used + 7) & ~UINT64_C(7) : 8;
-    if (start >= limit || bytes > limit - start || start + bytes > SIZE_MAX) return false;
+    if (frame->used > limit - 7) return 0;
+    *start = frame->used ? (frame->used + 7) & ~UINT64_C(7) : 8;
+    uint64_t end = limit < SIZE_MAX ? limit : SIZE_MAX;
+    return *start >= end ? 0 : end - *start;
+}
+
+static inline bool reserve(Frame *frame, uint64_t bytes, Ref *result) {
+    uint64_t start;
+    if (!bytes || bytes > available(frame, &start)) return false;
     unsigned char *data = realloc(frame->data, (size_t)(start + bytes));
     if (!data) return false;
     if (!frame->used) memcpy(data, "CoDframe", 8);
@@ -133,6 +139,63 @@ static inline bool reserve_array(Frame *frame, uint64_t count, uint64_t width, R
     if (count > (UINT64_MAX - 8) / width) return false;
     if (!reserve(frame, 8 + count * width, result)) return false;
     write64(*result, 0, count);
+    return true;
+}
+
+/* A piece captures only a selection and the original extent. A reservation
+   can move either input, even when source and destination are distinct. */
+typedef struct { Ref bytes; uint64_t size; } Piece;
+
+static inline Piece text_piece(Ref text) {
+    uint64_t size = read64(text, 0);
+    text.offset += 8;
+    return (Piece){text, size};
+}
+
+static inline Piece builder_piece(Ref builder) {
+    return (Piece){read_edge(builder, 16), read64(builder, 0)};
+}
+
+static inline void copy_piece(Ref dest, uint64_t delta, Piece piece) {
+    if (!piece.size) return;
+    Ref src = piece.bytes;
+    memmove(dest.frame->data + dest.offset + delta,
+            (src.frame ? src.frame->data : src.image) + src.offset, (size_t)piece.size);
+}
+
+static inline bool init_builder(Frame *owner, Ref *out) {
+    /* Two UInt64 counts and one graph-width link, aligned to eight bytes. */
+    if (!reserve(owner, 24, out)) return false;
+    write64(*out, 0, 0);
+    write64(*out, 8, 0);
+    write_edge(*out, 16, 0);
+    return true;
+}
+
+static inline bool append_utf8(Ref out, Piece piece) {
+    if (!piece.size) return true;
+    Piece old = builder_piece(out);
+    if (piece.size > UINT64_MAX - old.size) return false;
+    uint64_t need = old.size + piece.size, capacity = read64(out, 8);
+    Ref dest = old.bytes;
+    if (need > capacity) {
+        uint64_t start, room = available(out.frame, &start);
+        if (need > room) return false;
+        uint64_t grown = capacity <= room / 2 ? capacity * 2 : need;
+        if (grown < need) grown = need;
+        if (!reserve(out.frame, grown, &dest)) return false;
+        copy_piece(dest, 0, old);
+        write64(out, 8, grown);
+        write_edge(out, 16, dest.offset);
+    }
+    copy_piece(dest, old.size, piece);
+    write64(out, 0, need);
+    return true;
+}
+
+static inline bool freeze_text(Frame *owner, Piece piece, Ref *result) {
+    if (!reserve_array(owner, piece.size, 1, result)) return false;
+    copy_piece(*result, 8, piece);
     return true;
 }
 

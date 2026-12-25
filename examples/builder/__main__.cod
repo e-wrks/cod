@@ -1,0 +1,9 @@
+using "./Message.cod" prepare_message
+symbol from "std:io" @print
+
+{ val saved <-, val extended <- } := prepare_message(32:UInt64)
+{ val original <- saved, val latest <- extended } := prepare_message(64:UInt64)
+behave @print(saved)
+behave @print(extended)
+behave @print(original)
+behave @print(latest)

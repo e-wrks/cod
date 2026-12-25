@@ -144,6 +144,35 @@ private def arrayElement (types : Bindings) (element : Token) : Except String Ar
       throw (element.error "seed expects scalar fields in an inline row")
     return .record shape
 
+/-- The supported method families differ in the type of a single readonly
+    input. Each has a writable receiver, a separate source role and no result. -/
+private def pieceType (sig : Signature) : Option Layout := do
+  let [.borrow _ dest true, .borrow ty source false] := sig.params | none
+  guard (dest != source && sig.allocators == [(dest, 0)])
+  guard (sig.single.isNone && sig.fields.isEmpty)
+  return ty
+
+private def addMethod (site : Token) (name : String) (sig : Signature)
+    (methods : List (String × Signature)) : Except String (List (String × Signature)) := do
+  for (key, prior) in methods do
+    if key != name then continue
+    if prior.link == sig.link then return methods
+    if let some a := pieceType prior then
+      if let some b := pieceType sig then
+        if !a.sameType b then continue
+    throw (site.error s!"unsupported competing methods '{name}'")
+  return (name, sig) :: methods
+
+private def checkConformance (bindings : Bindings) (name parent : Token) : Except String Unit := do
+  let some (.type _ members) := bindings.lookup name.text | throw (name.error "missing type")
+  let some (.type _ requirements) := bindings.lookup parent.text | throw (parent.error "missing contract")
+  for (key, required) in requirements do
+    let some input := pieceType required | throw (parent.error "unsupported writer requirement")
+    unless members.any (fun (label, head) => label == key &&
+        (required.kind == .procedure || head.kind == .function) &&
+        (pieceType head).any (·.sameType input)) do
+      throw (name.error s!"missing required method '{key}'")
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
   let mut types := selected.visible
@@ -153,6 +182,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut synonyms := []
   let mut arrays := []
   let mut records := []
+  let mut builders := []
   for d in items do
     let (n, ty) ← match d.item with
       | .publication name =>
@@ -189,7 +219,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (unique members)
         if members.isEmpty || members.length > 256 then throw (name.error "invalid UInt8 enum size")
         pure (name, Layout.enumeration (← fresh next) (members.map (·.text)))
-      | .region name fields | .record name fields =>
+      | .contract name => pure (name, Layout.contract (← fresh next))
+      | .record name (some parent) fields =>
+        if d.published then publish := name :: publish
+        builders := (name, parent, fields) :: builders
+        continue
+      | .region name fields | .record name none fields =>
         if d.published then publish := name :: publish
         records := (name, fields, d.item matches .region ..) :: records
         continue
@@ -216,6 +251,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (name, fields, region) in containers do
     let shape ← ofExcept (recordLayout types (← fresh next) name fields)
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
+
+  for (name, parent, fields) in builders do
+    let .contract contract ← ofExcept (layout types parent) | throw (parent.error "expected a contract")
+    let [(_, .bits, field)] := fields | throw (name.error "unsupported conforming record")
+    let some .builderStorage := types.lookup field.text | throw (field.error "expected builder storage")
+    types ← ofExcept (addType types name (.builder (← fresh next) contract))
 
   -- A direct synonym can precede the declaration it names.
   let nominals := types
@@ -257,17 +298,21 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators
-    definitions := (fn, sig) :: definitions
+    if fn.requirement then
+      if fn.receiver.isNone || (pieceType sig).isNone then
+        throw (fn.name.error "unsupported bodyless declaration")
+    else definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)
+      if fn.requirement != (ty matches .contract _) then
+        throw (receiver.error "only a contract declares bodyless methods")
       if !selected.imports.contains receiver.text && selected.visible.any (fun row => match row.2 with
           | .type other _ => other.sameType ty
           | _ => false) then throw (receiver.error "extending a selected type requires import")
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .type other methods := fact then
           if other.sameType ty then
-            if (methods.lookup fn.name.text).isSome then throw (fn.name.error "duplicate method")
-            return (key, .type other ((fn.name.text, sig) :: methods))
+            return (key, .type other (← addMethod fn.name fn.name.text sig methods))
         return (key, fact))
     else
       if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
@@ -286,6 +331,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (key, _, heads) in families do
     bindings := (key, .family heads) :: bindings
 
+  for (name, parent, _) in builders do
+    ofExcept (checkConformance bindings name parent)
+
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
@@ -297,6 +345,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
+  | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
   | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte | .utf8Size, .utf8Size => true
   | _, _ => false
 
@@ -313,9 +362,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
       | _ => none) | return rows
   let mut merged := methods
   for (name, sig) in additions do
-    if let some prior := merged.lookup name then
-      if prior.link != sig.link then throw (t.error s!"unsupported competing methods '{name}'")
-    else merged := (name, sig) :: merged
+    merged ← addMethod t name sig merged
   return rows.map fun (key, row) => match row with
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)
@@ -329,13 +376,14 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, importing)
       | .textStorage names =>
-        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
+        pure ([("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
+               ("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
                ("utf8_size", Fact.utf8Size)], names, false)
     for item in selectors do
       let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
       if importing then imports := t.text :: imports
-      visible ← incorporate visible t fact
+      visible ← incorporate visible (item.rename.getD t) fact
       for member in item.members do
         let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
         let some tag := shape.variants.findIdx? (·.name == member.text)

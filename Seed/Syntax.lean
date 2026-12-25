@@ -41,6 +41,7 @@ def Expr.bareNumeral? : Expr → Option Token
 structure Selector where
   name : Token
   members : List Token := []
+  rename : Option Token := none
   deriving Inhabited
 
 structure Selection where
@@ -75,6 +76,7 @@ inductive Command where
   | invoke (receiver : Option Token) (callee : Token) (args : List (Actual (List Command)))
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
+  | makeText (name ty : Token) (input : Option Expr) (owner : Option Token)
   | makeArray (name ty : Token) (size fill : Expr) (owner : Option Token)
   | makeBool (name ty : Token) (value : Expr)
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
@@ -117,8 +119,10 @@ structure Function where
   single : Option ResultType
   body : List Command
   results : List (Expr × Token)
+  requirement : Bool
 
 inductive Item where
+  | contract (name : Token)
   | publication (name : Token)
   | function (fn : Function)
   | array (name element : Token)
@@ -127,7 +131,7 @@ inductive Item where
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
   | region (name : Token) (roots : List (Token × FieldMode × Token))
-  | record (name : Token) (fields : List (Token × FieldMode × Token))
+  | record (name : Token) (parent : Option Token) (fields : List (Token × FieldMode × Token))
 
 structure Declaration where
   published : Bool

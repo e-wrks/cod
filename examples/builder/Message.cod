@@ -1,0 +1,54 @@
+"""Save a diagnostic message before extending the writer for the next report."""
+default {}
+
+using "cod/operators" { (==) }
+using "std:text-storage" { utf8_size, utf8_byte }
+using "string/Builder.cod" StringBuilder
+using "pcl" { Diagnostic, ParseRun, fresh_run }
+using "pcl/WorkingDiagnostics.cod" CustomMessage
+
+func equal_bytes(text:const String in S, expected:const String in T)
+    -> bool ∀[const owner S, const owner T] {
+    if (utf8_size(text) != utf8_size(expected)) return false
+    for (i in 0:UInt64 .. utf8_size(text)) {
+        if (utf8_byte(text, i) != utf8_byte(expected, i)) return false
+    }
+    return true
+}
+
+proc message(issue:Diagnostic in P) -> { saved:UInt64, extended:UInt64 } ∀[owner P] {
+    const ref out = make StringBuilder() in P
+    const ref suffix = make StringBuilder() in P
+    out.append("")
+    out.writeUtf8(suffix)
+    const ref empty = make String(out) in P
+    out.writeUtf8("a\0界")
+    suffix.append("\u{1F680}")
+    out.append(suffix)
+    out.writeUtf8(out)
+    const ref original = make String(out) in P
+
+    suffix.append("!")
+    out.append("\"")
+    const ref latest = make String(out) in P
+    assert utf8_size(empty) == 0
+    assert equal_bytes(original, "a\0界🚀a\0界🚀")
+    assert equal_bytes(latest, "a\0界🚀a\0界🚀\"")
+    issue.custom_failure(0, original)
+    case issue.custom of {
+        null -> { assert false };
+        ref note:const CustomMessage in P -> {
+            assert note.bytes.size == utf8_size(original)
+            for (i in 0:UInt64 .. note.bytes.size) {
+                assert note.bytes[i] == utf8_byte(original, i)
+            }
+        }
+    }
+    return { utf8_size(original) -> saved, utf8_size(latest) -> extended }
+}
+
+export proc prepare_message(width:UInt64) -> { saved:UInt64, extended:UInt64 } {
+    own region run:ParseRun <- fresh_run(width)
+    { val saved <-, val extended <- } := message(run.issue)
+    return { saved -> saved, extended -> extended }
+}
