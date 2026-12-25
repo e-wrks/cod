@@ -11,7 +11,7 @@ using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
-using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
+using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -83,6 +83,13 @@ proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
     val past <- token.past
     advance(source, run, token)
     return make ByteSpan { first <- first; past <- past }
+}
+
+proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    check_type_name(source, label.first, label.past, run, issue)
+    return label
 }
 
 func variable_head(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
@@ -226,27 +233,6 @@ func name_run(modes:bool, source:const SourceBytes in I, start:UInt64, word:Lexe
     return false
 }
 
-# The type forall[Item] and an owner named forall remain ordinary names.
-func starts_binders(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "forall")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "[")) return false
-    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    if (!name_run(false, source, next.past, word, next)) return false
-    if (spells(source, next, "...")) return true
-    if (spells(source, word, "owner") || spells(source, word, "view") || spells(source, word, "bits")) return identifier(source, next)
-    if (!spells(source, word, "const") || !spells(source, next, "owner")) return false
-    scan(source, next.past, source.size, next)
-    return identifier(source, next)
-}
-
-func clause_word(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "throws") || spells(source, token, "throwing") || spells(source, token, "from")
-}
-
 # Neither a role name nor a clause term takes type arguments. Here
 # forall followed by [ starts the binders even for a list of bare names.
 func term_name(source:const SourceBytes in I, token:const Lexeme in L)
@@ -258,15 +244,30 @@ func term_name(source:const SourceBytes in I, token:const Lexeme in L)
     return !spells(source, next, "[")
 }
 
-func type_word(source:const SourceBytes in I, token:const Lexeme in L, after_in:bool)
+# Recognize only a complete symbolic head. make(x) and make(-x)
+# remain ordinary calls when x is a value.
+func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (after_in) {
-        if (!term_name(source, token)) return false
-    } else {
-        if (!identifier(source, token) || starts_binders(source, token)) return false
-    }
+    if (!spells(source, token, "(")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (next.kind != (Symbolic:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "[") || (constructor && spells(source, next, "("))
+}
+
+func clause_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "throws") || spells(source, token, "throwing") || spells(source, token, "from")
+}
+
+func target_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!term_name(source, token)) return false
     if (!clause_word(source, token)) return true
-    # A result named ref can precede "throws E". In "ref throws in S"
+    # A result contract named ref can precede "throws E". In "ref throws in S"
     # or "ref throws throws E" the first throws names the target.
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
@@ -284,18 +285,31 @@ func type_word(source:const SourceBytes in I, token:const Lexeme in L, after_in:
     return term_name(source, next)
 }
 
-# Recognize only a complete symbolic head. make(x) and make(-x)
-# remain ordinary calls when x is a value.
-func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
+# A bare result can refer to a view binder declared after the signature.
+# In particular forall[ introduces that list, never a type named forall.
+func target_follows(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "(")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    if (next.kind != (Symbolic:TokenKind)) return false
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, ")")) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "[") || (constructor && spells(source, next, "("))
+    if (spells(source, next, "forall")) {
+        # An owner following the brackets cannot follow declaration
+        # binders. Diagnose the bad family at forall and keep the owner.
+        const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "[")) return true
+        if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "in")
+    }
+    if (spells(source, next, "in")) {
+        # Keep the owner in a damaged "const in O". A target named in
+        # still works alone, with arguments, or before its own in O.
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "in")) return !target_word(source, next)
+        scan(source, next.past, source.size, next)
+        return target_word(source, next)
+    }
+    return target_word(source, next) || symbolic_head(source, next, false)
 }
 
 enum ClauseSite:UInt8 { ResultType, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, NativeTerms }
@@ -304,13 +318,13 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
-    val input <- name(source, run, issue, token)
+    val input <- type_name(source, run, issue, token)
     if (spells(source, token, ",")) { advance(source, run, token) }
     expect(")", source, run, issue, token)
     val first <- token.first
     val past <- token.past
     expect("->", source, run, issue, token)
-    val output <- name(source, run, issue, token)
+    val output <- type_name(source, run, issue, token)
     const ref fn = make FunctionType in N {
         input <- make ByteSpan { first <- input.first; past <- input.past }
         arrow <- make ByteSpan { first <- first; past <- past }
@@ -325,10 +339,18 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in P,
+enum TypeSite:UInt8 { PlainType, FormalType, PossibleContract }
+
+proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
-    val maybe_const <- spells(source, token, "const")
+    val formal <- site == (FormalType:TypeSite)
+    ptr qualifier:const ByteSpan in N = null
+    if (spells(source, token, "const") && target_follows(source, token)) {
+        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+        qualifier = mark
+        advance(source, run, token)
+    }
     val maybe_func <- spells(source, token, "func")
     val symbolic <- spells(source, token, "(")
     # The formal's colon requires a type. Leave its delimiter to comma_list.
@@ -343,11 +365,12 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
     const ref current = make TypeUse in N {
         operator_name <- symbolic
         type_name <- make ByteSpan { first <- head.first; past <- head.past }
-        past <- head.past; readonly = null; arguments = null; owner_name = null; function = null
+        past <- head.past; readonly = qualifier; arguments = null; owner_name = null; function = null
     }
+    if (site == (PlainType:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
-        val site <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
-        const ref fn = function_type(site, source, run, issue, token) where [N -> N]
+        val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
+        const ref fn = function_type(position, source, run, issue, token) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
         if (!formal) return current
@@ -363,41 +386,16 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
         }
         if (!spells(source, token, "in")) return current
     }
-    # In "const in S" the type is const. In "const in" it is in.
-    # Keep the possible separator until the following word settles its role.
-    val need_role <- false
-    if (maybe_const && type_word(source, token, false)) {
-        val separator <- spells(source, token, "in")
-        val second <- name(source, run, issue, token)
-        if (separator && type_word(source, token, true)) {
-            val another <- spells(source, token, "in")
-            val third <- name(source, run, issue, token)
-            if (!another || !type_word(source, token, true)) {
-                const ref role = make ByteSpan in N { first <- third.first; past <- third.past }
-                current.owner_name = role
-                current.past <- third.past
-                return current
-            }
-            need_role <- true
-        }
-        const ref qualifier = make ByteSpan in N { first <- current.type_name.first; past <- current.type_name.past }
-        current.readonly = qualifier
-        current.type_name.first <- second.first
-        current.type_name.past <- second.past
-        current.past <- second.past
-    }
-    if (!need_role) {
-        if (spells(source, token, "[")) {
-            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
-            advance(source, run, token)
-            type_arguments(args, source, run, issue, token)
-            current.arguments = args.first
-            current.past <- token.past
-            expect("]", source, run, issue, token)
-        }
-        if (!spells(source, token, "in")) return current
+    if (spells(source, token, "[")) {
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
         advance(source, run, token)
+        type_arguments(args, source, run, issue, token)
+        current.arguments = args.first
+        current.past <- token.past
+        expect("]", source, run, issue, token)
     }
+    if (!spells(source, token, "in")) return current
+    advance(source, run, token)
     val role <- name(source, run, issue, token)
     const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
     current.owner_name = owner_name
@@ -406,6 +404,135 @@ proc named_type(formal:bool, source:const SourceBytes in I, run:ParseSession in 
 }
 
 data Parameters { ptr first:Parameter, ptr last:Parameter }
+
+# A result contract is scoped to its signature. An argument contract
+# is narrower still, covering just the action input that declares it.
+data ContractNames { ptr binders:const Binder, ptr demand:const ArgumentDemand }
+
+func bound_contract(names:const ContractNames in N, kind:BinderKind, source:const SourceBytes in I,
+    first:UInt64, past:UInt64) -> bool ∀[const owner N, const owner I] {
+    ptr cursor:const Binder in N = names.binders
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const Binder in N -> {
+                if (role.kind == kind && same_word(source, first, past, role.name.first, role.name.past)) return true
+                cursor = role.next
+            }
+        }
+    }
+    return false
+}
+
+func check_result_name(names:const ContractNames in N, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    if (!forbidden_type(source, first, past)) return;
+    if (bound_contract(names, ViewParameter:BinderKind, source, first, past)) return;
+    check_type_name(source, first, past, run, issue)
+}
+
+func check_input_name(names:const ContractNames in N, ty:const TypeUse in N, expanded:bool,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val first <- ty.type_name.first
+    val past <- ty.type_name.past
+    if (!forbidden_type(source, first, past)) return;
+    val plain <- ty.past == past
+    case ty.readonly of { null -> {}; _ -> { plain <- false } }
+    if (plain) {
+        case names.demand of {
+            null -> {};
+            ref local:const ArgumentDemand in N -> {
+                if (same_word(source, first, past, local.argument.first, local.argument.past)) return;
+            }
+        }
+        if (expanded && bound_contract(names, Pack:BinderKind, source, first, past)) return;
+    }
+    check_type_name(source, first, past, run, issue)
+}
+
+func check_action(names:const ContractNames in N, signature:const ActionContract in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const ActionInput in N = signature.inputs
+    val expanded <- false
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const ActionInput in N -> {
+                case item.target of {
+                    null -> {};
+                    ref ty:const TypeUse in N -> {
+                        expanded <- false
+                        case item.ellipsis of { null -> {}; _ -> { expanded <- true } }
+                        case item.mode of {
+                            null -> { check_input_name(names, ty, expanded, source, run, issue) };
+                            _ -> { check_type_name(source, ty.type_name.first, ty.type_name.past, run, issue) }
+                        }
+                    }
+                }
+                case item.contract of {
+                    null -> {};
+                    ref inner:const ActionContract in N -> { check_action(names, inner, source, run, issue) }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    case signature.nested of {
+        null -> { check_result_name(names, source, signature.output.first, signature.output.past, run, issue) };
+        ref inner:const ActionContract in N -> { check_action(names, inner, source, run, issue) }
+    }
+}
+
+func check_inputs(names:ContractNames in N, param:const Parameter in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    ptr cursor:const Parameter in N = param
+    val expanded <- false
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Parameter in N -> {
+                names.demand = item.demand
+                case item.demand of {
+                    null -> {};
+                    ref demand:const ArgumentDemand in N -> {
+                        check_result_name(names, source, demand.source.first, demand.source.past, run, issue)
+                    }
+                }
+                case item.contract of {
+                    null -> {};
+                    ref signature:const ActionContract in N -> { check_action(names, signature, source, run, issue) }
+                }
+                case item.target of {
+                    null -> {};
+                    ref ty:const TypeUse in N -> {
+                        expanded <- false
+                        case item.ellipsis of { null -> {}; _ -> { expanded <- true } }
+                        check_input_name(names, ty, expanded, source, run, issue)
+                    }
+                }
+                case item.callback of {
+                    null -> {};
+                    ref callback:const HereInput in N -> {
+                        case callback.inputs of {
+                            null -> {};
+                            ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
+                        }
+                        check_result_name(names, source, callback.result.first, callback.result.past, run, issue)
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    names.demand = null
+}
 
 func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -509,7 +636,7 @@ proc signature_input(list:ActionInputs in N, source:const SourceBytes in I, run:
         const ref inner = action_contract(source, run, issue, token) where [N -> N]
         item.contract = inner
     } else {
-        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
+        const ref ty = named_type(PossibleContract:TypeSite, source, run, issue, token) where [N -> N]
         item.target = ty
         if (!reference && spells(source, token, "...")) {
             const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -672,7 +799,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
             const ref signature = action_contract(source, run, issue, token) where [N -> N]
             contract = signature
         } else {
-            const ref named = named_type(true, source, run, issue, token) where [N -> N]
+            const ref named = named_type(FormalType:TypeSite, source, run, issue, token) where [N -> N]
             ty = named
             if (spells(source, token, "...")) {
                 const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -785,11 +912,15 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.past <- token.past
         advance(source, run, token)
     }
+    if (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
+        current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
+        check_type_name(source, label.first, label.past, run, issue)
+    }
     if (product && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
-        val ty <- name(source, run, issue, token)
+        val ty <- type_name(source, run, issue, token)
         const ref fallback = make TypeDefault in N {
             marker <- make ByteSpan { first <- left; past <- right }
             name <- make ByteSpan { first <- ty.first; past <- ty.past }
@@ -834,7 +965,7 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
-    val ty <- name(source, run, issue, token)
+    val ty <- type_name(source, run, issue, token)
     const ref field = make ResultField in N {
         label <- make ByteSpan { first <- label.first; past <- label.past }
         type_name <- make ByteSpan { first <- ty.first; past <- ty.past }
@@ -845,24 +976,6 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
         ref previous:ResultField in N -> { previous.next = field }
     }
     draft.last_field = field
-}
-
-func possible_binders(ty:const TypeUse in N) -> bool ∀[const owner N] {
-    case ty.owner_name of { null -> {}; _ -> { return false } }
-    ptr cursor:const Argument in N = ty.arguments
-    val seen <- false
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref arg:const Argument in N -> {
-                case arg.mode of { null -> {}; _ -> { return false } }
-                seen <- true
-                cursor = arg.next
-            }
-        }
-    }
-    return seen
 }
 
 proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -891,37 +1004,12 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
                 draft.result_mode = mode
             }
         }
-        val possible_clause <- false
-        if (mode_word || spells(source, token, "const")) {
-            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            scan(source, token.past, source.size, next)
-            possible_clause <- spells(source, next, "forall")
-            val qualified <- type_word(source, next, false) || symbolic_head(source, next, false)
-            # In "val in S" the result type is named val. In "val in"
-            # the type is named in, with an explicit result mode.
-            if (spells(source, next, "in")) {
-                scan(source, next.past, source.size, next)
-                qualified <- !type_word(source, next, true)
-                if (spells(source, next, "in")) {
-                    # A second in names the owner unless a role follows it.
-                    scan(source, next.past, source.size, next)
-                    qualified <- type_word(source, next, true)
-                }
-            }
-            if (mode_word && qualified) {
-                const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
-                draft.result_mode = mode
-                advance(source, run, token)
-            }
+        if (mode_word && target_follows(source, token)) {
+            const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
+            draft.result_mode = mode
+            advance(source, run, token)
         }
-        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
-        # With no following owner or clause, "val forall[T]" can also
-        # spell a result named val and a generic declaration.
-        if (possible_clause && (spells(source, token, "{") || spells(source, token, ";")) && possible_binders(ty)) {
-            issue.expected_failure(source, ty.type_name.first, ty.type_name.past - ty.type_name.first,
-                Label:Expectation, "unambiguous result and declaration clause")
-            run.register_diagnostic(issue)
-        }
+        const ref ty = named_type(PossibleContract:TypeSite, source, run, issue, token) where [N -> N]
         draft.result_type = ty
         return make ByteSpan { first <- first; past <- ty.past }
     }
@@ -958,6 +1046,10 @@ proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in
         advance(source, run, token)
     }
     val ty <- name(source, run, issue, token)
+    case mode of {
+        null -> {};
+        _ -> { check_type_name(source, ty.first, ty.past, run, issue) }
+    }
     const ref item = make Expression in N {
         kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
         label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
@@ -1241,6 +1333,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         advance(source, run, token)
         val discard <- kind == (Annotation:ExpressionKind) && spells(source, token, "void")
         val label <- name(source, run, issue, token)
+        if (kind == (Annotation:ExpressionKind)) { check_type_name(source, label.first, label.past, run, issue) }
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
         args.label = span
         if (discard && !spells(source, token, "[")) { kind <- Discard:ExpressionKind }
@@ -1311,6 +1404,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     }
     val region_head <- !acquire && spells(source, token, "region")
     val ty <- family_name(false, source, run, issue, token)
+    check_type_name(source, ty.first, ty.past, run, issue)
     const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
     if (acquire) { require("(", source, run, issue, token) }
@@ -1935,7 +2029,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
         expect(":", source, run, issue, token)
-        const ref named = named_type(false, source, run, issue, token) where [N -> N]
+        const ref named = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         ty = named
     }
     ptr fields:Receipt in N = null
@@ -2121,7 +2215,7 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     expect("(", source, run, issue, token)
     val binding <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
-    const ref ty = named_type(false, source, run, issue, token) where [N -> N]
+    const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
     case ty.owner_name of {
         null -> {};
         ref role:const ByteSpan in N -> {
@@ -2188,7 +2282,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         binding = span
         if (owned || kind == (PointerBinding:StatementKind)) {
             expect(":", source, run, issue, token)
-            const ref named = named_type(false, source, run, issue, token) where [N -> N]
+            const ref named = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
             ty = named
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
@@ -2635,7 +2729,7 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
     advance(source, run, token)
 }
 
-data Members { form:TypeForm, ptr first:Member, ptr last:Member }
+data Members { form:TypeForm, ptr binders:const Binder, ptr first:Member, ptr last:Member }
 
 # A field qualifier needs another word. A colon ends the label and a
 # comma or closing brace ends the type, including names like ref and const.
@@ -2644,20 +2738,6 @@ func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     return identifier(source, next)
-}
-
-# A lexical reference requires an owner. In "const in O" the first
-# word names the target. A readonly target named in needs "const in in O".
-func readonly_field(source:const SourceBytes in I, token:const Lexeme in L, form:TypeForm)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "const")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    scan(source, token.past, source.size, next)
-    if (form != (LexicalRecord:TypeForm) || !spells(source, next, "in")) return identifier(source, next)
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, "[")) return true
-    if (!spells(source, next, "in")) return false
-    return followed_by_name(source, next)
 }
 
 proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -2724,12 +2804,14 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (mode == (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         const ref signature = action_contract(source, run, issue, token) where [N -> N]
+        const ref names = make ContractNames in N { binders = list.binders; demand = null }
+        check_action(names, signature, source, run, issue)
         entry.contract = signature
     }
     if (product && mode != (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
-        if (binding && readonly_field(source, token, list.form)) {
+        if (binding && spells(source, token, "const") && target_follows(source, token)) {
             entry.readonly <- true
             advance(source, run, token)
         }
@@ -2739,7 +2821,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             run.register_diagnostic(issue)
         } else {
             val fn <- mode == (Plain:FieldMode) && spells(source, token, "func")
-            val ty <- name(source, run, issue, token)
+            val ty <- type_name(source, run, issue, token)
             field.past <- ty.past
             if (fn && spells(source, token, "(")) {
                 const ref signature = function_type(FunctionField:ClauseSite, source, run, issue, token) where [N -> N]
@@ -2791,7 +2873,7 @@ proc fields(list:Members in N, source:const SourceBytes in I,
 proc variant(decl:TypeDeclaration in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref Variant in N ∀[owner N, const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
-    const ref payload = make Members in N { form <- Sum:TypeForm; first = null; last = null }
+    const ref payload = make Members in N { form <- Sum:TypeForm; binders = null; first = null; last = null }
     val past <- fields(payload, source, run, issue, token)
     const ref arm = make Variant in N {
         name <- make ByteSpan { first <- label.first; past <- label.past }
@@ -2831,6 +2913,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     val symbolic <- spells(source, token, "(")
     if (symbolic && !product) { reject(source, run, issue, token, Label:Expectation, "identifier") }
     val label <- family_name(false, source, run, issue, token)
+    check_type_name(source, label.first, label.past, run, issue)
     if (symbolic) { require("[", source, run, issue, token) }
     const ref decl = make TypeDeclaration in N {
         operator_name <- symbolic
@@ -2856,7 +2939,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
             expect("[", source, run, issue, token)
-            val index <- name(source, run, issue, token)
+            val index <- type_name(source, run, issue, token)
             const ref axis = make ByteSpan in N { first <- index.first; past <- index.past }
             decl.axis = axis
             expect("]", source, run, issue, token)
@@ -2873,7 +2956,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
                 expect("=", source, run, issue, token)
             }
         }
-        val ty <- name(source, run, issue, token)
+        val ty <- type_name(source, run, issue, token)
         const ref base = make ByteSpan in N { first <- ty.first; past <- ty.past }
         decl.base = base
         decl.past <- ty.past
@@ -2895,7 +2978,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
             const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
             decl.relation = marker
             advance(source, run, token)
-            val parent <- name(source, run, issue, token)
+            val parent <- type_name(source, run, issue, token)
             const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
             decl.base = base
             if (spells(source, token, ";")) {
@@ -2904,7 +2987,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
             }
         }
         if (decl.form == (Product:TypeForm) || lexical || schema || enumeration) {
-            const ref list = make Members in N { form <- decl.form; first = null; last = null }
+            const ref list = make Members in N { form <- decl.form; binders = decl.binders; first = null; last = null }
             decl.past <- fields(list, source, run, issue, token)
             decl.members = list.first
         }
@@ -2945,7 +3028,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     }
     if (view_member) {
         expect(":", source, run, issue, token)
-        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
+        const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         member.view_type = ty
         member.past <- ty.past
         if (spells(source, token, "∀") || spells(source, token, "forall")) {
@@ -3184,6 +3267,12 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
     const ref roles = binder_list(RoutineClause:BinderSite, source, run, issue, token) where [N -> N]
+    const ref names = make ContractNames in N { binders = roles.first; demand = null }
+    case inputs.first of {
+        null -> {};
+        ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
+    }
+    check_action(names, result, source, run, issue)
     const ref op = make KnowhowOperation in N {
         first <- first; past <- roles.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
@@ -3346,7 +3435,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         expect("symbol", source, run, issue, token)
         val symbol <- symbol_name(source, run, issue, token)
         expect(":", source, run, issue, token)
-        const ref target = named_type(false, source, run, issue, token) where [N -> N]
+        const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
         require(";", source, run, issue, token)
         const ref declared = make RefSymbol in N {
@@ -3376,7 +3465,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     ptr receiver_type:const TypeUse in N = null
     if (dotted) {
-        const ref target = named_type(false, source, run, issue, token) where [N -> N]
+        const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         receiver_type = target
         expect(".", source, run, issue, token)
     }
@@ -3385,7 +3474,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         scan(source, token.past, source.size, next)
         if (identifier(source, next)) {
             advance(source, run, token)
-            const ref target = named_type(false, source, run, issue, token) where [N -> N]
+            const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
             receiver_type = target
             expect(")", source, run, issue, token)
             expect(".", source, run, issue, token)
@@ -3432,7 +3521,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             val left <- token.first
             val right <- token.past
             advance(source, run, token)
-            val error <- name(source, run, issue, token)
+            val error <- type_name(source, run, issue, token)
             const ref clause = make ThrowsClause in N {
                 keyword <- make ByteSpan { first <- left; past <- right }
                 name <- make ByteSpan { first <- error.first; past <- error.past }
@@ -3449,6 +3538,22 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             incoming = required
         }
         binder_clause(RoutineClause:BinderSite, draft, source, run, issue, token)
+        const ref names = make ContractNames in N { binders = draft.binders; demand = null }
+        case inputs.first of {
+            null -> {};
+            ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
+        }
+        case draft.result_type of {
+            null -> {};
+            ref ty:const TypeUse in N -> {
+                val bare <- ty.type_name.first == result.first && ty.type_name.past == result.past
+                if (bare) {
+                    check_result_name(names, source, result.first, result.past, run, issue)
+                } else {
+                    check_type_name(source, ty.type_name.first, ty.type_name.past, run, issue)
+                }
+            }
+        }
     }
     if (native) { require(";", source, run, issue, token) }
     # A requirement or native declaration ends at its semicolon.

@@ -1186,10 +1186,31 @@ does not fill defaults. The syntax admits simple names as arguments
 and defaults.
 Lexical records, cap members and reference symbols still accept only
 owner binders. Constraints, nested applications, substitution and
-checking remain open. The reader reports a located limitation for
-`-> val forall[T]` when both a type application and a declaration
-clause could complete the result. An explicit owner in
-`-> ref forall[Item] in A` leaves the application intact.
+checking remain open.
+
+## Distinguish type names from contracts
+
+Under [CoD v0.8.6 Source, Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names),
+`val`, `ref`, `ptr`, `const` and `forall` cannot name a type.
+[FieldNames.cod](types/FieldNames.cod) uses all five as fields.
+[ResultNames.cod](types/ResultNames.cod) keeps an owner named `val`,
+a function named `forall` and a result supplied by an action.
+In that last signature, the [view binder](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders)
+identifies the two bare occurrences of `val` as a result contract.
+An argument binder on one action parameter applies only to that parameter.
+
+[BadNames.cod](types/BadNames.cod) follows a valid signature with
+`-> val forall[T]`. The earlier binder cannot supply this result.
+The reader reports the result at 2:16, the synonym target at 3:14,
+an unrelated unresolved type at 4:14 and a missing initializer at 5:35.
+The project fails even though the later routine closes.
+
+Selection checks a local alias when the original declaration identifies
+a type. A written argument mode establishes a type operand. A bare
+argument can instead name an owner or a pack. Such arguments stay
+unclassified unless formation already knows the corresponding slot,
+as in a synonym of a single-parameter product. General application and
+contract checking remain open.
 
 ## Read the diagnostic renderer
 
