@@ -1,13 +1,19 @@
 """Located source syntax. All offsets refer to the unmodified UTF-8 revision."""
 default {}
 
-using "pcl" ByteSpan
+using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # The enclosed expression or callee. Each call has its own ordered arguments.
     ptr child:const Expression, ptr arguments:const Argument,
+    ptr operation:const Operation,
+}
+
+export data Operation {
+    first:UInt64, past:UInt64,
+    const ref left:const Expression, const ref right:const Expression,
 }
 
 export data Argument { const ref value:const Expression, ptr next:Argument }
@@ -22,8 +28,16 @@ export data Statement {
 export data Parameter { name:ByteSpan, type_name:ByteSpan, ptr next:Parameter }
 
 export data Routine {
-    procedure:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
+    published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr parameters:Parameter, ptr body:Statement, ptr next:Routine,
 }
 
-export data Unit { ptr first:Routine, ptr last:Routine }
+export data InfixDeclaration {
+    first:UInt64, past:UInt64, spelling:ByteSpan, digits:ByteSpan, direction:Associativity,
+    ptr next:InfixDeclaration,
+}
+
+export data Unit {
+    ptr first:Routine, ptr last:Routine,
+    ptr fixities:InfixDeclaration, ptr last_fixity:InfixDeclaration,
+}

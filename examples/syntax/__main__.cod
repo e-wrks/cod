@@ -1,4 +1,5 @@
-using "cod/operators" (==)
+using "./Infix.cod" { grouped_at, rejected_at }
+using "cod/operators" { (==), (+) }
 using "./Calls.cod" score_call
 using "./Check.cod" { both, edited, suffix, spellings }
 symbol from "std:io" @print
@@ -35,3 +36,21 @@ behave @print(first)
 behave @print(one)
 behave @print(second)
 behave @print(grouped)
+
+# Compare the declared ranks after collecting their later definitions.
+val low <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 18446744073709551616 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 18446744073709551617 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
+val high <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 18446744073709551618 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 18446744073709551617 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
+val tie <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix right 001500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix right 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
+val explicit <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return (a ⊗ b) ⊕ c }\ninfix nonassoc 1500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
+val longer <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a <-:++ b }\ninfix left 1450 (<-:++)\nexport func (<-:++)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix nonassoc 1500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64, 67)
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 001500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix right 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64, 67)
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return 甲⊗+乙 }\ninfix left 1450 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 59, 63)
+rejected_at("infix left 7 (<-:+) func (<-:+)(x:UInt64,y:UInt64) -> UInt64 { return x }", 14, 18)
+rejected_at("infix left 7 (⊗)", 14, 17)
+rejected_at("infix left 7 (⊗)\ninfix left 9 (⊗)\nfunc (⊗)(a:T,b:T)->T { return a }", 33, 36)
+assert tie == low
+assert explicit == high + 2
+assert longer == low
+behave @print(low)
+behave @print(high)

@@ -1346,7 +1346,6 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       expect ":"
       let mode ← if reference || pointer then do
           let readonly ← accept "const"
-          if reference && !readonly then throw (label.error "seed expects a readonly reference target")
           pure (FieldMode.edge pointer (!readonly))
         else pure FieldMode.bits
       let ty ← name

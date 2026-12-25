@@ -85,7 +85,8 @@ committed failure. The [frame reader](examples/actions/README.md) prints
 The [quota reader](examples/rules/README.md) prints `5 4 4 2 0` for
 two successful binds, a retry, a committed failure and a miss. The
 [production syntax client](examples/syntax/README.md) prints `76 77 78` for
-the surviving return operand before and after two repairs and `62` for a grouped name. Run
+the surviving return operand before and after two repairs, `62` for a grouped name
+and `58 64` for the roots of two [infix trees](examples/syntax/README.md#group-after-reading-the-declarations). Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions
