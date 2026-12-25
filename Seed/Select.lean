@@ -264,6 +264,16 @@ private def returned (site : Token) (sig : Signature) (result : Nat × List (Str
   let some owner := result.2.lookup binder | throw (site.error "unbound result owner")
   return ⟨layout, owner, writable, .temporary result.1⟩
 
+/-- A capture index locates the runtime argument. Its lexical formal
+    determines which incoming callback this use invokes or forwards. -/
+private def hereFormal (site : Token) (cb : Callback) : Build Nat := do
+  match cb with
+  | .parameter i => return i
+  | .captured i =>
+    let some (_, .parameter formal) := (← get).capturedCallbacks[i]?
+      | throw (site.error "expected a captured here parameter")
+    return formal
+
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -345,7 +355,14 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
     discard (backing callee actual)
   let prepared ← inputs.reverse.mapM (· owners)
-  modify fun s => { s with demands := .call callee sig.family s.supplied :: s.demands }
+  let mut actuals := []
+  for arg in prepared, i in [:prepared.length] do
+    match arg with
+    | .forward cb => actuals := (i, HereSource.forwarded (← hereFormal callee cb)) :: actuals
+    | .observer _ index .. => actuals := (i, .body index) :: actuals
+    | _ => pure ()
+  let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
+  modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
   return (← fresh fun i => .invoke i sig prepared, owners)
 
 end
@@ -809,7 +826,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let inventory := methods.filterMap fun (key, head) =>
         if (writer.methods.lookup key).isSome then some head.link else none
       let supplied := writer.link :: (← get).supplied
-      modify fun s => { s with supplied, demands := .call sym inventory supplied :: s.demands }
+      modify fun s => { s with supplied, demands := .call sym inventory supplied none :: s.demands }
       emit (.install writer target targets)
     | .send sym name arg =>
       let writer ← writerSymbol view sym
@@ -844,6 +861,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let binding ← localBinding env callee
         if let some (.observer cb inputs) := binding then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
+          let formal ← hereFormal callee cb
+          modify fun s => { s with demands := .invoke callee formal s.supplied :: s.demands }
           if inputs matches [.word] then
             let [.expression e] := args | throw (callee.error "expected a UInt64 input")
             emit (.observeWord cb (← read e .word))
@@ -1074,12 +1093,9 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
       if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
     scope ← bind scope name (.loan l)
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-    { caller := ctx.caller, allocators, supplied := ctx.supplied })
-  -- Only supplies already proved at the supplying call count here.
-  -- A writer first installed by a forwarding callee needs more evidence.
+    { caller := ctx.caller, allocators })
   let index := ctx.observers.size
-  modify fun s => { s with demands := state.demands ++ s.demands,
-                            observers := s.observers.push ⟨inputs, state.steps⟩ }
+  modify fun s => { s with observers := s.observers.push ⟨inputs, state.demands, state.steps⟩ }
   pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
     (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd)
     (state.capturedBits.toList.map Prod.snd))

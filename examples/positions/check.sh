@@ -95,7 +95,7 @@ for build in first second; do
     run_case "$build-builder" "$builder"
     printf '%s\n' 314 314 > "$work/expected"
     run_case "$build-render" "$render"
-    printf '%s\n' 13 6 > "$work/expected"
+    printf '%s\n' 13 6 1 > "$work/expected"
     run_case "$build-output" "$output"
     printf '%s\n' 16 21 82 > "$work/expected"
     run_case "$build-display" "$display"
@@ -106,6 +106,16 @@ cmp "$work/first.c" "$work/second.c"
 for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# The second invocation is after the forwarding callee restored its writer.
+relay=examples/output/Relay.cod
+sed '/^    during(body, log)$/a\
+    relay(body)' "$relay" > "$work/$relay"
+expect_status 1 "$seed" "$work" "$output" > "$work/unbound.c" 2> "$work/actual"
+test ! -s "$work/unbound.c"
+printf "%s\n" "$output:8:15: call needs an active binding for @sout, found 'forwarded'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$relay" "$work/$relay"
 
 # Repeat the same counts with a wide session and diagnostic owner.
 sed 's/32:UInt64/64:UInt64/' "$stream" > "$work/$stream"

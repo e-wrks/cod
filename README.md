@@ -56,8 +56,8 @@ The [message writer](examples/builder/README.md) prints `18 19` for each
 region width after reusing a builder.
 The [renderer](examples/render/README.md) checks 314 bytes of diagnostic
 output after each run and prints 314 twice.
-The [scoped output client](examples/output/README.md) prints `13 6` for
-the full line and the field written under a nested binding.
+The [scoped output client](examples/output/README.md) prints `13 6 1` for
+the full line, a nested field and a forwarded write.
 The [byte count formatter](examples/display/README.md) prints `16 21 82`
 after checking the display and diagnostic bytes of three messages.
 The [length reader](examples/stream/README.md) prints `5` and
