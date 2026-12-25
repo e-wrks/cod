@@ -6,7 +6,7 @@ using "pcl" {
     ByteSpan, SourceBytes, SourceLines, ParseSession, ParseRun, fresh_run, ParseOutcome,
     Diagnostic, CustomMessage, ExpectedItem, Expectation, expect_chunk, succeed, skip_line, continue_with,
     read_bounded_decimal, read_bounded_decimal_with_hint,
-    decimal_then, line_bytes_after, counted_line_bytes,
+    optional, OptionalMatch, decimal_then, line_bytes_after, counted_line_bytes,
 }
 using "pcl/ByteStream.cod" read_byte_count
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
@@ -90,11 +90,19 @@ proc numbers(session:ParseSession in P, issue:Diagnostic in P, source:const Sour
     val calls <- 0:UInt64
     val value <- 0:UInt64
     succeed(session)
-    assert decimal_then((magnitude) => {{
+    val suffix <- Failed:OptionalMatch
+    assert decimal_then(session, source, issue, maximum, "number", "overflow", true) (magnitude) => {{
         calls <- calls + 1
-        value <- magnitude
-        expect_chunk(session, source, issue, "!"):void
-    }}, session, source, issue, maximum, "number", "overflow", true)
+        val before <- session.state.offset
+        assert continue_with(session, issue) {{
+            suffix <- optional(session, issue) {{
+                value <- magnitude
+                expect_chunk(session, source, issue, "!"):void
+            }}
+        }}
+        assert session.state.offset == before + 1
+    }}
+    assert suffix == (Present:OptionalMatch)
     assert session.outcome == (ConsumedSuccess:ParseOutcome)
     assert value == maximum && calls == 1
     skip_line(session, source, lines)

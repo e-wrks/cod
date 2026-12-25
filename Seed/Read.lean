@@ -498,7 +498,10 @@ private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List
   let args ← commaList "(" ")" do
     if ← callbackAhead then callback
     else pure (.expression (← expression ops))
-  if ← callbackAhead then return args ++ [← callback]
+  if ← callbackAhead then return (← callback) :: args
+  let cursor ← get
+  if (← peek).text == "{" && cursor.tokens[cursor.next + 1]?.any (·.text == "{") then
+    return .callback [] (← block .observer) :: args
   return args
 
 private partial def deliveries (ops : Vocabulary) : Parser (List (Expr × Token)) :=
@@ -696,7 +699,8 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
   expect "{"
   let full ← if ← receiptAhead then pure false else accept "{"
   let loopScope := scope matches .loop
-  let scope := if (full && loopScope) || (scope matches .ordinary) then Scope.group else scope
+  let observer := scope matches .observer
+  let scope := if (full && (loopScope || observer)) || (scope matches .ordinary) then Scope.group else scope
   let mut body := []
   while !(← accept "}") do
     let site ← peek
@@ -705,7 +709,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then iterationStatement cmd else
-          simple || borrowed || ((scope matches .observer) && iterationStatement cmd)) do
+          simple || borrowed || (observer && iterationStatement cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")

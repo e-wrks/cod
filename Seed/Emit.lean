@@ -24,6 +24,7 @@ private inductive Access where
 private def slot : Slot → Access
   | .localVal i | .scoped i _ => .direct s!"v{i}"
   | .field call i => .direct s!"v{call}.f{i}"
+  | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
   | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
   | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
   | .forwarded i _ => .receipt s!"p{i}"
@@ -127,7 +128,7 @@ private def references (loans : List Loan) : String :=
 
 private def callback : Callback → String
   | .parameter i => s!"p{i}"
-  | .captured i => s!"self->callbacks[{i}]"
+  | .captured i _ => s!"self->callbacks[{i}]"
 
 /-- A function can relay the current supplies to a caller's synchronous body.
     Selection still forbids the function itself from using a writer. -/
@@ -141,6 +142,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     | .observer supplier i slots loans callbacks values =>
       let slotArgs := slots.map fun (k, t) => match k with
         | .word => s!"\{ .word = {wordTarget t} }"
+        | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
         | .boolean => s!"\{ .boolean = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
@@ -399,7 +401,7 @@ static inline void store_word(WordSlot slot, uint64_t value) {
     else write64(slot.relative, 0, value);
 }
 
-typedef union { WordSlot word; bool *boolean; } Slot;
+typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
 typedef struct Observer Observer;
 struct Observer {
     int (*call)(const Observer *, const Ref *, uint64_t, Bindings);

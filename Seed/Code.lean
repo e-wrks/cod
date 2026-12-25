@@ -275,10 +275,11 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | word | boolean
+  | word | boolean | enumeration (link : Link)
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
+  | .enumeration link => .enumeration link
   | .word => .word
   | .boolean => .boolean
 
@@ -299,8 +300,13 @@ def Slot.owner : Slot → Owner
 
 inductive Callback where
   | parameter (index : Nat)
-  | captured (index : Nat)
+  | captured (index formal : Nat)
   deriving Inhabited
+
+/-- Runtime captures can relay a callback through multiple nested bodies.
+    Supply follows its original formal position in the lexical supplier. -/
+def Callback.formal : Callback → Nat
+  | .parameter i | .captured _ i => i
 
 inductive Argument where
   | forward (source : Callback)
