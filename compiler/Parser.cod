@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectedMember, Request }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectedMember, Request }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
@@ -906,9 +906,9 @@ proc receiver(list:Receipt in N, source:const SourceBytes in I, run:ParseSession
     list.last = item
 }
 
-proc receipt(marker:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+proc receipt(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const Receipt in N ∀[const owner T, owner N, const owner I, owner P, const owner L] {
+    -> ref Receipt in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Receipt in N {
         first <- token.first; past <- token.past
         marker <- make ByteSpan { first <- 0; past <- 0 }
@@ -920,9 +920,6 @@ proc receipt(marker:const String in T, source:const SourceBytes in I, run:ParseS
     }}
     list.past <- token.past
     expect("}", source, run, issue, token)
-    list.marker.first <- token.first
-    list.marker.past <- token.past
-    expect(marker, source, run, issue, token)
     return list
 }
 
@@ -1019,6 +1016,23 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
 
 data Arms { ptr first:CaseArm, ptr last:CaseArm }
 
+proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (!spells(source, token, "->")) {
+        return expression(draft, source, run, issue, token, Free:Edge)
+    }
+    # The arrow still belongs to this arm. Record the gap before it.
+    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "case guard")
+    run.register_diagnostic(issue)
+    const ref gap = make Expression in N {
+        kind <- MissingGuard:ExpressionKind; first <- token.first; past <- token.first
+        label = null; placement = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; literal = null
+    }
+    return gap
+}
+
 proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -1036,16 +1050,31 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         const ref named = named_type(source, run, issue, token) where [N -> N]
         ty = named
     }
-    ptr fields:const Receipt in N = null
+    ptr fields:Receipt in N = null
+    if (!wildcard && !receiving && spells(source, token, "{")) {
+        const ref received = receipt(source, run, issue, token) where [N -> N]
+        fields = received
+    }
+    ptr guard:const CaseGuard in N = null
+    if (spells(source, token, "|")) {
+        val start <- token.first
+        val end <- token.past
+        advance(source, run, token)
+        const ref test = guard_expression(draft, source, run, issue, token)
+        const ref condition = make CaseGuard in N {
+            bar <- make ByteSpan { first <- start; past <- end }; test = test
+        }
+        guard = condition
+    }
     val first <- token.first
     val past <- token.past
-    if (!wildcard && !receiving && spells(source, token, "{")) {
-        const ref received = receipt("->", source, run, issue, token) where [N -> N]
-        fields = received
-        first <- received.marker.first
-        past <- received.marker.past
-    } else {
-        expect("->", source, run, issue, token)
+    expect("->", source, run, issue, token)
+    case fields of {
+        null -> {};
+        ref received:Receipt in N -> {
+            received.marker.first <- first
+            received.marker.past <- past
+        }
     }
     ptr body:const Block in N = null
     ptr value:const Expression in N = null
@@ -1058,7 +1087,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         head <- make ByteSpan { first <- head.first; past <- head.past }
         binding = binding; target = ty
         arrow <- make ByteSpan { first <- first; past <- past }
-        receipt = fields; body = body; value = value; next = null
+        receipt = fields; guard = guard; body = body; value = value; next = null
     }
     case list.last of {
         null -> { list.first = arm };
@@ -1170,7 +1199,10 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
         else { expect("=", source, run, issue, token) }
     }
     if (kind == (Reception:StatementKind)) {
-        const ref list = receipt(":=", source, run, issue, token) where [N -> N]
+        const ref list = receipt(source, run, issue, token) where [N -> N]
+        list.marker.first <- token.first
+        list.marker.past <- token.past
+        expect(":=", source, run, issue, token)
         receivers = list
     }
     if (kind == (Return:StatementKind) || kind == (Assertion:StatementKind)) {

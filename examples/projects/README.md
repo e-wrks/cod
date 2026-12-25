@@ -487,6 +487,23 @@ invocations and execution remain separate. See CoD v0.8.5
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
+## Keep the byte reader's guard with its case arm
+
+The file-backed client reads [ByteInput.cod](../../bundled/pcl/ByteInput.cod)
+with the actual Choice, RuneInput and Characters dependencies. It checks
+the 17 routines in order, including the two `take_byte_run` declarations.
+In `match_word`, the `Decoded` arm receives `value` and renames `past`
+to `end`. Its receipt ends at the closing brace. The guard has a single
+`|` and the expression `following(value)`, followed by the arm's own
+`->`. The ordinary expression reader keeps `||` as one operator. See
+CoD v0.8.5 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control).
+
+[Preparation](prepare.sh) also removes just the guard expression and
+its following space. The [damaged read](Read.cod) fails at the arrow
+on line 76, byte column 54. The retained guard contains a zero-width
+missing expression there. The arrow, guarded body, unguarded fallback,
+cursor update and later routines remain available for inspection.
+
 ## Read the routines that group expressions
 
 The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,

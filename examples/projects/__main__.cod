@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_history, builder_contract }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, builder_contract }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -183,6 +183,27 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
+const ref word = make StringBuilder()
+word.append("matches_chunk_at\nmatch_chunk\nreject_token\nexpect_chunk\n")
+word.append("match_word ref session:ParseSession in P source:const SourceBytes in S diagnostic:Diagnostic in P spelling:const String in T -> bool owner P const owner S const owner T\n{\n")
+word.append("val first session.state.offset\nval count utf8_size(spelling)\nif !{matches_chunk_at(source,first,spelling,count)}\n{\n")
+word.append("call reject_token(session,source,diagnostic,count,Token:Expectation,spelling)\nreturn false\n}\nval past (first+count)\n")
+word.append("case read_rune(source,past,source.size)\nDecoded value<- end<-past |")
+const ref rest = make StringBuilder()
+rest.append(" ->\n{\ncall diagnostic.unexpected_failure(source,past,(end-past))\nsession.error.offset<-past\nsession.outcome<-EmptyFailure:ParseOutcome\nreturn false\n}\n_ ->\n{\n}\n")
+rest.append("call session.move_cursor(past)\nsession.outcome<-if((count==0:UInt64)){EmptySuccess:ParseOutcome}else{ConsumedSuccess:ParseOutcome}\nreturn true\n}\n")
+rest.append("match_keyword\nbyte_run_end\ntake_byte_run\ntake_byte_run\nline_comment_end\nline_trivia_end\nskip_line_trivia\ntake_line_trivia\ntake_bounded_bytes\nskip_line\nrecover_line\n")
+rest.append("with_line_recovery here parser()->void ref source:const SourceBytes in S ref lines:const SourceLines in S ref session:ParseSession in P ref issue:Diagnostic in P -> void const owner S owner P\n")
+const ref damaged_word = make StringBuilder()
+damaged_word.append(word)
+damaged_word.append("<missing>")
+damaged_word.append(rest)
+word.append("following(value)")
+word.append(rest)
+const ref word_text = make String(word)
+const ref damaged_word_text = make String(damaged_word)
+source_routines("pcl/ByteInput.cod", 17, 4, 5, word_text)
+missing_guard(damaged_word_text)
 control_source("pcl/Checkpoint.cod", 2836, "attempt 877;\nlook_ahead 2119;\nsucceed\n")
 const ref choices = make StringBuilder()
 choices.append("sequence 1055; 1149;\nsequence_with_diagnostics\ncontinue_with 1996+\nresume_with_hints d2912{2918-3239 3433; 3528;\n")

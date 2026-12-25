@@ -165,3 +165,5 @@ mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(
 mixed("1500", "make bool { false, }", "make bool{false}")
 rejected_at("func f()->T { return case x of { _ -> ; } }", 38, 39)
 rejected_at("func f()->T { return make T { one, two } }", 35, 38)
+
+mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")
