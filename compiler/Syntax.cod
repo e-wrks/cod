@@ -3,8 +3,14 @@ default {}
 
 using "pcl" ByteSpan
 
-export enum ExpressionKind:UInt8 { Name, Integer, MissingInitializer }
-export data Expression { kind:ExpressionKind, first:UInt64, past:UInt64 }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer }
+export data Expression {
+    kind:ExpressionKind, first:UInt64, past:UInt64,
+    # The enclosed expression or callee. Each call has its own ordered arguments.
+    ptr child:const Expression, ptr arguments:const Argument,
+}
+
+export data Argument { const ref value:const Expression, ptr next:Argument }
 
 export enum StatementKind:UInt8 { ValueBinding, Return }
 export data Statement {
@@ -13,9 +19,11 @@ export data Statement {
     ptr next:Statement,
 }
 
+export data Parameter { name:ByteSpan, type_name:ByteSpan, ptr next:Parameter }
+
 export data Routine {
     procedure:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr body:Statement, ptr next:Routine,
+    ptr parameters:Parameter, ptr body:Statement, ptr next:Routine,
 }
 
 export data Unit { ptr first:Routine, ptr last:Routine }
