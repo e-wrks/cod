@@ -259,7 +259,7 @@ inductive Demand where
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 inductive Fact where
-  | schema (shape : RecordShape)
+  | schema (shape : RecordShape) (defaults : List (Option Link))
   | cap (link : Link) (members : List (String × CapSlot))
   | lexical (roles : List String) (record : LexicalRecord)
   | writer (symbol : Writer)
@@ -269,13 +269,23 @@ inductive Fact where
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
 
+/-- Each admitted default names an earlier parameter of this declaration. -/
+def completeArguments (name : Token) (params : List Link) (defaults : List (Option Link))
+    (args : List Link) : Except String (List Link) := do
+  if args.length > params.length then throw (name.error "too many type arguments")
+  let mut actuals := args
+  for prior in defaults.drop args.length do
+    let some id := prior.bind (fun key => (params.zip actuals).lookup key)
+      | throw (name.error "missing type argument")
+    actuals := actuals ++ [id]
+  return actuals
+
 def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :
     Except String Layout := do
   if args.isEmpty then
     let some (.type ty _) := find name.text | throw (name.error "expected a declared type")
     return ty
-  let some (.schema shape) := find name.text | throw (name.error "expected a generic record")
-  if args.length != shape.arguments.length then throw (name.error "wrong number of type arguments")
+  let some (.schema shape defaults) := find name.text | throw (name.error "expected a generic record")
   let actuals ← args.mapM fun arg => do
     match find arg.text with
     | some (.type (.parameter id) _) => return id
@@ -283,6 +293,7 @@ def resolveType (find : String → Option Fact) (name : Token) (args : List Toke
       unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
       return row.link
     | _ => throw (arg.error "expected a record type argument")
+  let actuals ← completeArguments name shape.arguments defaults actuals
   return .record (shape.substitute (shape.arguments.zip actuals))
 
 inductive Operand where

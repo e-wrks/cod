@@ -1,0 +1,22 @@
+using "./Read.cod" check
+symbol from "std:io" @print
+
+# a+(b+c)⊕f(界, g()) followed by LF
+val nested <- check(UInt8[97,43,40,98,43,99,41,226,138,149,102,40,231,149,140,44,32,103,40,41,41,10],
+    UInt8[43,226,138,149,60], "+(a,⊕([+(b,c)],f(界,g())))", 32:UInt64, 64:UInt64)
+
+# a+b+c⊕d⊕e ends at EOF.
+val mixed <- check(UInt8[97,43,98,43,99,226,138,149,100,226,138,149,101],
+    UInt8[43,226,138,149,60], "+(+(a,b),⊕(c,⊕(d,e)))", 64:UInt64, 32:UInt64)
+
+# A comma requires another argument.
+val missing <- check(UInt8[102,40,97,44,41,10], UInt8[43,226,138,149,60],
+    "1:5: error\n  f(a,)\n  unexpected \")\"\n  expected label \"name\"\n", 32:UInt64, 32:UInt64)
+
+# A second nonassociative operator cannot continue the chain.
+val conflict <- check(UInt8[97,60,98,60,99,10], UInt8[43,226,138,149,60],
+    "1:4: error\n  a<b<c\n  unexpected \"<\"\n  expected \"+\" or \"⊕\" or label \"line end\"\n", 64:UInt64, 64:UInt64)
+behave @print(nested)
+behave @print(mixed)
+behave @print(missing)
+behave @print(conflict)

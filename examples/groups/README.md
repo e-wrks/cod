@@ -21,6 +21,5 @@ admits synchronous callbacks with UInt64 and reference inputs. A
 [null pointer](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement)
 written with an owner must match the receiving pointer's role.
 
-This client checks one group and its constructor. The shared expression
-algorithms, including nested grouping and argument lists, still need
-their own native callers.
+The [recursive expression client](../expressions/README.md) uses the
+shared expression algorithms for grouping and argument lists.

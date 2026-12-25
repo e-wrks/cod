@@ -1,0 +1,94 @@
+"""Parse a line of names, groups, calls and infix expressions."""
+default {}
+
+using "cod/operators" { (==), (<) }
+using "pcl" {
+    SourceBytes, ParseSession, ParseOutcome, Diagnostic, Expectation, OperatorSpan, InfixTable, ResultSlot,
+    match_chunk, skip_line_trivia, reject_token, expression_arguments, parenthesized_expression,
+    infix_expression, infix_expression_line, infix_phrase,
+}
+using "pcl/Expressions.cod" { ResultSlot, OperatorSpan, infix_phrase }
+using "pcl/Parsing.cod" { initial, following }
+using "pcl/RuneInput.cod" rune_end
+using "examples/operators/Scan.cod" scan
+using "./Tree.cod" { Node, Arguments, name, binary, group, append, call }
+
+func space(byte:UInt8) -> bool { return byte == 32 || byte == 9 }
+
+export func trivia(session:ParseSession in P, source:const SourceBytes in S) -> void ∀[const owner P, const owner S] {
+    skip_line_trivia(space, session, source, source.size, "")
+}
+
+# Leave an adjacent opener for the caller's list policy.
+export proc identifier(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> bool ∀[owner P, const owner S] {
+    val first <- session.state.offset
+    val past <- rune_end(initial, following, source, first, source.size)
+    if (first == past) {
+        reject_token(session, source, issue, 1, Label:Expectation, "name")
+        return false
+    }
+    session.move_cursor(past)
+    session.outcome <- ConsumedSuccess:ParseOutcome
+    return true
+}
+
+proc term(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S)
+    -> void ∀[owner N, owner P, const owner G, const owner S] {
+    if (parenthesized_expression(
+        () => { trivia(session, source) },
+        (slot, exit) => { expression(slot, session, issue, token, exit, table, source) },
+        (child, first, past, slot) => { group(child, first, past, slot) },
+        source, session, issue, output, "closing parenthesis"
+    )) { return }
+    val first <- session.state.offset
+    if (!identifier(session, issue, source)) { return }
+    val past <- session.state.offset
+    if (past < source.size && source[past] == 40) {
+        assert match_chunk(session, source, "(")
+        trivia(session, source)
+        const ref list = make Arguments in N { last = null }
+        if (!expression_arguments(
+            (slot, exit) => { argument(slot, session, issue, token, exit, table, source) },
+            (item) => { append(list, item) },
+            () => { trivia(session, source) },
+            source, session, issue, output, "closing parenthesis"
+        )) { return }
+        call(list, first, past, session.state.offset, output)
+    } else { name(first, past, output) }
+    trivia(session, source)
+}
+
+proc expression(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, exit:Diagnostic in P, table:const InfixTable in G, source:const SourceBytes in S)
+    -> void ∀[owner N, owner P, const owner G, const owner S] {
+    infix_expression(
+        (slot) => { term(slot, session, issue, token, table, source) },
+        (op, rules) => { scan(source, op, rules) },
+        (left, right, op, slot) => { binary(left, right, op, slot) },
+        output, session, issue, token, exit, table
+    )
+}
+
+proc argument(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, exit:Diagnostic in P, table:const InfixTable in G, source:const SourceBytes in S)
+    -> void ∀[owner N, owner P, const owner G, const owner S] {
+    infix_phrase(
+        (slot) => { term(slot, session, issue, token, table, source) },
+        (op, rules) => { scan(source, op, rules) },
+        (left, right, op, slot) => { binary(left, right, op, slot) },
+        output, session, issue, token, table, source, exit, false, 0, "line end"
+    )
+}
+
+export proc line(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64)
+    -> bool ∀[owner N, owner P, const owner G, const owner S] {
+    return infix_expression_line(
+        (slot) => { term(slot, session, issue, token, table, source) },
+        (op, rules) => { scan(source, op, rules) },
+        (left, right, op, slot) => { binary(left, right, op, slot) },
+        output, session, issue, token, table, source, past, "line end"
+    )
+}

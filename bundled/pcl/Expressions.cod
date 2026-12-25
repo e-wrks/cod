@@ -1,3 +1,4 @@
+using "cod/operators" { (+), (-), (<), (<=), (>), (>=), (==) }
 using "./IndexedSource.cod" { SourceBytes, ByteSpan };
 using "./Session.cod" { ParseOutcome, ParseSession };
 using "./ByteStream.cod" match_chunk;
