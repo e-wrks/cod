@@ -123,7 +123,10 @@ rejected_at("proc f()->void { x <- a ⊗ b } infix right 99 (⊗) func (⊗)(x:T
 assert grouped_at("proc f()->void { x <- a ⊗ b } infix right 00100 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
 assert grouped_at("proc f()->void { x <- a ⊗ b } infix left 101 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
 assert grouped_at("proc f()->void { val x <- a ⊗ b } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 28
-assert grouped_at("func f(x:const,y:const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69
+# The qualifier remains contextual. Type names are case sensitive.
+rejected_at("func f(x:const)->T {return x}", 9, 14)
+rejected_at("func f(x:const in S)->T {return x}", 9, 14)
+assert grouped_at("func f(x:Const,y:Const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69
 
 # Fixed logical spellings and negated equality share the exact rank ordering.
 mixed("999", "a ⊗ b || c", "(a⊗(b||c))")
