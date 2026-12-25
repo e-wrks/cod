@@ -1,0 +1,7 @@
+using "./ReadResult.cod" Result { Decoded }
+using "pcl/RuneDecode.cod" RuneRead as Result
+using "pcl" { SourceBytes, read_rune }
+
+func first(source:const SourceBytes in S) -> val Result ∀[const owner S] {
+    return read_rune(source, 0:UInt64, source.size)
+}

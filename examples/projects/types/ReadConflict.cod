@@ -1,0 +1,2 @@
+using "./ReadResult.cod" Result { Decoded }
+using "./OtherRead.cod" Result { Decoded }

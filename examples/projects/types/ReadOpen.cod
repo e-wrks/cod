@@ -1,0 +1,3 @@
+using "./AbsentFile.cod" { Outer, Missing { Item ;
+using "pcl" RuneRead { Unknown }
+export data Good { x:T }

@@ -72,7 +72,11 @@ export data InfixDeclaration {
     ptr next:InfixDeclaration,
 }
 
-export data Selection { symbolic:bool, original:ByteSpan, local:ByteSpan, ptr next:Selection }
+export data SelectedMember { name:ByteSpan, ptr next:SelectedMember }
+export data Selection {
+    symbolic:bool, original:ByteSpan, local:ByteSpan,
+    ptr members:SelectedMember, ptr next:Selection,
+}
 
 export data Request {
     path:ByteSpan, extend:bool, published:bool,

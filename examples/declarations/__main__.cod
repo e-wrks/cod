@@ -7,3 +7,5 @@ behave @print(repaired)
 
 outline_of("using \"pcl\" { ByteSpan as Span, SourceBytes }\nexport import \"./Op.cod\" (+) as (⊕)\nexport data Node { const ref at:const Span, const ref target:Node, ptr next:Node, ptr origin:const SourceBytes }",
     "using pcl ByteSpan as Span SourceBytes\nexport import ./Op.cod (+) as ⊕\ndata Node const ref at:const Span const ref target:Node ptr next:Node ptr origin:const SourceBytes\n")
+outline_of("using \"./RuneDecode.cod\" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }",
+    "using ./RuneDecode.cod RuneRead { AtEnd InvalidUtf8 Decoded } read_rune\n")

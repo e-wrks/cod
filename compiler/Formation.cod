@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, TypeUse, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm, ExportName }
+using "./Syntax.cod" { Unit, Routine, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName }
 
 # Only the separately supplied operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
@@ -20,10 +20,13 @@ export data Operator {
 enum Head:UInt8 { Nominal, Family }
 enum Package:UInt8 { Project, Bundled, Builtin }
 
+# A constructor is identified under its original type by its original name.
+data Constructor { const ref name:const SourceBytes, ptr next:const Constructor }
+
 data Binding {
     kind:Head,
     const ref spelling:const SourceBytes,
-    ptr fixity:const Operator,
+    ptr fixity:const Operator, ptr constructors:const Constructor,
     # Top-level declaration key in this one-project input.
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
     published:bool, extend:bool, ptr next:Binding,
@@ -115,6 +118,13 @@ func copy_row(dest:Bindings in W, name:const SourceBytes in W, row:const Operato
     return operator_row(dest, name, digits, row.direction)
 }
 
+func add_constructor(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
+    first:UInt64, past:UInt64) -> void ∀[owner W, const owner I] {
+    const ref label = copy(scope, source, first, past)
+    const ref item = make Constructor in W { name = label; next = parent.constructors }
+    parent.constructors = item
+}
+
 func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> void ∀[owner W, const owner O] {
     const ref original = copy(dest, origin.original, 0, origin.original.size)
@@ -125,9 +135,20 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
     }
     const ref item = make Binding in W {
-        kind <- origin.kind; spelling = name; fixity = fixity
+        kind <- origin.kind; spelling = name; fixity = fixity; constructors = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
+    }
+    ptr cursor:const Constructor in O = origin.constructors
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arm:const Constructor in O -> {
+                add_constructor(dest, item, arm.name, 0, arm.name.size)
+                cursor = arm.next
+            }
+        }
     }
     dest.first = item
 }
@@ -272,6 +293,36 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, pas
     add(scope, name, other, published, extend)
 }
 
+func has_constructor(parent:const Binding in D, source:const SourceBytes in I,
+    first:UInt64, past:UInt64) -> bool ∀[const owner D, const owner I] {
+    ptr cursor:const Constructor in D = parent.constructors
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arm:const Constructor in D -> {
+                if (matches(arm.name, source, first, past)) return true
+                cursor = arm.next
+            }
+        }
+    }
+    return false
+}
+
+func missing_constructor(parent:const Binding in D, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, const owner I, owner P] {
+    const ref out = make StringBuilder()
+    out.append("expected a public constructor of ")
+    append(out, parent.spelling)
+    out.append(" from ")
+    identify(out, parent)
+    const ref message = make String(out)
+    issue.custom_failure(first, message)
+    issue.unexpected_at(source, first, past - first)
+    run.register_diagnostic(issue)
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
@@ -279,6 +330,19 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     case found of {
         null -> {};
         ref item:const Binding in D -> {
+            ptr cursor:const SelectedMember in N = select.members
+            val more <- true
+            while (more) {
+                case cursor of {
+                    null -> { more <- false };
+                    ref member:const SelectedMember in N -> {
+                        if (!has_constructor(item, source, member.name.first, member.name.past)) {
+                            missing_constructor(item, source, member.name.first, member.name.past, run, issue)
+                        }
+                        cursor = member.next
+                    }
+                }
+            }
             merge(scope, source, select.local.first, select.local.past, request.published, request.extend,
                 item, run, issue)
             return
@@ -361,7 +425,7 @@ func select_group(entries:const Bindings in D, scope:Bindings in N, source:const
 func text_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner T, owner P] {
     const ref name = text_bytes(text) where [here -> W]
-    local_head(entries, resource, Builtin:Package, name, 0, name.size, Family:Head, true, run, issue)
+    family(entries, resource, Builtin:Package, name, 0, name.size, true, run, issue)
 }
 
 func select_resource(scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
@@ -497,7 +561,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, package:Package, 
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         spelling = spelling; original = spelling; filename = file; package <- package
-        kind <- Family:Head; fixity = row
+        kind <- Family:Head; fixity = row; constructors = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -515,14 +579,26 @@ data SynonymHead {
 
 # Local heads precede selection. Overloads share a family spelling,
 # while a second nominal declaration cannot reuse the first name.
-func local_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
+func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, kind:Head, published:bool)
+    -> ref Binding in N ∀[owner N, const owner I] {
+    const ref name = copy(scope, source, first, past)
+    const ref item = make Binding in N {
+        kind <- kind; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null
+        published <- published; extend <- true; next = scope.first
+    }
+    scope.first = item
+    return item
+}
+
+func family(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, published:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
         null -> {};
         ref existing:Binding in N -> {
-            if (kind == (Family:Head) && existing.kind == kind) {
+            if (existing.kind == (Family:Head)) {
                 existing.published <- existing.published || published
             } else {
                 issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
@@ -531,20 +607,42 @@ func local_head(scope:Bindings in N, file:const SourceBytes in N, package:Packag
             return
         }
     }
-    const ref name = copy(scope, source, first, past)
-    const ref item = make Binding in N {
-        kind <- kind; spelling = name; original = name; filename = file; package <- package; fixity = null
-        published <- published; extend <- true; next = scope.first
-    }
-    scope.first = item
+    const ref item = define_head(scope, file, package, source, first, past, Family:Head, published)
 }
 
 func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     if (decl.form != (Synonym:TypeForm)) {
-        local_head(scope, file, package, source, decl.name.first, decl.name.past,
-            Nominal:Head, decl.published, run, issue)
+        ptr prior:const Binding in N = lookup(scope, source, decl.name.first, decl.name.past)
+        case prior of {
+            null -> {};
+            _ -> {
+                issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
+                    Label:Expectation, "unique declaration name")
+                run.register_diagnostic(issue)
+                return
+            }
+        }
+        const ref parent = define_head(scope, file, package, source, decl.name.first, decl.name.past,
+            Nominal:Head, decl.published)
+        ptr cursor:const Variant in N = decl.variants
+        val more <- true
+        while (more) {
+            case cursor of {
+                null -> { more <- false };
+                ref arm:const Variant in N -> {
+                    if (has_constructor(parent, source, arm.name.first, arm.name.past)) {
+                        issue.expected_failure(source, arm.name.first, arm.name.past - arm.name.first,
+                            Label:Expectation, "unique constructor name")
+                        run.register_diagnostic(issue)
+                    } else {
+                        add_constructor(scope, parent, source, arm.name.first, arm.name.past)
+                    }
+                    cursor = arm.next
+                }
+            }
+        }
         return
     }
     case decl.base of {
@@ -701,8 +799,8 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
                 case routine.receiver of {
                     null -> {
                         if (!routine.operator_name) {
-                            local_head(scope, file, package, source,
-                                routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                            family(scope, file, package, source,
+                                routine.name.first, routine.name.past, routine.published, run, issue)
                         }
                     };
                     ref receiver:const TypeUse in N -> {
