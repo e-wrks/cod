@@ -1,0 +1,27 @@
+"""Supply a writer only for the callback that needs it."""
+default {}
+
+using "cod/operators" (==)
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" emit
+using "std:text-storage" { utf8_byte, utf8_size }
+symbol from "./Field.cod" @sout
+
+func relay(here body() -> void) -> void { body() }
+
+proc during(here body() -> void, log:StringBuilder in L) -> void ∀[owner L] {
+    effect @sout = log
+    relay(body)
+}
+
+proc forward(here body() -> void, log:StringBuilder in L) -> void ∀[owner L] {
+    during(body, log)
+}
+
+export proc forwarded() -> UInt64 {
+    const ref inner = make StringBuilder()
+    forward(() => { emit("b") }, inner)
+    const ref text = make String(inner)
+    assert utf8_size(text) == 1 && utf8_byte(text, 0) == 98
+    return utf8_size(text)
+}

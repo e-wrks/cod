@@ -24,9 +24,21 @@ propagate to uncovered callers, including recursive ones. Execution passes
 the selected targets and owner-relative loans by value. Leaving the nested
 scope restores the prior writer even on a departure.
 
-This step covers synchronous reference writer installations and the
-existing deferred block subset. A callback that first receives its needed
-binding inside a forwarding callee can still be rejected. The
-[grammar installer](../../bundled/pcl/Parsing.cod) needs evidence at the
-actual callback invocation and across forwarding. General handlers,
-`perform` and asynchronous execution remain outside this scope.
+[Relay.cod](Relay.cod) supplies an inline body without an outer writer.
+A procedure forwards it to `during`, which installs the field writer
+and passes the body to a function. The function invokes it and the
+client verifies the single byte `b`, then prints `1`. A second invocation
+after `during` returns would need a writer from the caller. The
+[edit check](../positions/check.sh) verifies this failure before C emission.
+
+Each [synchronous body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#effect-installations-in-here-callbacks)
+is checked where it is written. For each symbol the seed tracks which
+formal callbacks can run without an intervening supply. A forwarded
+formal follows the selected argument position. An inline body's reads
+reach its supplier only through such an invocation. The same rule
+applies to captured callbacks used by that body.
+
+This step exercises synchronous writer installations and the existing
+deferred block subset. The [grammar installer](../../bundled/pcl/Parsing.cod)
+still needs its view and cap. General handlers, `perform` and asynchronous
+execution remain outside this scope.

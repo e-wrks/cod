@@ -196,10 +196,16 @@ structure Writer where
   contract : Link
   methods : Members
 
+inductive HereSource where
+  | forwarded (formal : Nat)
+  | body (index : Nat)
+
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
   | read (site : Token) (writer : Writer)
+  | invoke (site : Token) (formal : Nat) (supplied : List Link)
   | call (site : Token) (family supplied : List Link)
+      (callbacks : Option (Link × List (Nat × HereSource)))
 
 inductive Fact where
   | writer (symbol : Writer)
@@ -375,6 +381,7 @@ inductive Step where
 
 structure HereBody where
   inputs : List HereInput
+  demands : List Demand
   steps : Array Step
 
 structure Definition where

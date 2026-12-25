@@ -455,7 +455,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     definitions := definitions ++ bodies
   let entryScope ← ofExcept (merge publications uses)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
-  ofExcept (checkSupply definitions demands)
+  ofExcept (checkSupply definitions writers demands)
   return ⟨writers, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
