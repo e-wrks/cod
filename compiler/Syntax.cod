@@ -38,7 +38,7 @@ export data Operation {
 # Present even for written (). The root writes stay on the construction.
 export data RegionOptions { first:UInt64, past:UInt64, ptr entries:const Argument }
 
-export data Argument { const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr next:Argument }
+export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.
 export data Receiver {
@@ -100,11 +100,12 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, Pack, ViewParameter, Owner, ConstOwner }
+export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, NarrowMode, ViewParameter, Owner, ConstOwner }
+export data ModePair { left:ByteSpan, bar:ByteSpan, right:ByteSpan }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data Binder {
     first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
-    ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr next:Binder,
+    ptr prefix:const ByteSpan, ptr modes:const ModePair, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr next:Binder,
 }
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }

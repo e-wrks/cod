@@ -112,6 +112,14 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
             null -> { more <- false };
             ref item:const Argument in N -> {
                 assert item.value.kind == (Name:ExpressionKind) && item.value.past <= past
+                case item.mode of {
+                    null -> {};
+                    ref mode:const ByteSpan in N -> {
+                        assert mode.past < item.value.first
+                        out.append(utf8_slice(text, mode.first, mode.past))
+                        out.append(" ")
+                    }
+                }
                 show(out, text, item.value)
                 args = item.next
                 case args of { null -> { out.append("]") }; _ -> { out.append(",") } }

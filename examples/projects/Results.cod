@@ -361,7 +361,15 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
             ref role:const Binder in N -> {
                 out.append(" ")
                 if (role.kind == (ConstOwner:BinderKind)) { out.append("const ") }
-                if (role.kind == (ViewParameter:BinderKind)) { out.append("view ") }
+                case role.prefix of {
+                    null -> {};
+                    ref mode:const ByteSpan in N -> {
+                        assert role.kind == (ViewParameter:BinderKind) || role.kind == (BitsParameter:BinderKind)
+                        assert mode.first == role.first && mode.past < role.name.first
+                        out.append(utf8_slice(text, mode.first, mode.past))
+                        out.append(" ")
+                    }
+                }
                 if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) { out.append("owner ") }
                 out.append(utf8_slice(text, role.name.first, role.name.past))
                 case role.pack of {
@@ -451,12 +459,12 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     if (decl.published) { out.append("export ") }
     out.append("cap ")
     out.append(utf8_slice(text, decl.name.first, decl.name.past))
-    out.append("\n")
     if (decl.short) {
         assert utf8_byte(text, decl.past - 1) == 59
         case decl.members of { null -> {}; _ -> { assert false } }
-        out.append(";\n")
+        out.append(";")
     }
+    out.append("\n")
     ptr cursor:const CapMember in N = decl.members
     val past <- decl.name.past
     val more <- true

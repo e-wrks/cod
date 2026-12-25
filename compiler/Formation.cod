@@ -52,7 +52,9 @@ data Requirement {
 data LocalHandle { ptr constructor:const Routine }
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
-enum ProductShape:UInt8 { Other, Plain, Unary, General }
+enum ProductShape:UInt8 { Other, Plain, Unary, General, ByMode }
+
+data LocalModes { ptr value:const TypeDeclaration, ptr reference:const TypeDeclaration }
 data AppliedTo {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
@@ -61,7 +63,7 @@ data Binding {
     # Fresh operation keys include their declaring head's original name.
     ptr declaring:const SourceBytes, ptr operations:Binding,
     shape:ProductShape, ptr argument:const AppliedTo,
-    ptr local_handle:LocalHandle,
+    ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
     const ref spelling:const SourceBytes,
@@ -287,7 +289,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     const ref item = make Binding in W {
         declaring = declaring; operations = null
         shape <- origin.shape; argument = argument
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null; local_handle = null
+        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; constructors = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
@@ -873,7 +875,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null; local_handle = null
+        kind <- Family:Head; abstract <- false; parents = null; fixity = row; constructors = null; ceiling = null; local_modes = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -898,7 +900,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref item = make Binding in N {
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null; local_handle = null
+        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; constructors = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
     return item
@@ -1037,10 +1039,60 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
     return found
 }
 
+# A copied binding carries the family identity, never the defining
+# world's right to add a narrower head.
+func specialize(scope:Bindings in N, source:const SourceBytes in I, decl:const TypeDeclaration in N,
+    mode:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr found:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
+    case found of {
+        null -> {};
+        ref head:Binding in N -> {
+            case head.local_modes of {
+                null -> {};
+                ref modes:LocalModes in N -> {
+                    if (named(source, mode.first, mode.past, "val")) {
+                        case modes.value of {
+                            null -> {
+                                modes.value = decl
+                                head.published <- head.published || decl.published
+                                return
+                            };
+                            _ -> {}
+                        }
+                    } else {
+                        case modes.reference of {
+                            null -> {
+                                modes.reference = decl
+                                head.published <- head.published || decl.published
+                                return
+                            };
+                            _ -> {}
+                        }
+                    }
+                    issue.expected_failure(source, mode.first, mode.past - mode.first,
+                        Label:Expectation, "distinct element mode")
+                    run.register_diagnostic(issue)
+                    return
+                }
+            }
+        }
+    }
+    issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
+        Label:Expectation, "local product with element modes")
+    run.register_diagnostic(issue)
+}
+
 func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     if (decl.form == (Conformance:TypeForm)) { return }
+    case decl.binders of {
+        null -> {};
+        ref first:const Binder in N -> {
+            if (first.kind == (NarrowMode:BinderKind)) return;
+        }
+    }
     if (decl.form != (Synonym:TypeForm)) {
         ptr prior:const Binding in N = lookup(scope, source, decl.name.first, decl.name.past)
         case prior of {
@@ -1063,6 +1115,11 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                     case parameter.next of {
                         null -> {
                             if (parameter.kind == (TypeParameter:BinderKind)) { parent.shape <- Unary:ProductShape }
+                            if (parameter.kind == (ModeParameter:BinderKind)) {
+                                parent.shape <- ByMode:ProductShape
+                                const ref modes = make LocalModes in N { value = null; reference = null }
+                                parent.local_modes = modes
+                            }
                         };
                         _ -> {}
                     }
@@ -1142,7 +1199,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         shape <- Other:ProductShape; argument = key
         kind <- Nominal:Head; abstract <- false; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
-        fixity = null; constructors = null; ceiling = null; local_handle = null
+        fixity = null; constructors = null; ceiling = null; local_modes = null; local_handle = null
         published <- false; extend <- false; next = null
     }
     return member
@@ -1177,6 +1234,14 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                         ref extra:const Argument in N -> {
                             issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
                                 Label:Expectation, "one product argument")
+                            run.register_diagnostic(issue)
+                            return null in N
+                        }
+                    }
+                    case argument.mode of {
+                        null -> {};
+                        ref mode:const ByteSpan in N -> {
+                            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "plain type argument")
                             run.register_diagnostic(issue)
                             return null in N
                         }
@@ -1311,7 +1376,7 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
             if (item.kind == (Nominal:Head) && item.extend) {
                 case receiver.arguments of {
                     null -> { return };
-                    _ -> { if (item.shape == (General:ProductShape) || item.shape == (Unary:ProductShape)) return }
+                    _ -> { if (item.shape == (General:ProductShape) || item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) return }
                 }
             }
         }
@@ -1467,6 +1532,7 @@ func bind_roles(roles:Roles in N, owners:UInt64, member:const CapMember in N, ty
         case cursor of {
             null -> { return false };
             ref arg:const Argument in N -> {
+                case arg.mode of { null -> {}; _ -> { return false } }
                 if (arg.value.kind != (Name:ExpressionKind)) return false
                 roles[i] <- role_index(member, source, arg.value.first, arg.value.past)
                 if (roles[i] == owners) return false
@@ -1668,11 +1734,11 @@ func native_constructor(scope:Bindings in N, source:const SourceBytes in I, rout
     run.register_diagnostic(issue)
 }
 
-# Only the local product and the explicit ref result can establish
-# the association in this subset. Product heads precede free families.
-func product_constructor(scope:const Bindings in N, source:const SourceBytes in I, routine:const Routine in N)
+# An explicit ref result can associate a same-named operation with
+# a local product at collection. Keep the located callable. Deciding
+# factory versus constructor requires more than these two names.
+func product_operation(scope:const Bindings in N, source:const SourceBytes in I, routine:const Routine in N)
     -> bool ∀[const owner N, const owner I] {
-    if (!routine.procedure) return false
     case routine.result_mode of {
         null -> { return false };
         ref mode:const ByteSpan in N -> {
@@ -1681,16 +1747,26 @@ func product_constructor(scope:const Bindings in N, source:const SourceBytes in 
     }
     val first <- routine.name.first
     val past <- routine.name.past
+    val explicit <- false
     case routine.result_type of {
         null -> { return false };
         ref result:const TypeUse in N -> {
             if (!same_word(source, first, past, result.type_name.first, result.type_name.past)) return false
+            case result.arguments of {
+                null -> {};
+                ref arg:const Argument in N -> {
+                    case arg.mode of { null -> {}; _ -> { explicit <- true } }
+                }
+            }
         }
     }
     ptr found:const Binding in N = lookup(scope, source, first, past)
     case found of {
         null -> {};
-        ref item:const Binding in N -> { return item.shape != (Other:ProductShape) }
+        ref item:const Binding in N -> {
+            if (item.shape == (ByMode:ProductShape)) return explicit
+            return routine.procedure && item.shape != (Other:ProductShape)
+        }
     }
     return false
 }
@@ -1862,7 +1938,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 if (constructor) { native_constructor(scope, source, routine, run, issue) }
                 case routine.receiver of {
                     null -> {
-                        if (!routine.operator_name && !constructor && !product_constructor(scope, source, routine)) {
+                        if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
                             declare_name(scope, file, package, source,
                                 routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
                         }
@@ -1896,6 +1972,17 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                         null -> { assert false };
                         ref parent:const ByteSpan in N -> {
                             contribute(unit, scope, file, role, source, decl, parent, run, issue)
+                        }
+                    }
+                }
+                case decl.binders of {
+                    null -> {};
+                    ref first:const Binder in N -> {
+                        if (first.kind == (NarrowMode:BinderKind)) {
+                            case first.prefix of {
+                                null -> { assert false };
+                                ref mode:const ByteSpan in N -> { specialize(scope, source, decl, mode, run, issue) }
+                            }
                         }
                     }
                 }
