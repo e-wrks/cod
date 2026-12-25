@@ -5,6 +5,9 @@ using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
 using "compiler/Project.cod" read_project
+using "compiler/Files.cod" read_file
+using "compiler/Formation.cod" { Sources, SourceRole }
+using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" check_declarations
@@ -179,6 +182,46 @@ proc packed(doc:const Document in N) -> void ∀[const owner N] {
     out.append("return if(((point%2:UInt64)==0:UInt64)){(pair/4:UInt64)}else{(pair%4:UInt64)}\n}\n")
     const ref expected = make String(out)
     results(doc, expected)
+}
+
+proc installed_file(session:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole, doc:Document in N)
+    -> void throws IOException ∀[owner P, owner D, const owner T, owner N] {
+    const ref text = make StringBuilder()
+    text.append("bundled/")
+    text.append(path)
+    const ref file = make String(text)
+    ptr reports:const DiagnosticBundle in P =
+        read_file(file, path, role, doc, session, issue, sources)
+    case reports of {
+        null -> { assert false };
+        ref bundle:const DiagnosticBundle in P -> { assert bundle.size == 0 }
+    }
+}
+
+proc supplied(sources:Sources in D, path:const String in T, role:SourceRole, doc:Document in N)
+    -> void throws IOException ∀[owner D, const owner T, owner N] {
+    own region run:ParseRun <- fresh_run(64)
+    installed_file(run.session, run.issue, sources, path, role, doc)
+}
+
+export proc installed_output(expected:const String in E) -> void ∀[const owner E] {
+    const ref sources = make Sources { first = null }
+    own region operators:SyntaxTree <- new_tree(32)
+    own region builder:SyntaxTree <- new_tree(64)
+    own region output:SyntaxTree <- new_tree(32)
+    try {
+        supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "string/Builder.cod", BundledFile:SourceRole, builder.root)
+        supplied(sources, "string/Output.cod", RenderingLibrary:SourceRole, output.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(output.root, 15, 0, 4, expected)
+}
+
+export proc relay_source(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe("writers", "output/Relay.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 4, 1, 2, expected)
 }
 
 export proc source_routines(path:const String in T, count:UInt64, first:UInt64, past:UInt64,

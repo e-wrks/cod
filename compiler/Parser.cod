@@ -1657,7 +1657,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     const ref decl = make TypeDeclaration in N {
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        axis = null; base = null; members = null; variants = null; next = null
+        axis = null; relation = null; base = null; members = null; variants = null; next = null
     }
     if (!product && !array_decl && !enumeration && spells(source, token, ";")) {
         decl.form <- Abstract:TypeForm
@@ -1695,12 +1695,18 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         variants(decl, source, run, issue, token)
     } else {
         if (product && spells(source, token, "<:")) {
+            const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
+            decl.relation = marker
             advance(source, run, token)
             val parent <- name(source, run, issue, token)
             const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
             decl.base = base
+            if (spells(source, token, ";")) {
+                decl.form <- Conformance:TypeForm
+                decl.past <- token.past
+            }
         }
-        if (product || enumeration) {
+        if (decl.form == (Product:TypeForm) || enumeration) {
             const ref list = make Members in N { first = null; last = null }
             decl.past <- fields(list, product, source, run, issue, token)
             decl.members = list.first
@@ -1837,6 +1843,19 @@ proc owner_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     }
 }
 
+# Leave a standalone publication of const before an ordinary procedure intact.
+func const_method(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "const")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "proc")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ".")
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = null
@@ -1859,7 +1878,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         scan(source, token.past, source.size, next)
         reference <- variable_head(source, next, "symbol")
     }
-    val mark <- published && !reference && standalone(source, token)
+    val dotted <- const_method(source, token)
+    ptr qualifier:const ByteSpan in N = null
+    if (dotted) {
+        const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
+        qualifier = mode
+        advance(source, run, token)
+    }
+    val mark <- published && !reference && !dotted && standalone(source, token)
     case doclet of {
         null -> {};
         _ -> {
@@ -1929,7 +1955,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     advance(source, run, token)
     ptr receiver_type:const TypeUse in N = null
-    if (spells(source, token, "(")) {
+    if (dotted) {
+        const ref target = named_type(source, run, issue, token) where [N -> N]
+        receiver_type = target
+        expect(".", source, run, issue, token)
+    }
+    if (!dotted && spells(source, token, "(")) {
         const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, next)
         if (identifier(source, next)) {
@@ -1973,7 +2004,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
-        receiver = receiver_type; result_mode = draft.result_mode; result_type = draft.result_type
+        qualifier = qualifier; receiver = receiver_type; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; owners = draft.owners
         block = body; next = null
     }

@@ -1,0 +1,1 @@
+export import "string/Output.cod" { UInt64 as Count, String as Text }

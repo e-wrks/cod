@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, RefSymbol, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard }
 
@@ -192,6 +192,14 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             assert doc.past <= routine.first
             out.append(utf8_slice(text, doc.first, doc.past))
             out.append("\n")
+        }
+    }
+    case routine.qualifier of {
+        null -> {};
+        ref prefix:const ByteSpan in N -> {
+            assert prefix.past < routine.name.first
+            out.append(utf8_slice(text, prefix.first, prefix.past))
+            out.append(" ")
         }
     }
     case routine.receiver of {
@@ -510,9 +518,33 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     const ref text = make String(copy)
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
+    val annotated <- false
     case rev.syntax.symbols of {
         null -> {};
         ref symbol:const RefSymbol in N -> {
+            ptr declarations:const TypeDeclaration in N = rev.syntax.types
+            val more <- true
+            while (more) {
+                case declarations of {
+                    null -> { more <- false };
+                    ref decl:const TypeDeclaration in N -> {
+                        if (decl.form == (Conformance:TypeForm)) {
+                            out.append(utf8_slice(text, decl.name.first, decl.name.past))
+                            case decl.relation of {
+                                null -> { assert false };
+                                ref marker:const ByteSpan in N -> { out.append(utf8_slice(text, marker.first, marker.past)) }
+                            }
+                            case decl.base of {
+                                null -> { assert false };
+                                ref base:const ByteSpan in N -> { out.append(utf8_slice(text, base.first, base.past)) }
+                            }
+                            out.append(utf8_slice(text, decl.past - 1, decl.past))
+                        }
+                        declarations = decl.next
+                    }
+                }
+            }
+            out.append("\n")
             assert symbol.published && symbol.first < symbol.name.first && symbol.name.past < symbol.target.type_name.first
             out.append(utf8_slice(text, symbol.first, symbol.name.past))
             out.append(":")
@@ -538,14 +570,20 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             ref routine:const Routine in N -> {
                 assert past <= routine.first && routine.first <= routine.name.first
                 assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
-                if ((first <= index && index < past_body) || starts_with_supplier(routine)) {
+                annotated <- false
+                case routine.qualifier of { null -> {}; _ -> { annotated <- true } }
+                if ((first <= index && index < past_body) || starts_with_supplier(routine) || annotated) {
                     signature(out, text, routine)
                 } else {
                     out.append(utf8_slice(text, routine.name.first, routine.name.past))
                     out.append("\n")
                 }
                 case routine.block of {
-                    null -> { assert false };
+                    null -> {
+                        assert annotated
+                        out.append(utf8_slice(text, routine.past - 1, routine.past))
+                        out.append("\n")
+                    };
                     ref block:const Block in N -> {
                         assert block.past == routine.past
                         if (first <= index && index < past_body) { statements(out, text, block) }

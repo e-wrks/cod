@@ -64,10 +64,9 @@ for file in string/Builder.cod bytes/Storage.cod os/file/Storage.cod os/path/Pat
     cp "bundled/$file" "$work/types/$file"
 done
 
-# Only the writer declaration and both emit bodies precede the standard capabilities.
-head -n 17 bundled/string/Output.cod > "$work/types/string/Output.cod"
-mkdir -p "$work/types/output"
-cp examples/output/Field.cod examples/output/Relay.cod "$work/types/output/"
+mkdir -p "$work/writers/output"
+cp examples/projects/writers/*.cod "$work/writers/"
+cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"
 
 sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"
 
