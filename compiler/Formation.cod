@@ -166,6 +166,13 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, request:const Req
 func select_family(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
+    if (!select.symbolic) {
+        val first <- select.original.first
+        issue.custom_failure(first, "named selection is not yet supported in formation")
+        issue.unexpected_at(source, first, select.original.past - first)
+        run.register_diagnostic(issue)
+        return
+    }
     ptr cursor:const Binding in D = entries.first
     val more <- true
     while (more) {

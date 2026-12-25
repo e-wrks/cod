@@ -90,6 +90,8 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
 }
 
 proc conflicts(sources:Sources in D) -> void ∀[owner D] {
+    rejected(sources, "Named.cod", "using \"low/Math.cod\" Item as Local",
+        21, 25, "named selection is not yet supported in formation")
     rejected(sources, "Conflict.cod", "using \"low\" (⊙) as (⊗)\nusing \"high/Math.cod\" (⊗)",
         50, 53, "conflicting operator ⊗ from low/Math.cod (⊗) and high/Math.cod (⊗)")
     rejected(sources, "Reverse.cod", "using \"high/Math.cod\" (⊗)\nusing \"low\" (⊙) as (⊗)",

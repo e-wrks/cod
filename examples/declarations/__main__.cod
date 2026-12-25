@@ -1,6 +1,9 @@
-using "./Check.cod" verify
+using "./Check.cod" { verify, outline_of }
 symbol from "std:io" @print
 { val original <-, val damaged <-, val repaired <- } := verify("\"\"\"Checkpoint state and outcome of a parser step.\"\"\"\ndefault {}\n\nexport type GrammarMark =: UInt64\nexport data ParseState {\n    visible:GrammarMark,\n    offset:UInt64,\n    published:UInt64,\n    registered:UInt64,\n}\nexport data Hints { expected:UInt8, offset:UInt64 }\nexport data ParseError { recovery:UInt64, offset:UInt64, expected:UInt8 }\nexport enum ParseOutcome:UInt8 { ConsumedSuccess, ConsumedFailure, EmptySuccess, EmptyFailure }\n")
 behave @print(original)
 behave @print(damaged)
 behave @print(repaired)
+
+outline_of("using \"pcl\" { ByteSpan as Span, SourceBytes }\nexport import \"./Op.cod\" (+) as (⊕)\nexport data Node { const ref at:const Span, const ref target:Node, ptr next:Node, ptr origin:const SourceBytes }",
+    "using pcl ByteSpan as Span SourceBytes\nexport import ./Op.cod (+) as ⊕\ndata Node const ref at:const Span const ref target:Node ptr next:Node ptr origin:const SourceBytes\n")
