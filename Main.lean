@@ -94,7 +94,7 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
         let i := (← get).libraries.size
         modify fun p => { p with libraries := p.libraries.push lib, completed := (src, i) :: p.completed }
         pure i
-    uses := Form.Use.earlier step s.names :: uses
+    uses := Form.Use.earlier step s.names s.importing :: uses
   return (ops, uses.reverse)
 
 private def translate (root : System.FilePath) (entry : String) : Load Program := do

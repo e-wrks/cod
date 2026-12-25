@@ -9,6 +9,13 @@ structure Infix where
 
 abbrev Vocabulary := List (String × Infix)
 
+structure Pattern where
+  name : Token
+  ty : Token
+  owner : Token
+  writable : Bool
+  deriving Inhabited
+
 inductive Expr where
   | atom (token : Token)
   | rune (literal : Token) (value : Char)
@@ -16,6 +23,7 @@ inductive Expr where
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
   | negate (op : Token) (arg : Expr)
+  | presence (subject : Expr) (binding : Pattern) (absent present : Expr)
   | choice (site : Token) (test yes no : Expr)
   | text (literal : Token) (contents : String)
   | logical (op : Token) (left right : Expr)
@@ -36,6 +44,7 @@ structure Selector where
 
 structure Selection where
   path : Token
+  importing : Bool
   names : List Selector
 
 inductive Initializer where
@@ -43,30 +52,34 @@ inductive Initializer where
   | bind (source : Expr)
 
 inductive FieldMode where
-  | bits | required | optional
+  | bits | edge (nullable writable : Bool)
 
 inductive Command where
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
   | invokeMethod (receiver method : Token) (args : List Expr)
+      (observer : Option (Token × List Command))
   | invoke (callee : Token) (args : List Expr)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeArray (name ty : Token) (size fill : Expr)
   | receiveRef (name base method : Token) (args : List Expr)
-  | rebind (base : Expr) (field : Token) (source : Expr)
+  | pointer (binding : Pattern) (init : Expr)
+  | rebind (dest : Expr) (source : Expr)
   | makeRecord (name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | deliver (site : Token) (value : Expr)
-  | presence (subject : Expr) (name ty owner : Token) (absent present : List Command)
+  | presence (subject : Expr) (binding : Pattern) (absent present : List Command)
   | cases (site : Token) (subject : Expr)
       (arms : List (Token × List (Token × Token) × List Command))
   | check (site : Token) (condition : Expr)
   | branch (condition : Expr) (yes no : List Command)
+  | range (index : Token) (start stop : Expr) (body : List Command)
   | loop (condition : Expr) (body : List Command)
   deriving Inhabited
 
 inductive ParamType where
   | number | byte | rune | predicate
+  | observer (ty owner : Token)
   | wordSlot (owner : Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool)
@@ -77,7 +90,7 @@ structure Function where
   params : List (Token × ParamType)
   receiver : Option Token
   owners : List (Token × Bool)
-  resultOwner : Option Token
+  resultOwner : Option (Token × Bool)
   fields : List Token
   single : Option Token
   body : List Command

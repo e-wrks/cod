@@ -1,0 +1,89 @@
+"""Observe a completed parse and the earlier branch it can restore."""
+default {}
+
+using "cod/operators" { (+), (*), (==) }
+using "pcl/Session.cod" { ParseSession, RegisteredDiagnostic }
+using "pcl" { ParseSession, DiagnosticBundle, GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
+using "pcl/DiagnosticStorage.cod" { Diagnostic, UnexpectedKind }
+
+func mark(issue:Diagnostic in P, start:UInt64, past:UInt64) -> void ∀[const owner P] {
+    issue.offset <- start
+    issue.unexpected_past <- past
+}
+
+# Each endpoint fits in a single decimal digit in this example.
+proc endpoints(bundle:const DiagnosticBundle in P)
+    -> { starts:UInt64, ends:UInt64 } ∀[const owner P] {
+    val starts <- 0:UInt64
+    val ends <- 0:UInt64
+    val seen <- 0:UInt64
+    bundle.visit() (finding) => {
+        starts <- starts * 10 + finding.offset
+        ends <- ends * 10 + finding.unexpected_past
+        seen <- seen + 1
+    }
+    assert seen == bundle.size
+    return { starts -> starts, ends -> ends }
+}
+
+proc record(session:ParseSession in P, issue:Diagnostic in P)
+    -> { empty:UInt64, count:UInt64, starts:UInt64, ends:UInt64, saved:UInt64 } ∀[owner P] {
+    const ref empty = session.finish_diagnostics(issue)
+    empty.visit() (finding) => { assert false }
+
+    mark(issue, 4:UInt64, 5:UInt64)
+    session.register_diagnostic(issue)
+    val checkpoint <- session.state.registered
+    val count <- 0:UInt64
+    val starts <- 0:UInt64
+    val ends <- 0:UInt64
+    case session.history of {
+        null -> { assert false };
+        ref head:const RegisteredDiagnostic in P -> {
+            mark(issue, 1:UInt64, 2:UInt64)
+            session.register_diagnostic(issue)
+            mark(issue, 4:UInt64, 6:UInt64)
+            session.register_diagnostic(issue)
+            session.register_diagnostic(issue)
+            mark(issue, 7:UInt64, 8:UInt64)
+            session.register_diagnostic(issue)
+            mark(issue, 4:UInt64, 7:UInt64)
+            session.outcome <- ConsumedFailure:ParseOutcome
+            const ref bundle = session.finish_diagnostics(issue)
+            assert session.state.registered == 5
+            assert session.outcome == (ConsumedFailure:ParseOutcome)
+            session.history = head
+            session.state.registered <- checkpoint
+            session.outcome <- EmptySuccess:ParseOutcome
+            mark(issue, 0:UInt64, 1:UInt64)
+            { val firsts <- starts, val limits <- ends } := endpoints(bundle)
+            count <- bundle.size
+            starts <- firsts
+            ends <- limits
+        }
+    }
+    const ref restored = session.finish_diagnostics(issue)
+    assert restored.size == 1
+    { val start <- starts, val past <- ends } := endpoints(restored)
+    return { empty.size -> empty, count -> count, starts -> starts, ends -> ends,
+        start * 10 + past -> saved }
+}
+
+export proc review() -> { empty:UInt64, count:UInt64, starts:UInt64, ends:UInt64, saved:UInt64 } {
+    const ref session = make ParseSession {
+        cuts <- 0
+        state <- make ParseState { visible <- 0:GrammarMark; offset <- 0; published <- 0; registered <- 0 }
+        history = null
+        hints <- make Hints { expected <- 0:UInt8; offset <- 0 }
+        retry = null
+        continuation = null
+        error <- make ParseError { recovery <- 0; offset <- 0; expected <- 0:UInt8 }
+        outcome <- EmptySuccess:ParseOutcome
+    }
+    const ref issue = make Diagnostic {
+        offset <- 0; unexpected <- UnexpectedBytes:UnexpectedKind; unexpected_past <- 1
+        expected = null; custom = null
+    }
+    { val empty <-, val count <-, val starts <-, val ends <-, val saved <- } := record(session, issue)
+    return { empty -> empty, count -> count, starts -> starts, ends -> ends, saved -> saved }
+}

@@ -2,7 +2,7 @@
 default {}
 
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
-using "./Session.cod" ParseSession
+using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
 using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
 using "./IndexedSource.cod" ByteSpan
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
@@ -10,6 +10,7 @@ using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 export GrammarMark
 export ParseState
 export ParseSession
+export DiagnosticBundle
 export Hints
 export ParseError
 export ParseOutcome
