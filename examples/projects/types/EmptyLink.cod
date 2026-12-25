@@ -1,0 +1,7 @@
+proc clear(x:X in N) -> void ∀[const owner N] {
+    ptr p:X in N = null # The next call is a separate statement.
+    in(1)
+    p = null in N
+    p = null
+    in[0] <- 42
+}

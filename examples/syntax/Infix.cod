@@ -86,6 +86,18 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
+    if (kind == (PlacedNull:ExpressionKind)) {
+        out.append(utf8_slice(text, value.first, value.first + 4))
+        out.append(" in ")
+        case value.placement of {
+            null -> { assert false };
+            ref role:const ByteSpan in N -> {
+                assert role.past == value.past
+                out.append(utf8_slice(text, role.first, role.past))
+            }
+        }
+        return
+    }
     if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
         out.append(utf8_slice(text, value.first, value.past))
         return

@@ -7,3 +7,5 @@ export import "./Fixities.cod" { Associativity }
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 export RuneRead
 export read_rune
+export import "./Session.cod" ParseSession
+export import "./DiagnosticStorage.cod" { Diagnostic, Expectation }
