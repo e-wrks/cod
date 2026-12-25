@@ -637,6 +637,24 @@ export proc monad_source() -> void {
     compiler_routines(tree.root, 31, 2, 31, expected)
 }
 
+export proc text_literals() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region fixed:SyntaxTree <- new_tree(64)
+    const ref diagnostics = make StringBuilder()
+    diagnostics.append("Text.cod:2:1: error\n  \\\\u{D800}\\\"\\\"\\\" }\n  invalid string escape\n")
+    diagnostics.append("Text.cod:3:36: error\n  proc word() -> String { return \\\"界\\\\z\\\" }\n  invalid string escape\n")
+    diagnostics.append("Text.cod:4:30: error\n  proc later() -> T { val n <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(diagnostics)
+    try {
+        observe("literals", "Text.cod", "bundled", false, expected, damaged.root)
+        observe("literals", "Fixed.cod", "bundled", true, "", fixed.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(fixed.root, 3, 0, 3,
+        "phrase -> String\n{\nreturn \"\"\"界\r\n\\u{D7FF}\"\"\"\n}\nword -> String\n{\nreturn \"界\\t\"\n}\nlater -> T\n{\nval n 2\nreturn 42\n}\n")
+    compiler_routines(damaged.root, 3, 0, 3,
+        "phrase -> String\n{\nreturn \"\"\"界\r\n\\u{D800}\"\"\"\n}\nword -> String\n{\nreturn \"界\\z\"\n}\nlater -> T\n{\nval n ?\nreturn 42\n}\n")
+}
+
 export proc entry_sources() -> void {
     own region old:SyntaxTree <- new_tree(32)
     own region revised:SyntaxTree <- new_tree(64)

@@ -1,7 +1,7 @@
 """Read one complete CoD spelling, independent of the selected vocabulary."""
 default {}
 
-using "cod/operators" { (+), (-), (<), (<=), (==) }
+using "cod/operators" { (+), (-), (*), (<), (<=), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "pcl" { ByteSpan, SourceBytes, RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 using "pcl/Characters.cod" { initial, following, symbol }
@@ -158,4 +158,59 @@ export func spells(source:const SourceBytes in I, token:const Lexeme in L, text:
         if (source[token.first + i] != utf8_byte(text, i)) return false
     }
     return true
+}
+
+func hex_value(byte:UInt8) -> UInt64 {
+    if (48 <= byte && byte <= 57) return (byte - 48):UInt64
+    if (65 <= byte && byte <= 70) return (byte - 55):UInt64
+    if (97 <= byte && byte <= 102) return (byte - 87):UInt64
+    return 16
+}
+
+# At the u of a scalar escape, return past its closing brace or zero.
+func scalar_end(source:const SourceBytes in I, at:UInt64, limit:UInt64)
+    -> UInt64 ∀[const owner I] {
+    if (limit - at < 4 || source[at + 1] != 123) return 0
+    val next <- at + 2
+    val value <- 0:UInt64
+    val part <- 0:UInt64
+    while (next < limit && source[next] != 125) {
+        part <- hex_value(source[next])
+        # U+10FFFF divided by 16 is 69631. Leading zeroes need no bound.
+        if (part == 16 || 69631 < value) return 0
+        value <- value * 16 + part
+        next <- next + 1
+    }
+    if (next == at + 2 || next == limit || (55296 <= value && value <= 57343)) return 0
+    return next + 1
+}
+
+# Only the expression reader knows this closed token is runtime text.
+# UTF-8 was checked during scanning. All escape markers are ASCII.
+# Return the first bad backslash, or the token end on success.
+export func invalid_escape(source:const SourceBytes in I, token:const Lexeme in L)
+    -> UInt64 ∀[const owner I, const owner L] {
+    val width <- if (token.kind == (TripleQuoted:TokenKind)) { 3:UInt64 } else { 1:UInt64 }
+    val next <- token.first + width
+    val limit <- token.past - width
+    val slash <- next
+    val byte <- 0:UInt8
+    while (next < limit) {
+        if (source[next] == 92) {
+            slash <- next
+            next <- next + 1
+            if (next == limit) return slash
+            byte <- source[next]
+            if (byte == 117) {
+                next <- scalar_end(source, next, limit)
+                if (next == 0) return slash
+            } else {
+                if (byte != 34 && byte != 92 && byte != 110 && byte != 114 && byte != 116 && byte != 48) return slash
+                next <- next + 1
+            }
+        } else {
+            next <- next + 1
+        }
+    }
+    return token.past
 }

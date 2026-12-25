@@ -2,6 +2,12 @@
 # Run from the repository root with a fresh temporary directory.
 set -eu
 work=$1
+mkdir -p "$work/literals"
+printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \
+    '\u{D800}""" }' 'proc word() -> String { return "界\z" }' \
+    'proc later() -> T { val n <- ; return 42 }' > "$work/literals/Text.cod"
+sed 's/D800/D7FF/; s/\\z/\\t/; s/n <- ;/n <- 2;/' "$work/literals/Text.cod" > "$work/literals/Fixed.cod"
+
 mkdir -p "$work/installed/cod/operators"
 cp bundled/cod/operators/__modu__.cod "$work/installed/cod/operators/"
 

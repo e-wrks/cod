@@ -331,10 +331,28 @@ The [reader](../../compiler/Parser.cod) retains the condition, the two
 braced ranges and the expression in each arm of the final `if`.
 The condition and both arms group under the same selected vocabulary.
 The current subset covers ordinary quoted tokens and one expression
-per arm. Literal decoding, escape validation and result typing remain
-separate from these syntax checks. See CoD v0.8.5 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals)
+per arm. See CoD v0.8.5 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals)
 and [Expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#expected-enum-members)
 for the distinction between the subject and the result arms.
+
+## Check escapes in runtime text
+
+The [lexer](../../compiler/Lexer.cod) locates the closing quote or
+first unescaped closing triple and checks UTF-8. Once the
+[expression reader](../../compiler/Parser.cod) recognizes a closed
+runtime literal, it checks escape spellings inside those delimiters.
+The first invalid escape in each token gets a finding at its backslash.
+The retained text still covers both delimiters and all original bytes.
+Module paths and [doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets)
+have separate roles.
+
+The [client](Read.cod) reads a multiline return with CRLF and
+`\u{D800}`, a second return with `\z` after `界` and a later missing
+initializer. It checks all three reports and the surviving return of
+42. It reads the repair with `\u{D7FF}` and `\t` before checking both
+trees. Producing decoded values and checking the single scalar required
+by a Rune annotation remain separate. See CoD v0.8.5
+[Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
 
 ## Read the bounded rune decoder
 
@@ -353,8 +371,7 @@ writes. The distinction between `make AtEnd`, `make AtEnd {}` and
 `make AtEnd()` survives in the syntax tree. Interpreting the selected
 initializer belongs to [construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#nominal-declarations-and-construction).
 The bare form is recognized before a closing delimiter, comma or semicolon.
-Positional payload fields and validation
-of unknown escapes and invalid scalar escapes remain open.
+Positional payload fields remain open.
 
 ## Select a constructor through a renamed type
 
