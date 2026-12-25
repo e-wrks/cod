@@ -171,6 +171,21 @@ for example in indexed revisions runes predicates unicode lines state expectatio
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# The example stays inside the doclet. Its first quote is escaped.
+cat > "$work/examples/positions/Doc.cod" <<'COD'
+default {}
+"""Example \"""
+export func run() -> UInt64 { return 41:UInt64 }
+# """ export func run() -> UInt64 { return 17:UInt64 }
+COD
+cat > "$work/$entry" <<'COD'
+using "./Doc.cod" run
+symbol from "std:io" @print
+behave @print(run())
+COD
+printf '%s\n' 17 > "$work/expected"
+run_case doclet
+
 # A repeated source label initializes independent destinations after one call.
 cat > "$work/examples/positions/Receipt.cod" <<'COD'
 default {}

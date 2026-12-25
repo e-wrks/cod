@@ -30,14 +30,16 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
     if comment then
       comment := c != '\n'
       continue
-    if c == '"' && !quoted && buf.isEmpty &&
+    if c == '"' && !quoted && !escaped && buf.isEmpty &&
         bytes[pos.offset]? == some 34 && bytes[pos.offset + 1]? == some 34 then
       pos := { pos with offset := pos.offset + 2 }
       if doclet then tokens := tokens.push ⟨beginAt, "\"\"\""⟩
       else beginAt := here
       doclet := !doclet
       continue
-    if doclet then continue
+    if doclet then
+      escaped := c == '\\' && !escaped
+      continue
     if quoted then
       if c == '\n' || c == '\r' then
         throw s!"{here.describe}: newline in quoted token"
