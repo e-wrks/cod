@@ -1,4 +1,4 @@
-using "./Read.cod" { entry_sources, missing_operands, missing_requirement, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { text_literals, entry_sources, missing_operands, missing_requirement, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -285,7 +285,7 @@ choices.append("with_recovery d16887{16893-16929 17128; 18427\nrepeat_to_end 194
 choices.append("repeat_until_step c0(21073)21075=>21076{{21079-21243 21545+ 21642+ 21934+\nrepeat_until\n")
 const ref choice_text = make String(choices)
 control_source("pcl/Choice.cod", 22480, choice_text)
-control_source("compiler/Lexer.cod", 6494, "same 643+\ndigit 771+\nskip 1460+ 1731+ 1815+ 1898+\nquote_pair 2059+\nquoted 2781 3198\nscan 4183 4596 4794 4989 5180 5447 5671 6022\nspells 6349+ 6457+ 6480+\n")
+control_source("compiler/Lexer.cod", 8575, "same 648+\ndigit 776+\nskip 1465+ 1736+ 1820+ 1903+\nquote_pair 2064+\nquoted 2786 3203\nscan 4188 4601 4799 4994 5185 5452 5676 6027\nspells 6354+ 6462+ 6485+\nhex_value 6573+ 6633+ 6694+ 6724+\nscalar_end 6963+ 7250+ 7404+ 7417+\ninvalid_escape 8126+ 8290+ 8429+ 8555+\n")
 routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
 
 routines("pcl/DiagnosticStorage.cod",
@@ -409,6 +409,7 @@ in_roots(".", "examples/projects/Read.cod", "bundled", true, "")
 installed_client("original-reader", "TakeNode.cod", 1, 0, 1,
     "take ref slot:ResultSlot[T] in N -> ptr const T in N T const owner N\n{\nptr node:const T in N slot.node\nslot.node=null in N\nreturn node\n}\n")
 
+text_literals()
 entry_sources()
 in_roots("rates", "Typo.cod", "bundled", false,
     "Typo.cod:1:22: error\n  symbol from \\\"std:io\\\" @prnt\n  unexpected \"@prnt\"\n  expected label \"published name\"\n")

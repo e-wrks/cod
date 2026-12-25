@@ -7,7 +7,7 @@ using "pcl" {
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" item
-using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
@@ -1526,8 +1526,14 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     if (identifier(source, token) || token.kind == (SymbolName:TokenKind)) {
         form <- if (token.kind == (SymbolName:TokenKind)) { SymbolRead:ExpressionKind } else { Name:ExpressionKind }
     } else {
-        if (token.kind == (Quoted:TokenKind)) { form <- Text:ExpressionKind }
-        else {
+        if (token.kind == (Quoted:TokenKind) || token.kind == (TripleQuoted:TokenKind)) {
+            form <- Text:ExpressionKind
+            val bad <- invalid_escape(source, token)
+            if (bad != token.past) {
+                issue.custom_failure(bad, "invalid string escape")
+                run.register_diagnostic(issue)
+            }
+        } else {
             if (token.kind != (Decimal:TokenKind)) {
                 reject(source, run, issue, token, Label:Expectation, "expression")
             }
