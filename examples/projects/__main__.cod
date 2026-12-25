@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, builder_contract, installed_output, relay_source }
+using "./Read.cod" { check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, builder_contract, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -208,8 +208,18 @@ in_roots("writers", "WriterConflict.cod", "bundled", false,
     "WriterConflict.cod:2:33: error\n  symbol from \\\"./OtherWriter.cod\\\" @sout\n  conflicting symbol @sout from bundled/string/Output.cod @sout and OtherWriter.cod @sout\n")
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
-relay_source(
+installed_client("writers", "output/Relay.cod", 4, 1, 2,
     "relay here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout log\ncall relay(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\n")
+in_roots("writers", "Stream.cod", "bundled", true, "")
+const ref stream = make StringBuilder()
+stream.append("byte_limit issue:Diagnostic in P past:UInt64 subject:const String in T maximum:UInt64 -> void owner P const owner T\n{\n")
+stream.append("const ref text make StringBuilder()\ncall text.append(subject)\ncall text.append(\" exceeds \")\n{{\neffect @sout text\ncall maximum.emitStr()\n}}\n")
+stream.append("if (maximum==1)\n{\ncall text.append(\" byte\")\n}\nelse\n{\ncall text.append(\" bytes\")\n}\n")
+stream.append("const ref message make String(text)\ncall issue.custom_failure(past,message)\n}\ndecimal\nread_bounded_decimal\nread_bounded_decimal_with_hint\nread_byte_count\n")
+stream.append("decimal_then here next(value:UInt64)->void ref session:ParseSession in P ref source:const SourceBytes in S ref issue:Diagnostic in P maximum:UInt64 label:const String in L overflow:const String in M hint:bool -> bool owner P const owner S const owner L const owner M\nline_bytes_after\n")
+stream.append("counted_line_bytes here separator()->void ref session:ParseSession in P ref source:const SourceBytes in S ref lines:const SourceLines in S ref issue:Diagnostic in P ref result:ByteSpan in N maximum:UInt64 length:const String in L overflow:const String in M item:const String in T -> bool owner P const owner S const owner N const owner L const owner M const owner T\n")
+const ref stream_text = make String(stream)
+installed_client("streams", "pcl/ByteStream.cod", 8, 0, 1, stream_text)
 const ref renderer = make StringBuilder()
 renderer.append("append_decimal out:StringBuilder in O value:UInt64 -> void owner O\n{\nif (value>=10:UInt64)\n{\ncall append_decimal(out,(value/10:UInt64))\n}\n")
 renderer.append("val digit (value%10:UInt64)\ncall out.append(utf8_slice(\"0123456789\",digit,(digit+1:UInt64)))\n}\n")

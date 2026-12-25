@@ -217,11 +217,13 @@ export proc installed_output(expected:const String in E) -> void ∀[const owner
     compiler_routines(output.root, 15, 0, 4, expected)
 }
 
-export proc relay_source(expected:const String in E) -> void ∀[const owner E] {
+export proc installed_client(root:const String in R, path:const String in T,
+    count:UInt64, first:UInt64, past:UInt64, expected:const String in E)
+    -> void ∀[const owner R, const owner T, const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
-    try { observe("writers", "output/Relay.cod", "bundled", true, "", tree.root) }
+    try { observe(root, path, "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 4, 1, 2, expected)
+    compiler_routines(tree.root, count, first, past, expected)
 }
 
 export proc source_routines(path:const String in T, count:UInt64, first:UInt64, past:UInt64,

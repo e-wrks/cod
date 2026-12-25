@@ -64,6 +64,11 @@ for file in string/Builder.cod bytes/Storage.cod os/file/Storage.cod os/path/Pat
     cp "bundled/$file" "$work/types/$file"
 done
 
+# Retain ByteStream as the entry with its package-relative children.
+# Logical string selections still reach the installed library.
+mkdir -p "$work/streams/pcl"
+cp bundled/pcl/*.cod "$work/streams/pcl/"
+
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
 cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"

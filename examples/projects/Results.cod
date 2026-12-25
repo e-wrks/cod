@@ -342,6 +342,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
             if (item.kind == (ReferenceBinding:StatementKind)) { out.append("ref ") }
+            if (item.kind == (FixedValue:StatementKind)) { out.append("const val ") }
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
@@ -424,9 +425,20 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
                 assert block.first <= item.first && item.past <= block.past
                 case item.value of {
                     null -> {
-                        assert item.kind == (Return:StatementKind)
-                        out.append(utf8_slice(text, item.first, item.past))
-                        out.append("\n")
+                        if (item.kind == (Scoped:StatementKind)) {
+                            case item.group of {
+                                null -> { assert false };
+                                ref scope:const Block in N -> {
+                                    assert scope.form == (FullScope:BlockForm)
+                                    assert scope.first == item.first && scope.past <= item.past
+                                    statements(out, text, scope)
+                                }
+                            }
+                        } else {
+                            assert item.kind == (Return:StatementKind)
+                            out.append(utf8_slice(text, item.first, item.past))
+                            out.append("\n")
+                        }
                     };
                     ref expr:const Expression in N -> { inspect(out, text, item, expr) }
                 }

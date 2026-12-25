@@ -544,6 +544,28 @@ parent orders, implementation checks and dispatch remain separate.
 See CoD v0.8.5 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#named-library-capabilities)
 and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 
+## Read the byte-count diagnostic
+
+[Stream.cod](writers/Stream.cod) selects the installed
+[ByteStream.cod](../../bundled/pcl/ByteStream.cod) and the same
+`take_bounded_bytes` through its defining child. A separate project
+puts the unchanged pcl files under `streams/pcl` so the entry tree for
+`pcl/ByteStream.cod` stays available. Only the requested children are
+read. Both requests select the installed string library and operator
+catalog. Neither exercises the entire pcl entry.
+
+The observer checks eight routines and the body of `byte_limit`. The
+semicolon after `text.append(" exceeds ")` separates the call from the
+full scope installing `@sout`. The call to `maximum.emitStr()` stays
+inside both delimiters. The branch and frozen message follow the scope.
+The tree also distinguishes the fixed `const val` binding in
+`line_bytes_after` from a mutable `val`.
+
+The reader still diagnoses trailing suppliers, double-brace receipts
+and unsupported runs of opening braces. See CoD v0.8.5
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of

@@ -544,6 +544,11 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         expect(")", source, run, issue, token)
         if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
         if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
+        # A trailing supplier belongs to this call. Only a terminated call
+        # can precede a separate full scope here.
+        if (opens_scope(source, token)) {
+            reject(source, run, issue, token, Label:Expectation, "supported call suffix")
+        }
         append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
     }
@@ -864,7 +869,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((kind == (ValueBinding:StatementKind) || write) && spells(source, token, ";")) {
+    if ((kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) || write) && spells(source, token, ";")) {
         # The statement consumes the terminator after insertion.
         val first <- token.first
         val form <- MissingInitializer:ExpressionKind
@@ -943,6 +948,14 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
     return list
 }
 
+func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "{")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "{") && !starts_receipt(source, next)
+}
+
 # After the first brace, a receiving list can also start with a brace.
 # A comma commits to the list. A lone or empty item needs the := marker.
 func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
@@ -973,6 +986,9 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
     if (spells(source, token, "{") && !starts_receipt(source, token)) {
         block.form <- FullScope:BlockForm
         advance(source, run, token)
+        if (spells(source, token, "{") && !starts_receipt(source, token)) {
+            reject(source, run, issue, token, Label:Expectation, "supported block opening")
+        }
     }
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         statement(block, draft, source, run, issue, token)
@@ -1150,11 +1166,13 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, next)
         if (spells(source, next, "ref")) return FixedReference:StatementKind
+        if (spells(source, next, "val")) return FixedValue:StatementKind
     }
     if (spells(source, token, "ptr") && followed_by_name(source, token)) return PointerBinding:StatementKind
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
     if (spells(source, token, "val")) return ValueBinding:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
+    if (opens_scope(source, token)) return Scoped:StatementKind
     if (spells(source, token, "{")) return Reception:StatementKind
     if (variable_head(source, token, "effect")) return Installation:StatementKind
     if (spells(source, token, "assert")) return Assertion:StatementKind
@@ -1184,16 +1202,19 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- statement_kind(source, token)
-    if (kind == (Deferred:StatementKind)) {
+    if (kind == (Deferred:StatementKind) || kind == (Scoped:StatementKind)) {
         val start <- token.first
-        advance(source, run, token)
+        if (kind == (Deferred:StatementKind)) { advance(source, run, token) }
         const ref body = group(draft, source, run, issue, token)
-        const ref deferred = make Statement in N {
+        if (kind == (Scoped:StatementKind) && spells(source, token, ":=")) {
+            reject(source, run, issue, token, Label:Expectation, "single-brace reception")
+        }
+        const ref nested = make Statement in N {
             kind <- kind; first <- start; past <- body.past; group = body
             binding = null; target = null; value = null; receipt = null; transfer = null
             alternative = null; arms = null; next = null
         }
-        return deferred
+        return nested
     }
     if (kind == (Match:StatementKind)) { return match_statement(draft, source, run, issue, token) }
     if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind) || kind == (Iteration:StatementKind)) {
@@ -1204,9 +1225,11 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
     ptr receivers:const Receipt in N = null
     ptr transfer:const Transfer in N = null
     ptr ty:const TypeUse in N = null
-    if (kind == (ValueBinding:StatementKind) || kind == (FixedReference:StatementKind) ||
+    val bits <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
+    if (bits || kind == (FixedReference:StatementKind) ||
         kind == (ReferenceBinding:StatementKind) || kind == (PointerBinding:StatementKind)) {
         advance(source, run, token)
+        if (kind == (FixedValue:StatementKind)) { expect("val", source, run, issue, token) }
         if (kind == (FixedReference:StatementKind)) { expect("ref", source, run, issue, token) }
         val label <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
@@ -1216,7 +1239,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
             const ref named = named_type(source, run, issue, token) where [N -> N]
             ty = named
         }
-        if (kind == (ValueBinding:StatementKind)) { expect("<-", source, run, issue, token) }
+        if (bits) { expect("<-", source, run, issue, token) }
         else { expect("=", source, run, issue, token) }
     }
     if (kind == (Installation:StatementKind)) {
