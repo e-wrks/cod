@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "std:exceptions" IOException
 using "pcl" { SourceBytes, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 using "compiler/Files.cod" { read_bytes, read_file }
-using "compiler/SourcePosition.cod" source_lines
+using "compiler/SourcePosition.cod" { SourcePosition, source_lines, locate_span }
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "examples/declarations/Check.cod" { retained_size, discover, check_outline }
@@ -91,4 +91,29 @@ export proc check_unavailable() -> void {
     own region run:ParseRun <- fresh_run(64)
     unavailable("编辑/absent.cod", tree.root, run.session, run.issue, false)
     unavailable("编辑", tree.root, run.session, run.issue, true)
+}
+
+proc marks() -> void throws IOException {
+    ptr input:const SourceBytes in here = read_bytes("编辑/marks") where [here -> N]
+    case input of {
+        null -> { assert false };
+        ref source:const SourceBytes in here -> {
+            const ref lines = source_lines(source) where [here -> B]
+            assert source.size == 15 && source[5] == 13 && source[6] == 10
+            assert lines.size == 2 && lines[0] == 0 && lines[1] == 7
+            const ref start = make SourcePosition { line <- 0; byte_column <- 0 }
+            const ref finish = make SourcePosition { line <- 0; byte_column <- 0 }
+            assert source[4] == 33 && source[14] == 33
+            locate_span(source, lines, 4, 5, start, finish)
+            assert start.line == 1 && start.byte_column == 5
+            assert finish.line == 1 && finish.byte_column == 6
+            locate_span(source, lines, 14, 15, start, finish)
+            assert start.line == 2 && start.byte_column == 8
+            assert finish.line == 2 && finish.byte_column == 9
+        }
+    }
+}
+
+export proc check_marks() -> void {
+    try { marks() } catch (failure:const IOException) { assert false }
 }

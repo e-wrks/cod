@@ -1,7 +1,8 @@
-using "./Read.cod" { check_edits, check_syntax, check_unavailable }
+using "./Read.cod" { check_edits, check_syntax, check_unavailable, check_marks }
 using "string/Builder.cod" StringBuilder
 symbol from "std:io" @print
 
+check_marks()
 check_unavailable()
 behave @print(check_edits())
 const ref expected = make StringBuilder()
