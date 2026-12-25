@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -30,20 +30,30 @@ export data Receipt {
     first:UInt64, past:UInt64, marker:ByteSpan, ptr items:Receiver, ptr last:Receiver,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception }
+# A single-braced group retains its delimiters without introducing a full scope.
+export data Block { first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
+export data Transfer { const ref destination:const Expression, marker:ByteSpan }
+
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Branch, ValueTransfer }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, const ref value:const Expression,
-    ptr receipt:const Receipt, ptr next:Statement,
+    ptr receipt:const Receipt, ptr transfer:const Transfer,
+    ptr group:const Block, ptr alternative:const Block, ptr next:Statement,
 }
 
-export data Parameter { name:ByteSpan, type_name:ByteSpan, ptr next:Parameter }
+export data Parameter {
+    name:ByteSpan, type_name:ByteSpan, ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr next:Parameter,
+}
+
+export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpan, ptr next:OwnerBinder }
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
 
 export data Routine {
     published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr parameters:Parameter, ptr fields:ResultField, ptr body:Statement, ptr next:Routine,
+    ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
+    const ref block:const Block, ptr next:Routine,
 }
 
 export data InfixDeclaration {

@@ -37,19 +37,22 @@ export proc check() -> UInt64 {
     return 0:UInt64
 }
 
-export proc reports(root:const String in R, entry:const String in T, ok:bool, expected:const String in E)
-    -> void ∀[const owner R, const owner T, const owner E] {
-    own region tree:SyntaxTree <- new_tree(32)
+proc observe(root:const String in R, entry:const String in T, ok:bool, expected:const String in E, doc:Document in N)
+    -> void throws IOException ∀[const owner R, const owner T, const owner E, owner N] {
     const ref messages = make StringBuilder()
-    try {
-        val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", tree.root, messages)
-        assert clean == ok
-    } catch (failure:const IOException) { assert false }
+    val clean <- read_project(root, entry, "bundled/cod/operators/__modu__.cod", doc, messages)
+    assert clean == ok
     const ref actual = make String(messages)
     assert utf8_size(actual) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(actual)) {
         assert utf8_byte(actual, i) == utf8_byte(expected, i)
     }
+}
+
+export proc reports(root:const String in R, entry:const String in T, ok:bool, expected:const String in E)
+    -> void ∀[const owner R, const owner T, const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe(root, entry, ok, expected, tree.root) } catch (failure:const IOException) { assert false }
 }
 
 proc unavailable() -> void throws IOException {
@@ -91,8 +94,19 @@ export proc storage(path:const String in T, expected:const String in E)
     check_declaration(tree.root, expected)
 }
 
-export proc position_results(expected:const String in E) -> void ∀[const owner E] {
+export proc position_results(original:const String in O, damaged:const String in D, expected:const String in E)
+    -> void ∀[const owner O, const owner D, const owner E] {
+    own region source:SyntaxTree <- new_tree(64)
+    own region broken:SyntaxTree <- new_tree(32)
     own region tree:SyntaxTree <- new_tree(32)
-    try { read("types", "pcl/Position.cod", tree.root) } catch (failure:const IOException) { assert false }
+    try {
+        read("types", "pcl/SourceStorage.cod", source.root)
+        observe("types", "pcl/Damaged.cod", false,
+            "pcl/Damaged.cod:38:20: error\n      result.line <- ;\n  unexpected \";\"\n  expected label \"transfer source\"\n",
+            broken.root)
+        read("types", "pcl/Position.cod", tree.root)
+    } catch (failure:const IOException) { assert false }
     results(tree.root, expected)
+    results(broken.root, damaged)
+    results(source.root, original)
 }

@@ -104,3 +104,12 @@ mixed("1800", "Int8[-128:Int8,-1,0]", "Int8[-128:Int8,-1,0]")
 rejected_at("func f() -> { line:T,, } { return x }", 21, 22)
 rejected_at("func f() -> T { return { x -> line,, } }", 35, 36)
 rejected_at("func f() -> T { { val row <- line,, } := g() return row }", 34, 35)
+
+# An ordinary transfer groups right at 100. An initializer has no such boundary.
+rejected_at("proc f()->void { x <- a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 27)
+rejected_at("proc f()->void { a ⊗ b <- x } infix nonassoc 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19, 22)
+rejected_at("proc f()->void { x <- a ⊗ b } infix right 99 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 27)
+assert grouped_at("proc f()->void { x <- a ⊗ b } infix right 00100 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
+assert grouped_at("proc f()->void { x <- a ⊗ b } infix left 101 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
+assert grouped_at("proc f()->void { val x <- a ⊗ b } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 28
+assert grouped_at("func f(x:const,y:const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69

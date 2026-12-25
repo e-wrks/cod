@@ -31,7 +31,10 @@ func ordinal(scope:const Operators in N, binding:const Operator in N) -> UInt64 
     return count
 }
 
-# Accumulate only until a fixed unary boundary is reached.
+# The counts below 100 and 101 delimit a tie with the transfer marker.
+export data Ranks { transfer:UInt64, tighter:UInt64, prefix:UInt64, postfix:UInt64 }
+
+# Accumulate only until a fixed boundary is reached.
 func below(digits:const SourceBytes in N, boundary:UInt64) -> bool ∀[const owner N] {
     val n <- 0:UInt64
     for (i in 0:UInt64 .. digits.size) {
@@ -41,12 +44,10 @@ func below(digits:const SourceBytes in N, boundary:UInt64) -> bool ∀[const own
     return true
 }
 
-export func vocabulary(scope:const Operators in N, run:ParseSession in P, ref prefix_rank:UInt64 in R, ref postfix_rank:UInt64 in R)
+export func vocabulary(scope:const Operators in N, run:ParseSession in P, ranks:Ranks in R)
     -> ref const InfixTable in P ∀[const owner N, owner P, const owner R] {
     val count <- 0:UInt64
     val bytes <- 0:UInt64
-    prefix_rank <- 0
-    postfix_rank <- 0
     ptr cursor:const Operator in N = scope.first
     val more <- true
     while (more) {
@@ -54,8 +55,10 @@ export func vocabulary(scope:const Operators in N, run:ParseSession in P, ref pr
             null -> { more <- false };
             ref binding:const Operator in N -> {
                 count <- count + 1
-                if (below(binding.digits, 1800)) { prefix_rank <- prefix_rank + 1 }
-                if (below(binding.digits, 1900)) { postfix_rank <- postfix_rank + 1 }
+                if (below(binding.digits, 100)) { ranks.transfer <- ranks.transfer + 1 }
+                if (below(binding.digits, 101)) { ranks.tighter <- ranks.tighter + 1 }
+                if (below(binding.digits, 1800)) { ranks.prefix <- ranks.prefix + 1 }
+                if (below(binding.digits, 1900)) { ranks.postfix <- ranks.postfix + 1 }
                 bytes <- bytes + binding.spelling.size
                 cursor = binding.next
             }

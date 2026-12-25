@@ -3,6 +3,7 @@ default {}
 
 using "cod/operators" { (-), (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
+using "./Vocabulary.cod" Ranks
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 
 export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument }
@@ -15,7 +16,10 @@ data Step {
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
+export enum Edge:UInt8 { Free, Destination, Source }
+
 export data Chain {
+    edge:Edge,
     const ref result:Expression, ptr value:const Expression,
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
@@ -173,9 +177,20 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
     }
 }
 
-export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_rank:UInt64, postfix_rank:UInt64,
+# A statement transfer must be outermost. A right-associative tie
+# keeps the operator inside only on the source side of the marker.
+func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:const Ranks in R)
+    -> bool ∀[const owner N, const owner G, const owner R] {
+    if (edge == (Free:Edge) || step.kind != (Binary:ExpressionKind)) return true
+    val rank <- table.rows[step.row].rank
+    if (!(rank < ranks.tighter)) return true
+    return edge == (Source:Edge) && !(rank < ranks.transfer) &&
+        table.rows[step.row].associativity == (Rightward:Associativity)
+}
+
+export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner G, const owner I, owner P] {
+    -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
     ptr cursor:Step in N = chain.first
     val more <- true
     while (more) {
@@ -190,7 +205,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
                         run.register_diagnostic(issue)
                         return
                     }
-                    if (!push(chain, step, table, prefix_rank)) {
+                    if (!push(chain, step, table, ranks.prefix)) {
                         issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
                             "explicit parentheses")
                         run.register_diagnostic(issue)
@@ -204,7 +219,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
                             chain.value = step.operand
                         };
                         ref suffix:const Arguments in N -> {
-                            apply_postfix(chain, step, suffix, table, postfix_rank)
+                            apply_postfix(chain, step, suffix, table, ranks.postfix)
                         }
                     }
                 }
@@ -216,7 +231,20 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
     while (more) {
         case chain.top of {
             null -> { more <- false };
-            ref top:Step in N -> { pop(chain, top) }
+            ref top:Step in N -> {
+                case top.below of {
+                    null -> {
+                        if (!fits(chain.edge, top, table, ranks)) {
+                            issue.expected_failure(source, top.first, top.past - top.first, Label:Expectation,
+                                "parenthesized transfer operand")
+                            run.register_diagnostic(issue)
+                            return
+                        }
+                    };
+                    _ -> {}
+                }
+                pop(chain, top)
+            }
         }
     }
     case chain.value of {
