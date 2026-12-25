@@ -21,7 +21,7 @@ The closing bracket rejection runs through `continue_with`. It retains
 the length hint only at the end of the digits. [Recover.cod](Recover.cod) tries that
 arm and a route arm under `ordered_choice`. The cursor rewinds to 0. The
 recovery rule starts at the deeper failure, overwrites the working issue
-and fails after moving to the end.
+and fails to find a semicolon before EOF.
 
 The only retry item is the token `route`. After `observing`, the continuation
 at 0 holds exactly those five bytes and the retry slot is empty. A subsequent
@@ -39,6 +39,7 @@ returns null. All three recovery exits restore the enclosing count.
 The seed admits a single nonrepeated [deferred block](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
 in a void callable. Its [owning scope](../../design/ControlFlow.md#drain-the-owning-scope)
 drains it on exit, with the live bindings still available. The client
-uses synchronous forwarding of zero-input callbacks. Outward delivery,
-general deferred exception handling, the installed `cut()` operation and
-the complete manifest replay with rendering remain ahead.
+uses synchronous forwarding of zero-input callbacks. The [full replay](../manifest/README.md)
+shares this observer, installs `cut()` for the separate committed read
+and checks the rendered bytes. General outward delivery and deferred
+exception handling remain ahead.

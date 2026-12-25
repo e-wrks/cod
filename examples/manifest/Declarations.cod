@@ -1,0 +1,66 @@
+"""Read the declaration forms in the four recovery manifests."""
+default {}
+
+using "cod/operators" (+)
+using "pcl" { cut, ByteSpan }
+using "pcl/Parsing.cod" {
+    offset, combine, advance, described, token, keyword, identifier, lexeme, optional_token, space,
+    byte_count, bytes, end_line,
+}
+
+# Keep the route and its two names under the caller's owner.
+export data Route {
+    first:UInt64, past:UInt64,
+    name_first:UInt64, name_past:UInt64,
+    target_first:UInt64, target_past:UInt64,
+}
+
+export proc route(output:Route in R) -> void ∀[const owner R] {
+    val first <- offset()
+    keyword("route")
+    const ref name = make ByteSpan { first <- 0; past <- 0 }
+    const ref target = make ByteSpan { first <- 0; past <- 0 }
+    identifier(name, "route name")
+    lexeme("->")
+    identifier(target, "frame name")
+    val past <- offset()
+    end_line()
+    output.first <- first
+    output.past <- past
+    output.name_first <- name.first
+    output.name_past <- name.past
+    output.target_first <- target.first
+    output.target_past <- target.past
+}
+
+proc counted() -> void {
+    lexeme("[")
+    val count <- 0:UInt64
+    advance(
+        () => { count <- byte_count(65535, "payload length", "payload length") },
+        () => { described(() => { lexeme("]") }, "closing payload bracket") }
+    )
+    token(":")
+    const ref payload = make ByteSpan { first <- 0; past <- 0 }
+    bytes(count, payload, "payload byte"):void
+}
+
+proc frame(commit:bool) -> void {
+    keyword("frame")
+    if (commit) { cut() }
+    const ref name = make ByteSpan { first <- 0; past <- 0 }
+    identifier(name, "frame name")
+    if (optional_token("=")) {
+        space()
+        identifier(name, "source frame")
+    } else { counted() }
+    end_line()
+}
+
+export proc declaration(output:Route in R, commit:bool, ref alternatives:UInt64 in A)
+    -> void ∀[const owner R, const owner A] {
+    combine(() => { frame(commit) }, () => {{
+        alternatives <- alternatives + 1
+        route(output)
+    }})
+}

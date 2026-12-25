@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -63,7 +63,9 @@ after checking the display and diagnostic bytes of three messages.
 The [length reader](examples/stream/README.md) prints `5` and
 `18446744073709551615` for a payload end and a delivered magnitude.
 The [installed grammar](examples/context/README.md) prints `9` at the
-committed failure in the inner session. Run
+committed failure in the inner session.
+The [manifest replay](examples/manifest/README.md) prints `332 83 123 98`
+after checking the four rendered messages and surviving routes. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

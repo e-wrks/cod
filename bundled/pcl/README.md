@@ -33,6 +33,7 @@ client locates both ends of a diagnostic span.
 | `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../examples/display/README.md) on overflow. The [manifest header](../../examples/choice/README.md) checks both. |
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -68,15 +69,11 @@ publish the remaining contracts. Keep direct child selections available to
 their callers.
 
 - **Grammar selections.** The seed translates every [Parsing.cod](Parsing.cod)
-  body. Exercise `advance`, `described`, `read_lines` and the three-argument
-  `byte_count` in clients. Check `begin_result`, `combine_result` and
+  body. Check `begin_result`, `combine_result` and
   `continue_result` with actual outward delivery, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
-  with real result types. The [focused client](../../examples/choice/README.md)
-  checks the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
-  on the first lines. Replay the complete manifests with the actual byte
-  readers, grammar, result owners and renderer when available.
+  with real result types.
 - **Expressions.** Exercise `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
   Check their diagnostics through the shared renderer.
 
