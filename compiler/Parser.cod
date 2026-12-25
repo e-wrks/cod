@@ -407,7 +407,7 @@ func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
     return !identifier(source, next)
 }
 
-func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, token:const Lexeme in L)
+func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
         # A field still needs its owner. Only a formal can end here.
@@ -428,17 +428,32 @@ func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, 
     # "X | from from F". Otherwise leave "from F" for the next clause.
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
+    # A bar can follow a first term named from. After the second
+    # slot it belongs to a new incoming clause with a missing term.
+    if (spells(source, next, "|")) return !first
     if (!term_name(source, next) || (action && owner_tail(source, next))) return false
     if (!spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
     return !term_name(source, next) || (action && owner_tail(source, next))
 }
 
+# Only the first slot can leave a written bar for the list.
+proc contract_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if ((first && spells(source, token, "|")) || missing_term(site, ceiling, first, source, token)) {
+        issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "identifier")
+        run.register_diagnostic(issue)
+        return make ByteSpan { first <- token.first; past <- token.first }
+    }
+    return name(source, run, issue, token)
+}
+
 proc contract_set(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ContractSet in N ∀[const owner I, owner P, const owner L, owner N] {
     val ceiling <- spells(source, token, "throwing")
     val keyword <- name(source, run, issue, token)
-    val first <- name(source, run, issue, token)
+    val first <- contract_term(site, ceiling, true, source, run, issue, token)
     const ref exits = make ContractSet in N {
         keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
         first <- make ByteSpan { first <- first.first; past <- first.past }
@@ -447,16 +462,8 @@ proc contract_set(site:ClauseSite, source:const SourceBytes in I, run:ParseSessi
     if (spells(source, token, "|")) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         advance(source, run, token)
-        val first_byte <- token.first
-        val past <- first_byte
-        if (missing_term(site, ceiling, source, token)) {
-            issue.expected_failure(source, first_byte, token.past - first_byte, Label:Expectation, "identifier")
-            run.register_diagnostic(issue)
-        } else {
-            val second <- name(source, run, issue, token)
-            past <- second.past
-        }
-        const ref right = make ByteSpan in N { first <- first_byte; past <- past }
+        val second <- contract_term(site, ceiling, false, source, run, issue, token)
+        const ref right = make ByteSpan in N { first <- second.first; past <- second.past }
         exits.bar = mark
         exits.second = right
     }
