@@ -2,6 +2,14 @@
 
 [Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.3 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/libraries/Parser.md)
 
+## Locate a span in the read revision
+
+Read the original bytes through the [bundled file API](Native.md#reading-compiler-source-files). Keep the bytes and line starts together for the lifetime of that revision. In ordinary CoD, record zero and the byte immediately after each LF. Reuse [pcl's locator](../bundled/pcl/SourceStorage.cod) with those bytes and that index for each finding. Preserve [one-based byte columns](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations). Splitting text into normalized lines first can move every later span.
+
+**File-backed acceptance.** Read a real file containing `a界!\r\n界🚀!` through the compiler's bundled API path. The CR and LF occupy bytes 5 and 6. The second line starts at 7 and the final `!` at byte 14 is at (2, 8). Check the original span as well as the coordinates. A reader that drops the CR can report the same coordinates for a different byte offset. Check that a read failure releases acquired resources and reports the input failure.
+
+**Current coverage.** [SourcePosition.cod](../compiler/SourcePosition.cod) counts LF and indexes supplied arrays. The [revision caller](../examples/revisions/README.md) uses byte literals. Production file acquisition and the real-file check remain pending.
+
 ## Group with the selected vocabulary
 
 For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar must produce these results for inputs 2, 3 and 4.

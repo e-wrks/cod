@@ -22,6 +22,7 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 | [World isolation](design/CompilerState.md#one-region-per-module-world) | Give each world its own region in CoD and its own abstract reference type in the [Lean seed](design/LeanSeed.md#interleave-work-on-isolated-module-worlds). Keep local objects confined to their world even during formation. |
 | [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
+| [Production source input](design/Native.md#reading-compiler-source-files) | Both compiler commands must use the bundled file API. Forbid compiler-specific native readers, line splitters and line-index providers. Keep the revision and [line index](design/Parsing.md#locate-a-span-in-the-read-revision) in CoD. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 

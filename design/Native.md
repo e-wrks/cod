@@ -15,6 +15,16 @@ A C provider returns a Boolean through one byte. On success 0 and 1 have the two
 
 A provider can call back into CoD. If the backing moves, resolve the original loan against the current base before using it again. Rebinding the variable elsewhere cannot retarget this loan. [Managed access](Ownership.md#no-early-managed-address) and a native pointer lent by a handle have different lifetime evidence.
 
+## Reading compiler source files
+
+**Both `cod` and `cfe` must read source files through the shared bundled file API.** This applies to the entry and every selected dependency. The [file library](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md#three-ways-to-use-a-file) can use general native OS operations to open, read or map bytes and release the resource. Ordinary CoD controls the [source revision, byte offsets and line index](Parsing.md#locate-a-span-in-the-read-revision).
+
+**Forbid compiler-specific native C readers, line splitters and line-index providers.** A C helper that acquires a compiler source revision or allocates its line table still violates the rule if a CoD callback fills the entries. Do not recreate `source_index_allocate`, `source_index_fill` or their equivalents behind a wrapper.
+
+Keep the input owner live through every byte loan. If a revision must outlive the loan, retain the required bytes under a suitable owner. Propagate [file I/O failures](#file-pipe-or-table-export) and release each acquired resource on the way out.
+
+The [Lean seed](LeanSeed.md) can read its own inputs using [Lean host I/O](../Main.lean). This decision applies to the production compiler written in CoD. The historical booter stays outside the build.
+
 ## File, pipe or table export
 
 In the [production I/O plan](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md), the same CSV arrives through a file or a pipe. Selecting B writes `{"id":"B","value":21}` to stdout. Keep progress output separate. Borrow host streams, preserve raw bytes and keep decoding independent of result ownership.
