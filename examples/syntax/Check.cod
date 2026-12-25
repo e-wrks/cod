@@ -30,10 +30,12 @@ func expression(value:const Expression in N, kind:ExpressionKind, start:UInt64, 
 
 func binding(stmt:const Statement in N, at:UInt64, missing:bool) -> void ∀[const owner N] {
     assert stmt.kind == (ValueBinding:StatementKind)
-    if (missing) {
-        expression(stmt.value, MissingInitializer:ExpressionKind, at, 0)
-    } else {
-        expression(stmt.value, Integer:ExpressionKind, at, 1)
+    case stmt.value of {
+        null -> { assert false };
+        ref expr:const Expression in N -> {
+            if (missing) { expression(expr, MissingInitializer:ExpressionKind, at, 0) }
+            else { expression(expr, Integer:ExpressionKind, at, 1) }
+        }
     }
 }
 
@@ -49,7 +51,10 @@ func body(routine:const Routine in N, count:UInt64, at:UInt64) -> void ∀[const
                 }
                 if (i == 2) {
                     assert stmt.kind == (Return:StatementKind)
-                    expression(stmt.value, Integer:ExpressionKind, at, 2)
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { expression(expr, Integer:ExpressionKind, at, 2) }
+                    }
                 }
                 current = stmt.next
             }
@@ -175,8 +180,13 @@ func real_only(root:const Document in N, at:UInt64) -> void ∀[const owner N] {
                         null -> { assert false };
                         ref stmt:const Statement in N -> {
                             assert stmt.kind == (Return:StatementKind)
-                            expression(stmt.value, Name:ExpressionKind, at + 18, 1)
-                            assert rev.source[stmt.value.first] == 120
+                            case stmt.value of {
+                                null -> { assert false };
+                                ref expr:const Expression in N -> {
+                                    expression(expr, Name:ExpressionKind, at + 18, 1)
+                                    assert rev.source[expr.first] == 120
+                                }
+                            }
                         }
                     }
                 }

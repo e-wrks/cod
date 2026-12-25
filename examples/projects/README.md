@@ -367,6 +367,25 @@ receipts. Guards, more general patterns, exhaustiveness checking and
 value-producing cases remain open. Function types here have one
 simple named input and a named result.
 
+## Read the compiler lexer
+
+The same project now reads [Lexer.cod](../../compiler/Lexer.cod)
+unchanged. The [return-site observer](Returns.cod) walks the retained
+blocks and case arms of all seven routines after the parse sessions
+end. It reports the byte offset of each return and adds `+` for an
+operand. The 6,494-byte revision has ten bare returns, two in
+`quoted` and eight in `scan`. The ten returns in the other five
+routines all retain operands. The walk reaches the final `return true`
+at byte 6480.
+
+A [separate syntax input](types/Returns.cod) keeps a semicolon on the
+return before an alternative and on a return followed by an independent
+call. A comment and a newline before `value()` leave the call attached
+to its return. Only a closing brace or semicolon immediately after the
+keyword and trivia admits a bare return here. A malformed expression
+still produces a finding. The reader leaves result checking to the
+[callable result rules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
@@ -386,7 +405,7 @@ the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
 One semicolon can end that return before an `else`. The alternative and
 [while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
-require braces. Bare returns remain unsupported in this slice.
+require braces.
 Construction covers named field writes and positional arguments on a
 simple type. Optional owner placement precedes a braced initializer or
 follows a positional one. Standalone expressions cover calls and explicit

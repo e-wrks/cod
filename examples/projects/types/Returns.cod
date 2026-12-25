@@ -1,0 +1,12 @@
+proc notify(p:bool) -> void {
+    if (p) return; # guard
+    else { send() }
+    return;
+    notify(p)
+    return
+}
+
+func read() -> T {
+    return # the operand is on the next line
+        value()
+}

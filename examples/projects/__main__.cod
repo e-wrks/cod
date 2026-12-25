@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -183,3 +183,5 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
+lexer_source("same 643+\ndigit 771+\nskip 1460+ 1731+ 1815+ 1898+\nquote_pair 2059+\nquoted 2781 3198\nscan 4183 4596 4794 4989 5180 5447 5671 6022\nspells 6349+ 6457+ 6480+\n")
+routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")

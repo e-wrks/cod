@@ -16,7 +16,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data Transfer const ref destination:const Expression marker:ByteSpan\n")
     expected.append("data CaseArm head:ByteSpan arrow:ByteSpan ptr receipt:const Receipt const ref body:const Block ptr next:CaseArm\n")
     expected.append("enum StatementKind:UInt8 ValueBinding Return Reception Assertion Loop Iteration Branch Match ValueTransfer ExpressionStatement FixedReference\n")
-    expected.append("data Statement kind:StatementKind first:UInt64 past:UInt64 ptr binding:const ByteSpan const ref value:const Expression ptr receipt:const Receipt ptr transfer:const Transfer ptr group:const Block ptr alternative:const Block ptr arms:CaseArm ptr next:Statement\n")
+    expected.append("data Statement kind:StatementKind first:UInt64 past:UInt64 ptr binding:const ByteSpan ptr value:const Expression ptr receipt:const Receipt ptr transfer:const Transfer ptr group:const Block ptr alternative:const Block ptr arms:CaseArm ptr next:Statement\n")
     expected.append("data FunctionType input:ByteSpan arrow:ByteSpan output:ByteSpan\n")
     expected.append("data TypeUse type_name:ByteSpan past:UInt64 ptr arguments:const Argument ptr readonly:const ByteSpan ptr owner_name:const ByteSpan ptr function:const FunctionType\n")
     expected.append("data Parameter ptr reference:const ByteSpan name:ByteSpan const ref target:const TypeUse ptr next:Parameter\n")

@@ -28,7 +28,7 @@ COD
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
 mkdir -p "$work/types/compiler" "$work/types/pcl"
-cp compiler/SourcePosition.cod compiler/Syntax.cod "$work/types/compiler/"
+cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod "$work/types/compiler/"
 sed 's/SourceBytes, Associativity }/SourceBytes, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
 sed 's/0:UInt64 \.\. source.size/0:UInt64 .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
