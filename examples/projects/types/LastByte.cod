@@ -1,0 +1,8 @@
+using "cod/operators" { (-), (<), (==) }
+using "std:text-storage" { utf8_byte, utf8_size, try_decode_utf8 }
+using "./Text.cod" { octet as utf8_byte, size as utf8_size, decode as try_decode_utf8 }
+
+func ends_line(text:const String in S) -> bool ∀[const owner S] {
+    val past <- utf8_size(text)
+    return 0:UInt64 < past && utf8_byte(text, past - 1) == 10
+}
