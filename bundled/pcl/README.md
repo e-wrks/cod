@@ -35,6 +35,7 @@ client locates both ends of a diagnostic span.
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
 | `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
+| `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -67,6 +68,10 @@ private. The entry selects the operations through ByteStream.
 child changes their unreleased [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
 The entry selects the same declarations directly from the new child.
 
+[ExpressionSlots.cod](ExpressionSlots.cod) holds the single definition of
+`ResultSlot[T]`. Its move from [Expressions.cod](Expressions.cod) also
+changes its unreleased defining key. Both sources and the entry publish it.
+
 ## Sources awaiting seed support
 
 The table lists the verified selections. The [bundled sources](../README.md)
@@ -81,9 +86,10 @@ their callers.
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types.
 - **Expressions.** Exercise the [expression algorithms](Expressions.cod)
-  with typed grammar callbacks, including the three re-exports. Cover
-  `ResultSlot`, grouping, argument lists, expression boundaries, infix
-  and line parsing, `ExpressionStep` and the generic draft builders.
+  with typed grammar callbacks, including the four re-exports. Cover
+  grouping, argument lists, expression boundaries, infix and line parsing,
+  `ExpressionStep` and `ExpressionDrafts[T, D]` with both default and distinct
+  draft types.
   Check their diagnostics through the shared renderer.
 
 ## Unicode data

@@ -1,0 +1,6 @@
+using "./Leaves.cod" leaves
+symbol from "std:io" @print
+# 界 = 42 LF
+{ val width <-, val digits <- } := leaves(UInt8[231,149,140,32,61,32,52,50,10], 32:UInt64)
+behave @print(width)
+behave @print(digits)

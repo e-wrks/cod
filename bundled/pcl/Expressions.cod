@@ -6,13 +6,12 @@ using "./Diagnostics.cod" {
 };
 using "./Fixities.cod" { Associativity, InfixTable };
 using "./ExpressionOperators.cod" { OperatorSpan, classify_operator, expression_exit }
+using "./ExpressionSlots.cod" ResultSlot
 
+export ResultSlot
 export OperatorSpan
 export classify_operator
 export expression_exit
-
-# The draft and its completed node belong to the caller's result owner.
-export data ResultSlot[T] { ptr node:const T }
 
 proc expression_rejected(ref session:ParseSession in P) -> bool ∀[owner P] {
     return session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)
