@@ -29,6 +29,14 @@ releases the edited arrays and returns four numbers. The entry owns the four
 original position records. It reads them only after both acquisitions have
 ended. No result holds a reference into retired source storage.
 
+The [field writes](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
+in each `make SourcePosition { ... }` use executable statement boundaries.
+Omitting the semicolon between `line` and `byte_column` still gives the
+same positions. The observer replaces it with a comma and requires the
+seed to stop at line 5, byte column 50 before emitting C. The two
+positional arguments of `make SourceBytes(input.size, 0)` retain their
+comma.
+
 The seed admits fresh named reception of fixed reference components
 targeting records and named arrays. The record itself takes no space
 in the managed backing. Target writability is checked independently of

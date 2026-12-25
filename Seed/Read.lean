@@ -254,8 +254,10 @@ private def initializerFields (read : Parser α) : Parser (List (Token × α)) :
   while !(← accept "}") do
     let label ← name
     fields := (label, ← read) :: fields
-    -- A labelled initializer can start as soon as the previous expression ends.
-    unless ← accept ";" do discard (accept ",")
+    -- Executable field writes use ordinary statement boundaries.
+    let next ← peek
+    if next.text == "," then throw (next.error "use a statement boundary between field writes")
+    discard (accept ";")
   return fields.reverse
 
 private def typeArguments : Parser (List Token) := do

@@ -490,6 +490,16 @@ test ! -s "$work/actual"
 printf '%s\n' 'pcl/RuneDecode.cod:10:5: assertion failed' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 
+# Executable field writes can be adjacent. A positional comma is an error here.
+sed '5s/0; byte_column/0 byte_column/' "$revisions" > "$work/$revisions"
+printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
+run_case adjacent "$revisions"
+sed '5s/0; byte_column/0, byte_column/' "$revisions" > "$work/$revisions"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf "%s\n" "$revisions:5:50: use a statement boundary between field writes, found ','" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+
 # A completed relative read still needs a warning at a later logical selection.
 client=examples/revisions/Compare.cod
 mkdir -p "$work/bundled/examples/revisions"
