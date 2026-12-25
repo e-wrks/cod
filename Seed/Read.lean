@@ -414,6 +414,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
           pure (Expr.text t (← decodeText t))
       else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
+      else if ← accept "::" then
+        pure (Expr.active t (← symbolName))
       else if (← peek).text == "(" then
         let args ← arguments ops (block ops)
         let ordinary := args.filterMap fun
@@ -435,8 +437,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
     if ← accept "." then
       let label ← name
       if (← peek).text == "(" then
-        let .atom receiver := lhs | throw (label.error "seed expects a named receiver")
-        lhs := .method receiver label (← commaList "(" ")" (expression ops 0))
+        lhs := .method lhs label (← commaList "(" ")" (expression ops 0))
       else lhs := .field lhs label
       continue
     if ← accept ":" then
@@ -521,7 +522,35 @@ private partial def returned (ops : Vocabulary) (site : Token) : Parser Command 
 private partial def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
+  if ← accept "var" then
+    checkDeclaration scope t
+    let n ← name
+    expect "->"
+    return .alias n (← expression ops)
+  if ← accept "behave" then
+    let cap ← name
+    expect "::"
+    let member ← symbolName
+    expect "("
+    expect ")"
+    return .exit cap member
   if ← accept "effect" then
+    if (← peek).isName then
+      let cap ← name
+      expect "::"
+      let member ← symbolName
+      expect "="
+      if ← accept "(" then
+        expect ")"
+        expect "=>"
+        expect "{"
+        expect "return"
+        let v ← pop
+        unless ["true", "false"].contains v.text do throw (v.error "expected a Boolean literal")
+        discard (accept ";")
+        expect "}"
+        return .installExit cap member v
+      return .installRecord cap member (← name)
     let symbol ← symbolName
     expect "="
     return .install symbol (← expression ops)
@@ -661,7 +690,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       cursor.tokens[cursor.next+3]?.any (·.text == "(") then
     let receiver ← name
     expect "."
-    return .invoke (some receiver) (← name) (← arguments ops block)
+    return .invoke (some (.atom receiver)) (← name) (← arguments ops block)
   let grouped ← accept "("
   let dest ← expression ops
   if ← accept "=" then
@@ -707,7 +736,8 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     let cmd ← statement ops (block ops) scope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
-      let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
+      let borrowed := cmd matches .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
+        | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then iterationStatement cmd else
           simple || borrowed || (observer && iterationStatement cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
@@ -721,9 +751,16 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
 end
 
 private partial def delivers : Command → Bool
-  | .deliver .. | .returnView .. | .returnRegion .. | .returnNull .. => true
+  | .exit .. | .deliver .. | .returnView .. | .returnRegion .. | .returnNull .. => true
   | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
   | _ => false
+
+private def ownerRoles : Parser (List (Token × Bool)) := do
+  expect "∀"
+  commaList "[" "]" do
+    let readonly ← accept "const"
+    expect "owner"
+    return (← name, !readonly)
 
 private def function (ops : Vocabulary) (kind : CallableKind) (constant := false) : Parser Function := do
   let short ← if constant then do
@@ -747,7 +784,8 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly)) :: params
   let subject := short <|> receiver.map (·.1)
   expect "->"
-  let single ← if ← accept "own" then do
+  let single ← if ← accept "⊥" then pure (some ResultType.bottom)
+    else if ← accept "own" then do
       expect "region"
       expect ":"
       pure (some (ResultType.region (← name)))
@@ -763,18 +801,13 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       let byValue ← accept "val"
       let ty ← name
       if !byValue && (← peek).text == "[" then pure (some (.lexical ty (← commaList "[" "]" name)))
-      else pure (some (.scalar ty))
+      else pure (some (.scalar ty byValue))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
-  let mut owners := []
-  if ← accept "∀" then
-    owners ← commaList "[" "]" do
-      let readonly ← accept "const"
-      expect "owner"
-      return (← name, !readonly)
+  let owners ← if (← peek).text == "∀" then ownerRoles else pure []
   if (← peek).text == ";" then
     return ⟨kind, fn, params, subject, owners, fields, single, [], [], true⟩
   if let some ty := short then
@@ -796,6 +829,24 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   return ⟨kind, fn, params, subject, owners, fields, single, body.reverse, results, false⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
+  if ← accept "cap" then
+    let n ← name
+    let members ← commaList "{" "}" do
+      let visible ← accept "export"
+      if ← accept "view" then
+        let sym ← symbolName
+        expect ":"
+        let ty ← name
+        let roles ← commaList "[" "]" name
+        return (sym, visible, CapContract.lexical ty roles (← ownerRoles))
+      expect "here"
+      let sym ← symbolName
+      expect "("
+      expect ")"
+      expect "->"
+      expect "⊥"
+      return (sym, visible, CapContract.exit)
+    return .cap n members
   if published && (← accept "var") then return .publication (← symbolName)
   if ← accept "ref" then
     expect "symbol"

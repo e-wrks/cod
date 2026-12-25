@@ -1,14 +1,12 @@
 """Run grammar rules with the current parse session and a synchronous rejection destination."""
 default {}
 
+using "cod/operators" { (+), (-), (==), (>) }
 using "./IndexedSource.cod" { SourceBytes, SourceLines, ByteSpan, try_line_past }
 using "./Session.cod" { ParseOutcome, ParseSession }
 using "./Diagnostics.cod" { Diagnostic, Expectation }
 using "./Characters.cod" { initial, following, symbol }
 using "./RuneInput.cod" { read_rune, RuneRead { Decoded }, rune_end }
-export initial
-export following
-export symbol
 using "./Choice.cod" {
     continue_with, optional, OptionalMatch,
     resume_result, RuleReturn, ordered_result, ordered_choice, sequence_with_diagnostics, label, repeat_to_end, succeed, end_of_input,
@@ -17,6 +15,10 @@ using "./ByteStream.cod" {
     expect_chunk, match_word, read_byte_count, skip_line_trivia, take_bounded_bytes,
     reject_token, with_line_recovery,
 }
+
+export initial
+export following
+export symbol
 
 view Context[owner S, owner P] {
     const ref source:const SourceBytes in S,

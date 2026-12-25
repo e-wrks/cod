@@ -49,6 +49,7 @@ render=examples/render/__main__.cod
 output=examples/output/__main__.cod
 display=examples/display/__main__.cod
 stream=examples/stream/__main__.cod
+context=examples/context/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -101,11 +102,31 @@ for build in first second; do
     run_case "$build-display" "$display"
     printf '%s\n' 5 18446744073709551615 > "$work/expected"
     run_case "$build-stream" "$stream"
+    echo 9 > "$work/expected"
+    run_case "$build-context" "$context"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Repeat the grammar with two independent wide sessions.
+sed 's/32:UInt64/64:UInt64/' "$context" > "$work/$context"
+echo 9 > "$work/expected"
+run_case wide_context "$context"
+
+# A caller can require the private context but cannot read it directly.
+printf '%s\n' 'using "pcl" cut' 'cut()' > "$work/$context"
+expect_status 1 "$seed" "$work" "$context" > "$work/unbound.c" 2> "$work/actual"
+test ! -s "$work/unbound.c"
+printf "%s\n" "$context:2:1: call needs an active binding for Parsing::@active, found 'cut'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+printf '%s\n' 'using "pcl" Parsing' 'val forbidden <- Parsing::@active.run.cuts' > "$work/$context"
+expect_status 1 "$seed" "$work" "$context" > "$work/unbound.c" 2> "$work/actual"
+test ! -s "$work/unbound.c"
+printf "%s\n" "$context:2:27: no accessible cap member, found '@active'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$context" "$work/$context"
 
 # The second invocation is after the forwarding callee restored its writer.
 relay=examples/output/Relay.cod
@@ -406,4 +427,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, edits, failures and source locations.'

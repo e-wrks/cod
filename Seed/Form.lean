@@ -174,6 +174,18 @@ private def checkConformance (bindings : Bindings) (name parent : Token) : Excep
     if (required.witness key members.methods).isNone then
       throw (name.error s!"missing required method '{key}'")
 
+private def applyView (types : Bindings) (owners : List Token) (t : Token) (args : List Token) :
+    Except String LexicalRecord := do
+  let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
+  if roles.length != args.length then throw (t.error "wrong number of view owners")
+  for role in args do
+    unless owners.any (·.text == role.text) do throw (role.error "undeclared result owner")
+  let subst := roles.zip args
+  let components ← shape.components.mapM fun part => do
+    let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
+    return { part with owner := role.text }
+  return { shape with components }
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
   let mut types := selected.visible
@@ -187,8 +199,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut conformances := []
   let mut writers := []
   let mut views := []
+  let mut caps := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .cap name members =>
+        if d.published then publish := name :: publish
+        caps := (name, members) :: caps
+        continue
       | .lexical name roles fields =>
         if d.published then publish := name :: publish
         views := (name, roles, fields) :: views
@@ -327,15 +344,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let single ← ofExcept (fn.single.mapM fun result => do
       match result with
       | .lexical t args =>
-        let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
-        if roles.length != args.length then throw (t.error "wrong number of view owners")
-        for role in args do
-          unless owners.any (·.text == role.text) do throw (role.error "undeclared result owner")
-        let subst := roles.zip args
-        let components ← shape.components.mapM fun part => do
-          let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
-          return { part with owner := role.text }
-        return .lexical { shape with components }
+        return .lexical (← applyView types owners t args)
+      | .bottom => return .bottom
       | .region t =>
         let .region roots ← layout types t | throw (t.error "expected a region schema")
         return Single.region roots
@@ -347,10 +357,14 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .borrow t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
         return .borrow (← layout types t) o.text writable
-      | .scalar t =>
+      | .scalar t byValue =>
         if t.text == "UInt64" then return .bits .word
         if t.text == "bool" then return .bits .boolean
         match ← layout types t with
+        | .record row =>
+          let some kind := row.wordProduct? | throw (t.error "expected a record of words")
+          unless byValue do throw (t.error "expected val for a record result")
+          return .bits kind
         | .sum shape => return .bits (.sum shape.link)
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
@@ -401,16 +415,44 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | throw (ty.error "expected a writer contract")
     unless members.methods.all (fun (_, head) => head.pieceType.isSome) do
       throw (ty.error "expected writer methods")
-    let writer := Writer.mk (← fresh next) symbol.text id members.methods
+    let writer := Writer.mk ⟨← fresh next, symbol.text⟩ id members.methods
     bindings := (symbol.text, .writer writer) :: bindings
+  -- The declaring world sees its entire cap. The publication carries
+  -- only accessible members, with their original symbol identities.
+  let mut publicCaps := []
+  for (name, members) in caps do
+    if (bindings.lookup name.text).isSome then throw (name.error "duplicate cap")
+    ofExcept (unique (members.map Prod.fst))
+    let id ← fresh next
+    let mut all := []
+    let mut visible := []
+    for (sym, publicName, decl) in members do
+      let contract ← match decl with
+        | .exit => pure CapValue.exit
+        | .lexical ty roles owners => do
+          ofExcept (unique (owners.map Prod.fst))
+          let shape ← ofExcept (applyView types (owners.map Prod.fst) ty roles)
+          let mut grants := []
+          for (role, allocates) in owners do
+            if allocates then
+              unless shape.components.any (fun part => part.owner == role.text && part.writable) do
+                throw (role.error "allocating view owner needs a writable target")
+              grants := role.text :: grants
+          pure (.lexical shape grants)
+      let slot := CapSlot.mk ⟨← fresh next, name.text ++ "::" ++ sym.text⟩ contract
+      all := (sym.text, slot) :: all
+      if publicName then visible := (sym.text, slot) :: visible
+    bindings := (name.text, .cap id all) :: bindings
+    publicCaps := (name.text, Fact.cap id visible) :: publicCaps
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
-    exports := (name.text, fact) :: exports
+    exports := (name.text, (publicCaps.lookup name.text).getD fact) :: exports
   return (bindings, exports, definitions, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .cap a _, .cap b _ => a == b
   | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
@@ -470,12 +512,20 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let next ← ST.mkRef 0
   let mut publications := #[]
   let mut writers : List Writer := []
+  let mut slots : List CapSlot := []
+  let mut products := []
   let mut sums := []
   let mut definitions := []
   for lib in libraries do
     let selected ← ofExcept (merge publications lib.uses)
     let (bindings, published, functions, shapes) ← collect next selected lib.declarations
     for (_, fact) in bindings do
+      if let .type (.record row) _ := fact then
+        if row.wordProduct?.isSome && (products.lookup row.link).isNone then
+          products := (row.link, row.fields.length) :: products
+      if let .cap _ members := fact then
+        for (_, slot) in members do
+          unless slots.any (·.link == slot.link) do slots := slot :: slots
       if let .writer writer := fact then
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
@@ -484,8 +534,9 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     definitions := definitions ++ bodies
   let entryScope ← ofExcept (merge publications uses)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
-  ofExcept (checkSupply definitions writers demands)
-  return ⟨writers, sums, definitions, entry⟩
+  let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
+  ofExcept (checkSupply definitions symbols demands)
+  return ⟨slots, writers, products, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Except String Program :=

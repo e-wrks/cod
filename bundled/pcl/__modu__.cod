@@ -1,6 +1,7 @@
 """Parser clients select the source types and operations used by their grammar."""
 default {}
 
+using "./Parsing.cod" { Parsing, during, cut }
 using "./Choice.cod" {
     attempt, look_ahead, succeed, sequence, sequence_with_diagnostics, continue_with, end_of_input,
     label, observing, ordered_choice, choice_of_three, OptionalMatch, optional,
@@ -21,6 +22,9 @@ using "./ByteStream.cod" {
 }
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 
+export Parsing
+export during
+export cut
 export attempt
 export look_ahead
 export succeed
