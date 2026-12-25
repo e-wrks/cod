@@ -931,6 +931,10 @@ positions. The second and fourth point to empty expressions at the
 offending commas. The third retains its own two arguments. In
 `f(a,g(x,,y,),z,)` the gap belongs to the inner call. Both trailing
 commas are legal under the [ordinary call rule](https://github.com/e-wrks/cod-lang/pull/175).
+The list retains the incoming pcl diagnostic history until its role is
+clear. A callback arrow or a malformed conditional with empty positions
+discards the tentative list findings. A genuine argument gap in a
+nested call such as `if(g(a,,b)){x}else{y}` remains visible.
 The observer checks the trees after reading another file and compares
 the ordered reports and the later return of 42. All damaged reads fail.
 See [Recovering a missing argument](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#recovering-a-missing-argument).

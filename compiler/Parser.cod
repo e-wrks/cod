@@ -2,8 +2,7 @@
 default {}
 
 using "cod/operators" { (+), (-), (==) }
-using "pcl" {
-    SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
+using "pcl" { SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" item
@@ -14,6 +13,7 @@ using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
+using "pcl/Session.cod" RegisteredDiagnostic
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
     -> ⊥ ∀[owner P, const owner T] {
@@ -1009,36 +1009,39 @@ proc branches(first:UInt64, test:const Expression in N, draft:Draft in N,
 
 # The parenthesized input has already been read once. A braced result
 # after a bare if distinguishes the expression from a call to a name.
-proc conditional(chain:Chain in N, args:const Arguments in N, trailing:bool,
-    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> bool ∀[owner N, const owner I, owner P, const owner L] {
+func condition_head(chain:const Chain in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> ptr const Expression in N ∀[const owner N, const owner I, const owner L] {
     ptr atom:const Expression in N = last_operand(chain)
     case atom of {
         null -> {};
         ref head:const Expression in N -> {
-            if (head.kind != (Name:ExpressionKind)) return false
+            if (head.kind != (Name:ExpressionKind)) return null in N
             const ref word = make Lexeme { first <- head.first; past <- head.past; kind <- Word:TokenKind }
-            if (!spells(source, word, "if") || starts_receipt(source, token)) return false
-            case args.first of {
-                null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
-                ref test:const Argument in N -> {
-                    if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    case test.ellipsis of {
-                        null -> {};
-                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    }
-                    case test.next of {
-                        null -> {};
-                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
-                    }
-                    const ref node = branches(head.first, test.value, draft, source, run, issue, token)
-                    set_operand(chain, node)
-                    return true
-                }
-            }
+            if (spells(source, word, "if") && !starts_receipt(source, token)) return head
         }
     }
-    return false
+    return null in N
+}
+
+proc conditional(first:UInt64, chain:Chain in N, args:const Arguments in N, trailing:bool,
+    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    case args.first of {
+        null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
+        ref test:const Argument in N -> {
+            if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            case test.ellipsis of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            }
+            case test.next of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            }
+            const ref node = branches(first, test.value, draft, source, run, issue, token)
+            set_operand(chain, node)
+        }
+    }
 }
 
 # The bracket contents may instead start an indexed destination.
@@ -1110,8 +1113,14 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null }
     if (spells(source, token, "(")) {
         advance(source, run, token)
+        # A header or an invalid condition can discard tentative list
+        # findings. An unclosed call keeps them, even on a later rejection.
+        val registered <- run.state.registered
+        ptr history:const RegisteredDiagnostic in P = run.history
+        val gaps <- false
         val trailing <- false
         comma_list(")", source, run, issue, token) {{
+            gaps <- gaps || spells(source, token, ",")
             call_argument(args, draft, source, run, issue, token)
             trailing <- spells(source, token, ",")
         }}
@@ -1120,11 +1129,16 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         # A bare header would have joined the preceding call. Report the
         # first non-name from the closed list before publishing this draft.
         if (spells(source, token, "=>")) {
+            run.state.registered <- registered
+            run.history = history
             ptr cursor:const Argument in N = args.first
             while (true) {
                 case cursor of {
                     null -> { reject(source, run, issue, token, Label:Expectation, "call before callback header") };
                     ref item:const Argument in N -> {
+                        if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                            reject_span(source, run, issue, item.value.first, item.value.first + 1, "callback binding name")
+                        }
                         if (item.value.kind != (Name:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
                         }
@@ -1133,7 +1147,20 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                 }
             }
         }
-        if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
+        if (spells(source, token, "{")) {
+            ptr condition:const Expression in N = condition_head(chain, source, token)
+            case condition of {
+                null -> {};
+                ref head:const Expression in N -> {
+                    if (gaps) {
+                        run.state.registered <- registered
+                        run.history = history
+                    }
+                    conditional(head.first, chain, args, trailing, draft, source, run, issue, token)
+                    return
+                }
+            }
+        }
         if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list instead starts a new statement.
@@ -1315,6 +1342,7 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     if (operand) {
         scan(source, token.past, source.size, next)
+        if (spells(source, next, ",")) return true
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
             if (spells(source, next, ",")) return true
