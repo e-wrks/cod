@@ -108,3 +108,23 @@ reports("types", "compiler/TwoRanges.cod", false,
 
 # A word introducing the owner clause leaves these result names intact.
 routines("ResultNames.cod", "status x:T in A -> ref const owner A\n{\nreturn Ready:ref\n}\nfinish x:T in A -> const const owner A\n{\nreturn Done:const\n}\n")
+
+# The table lookup is a member. It cannot be selected as a free routine.
+const ref fixities = make StringBuilder()
+fixities.append("infix_table ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 -> ref const InfixTable in G owner G\n")
+fixities.append("{\nconst ref table make InfixTable in G{spellings=spellings;rows=rows;count<-count}\nreturn table\n}\n")
+fixities.append("same_spelling ref spellings:const SourceBytes in G start:UInt64 ref source:const SourceBytes in S first:UInt64 past:UInt64 -> bool const owner G const owner S\n")
+fixities.append("{\nfor index (first..past)\n{\nif (spellings[(start+[(index-first)])]!=source[index])\nsingle return false\n}\nreturn true\n}\n")
+fixities.append("find_infix ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 ref source:const SourceBytes in S first:UInt64 past:UInt64 -> UInt64 const owner G const owner S\n")
+fixities.append("{\nif (((count>rows.size)||(first>=past))||(past>source.size))\nsingle return count\n")
+fixities.append("val length (past-first)\nval start 0:UInt64\nval end 0:UInt64\nfor index (0:UInt64..count)\n{\n")
+fixities.append("start<-rows[index].first\nend<-rows[index].past\nif ((((start<end)&&(end<=spellings.size))&&((end-start)==length))&&same_spelling(spellings,start,source,first,past))\nsingle return index\n}\nreturn count\n}\n")
+fixities.append("unique_fixities ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 -> bool const owner G\n")
+fixities.append("{\nif (count>rows.size)\nsingle return false\nval unique true\nfor index (0:UInt64..count)\n{{\n")
+fixities.append("val first rows[index].first\nval past rows[index].past\ndiscard [(unique<-(unique&&(find_infix(spellings,rows,count,spellings,first,past)==index)))]:void\n}}\nreturn unique\n}\n")
+fixities.append("(const InfixTable in G).infix_at ref source:const SourceBytes in S first:UInt64 past:UInt64 -> UInt64 const owner G const owner S\n")
+fixities.append("{\nreturn find_infix(self.spellings,self.rows,self.count,source,first,past)\n}\n")
+const ref table_text = make String(fixities)
+routines("pcl/Fixities.cod", table_text)
+reports("types", "Free.cod", false,
+    "Free.cod:1:26: error\n  using \\\"pcl/Fixities.cod\\\" infix_at\n  unexpected \"infix_at\"\n  expected label \"published name\"\n")

@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, Positional }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, Positional, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -30,11 +30,11 @@ export data Receipt {
     first:UInt64, past:UInt64, marker:ByteSpan, ptr items:Receiver, ptr last:Receiver,
 }
 
-# A single-braced group retains its delimiters without introducing a full scope.
-export data Block { braced:bool, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
+export enum BlockForm:UInt8 { SingleReturn, Group, FullScope }
+export data Block { form:BlockForm, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
 export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, ValueTransfer, Invocation, FixedReference }
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, ValueTransfer, ExpressionStatement, FixedReference }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, const ref value:const Expression,
@@ -57,7 +57,7 @@ export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultFie
 
 export data Routine {
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr result_ref:const ByteSpan, ptr result_type:const TypeUse,
+    ptr receiver:const TypeUse, ptr result_ref:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
     const ref block:const Block, ptr next:Routine,
 }

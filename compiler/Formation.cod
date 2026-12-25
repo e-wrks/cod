@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm, ExportName }
+using "./Syntax.cod" { Unit, Routine, TypeUse, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm, ExportName }
 
 # Only the separately supplied intrinsic catalog contributes intrinsic families.
 export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
@@ -578,6 +578,26 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceByt
     }
 }
 
+# Only local nominal heads are supported here. A member stays on its
+# receiver and creates no free family.
+func local_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val first <- receiver.type_name.first
+    val past <- receiver.type_name.past
+    ptr head:const Binding in N = lookup(scope, source, first, past)
+    case head of {
+        null -> {};
+        ref item:const Binding in N -> {
+            case receiver.arguments of {
+                null -> { if (item.kind == (Nominal:Head)) { return } };
+                _ -> {}
+            }
+        }
+    }
+    issue.expected_failure(source, first, past - first, Label:Expectation, "local nominal receiver")
+    run.register_diagnostic(issue)
+}
+
 func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const ExportName in N = unit.exports
@@ -637,9 +657,16 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
         case routines of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
-                if (!routine.operator_name) {
-                    local_head(scope, file, role == (OperatorCatalog:SourceRole), source, routine.name.first, routine.name.past,
-                        Family:Head, routine.published, run, issue)
+                case routine.receiver of {
+                    null -> {
+                        if (!routine.operator_name) {
+                            local_head(scope, file, role == (OperatorCatalog:SourceRole), source,
+                                routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                        }
+                    };
+                    ref receiver:const TypeUse in N -> {
+                        local_receiver(scope, receiver, source, run, issue)
+                    }
                 }
                 routines = routine.next
             }
@@ -661,6 +688,8 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
     case unit.first of {
         null -> {};
         _ -> {
+            fixed(scope, "<-", "100", Rightward:Associativity)
+            fixed(scope, "<-:+", "100", Rightward:Associativity)
             fixed(scope, "||", "1000", Leftward:Associativity)
             fixed(scope, "&&", "1100", Leftward:Associativity)
             fixed(scope, "!=", "1200", Leftward:Associativity)

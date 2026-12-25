@@ -135,7 +135,9 @@ parameter and result types. Initializers and returns can use names, decimal
 digits, explicit groups, positional calls, prefixes (`+`, `-`, `!`, `not`) and
 locally declared infix families. The [line queries](../projects/README.md#read-both-line-queries)
 use fixed logical spellings, a call statement, named field writes and
-single returns in unbraced branches.
+single returns in unbraced branches. The [fixity table reader](../projects/README.md#read-the-fixity-table-implementation)
+also checks explicit iteration scopes, reference fields, owner placement
+and a discarded transfer inside parentheses.
 The [clarification after v0.8.5](https://github.com/e-wrks/cod-lang/pull/175) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,

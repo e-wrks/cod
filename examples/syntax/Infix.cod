@@ -89,6 +89,16 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             null -> { assert false };
             ref ty:const ByteSpan in N -> { out.append(utf8_slice(text, ty.first, ty.past)) }
         }
+        if (!positional) {
+            case value.placement of {
+                null -> {};
+                ref role:const ByteSpan in N -> {
+                    assert role.past <= value.past
+                    out.append(" in ")
+                    out.append(utf8_slice(text, role.first, role.past))
+                }
+            }
+        }
         if (positional) { out.append("(") } else { out.append("{") }
         ptr fields:const Argument in N = value.arguments
         val more <- true
@@ -113,7 +123,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
             }
         }
-        if (positional) { out.append(")") } else { out.append("}") }
+        if (positional) { out.append(")") } else { out.append("}") return }
         case value.placement of {
             null -> {};
             ref role:const ByteSpan in N -> {
@@ -146,7 +156,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 return
             }
             if (kind == (Call:ExpressionKind) || kind == (Brackets:ExpressionKind) ||
-                kind == (Field:ExpressionKind) || kind == (Annotation:ExpressionKind)) {
+                kind == (Field:ExpressionKind) || kind == (Annotation:ExpressionKind) || kind == (Discard:ExpressionKind)) {
                 assert value.first == child.first && child.past <= value.past
                 show(out, text, child)
                 case value.label of {
@@ -154,7 +164,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     ref label:const ByteSpan in N -> {
                         assert child.past <= label.first && label.past <= value.past
                         if (kind == (Field:ExpressionKind)) { out.append(".") }
-                        else { assert kind == (Annotation:ExpressionKind) out.append(":") }
+                        else { assert kind == (Annotation:ExpressionKind) || kind == (Discard:ExpressionKind) out.append(":") }
                         out.append(utf8_slice(text, label.first, label.past))
                         case value.arguments of {
                             null -> { assert label.past == value.past return };
