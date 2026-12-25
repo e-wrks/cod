@@ -10,11 +10,14 @@ using "pcl/Parsing.cod" { byte_count, token, bytes, end_line, item, offset }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
 data Count { maximum:UInt64 }
+data Fixed { size:UInt64 }
 data Body { empty:bool }
 
 const proc Count.(())() -> UInt64 {
     return byte_count(self.maximum, "length")
 }
+
+const proc Fixed.(())() -> UInt64 { return self.size }
 
 const proc Body.(())(count:UInt64) -> bool {
     token(":")
@@ -77,19 +80,42 @@ func grammar(width:UInt64) -> own region :Grammar {
     }
 }
 
-proc exercise(settings:Settings in G) -> UInt64 ∀[owner G] {
+data Readers[owner G] {
+    action first:[-> UInt64] with Parsing in G,
+    action next:[UInt64 -> bool] with Parsing in G,
+}
+
+proc prepare(settings:const Settings in G) -> ref const Readers in G ∀[owner G] {
     Parsing::action length = make Count in G { maximum <- settings.limit }
     Parsing::action body = make Body in G { empty <- true }
+    const ref pair = make Readers in G { first = length; next = body }
+    return pair
+}
+
+proc fixed(settings:const Settings in G) -> ref const Readers in G ∀[owner G] {
+    Parsing::action length = make Fixed in G { size <- settings.limit }
+    Parsing::action body = make Body in G { empty <- true }
+    const ref pair = make Readers in G { first = length; next = body }
+    return pair
+}
+
+proc exercise(settings:Settings in G) -> UInt64 ∀[owner G] {
+    const ref readers = prepare(settings)
+    const ref known = fixed(settings)
     settings.limit <- 0
+    const ref limited = prepare(settings)
     val second <- 0:UInt64
     val first <- apply(() => {
         # The outer cursor is just after the count. The same receivers
         # parse an empty payload on another revision before resuming it.
         assert offset() == 1
-        second <- apply(() => {}, length, body, UInt8[48,58,10], true, true, 64)
+        second <- apply(() => {}, readers.first, readers.next, UInt8[48,58,10], true, true, 64)
         assert offset() == 1
-    }, length, body, UInt8[51,58,231,149,140,10], false, true, 32)
-    val rejected <- apply(() => {}, length, body, UInt8[51,58,97,10], false, false, 32)
+    }, readers.first, readers.next, UInt8[51,58,231,149,140,10], false, true, 32)
+    val rejected <- apply(() => {}, readers.first, readers.next, UInt8[51,58,97,10], false, false, 32)
+    val over <- apply(() => {}, limited.first, limited.next, UInt8[51,58,231,149,140,10], false, false, 64)
+    val direct <- apply(() => {}, known.first, known.next, UInt8[58,231,149,140,10], false, true, 64)
+    assert over == 1 && direct == 5
     assert first == 6 && second == 3 && rejected == 3
     return first + second + rejected
 }

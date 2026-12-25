@@ -48,6 +48,25 @@ def Measure.fixed (bytes : Nat) : Measure := ⟨bytes, bytes⟩
 def Measure.zip (a b : Measure) (op : Nat → Nat → Nat) : Measure :=
   ⟨op a.narrow b.narrow, op a.wide b.wide⟩
 
+structure SymbolRef where
+  link : Link
+  name : String
+  deriving Inhabited
+
+structure Capability where
+  link : Link
+  ceiling : List SymbolRef
+  deriving Inhabited
+
+structure ActionType where
+  cap : Capability
+  input : Option ValueType
+  result : ValueType
+  deriving Inhabited
+
+def ActionType.same (a b : ActionType) : Bool :=
+  a.cap.link == b.cap.link && a.input == b.input && a.result == b.result
+
 mutual
   inductive ArrayElement where
     | scalar (kind : Element)
@@ -55,6 +74,7 @@ mutual
     deriving Inhabited
 
   inductive FieldKind where
+    | action (shape : ActionType)
     | bits (kind : Element)
     | edge (target : Target) (nullable writable : Bool) (array : Option ArrayElement)
     | embedded (shape : RecordShape)
@@ -96,11 +116,13 @@ def ArrayElement.stride : ArrayElement → Measure
   | .record shape => shape.size
 
 def FieldKind.width : FieldKind → Measure
+  | .action _ => ⟨12, 16⟩
   | .bits k => .fixed k.width
   | .edge .. => ⟨4, 8⟩
   | .embedded shape => shape.size
 
 def FieldKind.alignment : FieldKind → Measure
+  | .action _ => .fixed 8
   | .embedded shape => shape.alignment
   | kind => kind.width
 
@@ -156,25 +178,6 @@ def Layout.sameType : Layout → Layout → Bool
 inductive HereInput where
   | loan (layout : Layout) (owner : String) (writable : Bool)
   | word
-
-structure SymbolRef where
-  link : Link
-  name : String
-  deriving Inhabited
-
-structure Capability where
-  link : Link
-  ceiling : List SymbolRef
-  deriving Inhabited
-
-structure ActionType where
-  cap : Capability
-  input : Option ValueType
-  result : ValueType
-  deriving Inhabited
-
-def ActionType.same (a b : ActionType) : Bool :=
-  a.cap.link == b.cap.link && a.input == b.input && a.result == b.result
 
 inductive Formal where
   | action (shape : ActionType) (owner : String)
@@ -453,6 +456,8 @@ inductive TextPiece where
   deriving Inhabited
 
 inductive Step where
+  | readAction (id : Nat) (base : Loan) (delta : Measure)
+  | writeAction (base : Loan) (delta : Measure) (value : Action)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
   | installRecord (symbol : Link) (components : List Loan)

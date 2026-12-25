@@ -45,6 +45,7 @@ inductive Initializer where
   | bind (source : Expr)
 
 inductive FieldMode where
+  | action (input : Option Token) (cap : Token)
   | bits | edge (nullable writable : Bool)
 
 structure RootInit where

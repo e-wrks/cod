@@ -198,6 +198,13 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
   let mut code := ""
   for op in ops do
     code := code ++ match op with
+      | .readAction i base delta =>
+        let src := s!"{operand base.operand}, {fieldOffset base delta}"
+        s!"Action v{i} = \{read_edge({src} + 8), read64({src})};\n"
+      | .writeAction base delta action =>
+        let dest := s!"{operand base.operand}, {fieldOffset base delta}"
+        let src := operand action.operand
+        s!"write64({dest}, {src}.tag);\nwrite_edge({dest} + 8, {src}.receiver.offset);\n"
       | .selectAction i receiver target =>
         s!"Action v{i} = \{{operand receiver.operand}, {target.index}};\n(void)v{i};\n"
       | .runAction i action input =>
