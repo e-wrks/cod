@@ -34,8 +34,6 @@ advances the pointer. Managed links retain relative offsets across growth.
 
 The [synchronous observer](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 receives one readonly loan. Each call updates the same three lexical
-`UInt64` slots. This seed subset admits a single trailing observer level
-with a void result. Local declarations, nested callbacks, forwarding and
-transfers out of the observer still need support. This client uses lexical
-storage. [Run.cod](../../bundled/pcl/Run.cod) needs region-backed roots and
-additional callback forms.
+`UInt64` slots. This client uses lexical storage. The [run client](../runs/README.md)
+visits bundles under both region pointer widths and supplies inline grammar
+and observation callbacks.

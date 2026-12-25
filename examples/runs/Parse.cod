@@ -1,0 +1,70 @@
+"""Run the same grammar against two independently owned parser sessions."""
+default {}
+
+using "cod/operators" { (-), (==) }
+using "pcl" { ParseRun, fresh_run, run_in, ParseSession, ParseOutcome, DiagnosticBundle }
+using "pcl/DiagnosticStorage.cod" { Diagnostic, UnexpectedKind }
+
+proc report(bundle:const DiagnosticBundle in P) -> UInt64 ∀[const owner P] {
+    val offset <- 0:UInt64
+    if (bundle.size == 0) return 0:UInt64
+    assert bundle.size == 1
+    bundle.visit() (finding) => {
+        assert finding.unexpected == (UnexpectedEnd:UnexpectedKind)
+        offset <- finding.offset
+    }
+    return offset
+}
+
+# A nonempty record should end in a semicolon. Recover a missing terminator at EOF.
+proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const array[UInt8, UInt64] in S)
+    -> UInt64 ∀[owner P, const owner S] {
+    val limit <- source.size
+    assert limit != 0
+    val last <- source[limit - 1]:UInt64
+    val observed <- 0:UInt64
+    run_in(
+        (state, working) => {
+            assert state.state.visible:UInt64 == 0
+            assert state.state.registered == 0
+            assert working.unexpected == (NoUnexpected:UnexpectedKind)
+            state.move_cursor(limit)
+            if (last != 59) {
+                working.offset <- limit
+                working.unexpected_past <- limit
+                working.unexpected <- UnexpectedEnd:UnexpectedKind
+                state.register_diagnostic(working)
+                working.offset <- 0
+                working.unexpected_past <- 0
+                working.unexpected <- NoUnexpected:UnexpectedKind
+            }
+            state.outcome <- ConsumedSuccess:ParseOutcome
+        },
+        (state, bundle) => {
+            assert state.outcome == (ConsumedSuccess:ParseOutcome)
+            assert state.state.offset == limit
+            assert state.state.registered == bundle.size
+            observed <- report(bundle)
+        },
+        session, issue
+    )
+    return observed
+}
+
+proc revisit(session:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P] {
+    const ref saved = session.finish_diagnostics(issue)
+    assert issue.unexpected == (NoUnexpected:UnexpectedKind)
+    assert session.state.registered == saved.size
+    return report(saved)
+}
+
+export proc compare_runs(left:const array[UInt8, UInt64] in L, right:const array[UInt8, UInt64] in R)
+    -> { first:UInt64, second:UInt64, again:UInt64, other:UInt64 } ∀[const owner L, const owner R] {
+    own region a:ParseRun <- fresh_run(32:UInt64)
+    own region b:ParseRun <- fresh_run(64:UInt64)
+    val first <- parse(a.session, a.issue, left)
+    val second <- parse(b.session, b.issue, right)
+    val again <- revisit(a.session, a.issue)
+    val other <- revisit(b.session, b.issue)
+    return { first -> first, second -> second, again -> again, other -> other }
+}

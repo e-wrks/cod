@@ -54,11 +54,20 @@ inductive Initializer where
 inductive FieldMode where
   | bits | edge (nullable writable : Bool)
 
+structure RootInit where
+  label : Token
+  ty : Token
+  fields : List (Token × Initializer)
+
+inductive Actual (α : Type) where
+  | expression (value : Expr)
+  | callback (inputs : List Token) (body : α)
+
 inductive Command where
+  | ownRegion (name schema callee : Token) (args : List Expr)
+  | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
-  | invokeMethod (receiver method : Token) (args : List Expr)
-      (observer : Option (Token × List Command))
-  | invoke (callee : Token) (args : List Expr)
+  | invoke (receiver : Option Token) (callee : Token) (args : List (Actual (List Command)))
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeArray (name ty : Token) (size fill : Expr)
@@ -79,10 +88,15 @@ inductive Command where
 
 inductive ParamType where
   | number | byte | rune | predicate
-  | observer (ty owner : Token)
+  | observer (inputs : List Pattern)
   | wordSlot (owner : Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool)
+
+inductive ResultType where
+  | scalar (ty : Token)
+  | borrow (ty owner : Token) (writable : Bool)
+  | region (schema : Token)
 
 structure Function where
   kind : CallableKind
@@ -90,9 +104,8 @@ structure Function where
   params : List (Token × ParamType)
   receiver : Option Token
   owners : List (Token × Bool)
-  resultOwner : Option (Token × Bool)
   fields : List Token
-  single : Option Token
+  single : Option ResultType
   body : List Command
   results : List (Expr × Token)
 
@@ -104,6 +117,7 @@ inductive Item where
   | sum (name : Token) (variants : List (Token × List (Token × Token)))
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
+  | region (name : Token) (roots : List (Token × FieldMode × Token))
   | record (name : Token) (fields : List (Token × FieldMode × Token))
 
 structure Declaration where
