@@ -241,6 +241,15 @@ func type_word(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (!identifier(source, next) || starts_binders(source, next)) return true
     if (!spells(source, next, "in") && !clause_word(source, next)) return false
+    val can_follow <- !spells(source, token, "from")
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next) || starts_binders(source, next)) return false
+    # In "val throwing throwing from F" both clause terms are names.
+    # A further "from F" can instead follow a term or owner named from.
+    if (!can_follow || !spells(source, next, "from")) return true
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next) || starts_binders(source, next)) return true
+    if (!spells(source, next, "from")) return false
     scan(source, next.past, source.size, next)
     return identifier(source, next) && !starts_binders(source, next)
 }

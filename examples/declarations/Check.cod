@@ -89,14 +89,27 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         assert entry.mode == (StoredAction:FieldMode) && entry.name.past <= contract.signature.first
                         out.append(":")
                         append(out, source, contract.signature.first, contract.signature.past)
-                        out.append(" with ")
-                        append(out, source, contract.capability.first, contract.capability.past)
+                        case contract.capability of {
+                            null -> {};
+                            ref cap:const ByteSpan in N -> {
+                                out.append(" with ")
+                                append(out, source, cap.first, cap.past)
+                            }
+                        }
                         case contract.exits of {
                             null -> {};
                             ref exits:const ContractSet in N -> {
                                 out.append(" ")
                                 append(out, source, exits.keyword.first, exits.first.past)
                                 case exits.second of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                        case contract.incoming of {
+                            null -> {};
+                            ref needs:const ContractSet in N -> {
+                                out.append(" ")
+                                append(out, source, needs.keyword.first, needs.first.past)
+                                case needs.second of { null -> {}; _ -> { assert false } }
                             }
                         }
                         out.append(" in ")
