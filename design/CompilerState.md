@@ -12,7 +12,7 @@ Apply this reasoning to the Lean seed and the CoD compiler. Identify the first o
 
 A local proof can cover a remaining obligation in the implementation. Check its assumptions against the real caller. Distinct destinations alone still allow both receivers to read field zero when one requested field one. A proof of lookup after inserting an alias cannot show that formation inserted it in time. Reject a second model maintained only for proof, a wrapper that leaves the invalid operation available, or a premise that assumes the result under review. Formal verification remains optional in CoD¹.
 
-For each counterexample, keep the valid use and the observable failure with the owning rule as candidates for CoD² proof work. Use [independent observations](../AGENTS.md#before-handing-off) to check delivered behavior.
+For each counterexample, keep the valid use and the observable failure with the owning rule as candidates for CoD² proof work. Use [independent observations](../AGENTS.md#before-handing-off) to check delivered behavior. For the seed, [review the property and the cost of retaining a proof](LeanProofs.md) separately.
 
 ## One region per module world
 
