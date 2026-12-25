@@ -137,6 +137,7 @@ proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
 }
 
 data Pending {
+    ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:UInt64,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:RefSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup, ptr last_export:ExportName,
     ptr newest:Request, depth:UInt64,
@@ -1244,7 +1245,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
     if (spells(source, token, "=")) { advance(source, run, token) }
     else { expect("<-", source, run, issue, token) }
-    const ref value = payload(ValueBinding:StatementKind, draft, source, run, issue, token)
+    const ref value = payload(ValueBinding:StatementKind, true, draft, source, run, issue, token)
     const ref item = make Argument in N { ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
     link(args, item)
     if (spells(source, token, ";")) { advance(source, run, token) }
@@ -1685,12 +1686,12 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind) || kind == (ActionBinding:StatementKind)
 }
 
-proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
+proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((initialized_binding(kind) || write) && (spells(source, token, ";") || spells(source, token, "}"))) {
+    if ((initialized_binding(kind) || write) && (spells(source, token, ";") || (enclosed && spells(source, token, "}")))) {
         if (!write) {
             const ref gap = missing_expression(MissingInitializer:ExpressionKind, "initializer", source, run, issue, token) where [N -> N]
             return gap
@@ -1816,13 +1817,15 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
     return block
 }
 
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, ScopeStatement }
+
 proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind != (Branch:StatementKind) || !spells(source, token, "return") || qualified_head(source, token) != (Neither:QualifiedHead)) {
         return group(draft, source, run, issue, token)
     }
-    const ref one = read_statement(false, draft, source, run, issue, token)
+    const ref one = read_statement(GroupItem:StatementSite, draft, source, run, issue, token)
     # One separator ends the return and guard, but an else can still follow.
     if (spells(source, token, ";")) {
         one.past <- token.past
@@ -2098,7 +2101,7 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     return clause
 }
 
-proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc read_statement(context:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- statement_kind(source, token)
@@ -2180,7 +2183,7 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
     if (kind == (Return:StatementKind) || kind == (Behavior:StatementKind) || kind == (Assertion:StatementKind)) {
         val end <- token.past
         advance(source, run, token)
-        if (kind == (Return:StatementKind) && (spells(source, token, "}") || spells(source, token, ";"))) {
+        if (kind == (Return:StatementKind) && ((context != (ModulePrefix:StatementSite) && spells(source, token, "}")) || spells(source, token, ";"))) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
                 binding = null; target = null; receipt = null; transfer = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
@@ -2189,7 +2192,9 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
         }
     }
     if (kind == (ValueTransfer:StatementKind)) {
-        val indexed <- first == draft.indexed_where
+        # An indexed where following a call cannot begin at byte zero.
+        val full <- context == (ScopeStatement:StatementSite)
+        val indexed <- first != 0 && first == draft.indexed_where
         val past <- token.past
         val site <- if (full) { ScopeItem:Edge } else { Destination:Edge }
         const ref dest = expression(draft, source, run, issue, token, site)
@@ -2228,7 +2233,7 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
         advance(source, run, token)
         transfer = target
     }
-    const ref expr = payload(kind, draft, source, run, issue, token)
+    const ref expr = payload(kind, context != (ModulePrefix:StatementSite), draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
         target = ty; receipt = receivers; transfer = transfer; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
@@ -2239,7 +2244,8 @@ proc read_statement(full:bool, draft:Draft in N, source:const SourceBytes in I, 
 proc statement(block:Block in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref current = read_statement(block.form == (FullScope:BlockForm), draft, source, run, issue, token)
+    val context <- if (block.form == (FullScope:BlockForm)) { ScopeStatement:StatementSite } else { GroupItem:StatementSite }
+    const ref current = read_statement(context, draft, source, run, issue, token)
     if (spells(source, token, ";")) {
         current.past <- token.past
         advance(source, run, token)
@@ -2360,11 +2366,18 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (!declaration_start(source, token)) return false
+    if (symbol_statement(source, token, "behave")) return true
+    val binding <- spells(source, token, "val")
+    if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
     if (spells(source, token, "cap")) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
+    if (binding) {
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "<-")
+    }
     if (spells(source, token, "using") || spells(source, token, "import")) {
         return next.kind == (Quoted:TokenKind)
     }
@@ -3056,6 +3069,15 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     head.last = op
 }
 
+func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
+    const ref draft = make Draft in N {
+        uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
+        result_mode = null; result_type = null
+        fields = null; last_field = null; binders = null
+    }
+    return draft
+}
+
 proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -3080,11 +3102,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
-    const ref draft = make Draft in N {
-        uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
-        result_mode = null; result_type = null
-        fields = null; last_field = null; binders = null
-    }
+    const ref draft = new_draft(pending)
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
@@ -3176,11 +3194,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         type_declaration(unit, pending, source, run, issue, token, first, published)
         return
     }
-    const ref draft = make Draft in N {
-        uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
-        result_mode = null; result_type = null
-        fields = null; last_field = null; binders = null
-    }
+    const ref draft = new_draft(pending)
     if (reference) {
         advance(source, run, token)
         expect("symbol", source, run, issue, token)
@@ -3323,13 +3337,80 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     run.state.published <- run.state.published + 1
 }
 
+# A module has the same grammar whether selected directly or as a dependency.
+func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind != (Word:TokenKind)) {
+        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") || spells(source, token, "(")
+    }
+    if (!declaration_start(source, token)) return true
+    if (qualified_head(source, token) != (Neither:QualifiedHead)) return true
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (spells(source, token, "ref")) return !variable_head(source, next, "symbol")
+    if (transfer_marker(source, next) || spells(source, next, ".") || spells(source, next, "[")) return true
+    if (!spells(source, next, "(")) return false
+    if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
+        scan(source, next.past, source.size, next)
+        # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
+        if (next.kind == (Symbolic:TokenKind)) {
+            scan(source, next.past, source.size, next)
+            return !spells(source, next, ")")
+        }
+        if (spells(source, token, "export") || !identifier(source, next)) return true
+        # A lone name can start a receiver or an argument. The receiver
+        # requires a dot after the closing parenthesis.
+        val qualifier <- spells(source, next, "const")
+        scan(source, next.past, source.size, next)
+        if (qualifier && identifier(source, next)) return false
+        if (spells(source, next, "[")) {
+            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return true
+            scan(source, next.past, source.size, next)
+        }
+        if (spells(source, next, "in")) return false
+        if (!spells(source, next, ")")) return true
+        scan(source, next.past, source.size, next)
+        return !spells(source, next, ".")
+    }
+    return !spells(source, token, "data") || !symbolic_head(source, next, false)
+}
+
+proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref draft = new_draft(pending)
+    draft.indexed_where <- pending.indexed_where
+    const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
+    if (spells(source, token, ";")) { current.past <- token.past }
+    case pending.last_statement of {
+        null -> { unit.statements = current };
+        ref previous:Statement in N -> { previous.next = current }
+    }
+    pending.last_statement = current
+    case draft.uses of {
+        null -> {};
+        ref first:Qualification in N -> {
+            case pending.last_use of {
+                null -> { unit.uses = first };
+                ref previous:Qualification in N -> { previous.next = first }
+            }
+            pending.last_use = draft.last_use
+        }
+    }
+    pending.latest = draft.latest
+    pending.indexed_where <- draft.indexed_where
+    run.state.published <- run.state.published + 1
+}
+
 proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     look(source, run, token)
     val initial <- true
     while (token.kind != (End:TokenKind)) {
-        declaration(unit, pending, source, run, issue, token, initial)
+        if (starts_statement(source, token)) { module_statement(unit, pending, source, run, issue, token) }
+        else { declaration(unit, pending, source, run, issue, token, initial) }
         initial <- false
         if (spells(source, token, ";")) { advance(source, run, token) }
     }
@@ -3340,6 +3421,7 @@ proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLi
     run:ParseSession in P, issue:Diagnostic in P)
     -> ref Pending in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
+        last_statement = null; last_use = null; indexed_where <- 0
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null; newest = null; depth <- 0
     }
     during(source, lines, run, issue) {{
@@ -3351,6 +3433,7 @@ proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLi
 
 export func new_unit() -> ref Unit in N ∀[owner N] {
     const ref unit = make Unit in N {
+        statements = null; uses = null
         heads = null; caps = null; symbols = null; exports = null; doclet = null; defaults = null; types = null
         first = null; last = null; fixities = null; last_fixity = null
         selections = null; last_selection = null

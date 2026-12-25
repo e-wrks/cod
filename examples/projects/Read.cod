@@ -12,7 +12,7 @@ using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request }
 using "compiler/Syntax.cod" { Unit, Routine, ContractSet }
-using "./Results.cod" { results, compiler_routines }
+using "./Results.cod" { results, compiler_routines, executable_prefix }
 using "./Returns.cod" control_sites
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
@@ -273,10 +273,10 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nknowhow_head\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 133, 0, 1, text)
+    compiler_routines(doc, 136, 0, 1, text)
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -635,4 +635,47 @@ export proc monad_source() -> void {
     out.append("const (BoundAction[I,R,A,X,F,XI,FI]).(()) rest:R... -> A throwing X from F\n{\nreturn self.target(self.saved,rest...)\n}\n")
     const ref expected = make String(out)
     compiler_routines(tree.root, 31, 2, 31, expected)
+}
+
+export proc entry_sources() -> void {
+    own region old:SyntaxTree <- new_tree(32)
+    own region revised:SyntaxTree <- new_tree(64)
+    own region command:SyntaxTree <- new_tree(64)
+    own region changed:SyntaxTree <- new_tree(32)
+    own region edited:SyntaxTree <- new_tree(64)
+    own region opened:SyntaxTree <- new_tree(32)
+    own region names:SyntaxTree <- new_tree(32)
+    own region unfinished:SyntaxTree <- new_tree(64)
+    own region rules:SyntaxTree <- new_tree(64)
+    try {
+        observe("rates", "__main__.cod", "bundled", true, "", command.root)
+        observe("rates", "billing/__modu__.cod", "bundled", true, "", old.root)
+        observe("revised", "__main__.cod", "bundled", true, "", changed.root)
+        observe("revised", "billing/__modu__.cod", "bundled", true, "", revised.root)
+        observe("rates", "Edit.cod", "bundled", false,
+            "Edit.cod:2:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
+        observe("rates", "Open.cod", "bundled", false,
+            "Open.cod:3:1: error\n  val charge <- ;\n  unexpected \"val\"\n  expected label \"selector\"\nOpen.cod:3:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", opened.root)
+        observe("rates", "Names.cod", "bundled", true, "", names.root)
+        observe("rates", "Incomplete.cod", "bundled", false,
+            "Incomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected label \"expression\"\n", unfinished.root)
+        observe(".", "examples/rules/__main__.cod", "bundled", true, "", rules.root)
+    } catch (failure:const IOException) { assert false }
+    results(revised.root, "rate -> UInt64\n{\nreturn 43\n}\n")
+    results(old.root, "rate -> UInt64\n{\nreturn 42\n}\n")
+    executable_prefix(changed.root, "behave @print(rate())\n", 0, true)
+    executable_prefix(command.root, "behave @print(rate())\n", 0, true)
+    executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
+    executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
+    executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
+    executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nLog::@stop\nLog::@abort\n", 0, true)
+    const ref out = make StringBuilder()
+    out.append("val empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
+    out.append("val full quota(UInt8[111,110,61,10],42,false,true,64)\n")
+    out.append("val old quota(UInt8[111,110,63,10],17,false,true,32)\n")
+    out.append("val committed quota(UInt8[111,110,63,10],0,true,true,64)\n")
+    out.append("val miss quota(UInt8[120,10],0,false,false,32)\n")
+    out.append("behave @print(empty)\nbehave @print(full)\nbehave @print(old)\nbehave @print(committed)\nbehave @print(miss)\n")
+    const ref expected = make String(out)
+    executable_prefix(rules.root, expected, 0, true)
 }

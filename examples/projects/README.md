@@ -1184,6 +1184,56 @@ followed by an owner name. This leaves `in(1)` and `in[1] <- 42`
 available to the next statement. General argument lists, omitted
 labels and binder checks remain open.
 
+## Read a command entry as source
+
+The [billing program](../../design/Building.md) selects `rate` and the
+procedure symbol `@print`. The [project observer](Read.cod) reads
+`__main__.cod` against two independent project roots and also requests
+each revision of `billing/__modu__.cod` directly. The first return
+still holds 42 after the second read gives 43. A compilation request
+retains its own entry tree. A dependency contributes copied formation
+facts. Its private syntax is available only through a separate request.
+
+[Unit](../../compiler/Syntax.cod) keeps the written top-level statements
+and qualified uses in order. A statement contributes its chains and
+qualifications only when it closes. The observer checks the two
+`behave @print(rate())` trees, a damaged initializer followed by an
+intact `behave` (also after an unfinished selection), contextual calls
+named `data`, `proc`, `func` and `export` beside declarations and an
+unfinished call after a complete qualified use. It also compares the
+five initializers and five invocations in the unchanged
+[Rules entry](../rules/__main__.cod). Selection from `std:io` here
+covers `symbol from "std:io" @print`. A typo and a `var` selection
+both fail. This records the procedure symbol separately from a
+reference symbol. Supply and invocation checking, other procedure
+symbol forms, initialization scheduling, execution and command
+delivery remain open.
+
+See CoD v0.8.5 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#entry-and-lifetime),
+[Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#project-roots-and-entry-files)
+and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md).
+
+### Entry coverage
+
+With the repository as project root and `bundled` as library root,
+35 of 39 example entries read cleanly, including the nested predicate
+entry. The four remaining projects use a trailing comma in a static
+array literal. That question remains open. These locations are the
+closing brackets after the commas.
+
+| Entry | Source locations |
+| --- | --- |
+| [bytes](../bytes/__main__.cod) | 9:1 |
+| [manifest](../manifest/__main__.cod) | 15:1, 23:1, 31:1 and 39:1 |
+| [render](../render/__main__.cod) | [Report.cod](../render/Report.cod) at 59:5 |
+| [stream](../stream/__main__.cod) | 11:1 |
+
+The manifest read stops at the first such bracket. The other three are
+additional written sites. A separate read of each ordinary module at
+`examples/*/*.cod`, excluding entries, accepts 52 of 53. Only
+`render/Report.cod` stops. These are source reads. The Lean seed still
+builds and runs all 39 entry clients.
+
 ## Limits
 
 This is synchronous discovery under one project root and one bundled root. Supply a normalized entry filename and a fresh document.

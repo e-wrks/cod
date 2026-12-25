@@ -1,4 +1,4 @@
-using "./Read.cod" { missing_operands, missing_requirement, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { entry_sources, missing_operands, missing_requirement, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -408,3 +408,9 @@ installed_sites("examples/sources/Read.cod", 5175,
 in_roots(".", "examples/projects/Read.cod", "bundled", true, "")
 installed_client("original-reader", "TakeNode.cod", 1, 0, 1,
     "take ref slot:ResultSlot[T] in N -> ptr const T in N T const owner N\n{\nptr node:const T in N slot.node\nslot.node=null in N\nreturn node\n}\n")
+
+entry_sources()
+in_roots("rates", "Typo.cod", "bundled", false,
+    "Typo.cod:1:22: error\n  symbol from \\\"std:io\\\" @prnt\n  unexpected \"@prnt\"\n  expected label \"published name\"\n")
+in_roots("rates", "Variable.cod", "bundled", false,
+    "Variable.cod:1:20: error\n  using \\\"std:io\\\" var @print\n  unexpected \"@print\"\n  expected label \"procedure symbol selector\"\n")

@@ -19,7 +19,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Variable, Capability, Constraint }
+enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, Capability, Constraint }
 enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A constructor is identified under its original type by its original name.
@@ -486,7 +486,7 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     if (existing.kind != other.kind) {
         out.append("conflicting name ")
     } else {
-        if (existing.kind == (Variable:Head)) { out.append("conflicting symbol ") }
+        if (existing.kind == (Variable:Head) || existing.kind == (ProcedureSymbol:Head)) { out.append("conflicting symbol ") }
         if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
         if (existing.kind == (Constraint:Head)) { out.append("conflicting knowhow ") }
         if (existing.kind == (Nominal:Head)) { out.append("conflicting type ") }
@@ -586,6 +586,12 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     case found of {
         null -> {};
         ref item:const Binding in D -> {
+            if (item.kind == (ProcedureSymbol:Head) && select.kind != (SymbolFrom:SelectionKind)) {
+                issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+                    Label:Expectation, "procedure symbol selector")
+                run.register_diagnostic(issue)
+                return
+            }
             ptr remaining:const Binding in D = item.next
             val checking <- select.kind == (OperatorName:SelectionKind)
             while (checking) {
@@ -703,6 +709,12 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     val first <- request.path.first
     val past <- request.path.past
     const ref entries = bindings() where [here -> B]
+    if (named(source, first, past, "std:io")) {
+        const ref io = text_bytes("std:io") where [here -> W]
+        resource_head(entries, io, "@print", ProcedureSymbol:Head)
+        select_group(entries, scope, source, request, run, issue)
+        return
+    }
     if (named(source, first, past, "std:exceptions")) {
         const ref exceptions = text_bytes("std:exceptions") where [here -> W]
         resource_head(entries, exceptions, "IOException", Nominal:Head)
@@ -1456,7 +1468,14 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
                 }
                 case item of {
                     null -> {};
-                    ref entry:Binding in N -> { entry.published <- true }
+                    ref entry:Binding in N -> {
+                        # The admitted standalone symbol mark is export var.
+                        if (entry.kind == (ProcedureSymbol:Head)) {
+                            issue.expected_failure(source, mark.name.first, mark.name.past - mark.name.first,
+                                Label:Expectation, "procedure symbol publication")
+                            run.register_diagnostic(issue)
+                        } else { entry.published <- true }
+                    }
                 }
                 cursor = mark.next
             }
@@ -2066,6 +2085,11 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
     # Implementations and receiver members need the complete set of
     # grants on their written head, after all selections have merged.
     val executable <- false
+    case unit.statements of { null -> {}; _ -> { executable <- true } }
+    case unit.uses of {
+        null -> {};
+        ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
+    }
     heads = unit.heads
     more <- true
     while (more) {

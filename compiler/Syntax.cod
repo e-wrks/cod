@@ -205,6 +205,7 @@ export data Knowhow {
 }
 
 export data Unit {
+    ptr statements:Statement, ptr uses:Qualification,
     ptr heads:Knowhow,
     ptr caps:Cap, ptr symbols:RefSymbol,
     ptr exports:ExportName,

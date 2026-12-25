@@ -1027,3 +1027,57 @@ export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt6
     }
     compare(out, expected)
 }
+
+# Inspect written module statements without manufacturing a routine or braces.
+export func executable_prefix(doc:const Document in N, expected:const String in E, errors:UInt64, complete:bool)
+    -> void ∀[const owner N, const owner E] {
+    const ref out = make StringBuilder()
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.errors == errors && rev.complete == complete
+            const ref copy = make StringBuilder()
+            assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
+            const ref text = make String(copy)
+            ptr cursor:const Statement in N = rev.syntax.statements
+            val past <- 0:UInt64
+            val more <- true
+            while (more) {
+                case cursor of {
+                    null -> { more <- false };
+                    ref item:const Statement in N -> {
+                        assert past <= item.first && item.first < item.past && item.past <= rev.source.size
+                        case item.value of {
+                            null -> { assert false };
+                            ref expr:const Expression in N -> {
+                                assert item.first <= expr.first && expr.past <= item.past
+                                if (item.past != expr.past) {
+                                    assert utf8_byte(text, item.past - 1) == 59
+                                }
+                                inspect(out, text, item, expr)
+                            }
+                        }
+                        past <- item.past
+                        cursor = item.next
+                    }
+                }
+            }
+            ptr uses:const Qualification in N = rev.syntax.uses
+            past <- 0
+            more <- true
+            while (more) {
+                case uses of {
+                    null -> { more <- false };
+                    ref use:const Qualification in N -> {
+                        assert past <= use.cap_name.first
+                        out.append(utf8_slice(text, use.cap_name.first, use.suffix.past))
+                        out.append("\n")
+                        past <- use.suffix.past
+                        uses = use.next
+                    }
+                }
+            }
+        }
+    }
+    compare(out, expected)
+}

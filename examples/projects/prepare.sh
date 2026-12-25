@@ -125,3 +125,49 @@ proc assign() -> T { x = }
 proc later() -> T { return 42 }
 END
 echo 'proc test() -> T { return if(g(a,,x),,b){x}else{y} }' > "$work/types/Condition.cod"
+
+# Independent revisions at the same logical command and dependency paths.
+for root in rates revised; do
+    mkdir -p "$work/$root/billing"
+    cat > "$work/$root/__main__.cod" <<'COD'
+using "billing" { rate }
+symbol from "std:io" @print
+behave @print(rate())
+COD
+done
+echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"
+echo 'export func rate() -> UInt64 { return 43 }' > "$work/revised/billing/__modu__.cod"
+cat > "$work/rates/Edit.cod" <<'COD'
+symbol from "std:io" @print
+val charge <- ;
+behave @print(charge)
+COD
+cat > "$work/rates/Open.cod" <<'COD'
+symbol from "std:io" @print
+using "Absent.cod" { rate,
+val charge <- ;
+behave @print(charge)
+COD
+cat > "$work/rates/Names.cod" <<'COD'
+data(1)
+proc data(x:UInt64) -> void {}
+cap Log { export here @stop() -> ⊥, export here @abort() -> ⊥ }
+behave Log::@stop()
+data(2) # 終
+;
+proc proc(x:UInt64) -> void {}
+proc func(x:UInt64) -> void {}
+proc export() -> void {}
+proc(3)
+val n <- 4
+func(n);
+export()
+behave Log::@abort()
+COD
+echo 'symbol from "std:io" @prnt' > "$work/rates/Typo.cod"
+echo 'using "std:io" var @print' > "$work/rates/Variable.cod"
+cat > "$work/rates/Incomplete.cod" <<'COD'
+cap Log { export here @stop() -> ⊥ }
+behave Log::@stop()
+behave Log::@discard(;
+COD
