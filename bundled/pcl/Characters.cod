@@ -1,4 +1,5 @@
 # CoD identifier and operator properties on decoded Unicode scalars.
+using "cod/operators" (==)
 using "./CharacterData.cod" character_class
 
 # 1 means continuation only, 2 includes initial, 3 is symbolic.

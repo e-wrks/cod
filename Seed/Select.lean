@@ -73,7 +73,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
-  | .negate t _ | .choice t .. | .both t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
+  | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .word t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
 
 private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
@@ -84,6 +84,11 @@ private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : B
 private def reference (env : Env) (e : Expr) : Build Loan := do
   match e with
   | .atom n => loan env n
+  | .text t contents =>
+    let bytes := contents.toUTF8
+    if bytes.size > 2^32 - 16 then throw (t.error "String exceeds the seed image limit")
+    let id ← fresh fun i => .image i bytes.data.toList
+    return ⟨.text, .image, false, .temporary id⟩
   | .bytes _ items =>
     if items.length > 2^32 - 16 then
       throw ((exprSite e).error "byte literal exceeds the seed image limit")
@@ -92,7 +97,7 @@ private def reference (env : Env) (e : Expr) : Build Loan := do
       return n.toUInt8
     let id ← fresh fun i => .image i bytes
     return ⟨.bytes, .image, false, .temporary id⟩
-  | _ => throw ((exprSite e).error "expected an array or record loan")
+  | _ => throw ((exprSite e).error "expected a storage loan")
 
 private def constructor (view : View X) (t : Token) : Build (SumShape × Nat × Variant) := do
   let .constructor shape tag ← ofExcept (resolve view t) | throw (t.error "expected a constructor")
@@ -137,7 +142,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let v ← value view env arg none
       let k ← match v.kind, t.text with
         | .rune, "UInt32" => pure ValueType.u32
-        | .u32, "UInt64" => pure ValueType.word
+        | .byte, "UInt64" | .u32, "UInt64" => pure ValueType.word
         | _, _ => throw (t.error "unsupported conversion")
       pure ⟨k, .temporary (← fresh fun i => .cast i k v)⟩
     | .negate _ arg => do
@@ -145,15 +150,15 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       pure ⟨.boolean, .temporary (← fresh fun i => .negate i v)⟩
     | .choice _ test yes no => do
       let cond ← value view env test (some .boolean)
-      let (a, left) ← nested (value view env yes (some .boolean))
-      let (b, right) ← nested (value view env no (some .boolean))
-      pure ⟨.boolean, .temporary (← fresh fun i => .decide i cond left right a b)⟩
-    | .both _ left right => do
+      let (a, left) ← nested (value view env yes expected)
+      let (b, right) ← nested (value view env no (some a.kind))
+      pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
+    | .logical op left right => do
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
-      let (_, yes) ← nested do
+      let (_, rhs) ← nested do
         emit (.assign id (← value view env right (some .boolean)))
-      emit (.branch a yes #[])
+      emit (if op.text == "&&" then .branch a rhs #[] else .branch a #[] rhs)
       pure ⟨.boolean, .temporary id⟩
     | .construct t fields => do
       let (shape, tag, variant) ← constructor view t
@@ -182,6 +187,13 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let some kind := sig.single | throw (t.error "expected a single value result")
           let id ← invoke view env read t sig args
           pure ⟨kind, .temporary id⟩
+        | .utf8Byte =>
+          let [source, index] := args | throw (t.error "expected a String and an offset")
+          let text ← reference env source
+          unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+          let atByte ← read index .word
+          let id ← fresh fun i => .index i t.site text atByte .byte
+          load ⟨.byte, text, .temporary id⟩
         | .decodeUtf8 =>
           let [.atom dest, first, limit, .atom source] := args
             | throw (t.error "expected a Rune slot, first, limit and byte array")
@@ -207,13 +219,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         else pure v
     | .field n f => do
       let l ← loan env n
-      if f.text == "size" && !(l.layout matches .record ..) then
+      if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
       else load (← field l f)
     | .index n idx => do
       let l ← loan env n
       let k ← value view env idx (some .word)
       load (← element n.site l k)
+    | .text t _ => throw (t.error "expected a String loan context")
     | .bytes t _ => throw (t.error "expected an array context")
     | .binary op family left right => do
       -- A bare numeral emits no steps. Its peer supplies the operand type.

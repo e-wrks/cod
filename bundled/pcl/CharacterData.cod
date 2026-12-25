@@ -1,4 +1,5 @@
 # Unicode 18.0.0. See UNICODE-LICENSE.txt and the generator linked in README.md.
+using "cod/operators" { (+), (-), (*), (/), (%), (>=), (==) }
 using "std:text-storage" utf8_byte
 
 func digit(bytes:const String in S, at:UInt64) -> UInt64 ∀[const owner S] {

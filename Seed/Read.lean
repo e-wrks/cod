@@ -148,7 +148,10 @@ private def vocabulary : Parser Vocabulary := do
     let family ← match op.text with
       | "+" => pure Operator.add
       | "-" => pure Operator.sub
+      | "*" => pure Operator.mul
       | "/" => pure Operator.div
+      | "%" => pure Operator.rem
+      | ">=" => pure Operator.ge
       | "<" => pure Operator.lt
       | "<=" => pure Operator.le
       | "==" => pure Operator.eq
@@ -223,9 +226,12 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         let fields ← if (← peek).text == "{" then initializerFields (expression ops 0) else pure []
         pure (Expr.construct ctor fields)
       else if t.text.startsWith "\"" then
-        expect ":"
-        expect "Rune"
-        pure (Expr.rune t (← runeLiteral t))
+        if ← accept ":" then
+          expect "Rune"
+          pure (Expr.rune t (← runeLiteral t))
+        else
+          if t.text.contains '\\' then throw (t.error "seed needs unescaped String text")
+          pure (Expr.text t ((t.text.drop 1).dropEnd 1).toString)
       else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
       else if (← peek).text == "(" then
@@ -249,9 +255,11 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         lhs := .word lit
       else lhs := .cast ty lhs
       continue
-    if t.text == "&&" && minRank <= 1100 then
+    if t.text == "&&" || t.text == "||" then
+      let rank := if t.text == "&&" then 1100 else 1000
+      if rank < minRank then break
       discard pop
-      lhs := .both t lhs (← expression ops 1101)
+      lhs := .logical t lhs (← expression ops (rank + 1))
       continue
     let some op := ops.lookup t.text | break
     if op.rank < minRank then break

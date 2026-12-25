@@ -1,0 +1,17 @@
+"""Find two names separated by an operator in a source revision."""
+default {}
+
+using "pcl" SourceBytes
+using "pcl/Characters.cod" { initial, following, symbol }
+using "pcl/RuneInput.cod" rune_end
+using "compiler/SourcePosition.cod" copy_source
+
+export func boundaries(input:const array[UInt8, UInt64] in B)
+    -> { left:UInt64, operator_past:UInt64, right:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    val first <- rune_end(initial, following, source, 0:UInt64, source.size)
+    val next <- rune_end(symbol, symbol, source, first, source.size)
+    val past <- rune_end(initial, following, source, next, source.size)
+    return { first -> left, next -> operator_past, past -> right }
+}

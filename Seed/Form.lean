@@ -41,7 +41,11 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .rune => return .bits .rune
   | .predicate => return .predicate
   | .bytes o => borrow .bytes o false
-  | .borrow t o w => borrow (← layout types t) o w
+  | .borrow t o w =>
+    if t.text == "String" then
+      if w then throw (t.error "expected a readonly String")
+      borrow .text o false
+    else borrow (← layout types t) o w
 
 private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   let n ← next.get
@@ -133,7 +137,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .function f, .function g => f.link == g.link
   | .type t, .type u => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
-  | .decodeUtf8, .decodeUtf8 => true
+  | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte => true
   | _, _ => false
 
 private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except String Bindings := do
@@ -149,7 +153,8 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String B
       | .earlier step names => do
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names)
-      | .textStorage names => pure ([("try_decode_utf8", Fact.decodeUtf8)], names)
+      | .textStorage names =>
+        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte)], names)
     for item in selectors do
       let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
