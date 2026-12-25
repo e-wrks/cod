@@ -71,7 +71,9 @@ their callers.
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
   Exercise the re-exported definitions through
   [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
-  together with `render_diagnostic` and its [StringBuilder](../string/__modu__.cod) writer.
+  together with `render_diagnostic` and its [StringBuilder](../string/Builder.cod) writer.
+  The [message client](../../examples/builder/README.md) supplies frozen
+  text to `custom_failure`. Rendering that diagnostic is still pending.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`. Exercise the bounded decimal readers, byte counts
   and continuations from [ByteStream.cod](ByteStream.cod), including

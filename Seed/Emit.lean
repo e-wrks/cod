@@ -9,6 +9,10 @@ private def operand : Operand → String
   | .parameter i => s!"p{i}"
   | .temporary i => s!"v{i}"
 
+private def piece : TextPiece → String
+  | .immutable l => s!"text_piece({operand l.operand})"
+  | .builder l => s!"builder_piece({operand l.operand})"
+
 private def slot : Slot → String
   | .localVal i | .scoped i _ => s!"v{i}"
   | .field call i => s!"v{call}.f{i}"
@@ -191,6 +195,13 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
       | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
+      | .builder i site storage =>
+        s!"Ref v{i};\n" ++ failure pending s!"!init_builder({controller storage}, &v{i})" site "builder allocation failed"
+      | .freeze i site storage input =>
+        let args := s!"{controller storage}, {piece input}, &v{i}"
+        s!"Ref v{i};\n" ++ failure pending s!"!freeze_text({args})" site "String allocation failed"
+      | .append site out input =>
+        failure pending s!"!append_utf8({operand out.operand}, {piece input})" site "builder growth failed"
       | .array i site backing kind size fill =>
         let owner := controller backing
         let stride := measure owner kind.stride

@@ -324,11 +324,37 @@ private def readLink (env : Env) (e : Expr) : Build StoredRef := do
     return { ref with operand := .temporary id }
   | _ => throw ((exprSite e).error "expected a pointer")
 
-private def method (view : View X) (env : Env) (receiver name : Token) : Build Signature := do
+private def textPiece (env : Env) (e : Expr) : Build TextPiece := do
+  let input ← directLoan env e .text
+  match input.layout with
+  | .text => return .immutable input
+  | .builder .. => return .builder input
+  | _ => throw ((exprSite e).error "expected a String or builder")
+
+/-- Only inspect the selected input type. Ordinary invocation prepares the
+    receiver and argument in order, including any nested call, exactly once. -/
+private def method (view : View X) (env : Env) (receiver name : Token)
+    (args : List (Actual (List Command)) := []) : Build Signature := do
   let base ← loan env receiver
+  if base.layout matches .contract _ then
+    throw (receiver.error "seed does not yet dispatch through a contract")
   let some row := view.receiver base.layout | throw (receiver.error "unknown receiver type")
   let .type _ methods := view.read row | throw (receiver.error "expected a receiver type")
-  let some sig := methods.lookup name.text | throw (name.error "no selected method")
+  let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
+  if heads.isEmpty then throw (name.error "no selected method")
+  if let [sig] := heads then return sig
+  let [.expression arg] := args | throw (name.error "expected one method input")
+  let ty ← match arg with
+    | .atom t => do pure (← loan env t).layout
+    | .text .. => pure Layout.text
+    | .call t actuals => do
+      let some (.borrow ty ..) := (← signature view env t actuals.length).single
+        | throw (t.error "expected a reference result")
+      pure ty
+    | _ => throw ((exprSite arg).error "unsupported method input")
+  let some sig := heads.find? (fun sig => match sig.params with
+      | [_, .borrow input ..] => input.sameType ty
+      | _ => false) | throw (name.error "no matching method input")
   return sig
 
 private def presence (view : View X) (env : Env) (subject : Expr) (binding : Option Pattern) :
@@ -666,8 +692,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         fun _ _ _ _ => throw (callee.error "seed expects forwarded arguments for discarded results"))
     | .invoke receiver callee args =>
       let read := fun e k => value view env e (some k)
-      if receiver.isNone then
-        if let some (.observer cb inputs) ← localBinding env callee then
+      let (sig, actuals) ← if let some base := receiver then do
+        pure (← method view env base callee args, .expression (.atom base) :: args)
+      else do
+        let binding ← localBinding env callee
+        if let some (.observer cb inputs) := binding then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
           let mut loans := []
           for actual in args, input in inputs do
@@ -679,9 +708,19 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             loans := { l with writable := input.writable } :: loans
           emit (.observe cb loans.reverse)
           continue
-      let (sig, actuals) ← match receiver with
-        | some base => do pure (← method view env base callee, .expression (.atom base) :: args)
-        | none => do pure (← signature view env callee args.length, args)
+        if binding.isSome then throw (callee.error "expected a callable")
+        let fact ← ofExcept (resolve view callee)
+        if fact matches .appendUtf8 then
+          let [.expression (.atom dest), .expression input] := args
+            | throw (callee.error "expected a builder and a piece")
+          let out ← loan env dest
+          unless out.writable && (out.layout matches .builder ..) do
+            throw (dest.error "expected a writable builder")
+          discard (backing dest out.owner)
+          emit (.append callee.site out (← textPiece env input))
+          continue
+        let .family heads := fact | throw (callee.error "expected a declared callable")
+        pure (← applicable callee heads args.length, args)
       if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void call")
       let prepare := fun (names : List Token) body (inputs : List HereInput) (owners : List (String × Owner)) => do
         let ctx ← get
@@ -726,6 +765,20 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let l : Loan := ⟨.boolean, .frame, true, .temporary id⟩
       emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env init (some .boolean)))
       env ← bind env n (.loan l)
+    | .makeText n ty input placement =>
+      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let storage ← backing (placement.getD ty) owner
+      if ty.text == "String" then
+        let some source := input | throw (ty.error "expected a text input")
+        let piece ← textPiece env source
+        let id ← fresh fun i => .freeze i ty.site storage piece
+        env ← bind env n (.loan ⟨.text, owner, false, .temporary id⟩)
+      else
+        let .type (layout@(.builder ..)) _ ← ofExcept (resolve view ty)
+          | throw (ty.error "expected a builder")
+        if input.isSome then throw (ty.error "expected empty builder construction")
+        let id ← fresh fun i => .builder i ty.site storage
+        env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
     | .makeArray n ty size fill placement =>
       let .type (layout@(.array _ kind)) _ ← ofExcept (resolve view ty)
         | throw (ty.error "expected a named array")

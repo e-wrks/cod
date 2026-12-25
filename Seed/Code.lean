@@ -94,6 +94,8 @@ structure SumShape where
   deriving Inhabited
 
 inductive Layout where
+  | contract (id : Link)
+  | builder (id parent : Link)
   | brand (id : Link)
   | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
@@ -111,6 +113,7 @@ def Layout.target? : Layout → Option Link
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
+  | .builder a _, .builder b _ | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .boolean, .boolean | .text, .text | .bytes, .bytes => true
   | .region a, .region b | .record a, .record b => a.link == b.link
@@ -148,7 +151,7 @@ structure Signature where
 inductive Fact where
   | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
-  | decodeUtf8 | utf8Byte | utf8Size
+  | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
 
 inductive Operand where
@@ -251,7 +254,15 @@ structure Cell where
   value : Value
   deriving Inhabited
 
+inductive TextPiece where
+  | immutable (source : Loan)
+  | builder (source : Loan)
+  deriving Inhabited
+
 inductive Step where
+  | builder (id : Nat) (site : Site) (storage : Backing)
+  | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
+  | append (site : Site) (dest : Loan) (piece : TextPiece)
   | registerDrain
   | deliverPointer (source : Option StoredRef)
   | scope (body : Array Step)
