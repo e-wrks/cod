@@ -3,8 +3,7 @@ default {}
 
 using "cod/operators" { (+), (<=), (==) }
 using "compiler/Revision.cod" { Document, Revision }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackLiteral, BlockForm }
-using "pcl" ByteSpan
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" { UInt64, var @sout }
@@ -19,6 +18,30 @@ proc block_site(out:StringBuilder in D, block:const Block in N) -> void ∀[owne
     position(block.past)
 }
 
+proc header(out:StringBuilder in D, head:const CallbackHead in N) -> void ∀[owner D, const owner N] {
+    assert head.arrow.past == head.arrow.first + 2 && head.parameters.past <= head.arrow.first
+    out.append("(")
+    position(head.parameters.first)
+    ptr names:const CallbackParameter in N = head.first
+    val pending <- true
+    while (pending) {
+        case names of {
+            null -> { pending <- false };
+            ref input:const CallbackParameter in N -> {
+                out.append(":")
+                position(input.name.first)
+                out.append("-")
+                position(input.name.past)
+                names = input.next
+            }
+        }
+    }
+    out.append(")")
+    position(head.parameters.past)
+    out.append("=>")
+    position(head.arrow.first)
+}
+
 proc inline_site(out:StringBuilder in D, arg:const Argument in N, index:UInt64)
     -> void ∀[owner D, const owner N] {
     case arg.value.literal of {
@@ -28,24 +51,10 @@ proc inline_site(out:StringBuilder in D, arg:const Argument in N, index:UInt64)
                 null -> { assert false };
                 ref head:const CallbackHead in N -> {
                     assert head.parameters.first == arg.value.first && literal.body.past == arg.value.past
-                    assert head.arrow.past == head.arrow.first + 2 && head.arrow.past <= literal.body.first
+                    assert head.arrow.past <= literal.body.first
                     out.append(" c")
                     position(index)
-                    out.append("(")
-                    position(head.parameters.first)
-                    case head.name of {
-                        null -> {};
-                        ref input:const ByteSpan in N -> {
-                            out.append(":")
-                            position(input.first)
-                            out.append("-")
-                            position(input.past)
-                        }
-                    }
-                    out.append(")")
-                    position(head.parameters.past)
-                    out.append("=>")
-                    position(head.arrow.first)
+                    header(out, head)
                 }
             }
             block_site(out, literal.body)
@@ -55,7 +64,7 @@ proc inline_site(out:StringBuilder in D, arg:const Argument in N, index:UInt64)
 }
 
 proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[owner D, const owner N] {
-    if (call.kind == (Discard:ExpressionKind)) {
+    if (call.kind == (Discard:ExpressionKind) || call.kind == (Bang:ExpressionKind)) {
         case call.child of {
             null -> { assert false };
             ref operand:const Expression in N -> { arguments(out, operand) }
@@ -81,9 +90,15 @@ proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[o
     case call.literal of {
         null -> {};
         ref supplied:const CallbackLiteral in N -> {
-            case supplied.head of { null -> {}; _ -> { assert false } }
             assert call.past == supplied.body.past
             out.append(" trailing")
+            case supplied.head of {
+                null -> {};
+                ref head:const CallbackHead in N -> {
+                    assert head.arrow.past <= supplied.body.first
+                    header(out, head)
+                }
+            }
             block_site(out, supplied.body)
             sites(out, supplied.body)
         }
@@ -111,10 +126,11 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                         ref expr:const Expression in N -> {
                             assert stmt.first + 6 <= expr.first && expr.past <= stmt.past
                             out.append("+")
+                            arguments(out, expr)
                         }
                     }
                 }
-                if (stmt.kind == (ExpressionStatement:StatementKind)) {
+                if (stmt.kind == (ExpressionStatement:StatementKind) || stmt.kind == (Branch:StatementKind) || stmt.kind == (ValueBinding:StatementKind)) {
                     case stmt.value of {
                         null -> { assert false };
                         ref value:const Expression in N -> { arguments(out, value) }

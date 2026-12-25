@@ -526,10 +526,10 @@ A trailing block has no written parameter list or arrow. The reader
 attaches it to the call after any labeled clause. Empty and named
 receipts still start separate statements.
 
-This slice retains inline literals with zero or one name and trailing
-blocks without a written head. It recognizes a deferred block separately
-from a call to a routine named `defer`. Explicit trailing parameter
-lists, deferred invocations and execution remain separate. See CoD
+The reader retains both [written callback headers](#locate-the-bindings-in-callback-headers)
+and trailing blocks without a header. It recognizes a deferred block
+separately from a call to a routine named `defer`. Deferred invocations
+and execution remain separate. See CoD
 v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
@@ -727,13 +727,38 @@ leave the two semicolons in place. The read fails at 92:32 and 96:21.
 The retained tree keeps both zero-width initializer sites, the region
 type, the two suppliers and the following case after the clean read.
 
-The reader recognizes empty or one-name supplier lists with an arrow.
-A single name can take the [optional trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
-Without it, another pair of parentheses remains a postfix call.
+A trailing supplier may have an empty or nonempty header before its
+arrow. A nonempty list permits [one trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+Without the arrow, another pair of parentheses remains a postfix call.
 See CoD v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options).
 This observation covers grouping and written ownership. It leaves
 invocation and lifetime checking to later consumers.
+
+## Locate the bindings in callback headers
+
+The [control observer](Returns.cod) follows the calls in four unchanged
+files through the installed library. Each `c` gives the zero-based
+argument position. Between the offsets of the opening parenthesis and
+the end of the closing parenthesis, each `:first-past` gives a binding's
+half-open byte range. The arrow and the block have separate sites.
+A trailing supplier has no argument index.
+
+* In [Group](../groups/Group.cod), two nested full scopes enclose
+  `grouped`. Its first callback binds `child`, `first`, `past` and
+  `result` in that order. The list occupies [1685, 1713).
+* [Recursive](../expressions/Recursive.cod) binds `slot` and `exit`
+  inside a condition. [Iterative](../expressions/Iterative.cod) binds
+  `at` and `draft` in the first argument to `build_terms`.
+* [Parse](../runs/Parse.cod) supplies `finding` after `visit()`, then
+  uses two distinct two-name headers in the call to `run_in`.
+
+Only bare binding names are covered. The reader can distinguish
+`f()(x,)` from `f()(x,) => { use(x) }` without grouping the body or
+looking up a call signature. A grouped name or a nested call in the
+header fails at the offending expression. Matching these bindings
+against formal inputs belongs to checking. See CoD v0.8.5
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
 
 ## Read the generic expression drafts
 

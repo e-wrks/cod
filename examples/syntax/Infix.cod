@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -131,11 +131,19 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
             else { out.append(" ") }
             assert utf8_byte(text, head.parameters.first) == 40 && utf8_byte(text, head.parameters.past - 1) == 41
             out.append("(")
-            case head.name of {
-                null -> {};
-                ref label:const ByteSpan in N -> {
-                    assert head.parameters.first < label.first && label.past < head.parameters.past
-                    out.append(utf8_slice(text, label.first, label.past))
+            ptr names:const CallbackParameter in N = head.first
+            val previous <- head.parameters.first
+            val pending <- true
+            while (pending) {
+                case names of {
+                    null -> { pending <- false };
+                    ref item:const CallbackParameter in N -> {
+                        assert previous < item.name.first && item.name.first < item.name.past && item.name.past < head.parameters.past
+                        if (head.parameters.first < previous) { out.append(",") }
+                        out.append(utf8_slice(text, item.name.first, item.name.past))
+                        previous <- item.name.past
+                        names = item.next
+                    }
                 }
             }
             out.append(")")
