@@ -2525,6 +2525,16 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (transfer_marker(source, next)) return true
     if (!following_item(source, token, true)) return false
+    if (spells(source, token, "val")) return true
+    # A following binding or using request cannot supply the name of
+    # a declaration here. Keep the preceding singleton, even export.
+    if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {
+        if (following_item(source, next, true)) return false
+    }
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "<-") || spells(source, next, "<-:+")) return false
+    }
     if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
         return !standalone(source, token)
     }
