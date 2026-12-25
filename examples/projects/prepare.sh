@@ -124,3 +124,4 @@ proc transfer() -> T { x <- }
 proc assign() -> T { x = }
 proc later() -> T { return 42 }
 END
+echo 'proc test() -> T { return if(g(a,,x),,b){x}else{y} }' > "$work/types/Condition.cod"

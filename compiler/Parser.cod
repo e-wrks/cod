@@ -2,7 +2,8 @@
 default {}
 
 using "cod/operators" { (+), (-), (==) }
-using "pcl" { SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
+using "pcl" {
+    SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" item
@@ -13,7 +14,6 @@ using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
-using "pcl/Session.cod" RegisteredDiagnostic
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
     -> ⊥ ∀[owner P, const owner T] {
@@ -959,17 +959,22 @@ func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, ")") || spells(source, next, ",")
 }
 
+func missing_node(kind:ExpressionKind, at:UInt64) -> ref const Expression in N ∀[owner N] {
+    const ref gap = make Expression in N {
+        kind <- kind; first <- at; past <- at
+        label = null; placement = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+    return gap
+}
+
 # Leave the delimiter for the enclosing list, arm or statement.
 proc missing_expression(kind:ExpressionKind, label:const String in S, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:const Lexeme in L)
     -> ref const Expression in N ∀[const owner S, const owner I, owner P, const owner L, owner N] {
     issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, label)
     run.register_diagnostic(issue)
-    const ref gap = make Expression in N {
-        kind <- kind; first <- token.first; past <- token.first
-        label = null; placement = null; child = null; arguments = null; clause = null
-        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-    }
+    const ref gap = missing_node(kind, token.first) where [N -> N]
     return gap
 }
 
@@ -1098,7 +1103,7 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
-        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
+        const ref gap = missing_node(MissingArgument:ExpressionKind, token.first) where [N -> N]
         argument(args, gap)
         return
     }
@@ -1106,18 +1111,37 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
     else { value_argument(args, draft, source, run, issue, token) }
 }
 
+# Inspect only this list's own gaps. A later argument may already have
+# rejected, so preserve the working diagnostic for that departure.
+func report_gaps(args:const Arguments in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:const Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    const ref finding = diagnostic_scratch(issue)
+    ptr cursor:const Argument in N = args.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Argument in N -> {
+                if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                    finding.expected_failure(source, item.value.first, 1, Label:Expectation, "expression")
+                    run.register_diagnostic(finding)
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
 proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null }
+    # Keep the gaps until the suffix decides which list owns them.
+    # An ordinary call reports even on an early departure before ")".
+    val gaps <- false
+    defer { if (gaps) { report_gaps(args, source, run, issue) } }
     if (spells(source, token, "(")) {
         advance(source, run, token)
-        # A header or an invalid condition can discard tentative list
-        # findings. An unclosed call keeps them, even on a later rejection.
-        val registered <- run.state.registered
-        ptr history:const RegisteredDiagnostic in P = run.history
-        val gaps <- false
         val trailing <- false
         comma_list(")", source, run, issue, token) {{
             gaps <- gaps || spells(source, token, ",")
@@ -1129,8 +1153,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         # A bare header would have joined the preceding call. Report the
         # first non-name from the closed list before publishing this draft.
         if (spells(source, token, "=>")) {
-            run.state.registered <- registered
-            run.history = history
+            gaps <- false
             ptr cursor:const Argument in N = args.first
             while (true) {
                 case cursor of {
@@ -1152,10 +1175,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
             case condition of {
                 null -> {};
                 ref head:const Expression in N -> {
-                    if (gaps) {
-                        run.state.registered <- registered
-                        run.history = history
-                    }
+                    gaps <- false
                     conditional(head.first, chain, args, trailing, draft, source, run, issue, token)
                     return
                 }
