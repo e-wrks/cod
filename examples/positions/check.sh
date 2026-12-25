@@ -47,6 +47,7 @@ records=examples/bytes/__main__.cod
 builder=examples/builder/__main__.cod
 render=examples/render/__main__.cod
 output=examples/output/__main__.cod
+display=examples/display/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -95,9 +96,11 @@ for build in first second; do
     run_case "$build-render" "$render"
     printf '%s\n' 13 6 > "$work/expected"
     run_case "$build-output" "$output"
+    printf '%s\n' 16 21 82 > "$work/expected"
+    run_case "$build-display" "$display"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
@@ -384,4 +387,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, edits, failures and source locations.'

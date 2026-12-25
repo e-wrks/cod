@@ -75,6 +75,7 @@ their callers.
   in `pcl/Parsing.cod`. Exercise the bounded decimal readers, byte counts
   and continuations from [ByteStream.cod](ByteStream.cod), including
   formatting an oversized byte count with the scoped writer.
+  Its [number formatter](../../examples/display/README.md) runs independently.
 - **Composition and recovery.** Exercise `cut()` in the actual `Parsing`
   context and the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. The [focused client](../../examples/choice/README.md)

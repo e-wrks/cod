@@ -95,7 +95,8 @@ structure SumShape where
 
 inductive Layout where
   | contract (id : Link)
-  | builder (id parent : Link)
+  | word
+  | builder (id : Link)
   | brand (id : Link)
   | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
@@ -113,7 +114,8 @@ def Layout.target? : Layout → Option Link
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
-  | .builder a _, .builder b _ | .contract a, .contract b => a == b
+  | .word, .word => true
+  | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .boolean, .boolean | .text, .text | .bytes, .bytes => true
   | .region a, .region b | .record a, .record b => a.link == b.link
@@ -152,18 +154,39 @@ structure Signature where
 
 abbrev Members := List (String × Signature)
 
+def Signature.unaryInput (sig : Signature) : Option Layout := do
+  guard (sig.single.isNone && sig.fields.isEmpty)
+  match sig.params with
+  | [.bits .word] => some .word
+  | [.borrow layout _ false] => some layout
+  | _ => none
+
 def Signature.pieceType (sig : Signature) : Option Layout := do
   let [.borrow _ dest true, .borrow ty source false] := sig.params | none
   guard (dest != source && sig.allocators == [(dest, 0)])
   guard (sig.single.isNone && sig.fields.isEmpty)
   return ty
 
+def Signature.rendererRequirement (sig : Signature) : Bool :=
+  sig.params.isEmpty && sig.single.isNone && sig.fields.isEmpty && sig.allocators.isEmpty
+
+private def renderer (head : Signature) : Bool :=
+  (head.unaryInput matches some .word | some .text) && head.allocators.isEmpty
+
 def Signature.witness (required : Signature) (name : String) (members : Members) : Option Signature := do
+  if required.rendererRequirement then
+    let (_, head) ← members.find? fun (label, head) => label == name && renderer head &&
+      (required.kind == .procedure || head.kind == .function)
+    return head
   let input ← required.pieceType
   let (_, head) ← members.find? (fun (label, head) => label == name &&
     (required.kind == .procedure || head.kind == .function) &&
     head.pieceType.any (·.sameType input))
   return head
+
+structure TypeView where
+  methods : Members := []
+  contracts : List Link := []
 
 structure Writer where
   link : Link
@@ -178,7 +201,7 @@ inductive Demand where
 
 inductive Fact where
   | writer (symbol : Writer)
-  | type (layout : Layout) (methods : List (String × Signature))
+  | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
   | utf8Slice | appendSpan
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8

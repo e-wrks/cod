@@ -1,0 +1,10 @@
+using "./Limit.cod" limit
+symbol from "std:io" @print
+
+val empty <- limit("", 0, ": 0 bytes\n\"\" = 0")
+val one <- limit("界", 1, "界: 1 byte\n\"界\" = 1")
+val maximum <- limit("🚀\0\t\u{80}\"\\", 18446744073709551615,
+    "🚀\0\t\u{80}\"\\: 18446744073709551615 bytes\n\"🚀\\0\\t\\u{80}\\\"\\\\\" = 18446744073709551615")
+behave @print(empty)
+behave @print(one)
+behave @print(maximum)
