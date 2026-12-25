@@ -102,4 +102,4 @@ done
 cp compiler/Parser.cod "$work/original-reader/compiler/"
 sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::@reject/not::@reject/g' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
-cp compiler/Files.cod "$work/original-reader/compiler/"
+cp compiler/Files.cod compiler/Project.cod "$work/original-reader/compiler/"

@@ -20,7 +20,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data Transfer const ref destination:const Expression marker:ByteSpan\n")
     expected.append("data CaseGuard bar:ByteSpan const ref test:const Expression\n")
     expected.append("data CaseArm head:ByteSpan ptr binding:const ByteSpan ptr target:const TypeUse arrow:ByteSpan ptr receipt:const Receipt ptr guard:const CaseGuard ptr body:const Block ptr value:const Expression ptr next:CaseArm\n")
-    expected.append("enum StatementKind:UInt8 ValueBinding FixedValue Return Reception ViewBinding Assertion Installation Behavior PlaceAlias Loop Iteration Branch Match Deferred Scoped ValueTransfer ReferenceAssignment ExpressionStatement FixedReference ReferenceBinding PointerBinding OwnedHandle\n")
+    expected.append("enum StatementKind:UInt8 ValueBinding FixedValue Return Reception ViewBinding Assertion Installation Behavior PlaceAlias Loop Iteration Branch Match Deferred Scoped ValueTransfer ReferenceAssignment ExpressionStatement FixedReference ReferenceBinding PointerBinding OwnedHandle OwnedRegion\n")
     expected.append("data Statement kind:StatementKind first:UInt64 past:UInt64 ptr qualification:const Qualification ptr binding:const ByteSpan ptr target:const TypeUse ptr value:const Expression ptr receipt:const Receipt ptr transfer:const Transfer ptr group:const Block ptr alternative:const Block ptr arms:CaseArm ptr next:Statement\n")
     expected.append("data FunctionType input:ByteSpan arrow:ByteSpan output:ByteSpan\n")
     expected.append("data TypeUse type_name:ByteSpan past:UInt64 ptr arguments:const Argument ptr readonly:const ByteSpan ptr owner_name:const ByteSpan ptr function:const FunctionType\n")
