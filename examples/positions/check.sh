@@ -39,6 +39,7 @@ snapshots=examples/snapshots/__main__.cod
 registration=examples/registration/__main__.cod
 bundles=examples/bundles/__main__.cod
 runs=examples/runs/__main__.cod
+failures=examples/failures/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -71,11 +72,20 @@ for build in first second; do
     run_case "$build-bundles" "$bundles"
     printf '%s\n' 2 7 2 7 > "$work/expected"
     run_case "$build-runs" "$runs"
+    printf '%s\n' 4 5 7 9 4 5 7 9 > "$work/expected"
+    run_case "$build-failures" "$failures"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# The second distinct custom message now duplicates the first.
+choose=examples/failures/Choose.cod
+sed 's/left.custom_failure(1, "🚀")/left.custom_failure(1, "界")/' "$choose" > "$work/$choose"
+printf '%s\n' 4 5 3 9 4 5 3 9 > "$work/expected"
+run_case same_message "$failures"
+cp "$choose" "$work/$choose"
 
 # Only the second record now has its terminator. The first history stays live.
 sed 's/159, 154, 128]/159, 154, 128, 59]/' "$runs" > "$work/$runs"
@@ -319,4 +329,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, edits, failures and source locations.'

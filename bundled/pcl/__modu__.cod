@@ -2,6 +2,7 @@
 default {}
 
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
+using "./WorkingDiagnostics.cod" Diagnostic
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
 using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
@@ -15,6 +16,7 @@ export fresh_run
 export run_in
 export ParseSession
 export DiagnosticBundle
+export Diagnostic
 export Hints
 export ParseError
 export ParseOutcome

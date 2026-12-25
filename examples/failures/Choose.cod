@@ -1,0 +1,94 @@
+"""Retain the best diagnostic across alternatives from the same input."""
+default {}
+
+using "cod/operators" { (+), (==) }
+using "pcl" { Diagnostic, SourceBytes, ParseRun, fresh_run }
+using "pcl/WorkingDiagnostics.cod" {
+    CustomMessage, Expectation, UnexpectedKind,
+    continuation_label, diagnostic_scratch, select_choice_failure, merge_choice_failure
+}
+using "compiler/SourcePosition.cod" copy_source
+using "examples/expectations/Report.cod" retained
+
+func message_bytes(message:const CustomMessage in P) -> UInt64 ∀[const owner P] {
+    case message.next of {
+        null -> { return message.bytes.size };
+        ref next:const CustomMessage in P -> { return message.bytes.size + message_bytes(next) }
+    }
+}
+
+func messages(issue:const Diagnostic in P) -> UInt64 ∀[const owner P] {
+    case issue.custom of {
+        null -> { return 0:UInt64 };
+        ref head:const CustomMessage in P -> { return message_bytes(head) }
+    }
+}
+
+func choose(issue:Diagnostic in P, source:const SourceBytes in S)
+    -> { past:UInt64, tokens:UInt64, custom:UInt64, farthest:UInt64 } ∀[owner P, const owner S] {
+    ref left = diagnostic_scratch(issue)
+    ref previous = make bool { false }
+    issue.expected_failure(source, 1, 1, Token:Expectation, "界")
+    left.unexpected_failure(source, 1, 3)
+    left.expect_token_span(source, 1, 4)
+    left.expect_token_span(source, 1, 4)
+    assert retained(left) == 3
+    assert left.expects_only(Token:Expectation, "界")
+    select_choice_failure(issue, left, previous)
+    assert !previous
+    assert retained(issue) == 3
+    val past <- issue.unexpected_past
+
+    const ref saved = issue.snapshot_failure()
+    left.expect_byte(33:UInt8)
+    left.expect(Token:Expectation, "?")
+    issue.union_expected(left)
+    issue.union_expected(left)
+    assert !issue.expects_only(Token:Expectation, "界")
+    val tokens <- retained(issue)
+    assert retained(saved) == 3
+
+    left.custom_failure(1, "界")
+    select_choice_failure(issue, left, previous)
+    assert previous
+    assert retained(issue) == 0
+    merge_choice_failure(issue, saved)
+    assert messages(issue) == 3
+    left.custom_failure(1, "🚀")
+    merge_choice_failure(issue, left)
+    merge_choice_failure(issue, left)
+    val custom <- messages(issue)
+
+    left.unexpected_failure(source, 1, 1)
+    const ref label = continuation_label(left, "name")
+    left.add_missing(label)
+    left.add_missing(label)
+    assert left.expects_only(Label:Expectation, "name")
+    left.unexpected_at(source, source.size, 1)
+    assert left.unexpected == (UnexpectedEnd:UnexpectedKind)
+    assert left.expects_only(Label:Expectation, "name")
+    left.copy_failure(saved)
+    assert left.expects_only(Token:Expectation, "界")
+    assert left.unexpected_past == past
+
+    left.expected_failure(source, source.size, 1, EndOfInput:Expectation, "")
+    select_choice_failure(issue, left, previous)
+    assert previous
+    assert messages(issue) == 0
+    assert issue.unexpected == (UnexpectedEnd:UnexpectedKind)
+    assert issue.expects_only(EndOfInput:Expectation, "")
+    left.custom_failure(1, "earlier")
+    select_choice_failure(issue, left, previous)
+    assert !previous
+    assert messages(issue) == 0
+    return { past -> past, tokens -> tokens, custom -> custom, issue.offset -> farthest }
+}
+
+export func check_failures(input:const array[UInt8, UInt64] in S, width:UInt64)
+    -> { past:UInt64, tokens:UInt64, custom:UInt64, farthest:UInt64 } ∀[const owner S] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    own region run:ParseRun <- fresh_run(width)
+    { val past <-, val tokens <-, val custom <-, val farthest <- } := choose(run.issue, source)
+    return { past -> past, tokens -> tokens, custom -> custom, farthest -> farthest }
+}

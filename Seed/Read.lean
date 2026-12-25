@@ -151,6 +151,7 @@ private def vocabulary : Parser Vocabulary := do
       | "*" => pure Operator.mul
       | "/" => pure Operator.div
       | "%" => pure Operator.rem
+      | ">" => pure Operator.gt
       | ">=" => pure Operator.ge
       | "<" => pure Operator.lt
       | "<=" => pure Operator.le
@@ -224,8 +225,9 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         expect "->"
         let absent ← expression ops 0
         discard (accept ";")
-        expect "ref"
-        let binding ← pointerPattern
+        let binding ← if ← accept "_" then pure none else do
+          expect "ref"
+          pure (some (← pointerPattern))
         expect "->"
         let present ← expression ops 0
         discard (accept ";")
@@ -262,16 +264,21 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         pure (Expr.call t (← commaList "(" ")" (expression ops 0)))
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
-      else if ← accept "[" then
-        let index ← expression ops 0
-        expect "]"
-        pure (Expr.index t index)
       else
         pure (Expr.atom t)
   repeat
     let t ← peek
+    if ← accept "[" then
+      let index ← expression ops 0
+      expect "]"
+      lhs := .index lhs index
+      continue
     if ← accept "." then
-      lhs := .field lhs (← name)
+      let label ← name
+      if (← peek).text == "(" then
+        let .atom receiver := lhs | throw (label.error "seed expects a named receiver")
+        lhs := .method receiver label (← commaList "(" ")" (expression ops 0))
+      else lhs := .field lhs label
       continue
     if ← accept ":" then
       lhs := .cast (← name) lhs
@@ -359,6 +366,7 @@ private def parameter : Parser (Token × ParamType) := do
     expect "in"
     return (n, .bytes (← name))
   let ty ← name
+  if !byRef && !readonly && (← peek).text != "in" then return (n, .named ty)
   expect "in"
   return (n, .borrow ty (← name) (!readonly))
 
@@ -373,17 +381,22 @@ private def construct (ops : Vocabulary) : Parser Command := do
   let n ← name
   expect "="
   unless ← accept "make" do
-    let base ← name
-    expect "."
-    let method ← name
-    return .receiveRef n base method (← commaList "(" ")" (expression ops))
+    let first ← name
+    let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
+    return .receiveRef n base callee (← commaList "(" ")" (expression ops))
   let ty ← name
+  if ty.text == "bool" then
+    expect "{"
+    let value ← expression ops
+    expect "}"
+    return .makeBool n ty value
   if ← accept "(" then
     let size ← expression ops
     expect ","
     let fill ← expression ops
     expect ")"
-    return .makeArray n ty size fill
+    let owner ← if ← accept "in" then pure (some (← name)) else pure none
+    return .makeArray n ty size fill owner
   let owner ← if ← accept "in" then pure (some (← name)) else pure none
   let fields ← recordFields ops
   return .makeRecord n ty owner fields
@@ -456,6 +469,7 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
         expect "make"
         return (← name, ← recordFields ops)
       return .returnRegion t width (roots.map fun (label, ty, fields) => ⟨label, ty, fields⟩)
+    if [";", "}"].contains (← peek).text then return .finish t
     return .deliver t (← expression ops)
   if ← accept "case" then
     let subject ← expression ops
@@ -501,13 +515,19 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     expect ")"
     let yes ← if (← peek).text == "return" then do
         let site ← pop
-        pure [Command.deliver site (← expression ops)]
+        if [";", "}"].contains (← peek).text then pure [Command.finish site]
+        else pure [Command.deliver site (← expression ops)]
       else block scope
     let no ← if ← accept "else" then block scope else pure []
     return .branch test yes no
   let cursor ← get
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(") then
     return .invoke none (← name) (← arguments ops block)
+  if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == ".") &&
+      cursor.tokens[cursor.next+3]?.any (·.text == "(") then
+    let receiver ← name
+    expect "."
+    return .invoke (some receiver) (← name) (← arguments ops block)
   let grouped ← accept "("
   let dest ← expression ops
   if ← accept "=" then
@@ -526,9 +546,7 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     return .store dest rhs
   if grouped then expect ")"
   if let .call n args := dest then return .invoke none n (args.map .expression)
-  if let .field (.atom receiver) method := dest then
-    if (← peek).text == "(" then
-      return .invoke (some receiver) method (← arguments ops block)
+  if let .method receiver method args := dest then return .invoke (some receiver) method (args.map .expression)
   if let .atom _ := dest then
     if (← peek).text == "<-:+" then
       let op ← pop
@@ -575,7 +593,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) : Parser Function 
       let ty ← name
       expect "in"
       pure (some (.borrow ty (← name) (!readonly)))
-    else if (← accept "val") || ["bool", "UInt64"].contains (← peek).text then
+    else if (← accept "val") || ((← peek).isName && (← peek).text != "void") then
       pure (some (.scalar (← name)))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do

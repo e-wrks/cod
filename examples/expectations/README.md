@@ -25,5 +25,6 @@ Later allocations can move the backing, so each read uses the current
 base and the stored offset. See [ownership and growth](../../design/Ownership.md#growth-and-replacement).
 
 This client selects the storage child. The [snapshot client](../snapshots/README.md)
-uses the same list reader after changing the working issue. The remaining
-[diagnostic members](../../bundled/pcl/Diagnostics.cod) and rendering require additional seed support.
+uses the same list reader after changing the working issue. The [failure client](../failures/README.md)
+checks spelling deduplication. [Rendering](../../bundled/pcl/Diagnostics.cod)
+still requires the string writer.

@@ -45,6 +45,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .byte => return .bits .byte
   | .rune => return .bits .rune
   | .predicate => return .predicate
+  | .named t =>
+    let .enumeration id _ ← layout types t | throw (t.error "seed expects an enum value parameter")
+    return .bits (.enumeration id)
   | .observer inputs =>
     unique (inputs.map (·.name))
     return .observer (← inputs.mapM fun p => do
@@ -52,6 +55,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w =>
+    if t.text == "bool" then return .borrow .boolean (← owner o) w
     if t.text == "String" then
       if w then throw (t.error "expected a readonly String")
       return .borrow .text (← owner o) false
@@ -83,10 +87,11 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
       | .edge nullable writable => do
-        let target ← if ty.text == name.text then pure id else do
-          let some target := (← layout types ty).target? | throw (ty.error "expected a stored target")
-          pure target
-        pure (.edge target nullable writable)
+        if ty.text == name.text then pure (.edge id nullable writable none)
+        else match ← layout types ty with
+          | .array target element => pure (.edge target nullable writable (some element))
+          | .record target => pure (.edge target.link nullable writable none)
+          | _ => throw (ty.error "expected a stored target")
     offset := offset.zip kind.alignment align
     alignment := alignment.zip kind.alignment max
     placed := Field.mk label.text kind offset :: placed
@@ -208,8 +213,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .scalar t =>
         if t.text == "UInt64" then return .bits .word
         if t.text == "bool" then return .bits .boolean
-        let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
-        return .bits (.sum shape.link))
+        match ← layout types t with
+        | .sum shape => return .bits (.sum shape.link)
+        | .enumeration id _ => return .bits (.enumeration id)
+        | _ => throw (t.error "unsupported scalar result"))
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators
     definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
@@ -238,7 +245,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .function f, .function g => f.link == g.link
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
-  | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte => true
+  | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte | .utf8Size, .utf8Size => true
   | _, _ => false
 
 private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except String Bindings := do
@@ -270,7 +277,8 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, importing)
       | .textStorage names =>
-        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte)], names, false)
+        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
+               ("utf8_size", Fact.utf8Size)], names, false)
     for item in selectors do
       let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
