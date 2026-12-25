@@ -66,7 +66,8 @@ private structure Context where
   capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
   capturedLoans : Array Token := #[]
-  capturedRoles : Array String := #[]
+  -- none denotes the supplying callable's own lexical backing.
+  capturedRoles : Array (Option String) := #[]
   allocators : List (String × Backing) := []
   next : Nat := 0
   steps : Array Step := #[]
@@ -110,10 +111,12 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
   if (env.lookup name.text).isSome then throw (name.error "duplicate binding")
   return (name.text, arg) :: env
 
+private def bindSlot (env : Env) (n : Token) (kind : ValueType) (id : Nat) : Build Env := do
+  let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id .here)
+  bind env n (.slot kind slot)
+
 private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
-  let id ← fresh fun i => .localVal i v
-  let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
-  bind env n (.slot v.kind slot)
+  bindSlot env n v.kind (← fresh fun i => .localVal i v)
 
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
@@ -354,29 +357,36 @@ private def allocator (site : Token) (binder : String) : Build Backing := do
     | throw (site.error "owner does not grant allocation")
   return source
 
+-- A single-brace body shares its supplier's lexical owner. Its temporary
+-- execution frame must not receive allocations belonging to that owner.
+private def captureBacking (role : Option String) (source : Backing) : Build Backing := do
+  let ctx ← get
+  unless ctx.inObserver do return source
+  if let some i := ctx.capturedRoles.idxOf? role then return .captured i
+  modify fun s => { s with capturedRoles := s.capturedRoles.push role }
+  return .captured ctx.capturedRoles.size
+
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
-  | .frame => return .here
+  | .frame => captureBacking none .here
   | .region i => return .region i
   | .scope _ => throw (site.error "seed has no nested scope backing")
-  | .parameter binder =>
-    let source ← allocator site binder
-    let ctx ← get
-    unless ctx.inObserver do return source
-    -- An explicit placement can be the only use of a caller's result
-    -- owner. Its lexical grant is independent of all value captures.
-    if let some i := ctx.capturedRoles.idxOf? binder then return .captured i
-    modify fun s => { s with capturedRoles := s.capturedRoles.push binder }
-    return .captured ctx.capturedRoles.size
+  | .parameter binder => captureBacking (some binder) (← allocator site binder)
   | .restricted _ => throw (site.error "view role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
   | .image => throw (site.error "cannot allocate in the image")
+
+-- Only lending an automatic word needs the backing of its lexical owner.
+-- Captured and forwarded receipts already carry it.
+private def lendWord (target : Slot) : Build Slot := do
+  if let .localVal id _ := target then return .localVal id (← captureBacking none .here)
+  return target
 
 -- Granting a callee permission needs no later read of a dynamic binding.
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
   match owner with
-  | .incoming .. => pure ()
+  | .incoming .. | .frame => pure ()
   | .parameter binder => discard (allocator site binder)
   | _ => discard (backing site owner)
 
@@ -522,7 +532,8 @@ private partial def reference (view : View X) (env : Env) (read : Expr → Value
       unless text.layout matches .text do throw ((exprSite source).error "expected a String")
       let start ← read first .word
       let stop ← read past .word
-      let id ← fresh fun i => .slice i name.site text start stop
+      let storage ← backing name .frame
+      let id ← fresh fun i => .slice i name.site storage text start stop
       return ⟨.text, .frame, false, .temporary id⟩
     | .family heads =>
       let sig ← applicable name heads args.length
@@ -589,7 +600,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         let some (.slot .word target) ← localBinding env name
           | throw (name.error "expected a writable UInt64 slot")
         owners ← bindOwner owners binder target.owner e
-        pure (.slot .word target)
+        pure (.slot .word (← lendWord target))
       | .borrow layout binder writable => do
         let l ← reference view env read e layout
         equations ← matchLoan (exprSite e) flexible equations layout l.layout
@@ -855,7 +866,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
       let (_, rhs) ← nested do
-        emit (.assign (.localVal id) (← value view env right (some .boolean)))
+        emit (.assign (.localVal id .here) (← value view env right (some .boolean)))
       emit (if op.text == "&&" then .branch a rhs #[] else .branch a #[] rhs)
       pure ⟨.boolean, .temporary id⟩
     | .construct t fields => do
@@ -943,7 +954,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | .decodeUtf8 =>
           let [.atom dest, first, limit, .atom source] := args
             | throw (t.error "expected a Rune slot, first, limit and byte array")
-          let some (.slot .rune (.localVal target)) := env.lookup dest.text
+          let some (.slot .rune (.localVal target _)) := env.lookup dest.text
             | throw (dest.error "expected a writable Rune local")
           let start ← read first .word
           let stop ← read limit .word
@@ -1473,7 +1484,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
               | throw (label.error "unknown payload field")
             let kind := variant.fields[field]!.2
             let id ← fresh fun i => .payload i v tag field kind
-            scope ← bind scope dest (.slot kind (.localVal id))
+            scope ← bindSlot scope dest kind id
           let condition ← test.mapM fun e => value view scope e (some .boolean)
           let (_, selected) ← nested (commands view scope body result)
           pure (condition, selected)
@@ -1544,7 +1555,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-    { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next,
+    { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
       allocators := ctx.allocators, supplier := some supplier, observers := ctx.observers, outward, throwsIO, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
@@ -1552,7 +1563,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   modify fun s => { s with next := state.next, observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
-    return (kind, target)
+    return (kind, ← if kind matches .word then lendWord target else pure target)
   let loans ← state.capturedLoans.toList.mapM fun key => do
     let some (.loan l) ← localBinding env key | throw (key.error "expected an enclosing loan")
     return l
@@ -1565,7 +1576,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let actions ← state.capturedActions.toList.mapM fun key => do
     let some (.action action) ← localBinding env key | throw (key.error "expected an enclosing action")
     return action
-  let allocators ← state.capturedRoles.toList.mapM fun role => backing callee (.parameter role)
+  let allocators ← state.capturedRoles.toList.mapM fun role =>
+    backing callee ((role.map Owner.parameter).getD .frame)
   return .observer supplier index slots loans callbacks bits actions allocators target
 
 end

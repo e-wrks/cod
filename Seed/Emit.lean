@@ -22,7 +22,7 @@ private inductive Access where
   | receipt (target : String)
 
 private def slot : Slot → Access
-  | .localVal i | .scoped i _ => .direct s!"v{i}"
+  | .localVal i _ | .scoped i _ => .direct s!"v{i}"
   | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
   | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
   | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
@@ -34,9 +34,20 @@ private def readSlot (target : Slot) : String :=
   | .direct place => place
   | .receipt t => s!"load_word({t})"
 
+private def controller : Backing → String
+  | .destination => "destination"
+  | .captured i => s!"self->allocators[{i}]"
+  | .here => "&frame"
+  | .region n => s!"&v{n}"
+  | .borrowed source => s!"{operand source}.frame"
+
 private def wordTarget (target : Slot) : String :=
   match slot target with
-  | .direct place => s!"(WordSlot)\{ .direct = &{place}, .relative.frame = &frame }"
+  | .direct place =>
+    let frame := match target with
+      | .localVal _ storage => controller storage
+      | _ => "NULL" -- a scoped slot cannot grant allocation
+    s!"(WordSlot)\{ .direct = &{place}, .relative.frame = {frame} }"
   | .receipt t => t
 
 private def scalar (v : Value) := operand v.operand
@@ -140,13 +151,6 @@ private def callback : Callback → String
     Selection still forbids the function itself from using a writer. -/
 private def carriesBindings (sig : Signature) : Bool :=
   sig.kind == .procedure || sig.params.any (· matches .observer _)
-
-private def controller : Backing → String
-  | .destination => "destination"
-  | .captured i => s!"self->allocators[{i}]"
-  | .here => "&frame"
-  | .region n => s!"&v{n}"
-  | .borrowed source => s!"{operand source}.frame"
 
 private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
     (destination : Option Backing) (handler : IOExit) : String :=
@@ -317,10 +321,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         | .direct place => s!"{place} = {scalar v};\n"
         | .receipt t => s!"store_word({t}, {scalar v});\n"
       | .image i bytes => image i bytes
-      | .slice i site text first past =>
+      | .slice i site storage text first past =>
         let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
         s!"Ref v{i};\n" ++ failure pending s!"!text_bounds({args})" site "invalid text slice" ++
-        failure pending s!"!freeze_text(&frame, byte_span({args}), &v{i})" site "String allocation failed"
+        failure pending s!"!freeze_text({controller storage}, byte_span({args}), &v{i})" site "String allocation failed"
       | .appendSpan i site out bytes first past =>
         let args := s!"{operand bytes.operand}, {scalar first}, {scalar past}"
         let write := s!"append_utf8({operand out.operand}, byte_span({args}))"
