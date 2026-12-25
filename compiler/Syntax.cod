@@ -82,7 +82,7 @@ export data TypeUse {
 export data ActionExits { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
 
 export data ActionContract {
-    signature:ByteSpan, ptr input:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
+    signature:ByteSpan, ptr input:const ByteSpan, ptr pack:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
     capability:ByteSpan, ptr exits:const ActionExits, owner_name:ByteSpan,
 }
 
@@ -100,11 +100,11 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, ViewParameter, Owner, ConstOwner }
+export enum BinderKind:UInt8 { TypeParameter, Pack, ViewParameter, Owner, ConstOwner }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data Binder {
     first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
-    ptr fallback:const TypeDefault, ptr next:Binder,
+    ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr next:Binder,
 }
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
@@ -115,7 +115,7 @@ export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
 export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
 export data Routine {
-    ptr native:const NativeHead, ptr failure:const ThrowsClause,
+    ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ActionExits,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
@@ -186,16 +186,16 @@ export data RefSymbol {
     const ref target:const TypeUse, ptr owners:Binder, ptr next:RefSymbol,
 }
 
-export data RequiredOperation {
+export data KnowhowOperation {
     first:UInt64, past:UInt64, published:bool, name:ByteSpan,
     inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_mode:ByteSpan,
     const ref result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
-    ptr next:RequiredOperation,
+    ptr uses:Qualification, ptr block:const Block, ptr next:KnowhowOperation,
 }
 
 export data Knowhow {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan, cap_mode:ByteSpan, parameter:ByteSpan,
-    ptr operations:RequiredOperation, ptr last:RequiredOperation, ptr next:Knowhow,
+    first:UInt64, past:UInt64, published:bool, name:ByteSpan, ptr cap_mode:const ByteSpan, parameter:ByteSpan,
+    ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,
 }
 
 export data Unit {

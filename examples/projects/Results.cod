@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionContract, ActionExits, ArgumentDemand, Knowhow, RequiredOperation, Qualification,
+    ActionContract, ActionExits, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -132,6 +132,28 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     }
 }
 
+func throwing(out:StringBuilder in D, text:const String in S, exits:const ActionExits in N, first:UInt64, past:UInt64)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert first <= exits.keyword.first && exits.first.past <= past
+    out.append(" ")
+    out.append(utf8_slice(text, exits.keyword.first, exits.keyword.past))
+    out.append(" ")
+    out.append(utf8_slice(text, exits.first.first, exits.first.past))
+    case exits.bar of {
+        null -> { case exits.second of { null -> {}; _ -> { assert false } } };
+        ref bar:const ByteSpan in N -> {
+            out.append(utf8_slice(text, bar.first, bar.past))
+            case exits.second of {
+                null -> { assert false };
+                ref right:const ByteSpan in N -> {
+                    assert exits.first.past <= bar.first && bar.past <= right.first && right.past <= past
+                    out.append(utf8_slice(text, right.first, right.past))
+                }
+            }
+        }
+    }
+}
+
 func action_type(out:StringBuilder in D, text:const String in S, contract:const ActionContract in N)
     -> void ∀[owner D, const owner S, const owner N] {
     assert contract.signature.first < contract.arrow.first
@@ -145,6 +167,13 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
             out.append(utf8_slice(text, input.first, input.past))
         }
     }
+    case contract.pack of {
+        null -> {};
+        ref suffix:const ByteSpan in N -> {
+            assert suffix.past <= contract.arrow.first
+            out.append(utf8_slice(text, suffix.first, suffix.past))
+        }
+    }
     out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
     out.append(utf8_slice(text, contract.output.first, contract.output.past))
     out.append("] with ")
@@ -152,24 +181,7 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     case contract.exits of {
         null -> {};
         ref exits:const ActionExits in N -> {
-            assert contract.capability.past <= exits.keyword.first && exits.first.past <= contract.owner_name.first
-            out.append(" ")
-            out.append(utf8_slice(text, exits.keyword.first, exits.keyword.past))
-            out.append(" ")
-            out.append(utf8_slice(text, exits.first.first, exits.first.past))
-            case exits.bar of {
-                null -> { case exits.second of { null -> {}; _ -> { assert false } } };
-                ref bar:const ByteSpan in N -> {
-                    out.append(utf8_slice(text, bar.first, bar.past))
-                    case exits.second of {
-                        null -> { assert false };
-                        ref right:const ByteSpan in N -> {
-                            assert exits.first.past <= bar.first && bar.past <= right.first && right.past <= contract.owner_name.first
-                            out.append(utf8_slice(text, right.first, right.past))
-                        }
-                    }
-                }
-            }
+            throwing(out, text, exits, contract.capability.past, contract.owner_name.first)
         }
     }
     out.append(" in ")
@@ -328,6 +340,10 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(utf8_slice(text, clause.name.first, clause.name.past))
         }
     }
+    case routine.exits of {
+        null -> {};
+        ref exits:const ActionExits in N -> { throwing(out, text, exits, routine.result.past, routine.past) }
+    }
     case routine.binders of {
         null -> {};
         ref start:const Binder in N -> { binders(out, text, start) }
@@ -348,18 +364,24 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                 if (role.kind == (ViewParameter:BinderKind)) { out.append("view ") }
                 if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) { out.append("owner ") }
                 out.append(utf8_slice(text, role.name.first, role.name.past))
+                case role.pack of {
+                    null -> { assert role.kind != (Pack:BinderKind) };
+                    ref pack:const ByteSpan in N -> {
+                        assert role.kind == (Pack:BinderKind) && role.name.past <= pack.first && pack.past == role.past
+                        out.append(utf8_slice(text, pack.first, pack.past))
+                    }
+                }
                 cursor = role.next
             }
         }
     }
 }
 
-func operation(out:StringBuilder in D, text:const String in S, op:const RequiredOperation in N)
+func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowOperation in N)
     -> void ∀[owner D, const owner S, const owner N] {
     assert op.first <= op.name.first && op.name.past < op.inputs.first
     assert op.inputs.past <= op.arrow.first && op.arrow.past <= op.result_mode.first
     assert op.result_mode.past <= op.result.signature.first && op.result.owner_name.past <= op.clause.first
-    assert op.clause.past == op.past
     if (op.published) { out.append("export ") }
     out.append(utf8_slice(text, op.name.first, op.name.past))
     ptr cursor:const Parameter in N = op.parameters
@@ -385,6 +407,13 @@ func operation(out:StringBuilder in D, text:const String in S, op:const Required
         ref first:const Binder in N -> { binders(out, text, first) }
     }
     out.append("\n")
+    case op.block of {
+        null -> { assert op.clause.past == op.past };
+        ref block:const Block in N -> {
+            assert op.clause.past <= block.first && block.past == op.past
+            statements(out, text, block)
+        }
+    }
 }
 
 func requirements(out:StringBuilder in D, text:const String in S, head:const Knowhow in N)
@@ -392,17 +421,22 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
     if (head.published) { out.append("export ") }
     out.append(utf8_slice(text, head.name.first, head.name.past))
     out.append(" ")
-    out.append(utf8_slice(text, head.cap_mode.first, head.cap_mode.past))
-    out.append(" ")
+    case head.cap_mode of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            out.append(utf8_slice(text, mode.first, mode.past))
+            out.append(" ")
+        }
+    }
     out.append(utf8_slice(text, head.parameter.first, head.parameter.past))
     out.append("\n")
-    ptr cursor:const RequiredOperation in N = head.operations
+    ptr cursor:const KnowhowOperation in N = head.operations
     val previous <- head.parameter.past
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref op:const RequiredOperation in N -> {
+            ref op:const KnowhowOperation in N -> {
                 assert previous < op.first && op.past < head.past
                 operation(out, text, op)
                 previous <- op.past
@@ -774,6 +808,8 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             }
         }
     }
+    val last_head <- past
+    past <- 0
     val annotated <- false
     case rev.syntax.caps of {
         null -> {};
@@ -861,6 +897,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
         }
     }
     case cursor of { null -> {}; _ -> { assert false } }
+    if (past < last_head) { past <- last_head }
     assert past + 1 == rev.source.size
 }
 

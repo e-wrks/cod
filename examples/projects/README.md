@@ -832,11 +832,40 @@ requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
 checked signatures or implementation evidence. Shared requirements,
-qualified calls, implementation blocks and the full monad entry
+qualified calls and the full monad entry
 remain open. See CoD v0.8.5
 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
+
+## Bind the two parser implementations
+
+[Rules.cod](../../bundled/pcl/Rules.cod) imports the two heads and
+implements them for `Parsing`. The [reader](Read.cod) retains the
+2,609-byte child as a project entry in the prepared `streams` tree,
+with its relative pcl dependencies. Its logical request for
+`monad/Operations.cod` reaches the installed child. In a separate project
+[RuleNames](types/RuleNames.cod) selects the installed Rules and Operations
+children together. Both paths bind `>>=` as `⊞`. The resulting tree groups
+`(on <|> off) ⊞ amount`.
+
+An implementation needs the grant on the written head. Formation resolves
+the actual cap and finds each operation by original name within that head.
+An individually published operation keeps its original family and rank.
+Publishing just the head leaves both operators out of the bare vocabulary.
+Checking signatures, proving coverage and selecting an implementation
+for invocation remain separate work.
+
+The observer checks the pack marker on the binder and the stored action
+input, one bare `K` in the applied type, both receiver methods and all
+three immediate scopes returned inside callbacks. The parser keeps the
+implementation bodies alongside their signatures. In this slice, a
+same-named procedure returning an explicit `ref` to a local product
+belongs to that product's constructor family. This association uses the
+collected product declaration, including a later one. It does not compare
+layouts or validate type arguments. See CoD v0.8.5
+[Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
+and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
 ## Locate a typed catch
 
@@ -965,8 +994,8 @@ permission through any number of aliases. A synonym of a selected
 type cannot copy the import grant from its original spelling. The declaration of `expect_token_span` stays with its receiver.
 Selecting it as a free routine fails. See CoD v0.8.5
 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
-This stage handles simple nominal receiver names. It does not resolve
-a method at a use site.
+The reader also admits the applied product receivers used by Rules.
+Method selection at a use site remains separate.
 
 ## Keep each clause on its call
 
