@@ -1307,7 +1307,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env init (some .boolean)))
       env ← bind env n (.loan l)
     | .makeText n ty input placement =>
-      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let owner := (← placement.mapM placementOwner).getD .frame
       let storage ← backing (placement.getD ty) owner
       if ty.text == "String" then
         let some source := input | throw (ty.error "expected a text input")
@@ -1325,7 +1325,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | throw (ty.error "expected a named array")
       let count ← value view env size (some .word)
       let init ← fillCells view env kind fill
-      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let owner := (← placement.mapM placementOwner).getD .frame
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
@@ -1364,14 +1364,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       constructRegion view env site width roots initializers
     | .makeAction cap n ty placement fields =>
       let .record shape ← localType view ty [] | throw (ty.error "expected a record")
-      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let owner := (← placement.mapM placementOwner).getD .frame
       let l ← reserveRecord ty shape owner
       initializeRecord view env l ty shape fields
       env ← bind env n (.action (← presentAction view cap ty l))
     | .makeRecord n ty args placement fields =>
       let .record shape ← localType view ty args
         | throw (ty.error "expected a record")
-      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let owner := (← placement.mapM placementOwner).getD .frame
       let l ← reserveRecord ty shape owner
       initializeRecord view env l ty shape fields
       env ← bind env n (.loan l)
