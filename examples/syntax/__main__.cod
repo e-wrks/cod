@@ -125,3 +125,10 @@ rejected_at("func f()->T { return a || b ⊗ c } infix right 01000 (⊗) func (�
 assert grouped_at("func f()->T { return a || b ⊗ c } infix left 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28
 rejected_at("func f()->T { return a != b ⊗ c } infix right 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28, 31)
 assert grouped_at("func f()->T { return a != b ⊗ c } infix left 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28
+
+# A single written separator still permits the guard to own its else.
+assert grouped_at("func f()->T { val b <- u || v if (p) return x; # note\nelse { return y } }") == 25
+assert grouped_at("func f()->T { val b <- u || v if (p) return x; return y }") == 25
+rejected_at("func f()->T { val b <- u || v if (p) return x;; else { return y } }", 46, 47)
+rejected_at("func f()->T { val b <- u || v if (p) return x else return y }", 51, 57)
+rejected_at("func f()->T { val b <- u || v while (p) return x }", 40, 46)

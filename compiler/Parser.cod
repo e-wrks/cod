@@ -588,11 +588,21 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
     return block
 }
 
-proc branch_body(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (!spells(source, token, "return")) return group(draft, source, run, issue, token)
+    if (kind != (Branch:StatementKind) || !spells(source, token, "return")) {
+        return group(draft, source, run, issue, token)
+    }
     const ref one = read_statement(draft, source, run, issue, token)
+    # One separator ends the return and guard, but an else can still follow.
+    if (spells(source, token, ";")) {
+        one.past <- token.past
+        advance(source, run, token)
+        if (spells(source, token, ";")) {
+            reject(source, run, issue, token, Label:Expectation, "single guard separator")
+        }
+    }
     const ref body = make Block in N {
         braced <- false; first <- one.first; past <- one.past; body = one; last = one
     }
@@ -607,7 +617,7 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     expect("(", source, run, issue, token)
     const ref condition = expression(draft, source, run, issue, token, Free:Edge)
     expect(")", source, run, issue, token)
-    const ref body = branch_body(draft, source, run, issue, token)
+    const ref body = control_body(kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- body.past; value = condition
         group = body; alternative = null; transfer = null
@@ -615,7 +625,7 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     }
     if (kind == (Branch:StatementKind) && spells(source, token, "else")) {
         advance(source, run, token)
-        const ref other = branch_body(draft, source, run, issue, token)
+        const ref other = group(draft, source, run, issue, token)
         current.alternative = other
         current.past <- other.past
     }

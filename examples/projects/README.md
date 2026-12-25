@@ -198,6 +198,10 @@ Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, bundled discovery
 beyond the separate operator catalog, module cycles, members, family extensions,
 overload checking, structured reporting for tools and delivery through
-the commands remain open. Unbraced bodies here cover a single return.
+the commands remain open. Only the then arm of an ordinary `if`
+admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
+One semicolon can end that return before an `else`. The alternative and
+[while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
+require braces. Bare returns remain unsupported in this slice.
 Construction covers named value writes on a simple type. Definition
 doclets are supported on routines.
