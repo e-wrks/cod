@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -174,20 +174,54 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
     assert contract.signature.past < contract.owner_name.first
     out.append("[")
-    case contract.input of {
-        null -> {};
-        ref input:const ByteSpan in N -> {
-            assert contract.signature.first < input.first && input.past <= contract.arrow.first
-            out.append(utf8_slice(text, input.first, input.past))
+    ptr cursor:const ActionInput in N = contract.inputs
+    val more <- true
+    val end <- contract.signature.first + 1
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const ActionInput in N -> {
+                case item.mode of {
+                    null -> {};
+                    ref mode:const ByteSpan in N -> {
+                        assert end <= mode.first
+                        out.append(utf8_slice(text, mode.first, mode.past))
+                        end <- mode.past
+                    }
+                }
+                case item.target of {
+                    null -> {
+                        case item.contract of {
+                            null -> { assert false };
+                            ref inner:const ActionContract in N -> {
+                                assert end <= inner.signature.first
+                                action_type(out, text, inner)
+                                end <- inner.owner_name.past
+                            }
+                        }
+                    };
+                    ref ty:const TypeUse in N -> {
+                        assert end <= ty.type_name.first
+                        case item.mode of { null -> {}; _ -> { out.append(" ") } }
+                        target(out, text, ty)
+                        end <- ty.past
+                    }
+                }
+                case item.ellipsis of {
+                    null -> {};
+                    ref suffix:const ByteSpan in N -> {
+                        assert end <= suffix.first
+                        out.append(utf8_slice(text, suffix.first, suffix.past))
+                        end <- suffix.past
+                        case item.next of { null -> {}; _ -> { assert false } }
+                    }
+                }
+                cursor = item.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
         }
     }
-    case contract.pack of {
-        null -> {};
-        ref suffix:const ByteSpan in N -> {
-            assert suffix.past <= contract.arrow.first
-            out.append(utf8_slice(text, suffix.first, suffix.past))
-        }
-    }
+    assert end <= contract.arrow.first
     out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
     out.append(utf8_slice(text, contract.output.first, contract.output.past))
     case contract.nested of {
@@ -288,7 +322,16 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     }
     case item.target of {
         null -> { assert false };
-        ref ty:const TypeUse in N -> { target(out, text, ty) }
+        ref ty:const TypeUse in N -> {
+            target(out, text, ty)
+            case item.ellipsis of {
+                null -> {};
+                ref mark:const ByteSpan in N -> {
+                    assert ty.past <= mark.first
+                    out.append(utf8_slice(text, mark.first, mark.past))
+                }
+            }
+        }
     }
 }
 

@@ -831,9 +831,7 @@ This stage reads one cap parameter per head and symbolic procedure
 requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
-checked signatures or implementation evidence. Shared requirements,
-qualified calls and the full monad entry
-remain open. See CoD v0.8.5
+checked signatures or implementation evidence. Shared requirements and qualified calls remain open. See CoD v0.8.5
 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
@@ -878,24 +876,20 @@ are `initial >>= cap_value`, `(on <|> off) >>= amount` and
 ordinary call path. An empty cap written with a semicolon retains that
 form separately from a braced declaration.
 
-[Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
-and supplies a limited project entry for `monad`. It takes the two
-mapping fixities, the composition fixity and the re-export through the
-second composition call operator
-from the [library entry](../../bundled/monad/__modu__.cod).
-The other two fixities belong to families later in the file.
-Those families are outside this read. The preparation
-changes the relative request to the logical `monad/Operations.cod` so
-both implementations reach the same installed child. The project
-entry shadows the installed entry and the observer expects one warning.
-Reading the full installed entry is still pending.
+The 3,712-byte Fields source selects the [installed monad entry](../../bundled/monad/__modu__.cod).
+The entry re-exports the operator families from its relative sibling
+`./Operations.cod`. [Rules.cod](../../bundled/pcl/Rules.cod) reaches
+the same child through the logical path `monad/Operations.cod`.
+In a fresh read with the repository root and `bundled` as the two roots,
+33 files opened once each, including one Operations file. The project
+needs no local monad entry and emits no shadow advisory.
 
 See CoD v0.8.5 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
 and [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions).
 
 ## Keep the element modes of pure
 
-The staged entry includes the full `pure[(val | ref) A]` head. The
+The entry includes the full `pure[(val | ref) A]` head. The
 [observer](Read.cod) checks both alternatives and the bar, the field in
 each narrower declaration, both functions returning an applied `pure`,
 and three call operators. For the two `pure[ref A]` receivers the
@@ -966,6 +960,33 @@ This slice handles a leading callable-kind choice on symbolic products.
 Determining operand kinds and selecting constructors remain open.
 See CoD v0.8.5 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind)
 and [Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
+
+## Read all three binding receivers
+
+In a separate request the [reader](Read.cod) takes the unmodified
+8,846-byte monad entry as its root, with `bundled` as the source
+directory. It checks the published import and its four selectors,
+including the relative spelling `./Operations.cod`. Only the entry
+and this 658-byte sibling open. The retained tree covers 31 routine
+declarations and the `Monad[Ordinary]` implementation.
+
+`BoundValue`, `BoundReference` and `BoundAction` keep distinct leading
+inputs. The reference retains its mode, target access and owner. The
+nested action retains its own result, checked ceiling, requirements
+and owner. After each leading input comes `R...`. The binder `R...`,
+this signature occurrence, the formal `rest:R...` and the forwarded
+argument `rest...` have separate spans. A bare `R` in an application
+occupies one argument position. The reader leaves interpretation of
+the formal as a bound pack or a homogeneous variadic to the binder's
+consumer.
+
+[Mapping.cod](types/Mapping.cod) selects the five operator families
+from the installed entry. At right 800, right 900 and left 1700,
+`f $ g · h \ i \ j $ k` groups as `f $ ((g · ((h \ i) \ j)) $ k)`.
+These reads exercise formation and grouping. They do not match pack
+components, check a call or run the binding operations. See CoD v0.8.5
+[Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
+and [Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#binding-one-argument).
 
 ## Locate a typed catch
 

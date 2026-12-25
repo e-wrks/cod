@@ -112,6 +112,7 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
             null -> { more <- false };
             ref item:const Argument in N -> {
                 assert item.value.kind == (Name:ExpressionKind) && item.value.past <= past
+                case item.ellipsis of { null -> {}; _ -> { assert false } }
                 case item.mode of {
                     null -> {};
                     ref mode:const ByteSpan in N -> {
@@ -426,6 +427,13 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         null -> { more <- false };
                         ref arg:const Argument in N -> {
                             show(out, text, arg.value)
+                            case arg.ellipsis of {
+                                null -> {};
+                                ref mark:const ByteSpan in N -> {
+                                    assert kind == (Call:ExpressionKind) && arg.value.past <= mark.first && mark.past < value.past
+                                    out.append(utf8_slice(text, mark.first, mark.past))
+                                }
+                            }
                             cursor = arg.next
                             case cursor of { null -> {}; _ -> { out.append(",") } }
                         }

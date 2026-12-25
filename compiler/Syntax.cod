@@ -38,7 +38,7 @@ export data Operation {
 # Present even for written (). The root writes stay on the construction.
 export data RegionOptions { first:UInt64, past:UInt64, ptr entries:const Argument }
 
-export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr next:Argument }
+export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.
 export data Receiver {
@@ -81,8 +81,13 @@ export data TypeUse {
 
 export data ContractSet { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
 
+export data ActionInput {
+    ptr mode:const ByteSpan, ptr target:const TypeUse, ptr contract:const ActionContract,
+    ptr ellipsis:const ByteSpan, ptr next:ActionInput,
+}
+
 export data ActionContract {
-    signature:ByteSpan, ptr input:const ByteSpan, ptr pack:const ByteSpan, arrow:ByteSpan, output:ByteSpan,
+    signature:ByteSpan, ptr inputs:ActionInput, arrow:ByteSpan, output:ByteSpan,
     ptr nested:const ActionContract, ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
 }
 
@@ -92,7 +97,7 @@ export data ArgumentDemand {
 }
 
 export data Parameter {
-    ptr demand:const ArgumentDemand,
+    ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,
     ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
