@@ -75,6 +75,14 @@ Only after parsing ends does it put the surviving requests in source
 order for formation. The mark counts requests independently of the
 cursor and the number of completed declarations.
 
+The [raw byte client](../syntax/__main__.cod) places a malformed byte
+at 23 in a quoted token containing `} func fake()->T {return y}`.
+The [observer](../syntax/Check.cod) sees only `real` at byte 60, returning
+`x` at 78. With an earlier empty selector, an escaped quote and a second
+damaged byte, it sees the comma at 21 and the first malformed byte at 25.
+Both inputs discard the whole request. The scanner keeps the quote opaque
+through its unescaped closing delimiter, physical line end or input limit.
+
 ## Current limits
 
 These are supplied bytes. The shared file path, package discovery, cycles

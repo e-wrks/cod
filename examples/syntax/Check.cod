@@ -157,3 +157,37 @@ export proc both(input:const array[UInt8, UInt64] in B, repaired:const array[UIn
     -> { first:UInt64, second:UInt64 } ∀[const owner B, const owner C] {
     return { compare(input, repaired, true) -> first, compare(input, repaired, false) -> second }
 }
+
+# A damaged quoted token contains a plausible closing brace and routine.
+# Only the real declaration after the group can contribute a return.
+func real_only(root:const Document in N, at:UInt64) -> void ∀[const owner N] {
+    case root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && !parsed_cleanly(rev)
+            case rev.syntax.selections of { null -> {}; _ -> { assert false } }
+            case rev.syntax.first of {
+                null -> { assert false };
+                ref routine:const Routine in N -> {
+                    assert routine.name.first == at && routine.name.past == at + 4
+                    case routine.next of { null -> {}; _ -> { assert false } }
+                    case routine.body of {
+                        null -> { assert false };
+                        ref stmt:const Statement in N -> {
+                            assert stmt.kind == (Return:StatementKind)
+                            expression(stmt.value, Name:ExpressionKind, at + 18, 1)
+                            assert rev.source[stmt.value.first] == 120
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export proc damaged_quote(input:const array[UInt8, UInt64] in B, first:UInt64, bad:UInt64, at:UInt64)
+    -> void ∀[const owner B] {
+    const ref root = make Document { revision = null }
+    read(input, root, 32, if (first == bad) { 1:UInt64 } else { 2:UInt64 }, first, bad)
+    real_only(root, at)
+}

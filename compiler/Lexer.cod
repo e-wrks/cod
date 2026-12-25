@@ -61,16 +61,20 @@ func quoted(source:const SourceBytes in I, limit:UInt64, token:Lexeme in L)
                 if (same(value, "\n":Rune) || same(value, "\r":Rune)) { return }
                 token.past <- past
                 if (!escaped && same(value, "\"":Rune)) {
-                    token.kind <- Quoted:TokenKind
+                    if (token.kind != (Malformed:TokenKind)) { token.kind <- Quoted:TokenKind }
                     return
                 }
                 escaped <- !escaped && same(value, "\\":Rune)
             };
             _ -> {
-                token.first <- token.past
-                token.past <- token.first + 1
-                token.kind <- Malformed:TokenKind
-                return
+                # Keep the first bad byte for the report and the whole
+                # remainder opaque to recovery, including escaped quotes.
+                if (token.kind != (Malformed:TokenKind)) {
+                    token.first <- token.past
+                    token.kind <- Malformed:TokenKind
+                }
+                token.past <- token.past + 1
+                escaped <- false
             }
         }
     }
