@@ -1,0 +1,13 @@
+using "./Lengths.cod" lengths
+symbol from "std:io" @print
+
+# 3:界 LF, 3:xy LF, 5:x LF, UInt64 maximum ! LF, maximum plus one !
+{ val past <-, val maximum <- } := lengths(UInt8[
+    51,58,231,149,140,10,
+    51,58,120,121,10,
+    53,58,120,10,
+    49,56,52,52,54,55,52,52,48,55,51,55,48,57,53,53,49,54,49,53,33,10,
+    49,56,52,52,54,55,52,52,48,55,51,55,48,57,53,53,49,54,49,54,33,
+], 32:UInt64)
+behave @print(past)
+behave @print(maximum)

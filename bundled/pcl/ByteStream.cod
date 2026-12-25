@@ -2,8 +2,9 @@
 default {}
 
 using "cod/operators" { (+), (-), (*), (/), (%), (<), (>), (==) }
-using "string" { StringBuilder, UInt64 };
-symbol from "string" @sout;
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" UInt64
+symbol from "string/Output.cod" @sout;
 using "./Choice.cod" continue_with
 using "std:text-storage" utf8_size
 using "./IndexedSource.cod" { ByteSpan, SourceBytes, SourceLines, try_line_past }

@@ -247,6 +247,113 @@ private def pointerPattern : Parser Pattern := do
   expect "in"
   return ⟨n, ty, ← name, !readonly⟩
 
+private def scalar : Parser Token := do
+  let t ← name
+  expect ":"
+  unless ← accept "UInt64" do
+    throw ((← peek).error "seed supports only UInt64 here")
+  return t
+
+private inductive Scope where
+  | ordinary | group | loop | observer
+
+private def checkDeclaration (scope : Scope) (t : Token) : Parser Unit := do
+  match scope with
+  | .ordinary | .group => pure ()
+  | .loop => throw (t.error "declaration in an ordinary loop body")
+  | .observer => throw (t.error "seed does not yet support declarations in a here body")
+
+private def binding (scope : Scope) : Parser (Token × Token) := do
+  let t ← peek
+  if t.text == "{" then throw (t.error "seed does not yet support explicit full scopes")
+  expect "val"
+  checkDeclaration scope t
+  let localName ← name
+  expect "<-"
+  if (← peek).isName then return (localName, ← name)
+  return (localName, localName)
+
+private def printSymbol : Parser Token := do
+  expect "@"
+  let t ← pop
+  unless t.text == "print" do throw (t.error "expected @print")
+  return t
+
+private def parameter : Parser (Token × ParamType) := do
+  if ← accept "here" then
+    let n ← name
+    let cursor ← get
+    if cursor.tokens[cursor.next + 1]?.any (fun t => t.isName && t.text != "ref") then
+      expect "("
+      discard scalar
+      expect ")"
+      expect "->"
+      expect "void"
+      return (n, .wordObserver)
+    let inputs ← commaList "(" ")" (expect "ref" *> pointerPattern)
+    expect "->"
+    expect "void"
+    return (n, .observer inputs)
+  let byRef ← accept "ref"
+  let n ← name
+  expect ":"
+  if !byRef then
+    if ← accept "UInt64" then return (n, .number)
+    if ← accept "UInt8" then return (n, .byte)
+    if ← accept "Rune" then return (n, .rune)
+    if ← accept "func" then
+      expect "("
+      let input ← name
+      expect ")"
+      expect "->"
+      expect "bool"
+      return (n, .predicate input)
+  else if ← accept "UInt64" then
+    expect "in"
+    return (n, .wordSlot (← name))
+  let readonly ← accept "const"
+  if ← accept "array" then
+    unless readonly do throw (n.error "seed needs readonly input bytes")
+    expect "["
+    expect "UInt8"
+    expect ","
+    expect "UInt64"
+    expect "]"
+    expect "in"
+    return (n, .bytes (← name))
+  let ty ← name
+  if !byRef && !readonly && (← peek).text != "in" then return (n, .named ty)
+  expect "in"
+  return (n, .borrow ty (← name) (!readonly))
+
+private def callbackAhead : Parser Bool := do
+  let s ← get
+  if (← peek).text != "(" then return false
+  let mut i := s.next + 1
+  while s.tokens[i]?.any (·.isName) do
+    i := i + 1
+    if !s.tokens[i]?.any (·.text == ",") then break
+    i := i + 1
+  return s.tokens[i]?.any (·.text == ")") && s.tokens[i+1]?.any (·.text == "=>")
+
+private def receiptAhead : Parser Bool := do
+  let s ← get
+  if (← peek).text != "{" then return false
+  let mut i := s.next + 1
+  while s.tokens[i]?.any (·.text == "val") do
+    if !s.tokens[i+1]?.any (·.isName) || !s.tokens[i+2]?.any (·.text == "<-") then return false
+    i := i + 3
+    if s.tokens[i]?.any (·.isName) then i := i + 1
+    if !s.tokens[i]?.any (·.text == ",") then break
+    i := i + 1
+  return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
+
+private partial def iterationStatement : Command → Bool
+  | .localVal .. | .store .. | .check .. | .invoke .. | .discardCall .. => true
+  | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
+  | _ => false
+
+mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser Expr := do
   let mut lhs ← if ← accept "(" then do
       let inner ← expression ops 0
@@ -308,7 +415,12 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
       else if (← peek).text == "(" then
-        pure (Expr.call t (← commaList "(" ")" (expression ops 0)))
+        let args ← arguments ops (block ops)
+        let ordinary := args.filterMap fun
+          | .expression e => some e
+          | .callback .. => none
+        if ordinary.length == args.length then pure (Expr.call t ordinary)
+        else pure (Expr.callbackCall t args)
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
       else
@@ -345,84 +457,13 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
     if t.text == "!=" then lhs := .negate t lhs
   return lhs
 
-private def scalar : Parser Token := do
-  let t ← name
-  expect ":"
-  unless ← accept "UInt64" do
-    throw ((← peek).error "seed supports only UInt64 here")
-  return t
-
-private inductive Scope where
-  | ordinary | group | loop | observer
-
-private def checkDeclaration (scope : Scope) (t : Token) : Parser Unit := do
-  match scope with
-  | .ordinary | .group => pure ()
-  | .loop => throw (t.error "declaration in an ordinary loop body")
-  | .observer => throw (t.error "seed does not yet support declarations in a here body")
-
-private def binding (scope : Scope) : Parser (Token × Token) := do
-  let t ← peek
-  if t.text == "{" then throw (t.error "seed does not yet support explicit full scopes")
-  expect "val"
-  checkDeclaration scope t
-  let localName ← name
-  expect "<-"
-  if (← peek).isName then return (localName, ← name)
-  return (localName, localName)
-
-private def printSymbol : Parser Token := do
-  expect "@"
-  let t ← pop
-  unless t.text == "print" do throw (t.error "expected @print")
-  return t
-
-private def parameter : Parser (Token × ParamType) := do
-  if ← accept "here" then
-    let n ← name
-    let inputs ← commaList "(" ")" (expect "ref" *> pointerPattern)
-    expect "->"
-    expect "void"
-    return (n, .observer inputs)
-  let byRef ← accept "ref"
-  let n ← name
-  expect ":"
-  if !byRef then
-    if ← accept "UInt64" then return (n, .number)
-    if ← accept "UInt8" then return (n, .byte)
-    if ← accept "Rune" then return (n, .rune)
-    if ← accept "func" then
-      expect "("
-      let input ← name
-      expect ")"
-      expect "->"
-      expect "bool"
-      return (n, .predicate input)
-  else if ← accept "UInt64" then
-    expect "in"
-    return (n, .wordSlot (← name))
-  let readonly ← accept "const"
-  if ← accept "array" then
-    unless readonly do throw (n.error "seed needs readonly input bytes")
-    expect "["
-    expect "UInt8"
-    expect ","
-    expect "UInt64"
-    expect "]"
-    expect "in"
-    return (n, .bytes (← name))
-  let ty ← name
-  if !byRef && !readonly && (← peek).text != "in" then return (n, .named ty)
-  expect "in"
-  return (n, .borrow ty (← name) (!readonly))
-
-private def recordFields (ops : Vocabulary) : Parser (List (Token × Initializer)) :=
+private partial def recordFields (ops : Vocabulary) : Parser (List (Token × Initializer)) :=
   initializerFields do
     if ← accept "=" then return Initializer.bind (← expression ops)
     expect "<-"
     return Initializer.transfer (← expression ops)
 
-private def construct (ops : Vocabulary) : Parser Command := do
+private partial def construct (ops : Vocabulary) : Parser Command := do
   expect "ref"
   let n ← name
   expect "="
@@ -431,11 +472,12 @@ private def construct (ops : Vocabulary) : Parser Command := do
     let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
     return .receiveRef n base callee (← commaList "(" ")" (expression ops))
   let ty ← name
-  if ty.text == "bool" then
+  if ty.text == "bool" || ty.text == "UInt64" then
     expect "{"
     let value ← expression ops
     expect "}"
-    return .makeBool n ty value
+    if ty.text == "bool" then return .makeBool n ty value
+    return .makeWord n ty value
   if (← peek).text == "(" then
     let args ← commaList "(" ")" (expression ops)
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
@@ -447,18 +489,8 @@ private def construct (ops : Vocabulary) : Parser Command := do
   let fields ← recordFields ops
   return .makeRecord n ty owner fields
 
-private def callbackAhead : Parser Bool := do
-  let s ← get
-  if (← peek).text != "(" then return false
-  let mut i := s.next + 1
-  while s.tokens[i]?.any (·.isName) do
-    i := i + 1
-    if !s.tokens[i]?.any (·.text == ",") then break
-    i := i + 1
-  return s.tokens[i]?.any (·.text == ")") && s.tokens[i+1]?.any (·.text == "=>")
-
-private def arguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
-    Parser (List (Actual (List Command))) := do
+private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
+    Parser (List Actual) := do
   let callback := do
     let inputs ← commaList "(" ")" name
     expect "=>"
@@ -469,14 +501,14 @@ private def arguments (ops : Vocabulary) (block : Scope → Parser (List Command
   if ← callbackAhead then return args ++ [← callback]
   return args
 
-private def returned (ops : Vocabulary) (site : Token) : Parser Command := do
+private partial def returned (ops : Vocabulary) (site : Token) : Parser Command := do
   if [";", "}"].contains (← peek).text then return .finish site
   if ← accept "null" then
     expect "in"
     return .returnNull site (← name)
   return .deliver site (← expression ops)
 
-private def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
+private partial def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
   if ← accept "effect" then
@@ -519,7 +551,14 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     let binding ← pointerPattern
     expect "="
     return .pointer binding (← expression ops)
-  if (← accept "const") || t.text == "ref" then
+  let constant ← accept "const"
+  if constant && (← peek).text == "val" then
+    checkDeclaration scope t
+    discard pop
+    let n ← name
+    expect "<-"
+    return .constant n (← expression ops)
+  if constant || t.text == "ref" then
     checkDeclaration scope t
     return ← construct ops
   if ← accept "val" then
@@ -623,35 +662,23 @@ private def statement (ops : Vocabulary) (block : Scope → Parser (List Command
     expect ":"
     expect "void"
     return .store dest rhs
-  if grouped then expect ")"
-  if let .call n args := dest then return .invoke none n (args.map .expression)
-  if let .method receiver method args := dest then return .invoke (some receiver) method (args.map .expression)
   if let .atom _ := dest then
     if (← peek).text == "<-:+" then
       let op ← pop
       let some add := ops.lookup "+" | throw (op.error "addition is unavailable")
-      return .store dest (.binary op add.family dest (← expression ops))
+      let rhs ← expression ops
+      if grouped then
+        expect ")"
+        expect ":"
+        expect "void"
+      return .store dest (.binary op add.family dest rhs)
+  if grouped then expect ")"
+  if let .call n args := dest then return .invoke none n (args.map .expression)
+  if let .method receiver method args := dest then return .invoke (some receiver) method (args.map .expression)
   expect "<-"
   return .store dest (← expression ops)
 
 -- A group can start with a labelled receipt, as in { { val n <- } := f() }.
-private def receiptAhead : Parser Bool := do
-  let s ← get
-  if (← peek).text != "{" then return false
-  let mut i := s.next + 1
-  while s.tokens[i]?.any (·.text == "val") do
-    if !s.tokens[i+1]?.any (·.isName) || !s.tokens[i+2]?.any (·.text == "<-") then return false
-    i := i + 3
-    if s.tokens[i]?.any (·.isName) then i := i + 1
-    if !s.tokens[i]?.any (·.text == ",") then break
-    i := i + 1
-  return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
-
-private partial def iterationStatement : Command → Bool
-  | .localVal .. | .store .. | .check .. | .invoke .. => true
-  | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
-  | _ => false
-
 private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
   expect "{"
   let full ← if ← receiptAhead then pure false else accept "{"
@@ -664,7 +691,8 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
-      unless (if loopScope then iterationStatement cmd else simple || borrowed) do
+      unless (if loopScope then iterationStatement cmd else
+          simple || borrowed || ((scope matches .observer) && iterationStatement cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")
@@ -672,6 +700,8 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     expect "}"
     return [.scope body.reverse]
   return body.reverse
+
+end
 
 private partial def delivers : Command → Bool
   | .deliver .. | .returnRegion .. | .returnNull .. => true

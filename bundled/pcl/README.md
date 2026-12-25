@@ -27,8 +27,10 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
 | `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../examples/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
 | `pcl/Choice.cod` | [Choice.cod](Choice.cod) | `RuleReturn`, `ordered_result` and `resume_result` translate. Actual outward delivery still needs its result suppliers. |
-| `pcl` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
-| `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
+| `pcl`, `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
+| `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
+| `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../examples/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
+| `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../examples/display/README.md) on overflow. The [manifest header](../../examples/choice/README.md) checks both. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -54,8 +56,7 @@ diagnostic view. The recovery client reads them through the entry.
 [ByteInput.cod](ByteInput.cod), including both heads of `take_byte_run`.
 Moving those unreleased definitions changes their [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
 The helpers for chunk comparison, byte runs and comment boundaries remain
-private. Direct selection through ByteStream still needs its decimal and
-writer dependencies.
+private. The entry selects the operations through ByteStream.
 
 ## Sources awaiting seed support
 
@@ -72,10 +73,7 @@ their callers.
   `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
-  in `pcl/Parsing.cod`. Exercise the bounded decimal readers, byte counts
-  and continuations from [ByteStream.cod](ByteStream.cod), including
-  formatting an oversized byte count with the scoped writer.
-  Its [number formatter](../../examples/display/README.md) runs independently.
+  in `pcl/Parsing.cod`.
 - **Composition and recovery.** Exercise `cut()` in the actual `Parsing`
   context and the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. The [focused client](../../examples/choice/README.md)
