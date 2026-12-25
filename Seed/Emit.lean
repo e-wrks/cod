@@ -375,7 +375,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         if body.any (· matches .install .. | .installRecord .. | .installExit ..) then
           -- A nested scope works on its own binding values. Even a jump
           -- to the enclosing drain sees the enclosing scope's bindings.
-          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n" ++
+          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n        (void)active;\n" ++
           indent (indent code) ++ "    }\n}\n"
         else "{\n" ++ indent code ++ "}\n"
       | .readComponent i sym index => s!"Ref v{i} = active.s{sym.index}[{index}];\n(void)v{i};\n"
