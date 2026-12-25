@@ -266,7 +266,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\ntype_word\nnamed_type\nparameter_mark\naction_exits\naction_contract\nargument_demand\nparameter\nelement_modes\nelement_mode\nbinder\nbinder_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nnamed_type\nparameter_mark\ncontract_set\naction_contract\nargument_demand\nparameter\nelement_modes\nelement_mode\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\nreject_span\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
@@ -275,7 +275,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nknowhow_head\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 120, 0, 1, text)
+    compiler_routines(doc, 122, 0, 1, text)
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -501,12 +501,17 @@ export proc fields_source() -> void {
     compiler_routines(tree.root, 9, 8, 9, expected)
 }
 
-export proc pure_source() -> void {
+export proc monad_source() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     try { observe("fields", "monad/__modu__.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
-    check_declarations(tree.root,
-        "private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Ordinary throwing X in G action next:[K... -> B] with Ordinary throwing Y in G\ndata pure (val|ref) A\nprivate data pure val A value:A\nprivate data pure ref A const ref target:A\n")
+    const ref types = make StringBuilder()
+    types.append("private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Ordinary throwing X in G action next:[K... -> B] with Ordinary throwing Y in G\ndata pure (val|ref) A\nprivate data pure val A value:A\nprivate data pure ref A const ref target:A\n")
+    types.append("data join type A type X1 type X2 type F1 type F2 owner O action select:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O\n")
+    types.append("data both type X1 type X2 type F1 type F2 owner O action first:[-> bool] throwing X1 from F1 in O action second:[-> bool] throwing X2 from F2 in O\n")
+    types.append("data either type X1 type X2 type F1 type F2 owner O action first:[-> bool] throwing X1 from F1 in O action second:[-> bool] throwing X2 from F2 in O\n")
+    const ref products = make String(types)
+    check_declarations(tree.root, products)
     const ref out = make StringBuilder()
     out.append("export Monad Ordinary\nexport >>= action x:[->A] with Ordinary throwing X in G ∃[arg P,A->P] action k:[P->B] with Ordinary throwing Y in G -> action[->B] with Ordinary throwing X|Y in G view A view B X Y owner G\n")
     out.append("{\nreturn make Bound(x,k) in G\n}\nexport cap Ordinary;\nBound\nconst (Bound[A,K,B,X,Y]).(()) -> B throwing X|Y\n")
@@ -515,6 +520,15 @@ export proc pure_source() -> void {
     out.append("const (pure[val A]).(()) -> A bits A\n{\nreturn self.value\n}\n")
     out.append("(const pure[ref A] in O).(()) -> ref const A in O A const owner O\n{\nreturn self.target\n}\n")
     out.append("(pure[ref A] in O).(()) -> ref A in O A const owner O\n{\nreturn self.target\n}\n")
+    out.append("join action source:[->action[->A] throwing X2 from F2 in O] throwing X1 from F1 in O -> ref join[A,X1,X2,F1,F2] in O A X1 X2 F1 F2 owner O\n")
+    out.append("{\nreturn make join[A,X1,X2,F1,F2] in O{select=source}\n}\n")
+    out.append("const (join[A,X1,X2,F1,F2]).(()) -> A throwing X1|X2 from F1|F2\n{\naction selected self.select()\nreturn selected()\n}\n")
+    out.append("both action p:[->bool] throwing X1 from F1 in O action q:[->bool] throwing X2 from F2 in O -> ref both[X1,X2,F1,F2] in O X1 X2 F1 F2 owner O\n")
+    out.append("{\nreturn make both[X1,X2,F1,F2] in O{first=p;second=q}\n}\n")
+    out.append("const (both[X1,X2,F1,F2]).(()) -> bool throwing X1|X2 from F1|F2\n{\nreturn (self.first()&&self.second())\n}\n")
+    out.append("either action p:[->bool] throwing X1 from F1 in O action q:[->bool] throwing X2 from F2 in O -> ref either[X1,X2,F1,F2] in O X1 X2 F1 F2 owner O\n")
+    out.append("{\nreturn make either[X1,X2,F1,F2] in O{first=p;second=q}\n}\n")
+    out.append("const (either[X1,X2,F1,F2]).(()) -> bool throwing X1|X2 from F1|F2\n{\nreturn (self.first()||self.second())\n}\n")
     const ref expected = make String(out)
-    compiler_routines(tree.root, 7, 2, 7, expected)
+    compiler_routines(tree.root, 13, 2, 13, expected)
 }

@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ActionExits }
+using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModePair, TypeDefault, Argument, Expression, ExpressionKind }
@@ -89,14 +89,27 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         assert entry.mode == (StoredAction:FieldMode) && entry.name.past <= contract.signature.first
                         out.append(":")
                         append(out, source, contract.signature.first, contract.signature.past)
-                        out.append(" with ")
-                        append(out, source, contract.capability.first, contract.capability.past)
+                        case contract.capability of {
+                            null -> {};
+                            ref cap:const ByteSpan in N -> {
+                                out.append(" with ")
+                                append(out, source, cap.first, cap.past)
+                            }
+                        }
                         case contract.exits of {
                             null -> {};
-                            ref exits:const ActionExits in N -> {
+                            ref exits:const ContractSet in N -> {
                                 out.append(" ")
                                 append(out, source, exits.keyword.first, exits.first.past)
                                 case exits.second of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                        case contract.incoming of {
+                            null -> {};
+                            ref needs:const ContractSet in N -> {
+                                out.append(" ")
+                                append(out, source, needs.keyword.first, needs.first.past)
+                                case needs.second of { null -> {}; _ -> { assert false } }
                             }
                         }
                         out.append(" in ")

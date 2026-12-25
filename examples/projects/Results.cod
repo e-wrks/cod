@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionContract, ActionExits, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
+    ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_guard, show_types }
@@ -132,8 +132,9 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     }
 }
 
-func throwing(out:StringBuilder in D, text:const String in S, exits:const ActionExits in N, first:UInt64, past:UInt64)
-    -> void ∀[owner D, const owner S, const owner N] {
+func contract_set(out:StringBuilder in D, text:const String in S, exits:const ContractSet in N, first:UInt64, past:UInt64)
+    -> UInt64 ∀[owner D, const owner S, const owner N] {
+    assert exits.keyword.past < exits.first.first
     assert first <= exits.keyword.first && exits.first.past <= past
     out.append(" ")
     out.append(utf8_slice(text, exits.keyword.first, exits.keyword.past))
@@ -148,17 +149,19 @@ func throwing(out:StringBuilder in D, text:const String in S, exits:const Action
                 ref right:const ByteSpan in N -> {
                     assert exits.first.past <= bar.first && bar.past <= right.first && right.past <= past
                     out.append(utf8_slice(text, right.first, right.past))
+                    return right.past
                 }
             }
         }
     }
+    return exits.first.past
 }
 
 func action_type(out:StringBuilder in D, text:const String in S, contract:const ActionContract in N)
     -> void ∀[owner D, const owner S, const owner N] {
     assert contract.signature.first < contract.arrow.first
     assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
-    assert contract.signature.past < contract.capability.first && contract.capability.past < contract.owner_name.first
+    assert contract.signature.past < contract.owner_name.first
     out.append("[")
     case contract.input of {
         null -> {};
@@ -176,14 +179,37 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     }
     out.append(utf8_slice(text, contract.arrow.first, contract.arrow.past))
     out.append(utf8_slice(text, contract.output.first, contract.output.past))
-    out.append("] with ")
-    out.append(utf8_slice(text, contract.capability.first, contract.capability.past))
-    case contract.exits of {
+    case contract.nested of {
         null -> {};
-        ref exits:const ActionExits in N -> {
-            throwing(out, text, exits, contract.capability.past, contract.owner_name.first)
+        ref inner:const ActionContract in N -> {
+            assert contract.output.past <= inner.signature.first && inner.owner_name.past < contract.signature.past
+            action_type(out, text, inner)
         }
     }
+    out.append("]")
+    val past <- contract.signature.past
+    case contract.capability of {
+        null -> {};
+        ref name:const ByteSpan in N -> {
+            assert past < name.first && name.past < contract.owner_name.first
+            out.append(" with ")
+            out.append(utf8_slice(text, name.first, name.past))
+            past <- name.past
+        }
+    }
+    case contract.exits of {
+        null -> {};
+        ref exits:const ContractSet in N -> {
+            past <- contract_set(out, text, exits, past, contract.owner_name.first)
+        }
+    }
+    case contract.incoming of {
+        null -> {};
+        ref needs:const ContractSet in N -> {
+            past <- contract_set(out, text, needs, past, contract.owner_name.first)
+        }
+    }
+    assert past < contract.owner_name.first
     out.append(" in ")
     out.append(utf8_slice(text, contract.owner_name.first, contract.owner_name.past))
 }
@@ -340,10 +366,16 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(utf8_slice(text, clause.name.first, clause.name.past))
         }
     }
+    val past <- routine.result.past
     case routine.exits of {
         null -> {};
-        ref exits:const ActionExits in N -> { throwing(out, text, exits, routine.result.past, routine.past) }
+        ref exits:const ContractSet in N -> { past <- contract_set(out, text, exits, past, routine.past) }
     }
+    case routine.incoming of {
+        null -> {};
+        ref needs:const ContractSet in N -> { past <- contract_set(out, text, needs, past, routine.past) }
+    }
+    assert past <= routine.past
     case routine.binders of {
         null -> {};
         ref start:const Binder in N -> { binders(out, text, start) }

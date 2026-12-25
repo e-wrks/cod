@@ -880,7 +880,7 @@ form separately from a braced declaration.
 
 [Preparation](prepare.sh) copies the 3,712-byte Fields source unchanged
 and supplies a limited project entry for `monad`. It takes the re-export
-through the last `pure` method from the [library entry](../../bundled/monad/__modu__.cod).
+through the `either` call operator from the [library entry](../../bundled/monad/__modu__.cod).
 The five fixity declarations above that range belong to families later
 in the file. Those families are outside this read. The preparation
 changes the relative request to the logical `monad/Operations.cod` so
@@ -911,6 +911,22 @@ on one element parameter. A flat product synonym cannot consume this
 family or discard a written argument mode. Actual member selection and
 mode inference remain open. See CoD v0.8.5 [Type family specializations
 and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind).
+
+## Retain the action selected by join
+
+In `join` the outer action returns a second action. Each bracket pair
+has its own result, checked ceiling, incoming requirements and owner.
+The [observer](Results.cod) follows both contracts and checks the
+written terms and bars in `throwing X1 | X2 from F1 | F2` on the call
+operator. An omitted clause stays absent. The [same read](Read.cod)
+keeps the three factory declarations and distinguishes the short-circuit
+expressions in `both` and `either`.
+
+This records syntax. Associating a procedure with the local product
+keeps its name available during formation. Determining constructor and
+factory roles, checking calls and inferring requirements remain open.
+See CoD v0.8.5 [Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#operation-families)
+and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
 
 ## Locate a typed catch
 

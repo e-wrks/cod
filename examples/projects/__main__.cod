@@ -1,4 +1,4 @@
-using "./Read.cod" { pure_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -379,7 +379,7 @@ expression_sources()
 frame_source()
 rule_source()
 fields_source()
-pure_source()
+monad_source()
 installed_client(".", "examples/projects/types/RuleNames.cod", 1, 0, 1, "compose -> T\n{\nreturn ((on<|>off)⊞amount)\n}\n")
 operation_contracts(
     "export Monad cap M\nexport >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
