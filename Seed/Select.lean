@@ -1293,8 +1293,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       env ← bindVal env n (← value view env e)
-    | .constant n e =>
+    | .constant n e | .bindView n e =>
       let v ← value view env e
+      if cmd matches .bindView .. then
+        unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
       let id ← fresh fun i => .localVal i v
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
     | .makeWord n ty init =>
@@ -1329,10 +1331,6 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
-    | .bindView n e =>
-      let v ← value view env e
-      unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
-      env ← bind env n (.bits v)
     | .bindAction n source =>
       env ← bind env n (.action (← compose view env source))
     | .receiveView n callee args =>
