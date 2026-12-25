@@ -283,7 +283,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         leave pending s!"(Departure)\{.target = self->supplier, .value = {scalar v}}" ++ "\n"
       | .deliver v => s!"*out = {scalar v};\n" ++ success
       | .payload i v tag field k =>
-        s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
+        s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n(void)v{i};\n"
       | .apply i f v =>
         s!"bool v{i} = false;\n" ++ checked pending s!"{predicate f}({scalar v}, &v{i})"
       | .negate i v => s!"bool v{i} = !{scalar v};\n"
