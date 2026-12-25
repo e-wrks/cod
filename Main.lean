@@ -11,12 +11,6 @@ private structure Source where
 
 private def Source.file (s : Source) := s.root / s.logical
 
--- The fixity available through a head is carried for its implementation.
--- Only an explicit operation selection enters the expression vocabulary.
-private structure Fixities where
-  bare : Vocabulary := []
-  heads : List (String × String × Infix) := []
-
 private structure Plan where
   catalog : Option Vocabulary := none
   fixities : Array Fixities := #[]
@@ -24,14 +18,14 @@ private structure Plan where
   libraries : Array Form.Library := #[]
   shadows : Array (Source × String) := #[]
 
-private abbrev Load := ExceptT String (StateT Plan BaseIO)
+private abbrev Load := Read.Load Plan
 
 -- A later read error must preserve warnings from earlier selections.
 private def input (work : IO α) : Load α := do
   ofExcept ((← work.toBaseIO).mapError toString)
 
-private def readSource (read : String → ByteArray → Except String α) (src : Source) : Load α := do
-  ofExcept (read src.logical (← input (IO.FS.readBinFile src.file)))
+private def bytes (src : Source) : Load ByteArray :=
+  input (IO.FS.readBinFile src.file)
 
 private def sourceName (file : String) : Bool :=
   file.endsWith ".cod" && (file.splitOn "/").all fun part =>
@@ -68,13 +62,13 @@ private def operators (root : System.FilePath) : Load Vocabulary := do
   let logical := "cod/operators/__modu__.cod"
   if ← input (present (root / logical)) then
     throw "seed cannot use a project replacement for cod/operators"
-  let ops ← readSource Read.catalog ⟨root / "bundled", logical⟩
+  let ops ← ofExcept (Read.catalog logical (← bytes ⟨root / "bundled", logical⟩))
   modify fun s => { s with catalog := some ops }
   return ops
 
-private def publication (pending : Read.Pending Declaration) (selected : Fixities)
+private def publication (declared : Vocabulary) (selected : Fixities)
     (items : List Declaration) : Except String Fixities := do
-  for (key, op) in pending.declared do
+  for (key, op) in declared do
     unless items.any (fun d => match d.item with
       | .template name (.function _) _ => name.text == key
       | .requirement _ _ method => method.name.text == key
@@ -84,14 +78,14 @@ private def publication (pending : Read.Pending Declaration) (selected : Fixitie
     if !d.published then continue
     match d.item with
     | .requirement name _ method =>
-      let some op := pending.declared.lookup method.name.text | throw (method.name.error "missing defining fixity")
+      let some op := declared.lookup method.name.text | throw (method.name.error "missing defining fixity")
       surface := ⟨(method.name.text,op) :: surface.bare, (name.text,method.name.text,op) :: surface.heads⟩
     | .implementation name _ method .. =>
       let some (key, op) := selected.heads.lookup name.text | throw (name.error "missing head fixity")
       if key != method.name.text then throw (method.name.error "different operation")
       surface := ⟨(key,op) :: surface.bare, (name.text,key,op) :: surface.heads⟩
     | .template name (.function _) _ =>
-      if let some op := pending.declared.lookup name.text then
+      if let some op := declared.lookup name.text then
         surface := {surface with bare := (name.text, op) :: surface.bare}
     | .publication name =>
       if let some op := selected.bare.lookup name.text then
@@ -125,16 +119,10 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
     let step ← match (← get).completed.lookup src with
       | some i => pure i
       | none => do
-        let pending ← readSource Read.library src
-        let (vocab, inputs) ← dependencies root src (src :: active) pending.selections
-        let items ← ofExcept (pending.finish vocab.bare)
-        let mut names := []
-        for selection in pending.selections do
-          if selection.published then
-            for item in selection.names do
-              names := Declaration.mk true (.publication item.name) :: names
-        let lib := Form.Library.mk inputs (names.reverse ++ items)
-        let published ← ofExcept (publication pending vocab lib.declarations)
+        let (declared, vocab, inputs, items) ← Read.library src.logical (← bytes src)
+          (dependencies root src (src :: active))
+        let published ← ofExcept (publication declared vocab items)
+        let lib := Form.Library.mk inputs items
         let i := (← get).libraries.size
         modify fun p => { p with
           libraries := p.libraries.push lib, fixities := p.fixities.push published,
@@ -151,10 +139,7 @@ private def translate (root : System.FilePath) (entry : String) : Load Program :
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
   let src : Source := ⟨root, entry⟩
-  let pending ← readSource Read.entry src
-  let (ops, uses) ← dependencies root src [] pending.selections
-  if let (_, op) :: _ := pending.declared then throw (op.token.error "entry cannot declare fixities")
-  let commands ← ofExcept (pending.finish ops.bare)
+  let (uses, commands) ← Read.entry entry (← bytes src) (dependencies root src [])
   ofExcept (Form.translate (← get).libraries uses commands)
 
 private def prepare (args : List String) : IO (Array String × Except String Program) := do
