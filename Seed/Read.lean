@@ -391,6 +391,20 @@ private partial def iterationStatement : Command → Bool
   | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
   | _ => false
 
+private def placementClause : Parser (Option (Token × Token)) := do
+  let cursor ← get
+  -- A following statement may call where(x) or assign to where[i].
+  unless (← peek).text == "where" && cursor.tokens[cursor.next+1]?.any (·.text == "[") &&
+      cursor.tokens[cursor.next+2]?.any (·.isName) && cursor.tokens[cursor.next+3]?.any (·.text == "->") do
+    return none
+  discard pop
+  expect "["
+  let actual ← name
+  expect "->"
+  let binder ← name
+  expect "]"
+  return some (actual, binder)
+
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
@@ -517,15 +531,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
     let first ← name
     let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
     let args ← commaList "(" ")" (expression ops)
-    let placement ← if ← accept "where" then do
-      expect "["
-      let actual ← name
-      expect "->"
-      let binder ← name
-      expect "]"
-      pure (some (actual, binder))
-    else pure none
-    return .receiveRef n base callee args placement
+    return .receiveRef n base callee args (← placementClause)
   let ty ← name
   if ty.text == "bool" || ty.text == "UInt64" then
     expect "{"
