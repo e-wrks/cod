@@ -300,7 +300,7 @@ proc function_type(bound:bool, source:const SourceBytes in I, run:ParseSession i
     }
     # On a routine result the next clause belongs to the routine.
     if (bound && spells(source, token, "throwing")) {
-        const ref written = contract_set(source, run, issue, token) where [N -> N]
+        const ref written = contract_set(FunctionTerms:ClauseSite, source, run, issue, token) where [N -> N]
         fn.exits = written
     }
     return fn
@@ -385,8 +385,44 @@ func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "ref") || spells(source, token, "handle") || spells(source, token, "action")
 }
 
-proc contract_set(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+enum ClauseSite:UInt8 { FunctionTerms, ActionTerms, RoutineTerms, NativeTerms }
+
+# "in in O" still has a term named in before the owner clause.
+func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return !identifier(source, next)
+}
+
+func missing_term(site:ClauseSite, ceiling:bool, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (RoutineTerms:ClauseSite) || site == (NativeTerms:ClauseSite)) {
+        if (site == (RoutineTerms:ClauseSite) && spells(source, token, "{")) return true
+        if (site == (NativeTerms:ClauseSite) && spells(source, token, ";")) return true
+        if (spells(source, token, "∀")) return true
+        if (spells(source, token, "forall") && !term_name(source, token)) return true
+    } else {
+        if (owner_tail(source, token)) return true
+    }
+    if (!ceiling || site == (FunctionTerms:ClauseSite) || !spells(source, token, "from")) return false
+    # Prefer a real term in "X | from {", "X | from in O" and
+    # "X | from from F". Otherwise leave "from F" for the next clause.
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    val action <- site == (ActionTerms:ClauseSite)
+    if (!term_name(source, next) || (action && owner_tail(source, next))) return false
+    if (!spells(source, next, "from")) return true
+    scan(source, next.past, source.size, next)
+    return !term_name(source, next) || (action && owner_tail(source, next))
+}
+
+proc contract_set(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ContractSet in N ∀[const owner I, owner P, const owner L, owner N] {
+    val ceiling <- spells(source, token, "throwing")
     val keyword <- name(source, run, issue, token)
     val first <- name(source, run, issue, token)
     const ref exits = make ContractSet in N {
@@ -397,8 +433,16 @@ proc contract_set(source:const SourceBytes in I, run:ParseSession in P, issue:Di
     if (spells(source, token, "|")) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         advance(source, run, token)
-        val second <- name(source, run, issue, token)
-        const ref right = make ByteSpan in N { first <- second.first; past <- second.past }
+        val first_byte <- token.first
+        val past <- first_byte
+        if (missing_term(site, ceiling, source, token)) {
+            issue.expected_failure(source, first_byte, token.past - first_byte, Label:Expectation, "identifier")
+            run.register_diagnostic(issue)
+        } else {
+            val second <- name(source, run, issue, token)
+            past <- second.past
+        }
+        const ref right = make ByteSpan in N { first <- first_byte; past <- past }
         exits.bar = mark
         exits.second = right
     }
@@ -478,11 +522,11 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
     if (spells(source, token, "throwing")) {
-        const ref written = contract_set(source, run, issue, token) where [N -> N]
+        const ref written = contract_set(ActionTerms:ClauseSite, source, run, issue, token) where [N -> N]
         exits = written
     }
     if (spells(source, token, "from")) {
-        const ref required = contract_set(source, run, issue, token) where [N -> N]
+        const ref required = contract_set(ActionTerms:ClauseSite, source, run, issue, token) where [N -> N]
         incoming = required
     }
     expect("in", source, run, issue, token)
@@ -3147,6 +3191,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     } else {
         expect("->", source, run, issue, token)
         result <- result_type(draft, source, run, issue, token)
+        val site <- if (native) { NativeTerms:ClauseSite } else { RoutineTerms:ClauseSite }
         if (spells(source, token, "throws")) {
             val left <- token.first
             val right <- token.past
@@ -3159,12 +3204,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             failure = clause
         } else {
             if (spells(source, token, "throwing")) {
-                const ref written = contract_set(source, run, issue, token) where [N -> N]
+                const ref written = contract_set(site, source, run, issue, token) where [N -> N]
                 exits = written
             }
         }
         if (spells(source, token, "from")) {
-            const ref required = contract_set(source, run, issue, token) where [N -> N]
+            const ref required = contract_set(site, source, run, issue, token) where [N -> N]
             incoming = required
         }
         binder_clause(RoutineClause:BinderSite, draft, source, run, issue, token)
