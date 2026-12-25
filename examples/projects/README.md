@@ -653,6 +653,31 @@ signatures and the grouped body of `fail_at` in each tree, newest first.
 This is a syntax and formation check. The native reader is still built
 with the Lean seed.
 
+## Read the run and retained revision constructors
+
+The project entry also selects the installed
+[DiagnosticBundle](../../bundled/pcl/DiagnosticBundles.cod) and
+[ParseRun](../../bundled/pcl/Run.cod) declarations.
+[Revision.cod](../../compiler/Revision.cod) reaches the parser through
+the same graph and adds its own selection and SourcePosition's to the
+six compiler advisories. The [observer](Read.cod) reads the unchanged
+Run and DiagnosticBundles children as entries in the streams project
+to retain those trees separately.
+
+The `region ParseRun` declaration has two roots and a separate
+publication mark. The SyntaxTree declaration itself publishes the
+single-root schema. The observer checks the root fields, owned result
+heads, `width -> ptr_bits` and the complete initializers including their
+nested writes. The two reads have independent lifetimes.
+
+The reader keeps the `own region :` span separate from the schema name.
+On a braced region construction, written option parentheses have their
+own extent and ordered entries. Each carries the expression, arrow and
+label. An omitted list has no such node. The root writes follow in their
+own list. Label and width checks and actual acquisition belong to later stages. See CoD v0.8.5
+[Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options)
+and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#root-access-and-owner-roles).
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of

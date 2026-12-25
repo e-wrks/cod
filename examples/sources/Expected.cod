@@ -5,12 +5,13 @@ using "string/Builder.cod" StringBuilder
 
 export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum ExpressionKind:UInt8 Name SymbolRead PlacedNull Integer Text Conditional CaseValue Callback Group Call MissingInitializer Ungrouped Binary Positive Negative Bang Not Brackets Field Annotation NamedReturn MissingSource MissingGuard Construction BareMake Positional Discard\n")
-    expected.append("data Expression kind:ExpressionKind first:UInt64 past:UInt64 ptr label:const ByteSpan ptr placement:const ByteSpan ptr child:const Expression ptr arguments:const Argument ptr clause:const CallClause ptr operation:const Operation ptr alternatives:const Alternatives ptr arms:const CaseArm ptr qualification:const Qualification ptr literal:const CallbackLiteral\n")
+    expected.append("data Expression kind:ExpressionKind first:UInt64 past:UInt64 ptr label:const ByteSpan ptr placement:const ByteSpan ptr child:const Expression ptr arguments:const Argument ptr clause:const CallClause ptr operation:const Operation ptr alternatives:const Alternatives ptr arms:const CaseArm ptr qualification:const Qualification ptr literal:const CallbackLiteral ptr options:const RegionOptions\n")
     expected.append("data CallbackHead parameters:ByteSpan ptr name:const ByteSpan arrow:ByteSpan\n")
     expected.append("data CallbackLiteral ptr head:const CallbackHead const ref body:const Block\n")
     expected.append("data CallClause first:UInt64 past:UInt64 actual:ByteSpan arrow:ByteSpan label:ByteSpan\n")
     expected.append("data Alternatives then_span:ByteSpan else_span:ByteSpan const ref yes:const Expression const ref no:const Expression\n")
     expected.append("data Operation first:UInt64 past:UInt64 const ref left:const Expression const ref right:const Expression\n")
+    expected.append("data RegionOptions first:UInt64 past:UInt64 ptr entries:const Argument\n")
     expected.append("data Argument const ref value:const Expression ptr label:const ByteSpan ptr marker:const ByteSpan ptr next:Argument\n")
     expected.append("data Receiver first:UInt64 past:UInt64 name:ByteSpan marker:ByteSpan ptr label:const ByteSpan ptr next:Receiver\n")
     expected.append("data Receipt first:UInt64 past:UInt64 marker:ByteSpan ptr items:Receiver ptr last:Receiver\n")
@@ -33,7 +34,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum SelectionKind:UInt8 Ordinary OperatorName Variable SymbolFrom\n")
     expected.append("data Selection kind:SelectionKind original:ByteSpan local:ByteSpan ptr members:SelectedMember ptr next:Selection\n")
     expected.append("data Request path:ByteSpan extend:bool published:bool ptr first:Selection ptr last:Selection ptr next:Request ptr shadow:const SourceBytes\n")
-    expected.append("enum TypeForm:UInt8 Abstract Brand Synonym Conformance Product LexicalRecord Sum Enumeration NamedArray\n")
+    expected.append("enum TypeForm:UInt8 Abstract Brand Synonym Conformance Product LexicalRecord RegionSchema Sum Enumeration NamedArray\n")
     expected.append("enum FieldMode:UInt8 Plain Value Required Nullable\n")
     expected.append("data Member first:UInt64 mode:FieldMode fixed:bool readonly:bool name:ByteSpan ptr field_type:const ByteSpan ptr owner_name:const ByteSpan ptr next:Member\n")
     expected.append("data Variant name:ByteSpan past:UInt64 ptr fields:Member ptr next:Variant\n")
