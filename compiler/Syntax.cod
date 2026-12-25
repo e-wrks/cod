@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, BareMake, Positional, Discard }
+export enum ExpressionKind:UInt8 { Name, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, Construction, BareMake, Positional, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -48,9 +48,11 @@ export enum BlockForm:UInt8 { SingleReturn, Group, FullScope }
 export data Block { form:BlockForm, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
 export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
+export data CaseGuard { bar:ByteSpan, const ref test:const Expression }
+
 export data CaseArm {
     head:ByteSpan, ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
-    ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
+    ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
 export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, Deferred, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }

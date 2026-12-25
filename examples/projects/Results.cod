@@ -9,7 +9,7 @@ using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     Unit, ExportName, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
-using "examples/syntax/Infix.cod" show
+using "examples/syntax/Infix.cod" { show, show_guard }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -93,7 +93,6 @@ func receivers(out:StringBuilder in D, text:const String in S, list:const Receip
             }
         }
     }
-    out.append(utf8_slice(text, list.marker.first, list.marker.past))
 }
 
 func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in N)
@@ -288,12 +287,14 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                     }
                 }
                 case arm.receipt of {
-                    null -> { out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past)) };
+                    null -> {};
                     ref received:const Receipt in N -> {
                         assert received.marker.first == arm.arrow.first && received.marker.past == arm.arrow.past
                         receivers(out, text, received)
                     }
                 }
+                show_guard(out, text, arm)
+                out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                 out.append("\n")
                 case arm.body of {
                     null -> { assert false };
@@ -369,6 +370,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         ref list:const Receipt in N -> {
             assert item.kind == (Reception:StatementKind) && expr.kind == (Call:ExpressionKind)
             receivers(out, text, list)
+            out.append(utf8_slice(text, list.marker.first, list.marker.past))
             out.append(" ")
         }
     }

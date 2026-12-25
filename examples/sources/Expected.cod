@@ -4,7 +4,7 @@ default {}
 using "string/Builder.cod" StringBuilder
 
 export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
-    expected.append("enum ExpressionKind:UInt8 Name PlacedNull Integer Text Conditional CaseValue Callback Group Call MissingInitializer Ungrouped Binary Positive Negative Bang Not Brackets Field Annotation NamedReturn MissingSource Construction BareMake Positional Discard\n")
+    expected.append("enum ExpressionKind:UInt8 Name PlacedNull Integer Text Conditional CaseValue Callback Group Call MissingInitializer Ungrouped Binary Positive Negative Bang Not Brackets Field Annotation NamedReturn MissingSource MissingGuard Construction BareMake Positional Discard\n")
     expected.append("data Expression kind:ExpressionKind first:UInt64 past:UInt64 ptr label:const ByteSpan ptr placement:const ByteSpan ptr child:const Expression ptr arguments:const Argument ptr clause:const CallClause ptr operation:const Operation ptr alternatives:const Alternatives ptr arms:const CaseArm ptr literal:const CallbackLiteral\n")
     expected.append("data CallbackLiteral parameters:ByteSpan ptr name:const ByteSpan arrow:ByteSpan const ref body:const Block\n")
     expected.append("data CallClause first:UInt64 past:UInt64 actual:ByteSpan arrow:ByteSpan label:ByteSpan\n")
@@ -16,7 +16,8 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum BlockForm:UInt8 SingleReturn Group FullScope\n")
     expected.append("data Block form:BlockForm first:UInt64 past:UInt64 ptr body:Statement ptr last:Statement\n")
     expected.append("data Transfer const ref destination:const Expression marker:ByteSpan\n")
-    expected.append("data CaseArm head:ByteSpan ptr binding:const ByteSpan ptr target:const TypeUse arrow:ByteSpan ptr receipt:const Receipt ptr body:const Block ptr value:const Expression ptr next:CaseArm\n")
+    expected.append("data CaseGuard bar:ByteSpan const ref test:const Expression\n")
+    expected.append("data CaseArm head:ByteSpan ptr binding:const ByteSpan ptr target:const TypeUse arrow:ByteSpan ptr receipt:const Receipt ptr guard:const CaseGuard ptr body:const Block ptr value:const Expression ptr next:CaseArm\n")
     expected.append("enum StatementKind:UInt8 ValueBinding Return Reception Assertion Loop Iteration Branch Match Deferred ValueTransfer ReferenceAssignment ExpressionStatement FixedReference ReferenceBinding PointerBinding\n")
     expected.append("data Statement kind:StatementKind first:UInt64 past:UInt64 ptr binding:const ByteSpan ptr target:const TypeUse ptr value:const Expression ptr receipt:const Receipt ptr transfer:const Transfer ptr group:const Block ptr alternative:const Block ptr arms:CaseArm ptr next:Statement\n")
     expected.append("data FunctionType input:ByteSpan arrow:ByteSpan output:ByteSpan\n")

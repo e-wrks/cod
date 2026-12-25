@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, TypeUse, Argument, CallClause }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -79,6 +79,27 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     -> void ∀[const owner T] {
     const ref unit = new_unit() where [here -> N]
     read(unit, text, 1, first, past)
+}
+
+export func show_guard(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case arm.guard of {
+        null -> {};
+        ref guard:const CaseGuard in N -> {
+            assert arm.head.past <= guard.bar.first && guard.bar.first + 1 == guard.bar.past
+            case arm.receipt of {
+                null -> {};
+                ref list:const Receipt in N -> { assert list.past <= guard.bar.first }
+            }
+            assert guard.bar.past <= guard.test.first && guard.test.past <= arm.arrow.first
+            out.append(utf8_slice(text, guard.bar.first, guard.bar.past))
+            if (guard.test.kind == (MissingGuard:ExpressionKind)) {
+                assert guard.test.first == arm.arrow.first && guard.test.past == arm.arrow.first
+                out.append("<missing>")
+            } else { show(out, text, guard.test) }
+            out.append(" ")
+        }
+    }
 }
 
 # Print each binary node in parentheses, each explicit group in brackets,
@@ -196,6 +217,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                     }
                                 }
                             }
+                            show_guard(out, text, arm)
                             out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                             case arm.body of { null -> {}; _ -> { assert false } }
                             case arm.value of {

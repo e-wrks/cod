@@ -109,6 +109,16 @@ export proc routines(path:const String in T, expected:const String in E) -> void
     results(tree.root, expected)
 }
 
+export proc missing_guard(expected:const String in E) -> void ∀[const owner E] {
+    own region broken:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "pcl/MissingGuard.cod", false,
+            "pcl/MissingGuard.cod:76:54: error\n          Decoded { val value <-, val end <- past, } | -> {\n  unexpected \"->\"\n  expected label \"case guard\"\n",
+            broken.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(broken.root, 17, 4, 5, expected)
+}
+
 export proc missing_history(expected:const String in E) -> void ∀[const owner E] {
     own region broken:SyntaxTree <- new_tree(32)
     try {
