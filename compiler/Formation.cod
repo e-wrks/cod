@@ -719,9 +719,9 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceByt
     }
 }
 
-# Only local nominal heads are supported here. A member stays on its
-# receiver and creates no free family.
-func local_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
+# A grant belongs to the written binding. A second name for the same
+# nominal type need not have permission to add members.
+func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- receiver.type_name.first
     val past <- receiver.type_name.past
@@ -730,12 +730,12 @@ func local_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
         null -> {};
         ref item:const Binding in N -> {
             case receiver.arguments of {
-                null -> { if (item.kind == (Nominal:Head)) { return } };
+                null -> { if (item.kind == (Nominal:Head) && item.extend) { return } };
                 _ -> {}
             }
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "local nominal receiver")
+    issue.expected_failure(source, first, past - first, Label:Expectation, "nominal receiver declared here or imported")
     run.register_diagnostic(issue)
 }
 
@@ -806,9 +806,7 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
                                 routine.name.first, routine.name.past, routine.published, run, issue)
                         }
                     };
-                    ref receiver:const TypeUse in N -> {
-                        local_receiver(scope, receiver, source, run, issue)
-                    }
+                    _ -> {}
                 }
                 routines = routine.next
             }
@@ -826,6 +824,24 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
         }
     }
     synonyms(aliases, scope, source, run, issue)
+    # Free families participate in selection conflicts. Member declarations
+    # instead need the complete set of grants on their receiver spelling.
+    ptr members:const Routine in N = unit.first
+    more <- true
+    while (more) {
+        case members of {
+            null -> { more <- false };
+            ref routine:const Routine in N -> {
+                case routine.receiver of {
+                    null -> {};
+                    ref receiver:const TypeUse in N -> {
+                        check_receiver(scope, receiver, source, run, issue)
+                    }
+                }
+                members = routine.next
+            }
+        }
+    }
     mark_exports(unit, scope, source, run, issue)
     case unit.first of {
         null -> {};

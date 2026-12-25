@@ -1,0 +1,3 @@
+using "pcl/DiagnosticStorage.cod" Diagnostic as A
+import "pcl/DiagnosticStorage.cod" Diagnostic as B
+export func (A in P).extra() -> void ∀[const owner P] { return }

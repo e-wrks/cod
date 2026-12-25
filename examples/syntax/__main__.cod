@@ -159,3 +159,9 @@ rejected_at("data R = Empty {} | Read { value:Rune,, }", 38, 39)
 mixed("1900", "a ⊗ b(1) where [N -> W]", "(a⊗b)(1) where [N->W]")
 rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40, 45)
 rejected_at("func f()->T { return f() where [N](x) }", 25, 30)
+
+# A case result participates in the enclosing chain at its closing brace.
+mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")
+mixed("1500", "make bool { false, }", "make bool{false}")
+rejected_at("func f()->T { return case x of { _ -> ; } }", 38, 39)
+rejected_at("func f()->T { return make T { one, two } }", 35, 38)

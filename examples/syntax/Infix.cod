@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, Argument, CallClause }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, TypeUse, Argument, CallClause }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -128,11 +128,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 null -> { more <- false };
                 ref item:const Argument in N -> {
                     case item.label of {
-                        null -> { assert positional };
+                        null -> { case item.marker of { null -> {}; _ -> { assert false } } };
                         ref name:const ByteSpan in N -> { out.append(utf8_slice(text, name.first, name.past)) }
                     }
                     case item.marker of {
-                        null -> { assert positional };
+                        null -> { case item.label of { null -> {}; _ -> { assert false } } };
                         ref marker:const ByteSpan in N -> { out.append(utf8_slice(text, marker.first, marker.past)) }
                     }
                     show(out, text, item.value)
@@ -170,6 +170,50 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     case value.child of {
         null -> { assert false };
         ref child:const Expression in N -> {
+            if (kind == (CaseValue:ExpressionKind)) {
+                out.append("case(")
+                show(out, text, child)
+                out.append("){")
+                ptr cursor:const CaseArm in N = value.arms
+                val more <- true
+                val past <- child.past
+                while (more) {
+                    case cursor of {
+                        null -> { more <- false };
+                        ref arm:const CaseArm in N -> {
+                            assert past <= arm.head.first && arm.head.past <= arm.arrow.first
+                            out.append(utf8_slice(text, arm.head.first, arm.head.past))
+                            case arm.binding of {
+                                null -> {};
+                                ref name:const ByteSpan in N -> {
+                                    case arm.target of {
+                                        null -> { assert false };
+                                        ref ty:const TypeUse in N -> {
+                                            assert arm.head.past <= name.first && name.past <= ty.type_name.first && ty.past <= arm.arrow.first
+                                            out.append(" ")
+                                            out.append(utf8_slice(text, name.first, ty.past))
+                                        }
+                                    }
+                                }
+                            }
+                            out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
+                            case arm.body of { null -> {}; _ -> { assert false } }
+                            case arm.value of {
+                                null -> { assert false };
+                                ref result:const Expression in N -> {
+                                    assert arm.arrow.past <= result.first && result.past <= value.past
+                                    show(out, text, result)
+                                    past <- result.past
+                                }
+                            }
+                            cursor = arm.next
+                            case cursor of { null -> {}; _ -> { out.append(";") } }
+                        }
+                    }
+                }
+                out.append("}")
+                return
+            }
             if (kind == (Conditional:ExpressionKind)) {
                 case value.alternatives of {
                     null -> { assert false };
