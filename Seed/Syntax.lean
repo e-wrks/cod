@@ -65,6 +65,9 @@ inductive Actual (α : Type) where
   | callback (inputs : List Token) (body : α)
 
 inductive Command where
+  | onExit (site : Token) (body : List Command)
+  | discardCall (name : Token) (args : List (Actual (List Command)))
+  | returnNull (site owner : Token)
   | scope (body : List Command)
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
@@ -81,7 +84,7 @@ inductive Command where
   | store (dest value : Expr)
   | finish (site : Token)
   | deliver (site : Token) (value : Expr)
-  | presence (subject : Expr) (binding : Pattern) (absent present : List Command)
+  | presence (subject : Expr) (binding : Option Pattern) (absent present : List Command)
   | cases (site : Token) (subject : Expr)
       (arms : List (Token × List (Token × Token) × List Command))
   | check (site : Token) (condition : Expr)
@@ -99,6 +102,7 @@ inductive ParamType where
   | borrow (ty owner : Token) (writable : Bool)
 
 inductive ResultType where
+  | pointer (ty owner : Token) (writable : Bool)
   | scalar (ty : Token)
   | borrow (ty owner : Token) (writable : Bool)
   | region (schema : Token)

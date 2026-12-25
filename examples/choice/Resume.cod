@@ -1,0 +1,114 @@
+"""Commit to a recognized frame and recover at its closing bracket."""
+default {}
+
+using "cod/operators" { (+), (==), (<) }
+using "pcl" {
+    ParseSession, ParseOutcome, Diagnostic, SourceBytes, choice_of_three,
+    repeat_until, repeat_to_end, optional, OptionalMatch, label, sequence,
+    observing, with_recovery, end_of_input,
+}
+using "pcl/WorkingDiagnostics.cod" Expectation
+using "./Frame.cod" { frame, route }
+
+# The middle arm recognizes the frame keyword and commits the open choices.
+proc committed(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    choice_of_three(
+        () => { route(session, issue, source) },
+        () => {
+            session.cuts <- session.cuts + 1
+            frame(session, issue, source)
+        },
+        () => { assert false },
+        session, issue
+    )
+}
+
+func advance_byte(session:ParseSession in P, source:const SourceBytes in S)
+    -> void ∀[const owner P, const owner S] {
+    assert session.state.offset < source.size
+    session.move_cursor(session.state.offset + 1)
+    session.outcome <- ConsumedSuccess:ParseOutcome
+}
+
+proc separator(here colon() -> void, session:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner P] {
+    val matched <- optional(colon, session, issue)
+    assert matched == (Present:OptionalMatch)
+}
+
+proc close_header(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    repeat_until(
+        () => {
+            if (source[session.state.offset] == 93) { advance_byte(session, source) }
+            else {
+                issue.expected_failure(source, session.state.offset, 1, Token:Expectation, "]")
+                session.outcome <- EmptyFailure:ParseOutcome
+            }
+        },
+        () => { advance_byte(session, source) },
+        source, session, issue
+    )
+    assert session.outcome == (ConsumedSuccess:ParseOutcome)
+    separator(() => {
+        if (source[session.state.offset] == 58) { advance_byte(session, source) }
+        else { session.outcome <- EmptyFailure:ParseOutcome }
+    }, session, issue)
+}
+
+proc consume(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    repeat_to_end(() => { advance_byte(session, source) }, source, session, issue)
+}
+
+proc finish(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    label(() => { end_of_input(session, issue, source) }, session, issue, "end of record")
+}
+
+proc payload(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    sequence(
+        () => { consume(session, issue, source) },
+        () => { finish(session, issue, source) },
+        session
+    )
+}
+
+proc consume_record(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    with_recovery(
+        () => {
+            assert session.cuts == 0
+            payload(session, issue, source)
+        },
+        (original) => { assert false },
+        session, issue
+    )
+    assert session.cuts == 3
+}
+
+proc complete(here parser() -> void, session:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner P] {
+    ptr failure:const Diagnostic in P = observing(parser, session, issue)
+    case failure of { null -> {}; _ -> { assert false } }
+    assert session.outcome == (ConsumedSuccess:ParseOutcome)
+}
+
+export proc resume(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    with_recovery(
+        () => { committed(session, issue, source) },
+        (original) => {
+            assert session.cuts == 1
+            assert session.state.offset == original.offset
+            close_header(session, issue, source)
+        },
+        session, issue
+    )
+    assert session.cuts == 3
+    assert session.outcome == (ConsumedSuccess:ParseOutcome)
+    complete(() => { consume_record(session, issue, source) }, session, issue)
+    assert session.state.offset == source.size
+}

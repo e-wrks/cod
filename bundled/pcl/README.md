@@ -25,6 +25,8 @@ client locates both ends of a diagnostic span.
 | `pcl/DiagnosticByteOrder.cod` | [DiagnosticByteOrder.cod](DiagnosticByteOrder.cod) | `ByteOrder` and `compare_bytes` serve spelling comparison. Only this implementation child exports them. |
 | `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../examples/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
 | `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
+| `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../examples/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
+| `pcl/Choice.cod` | [Choice.cod](Choice.cod) | `RuleReturn`, `ordered_result` and `resume_result` translate. Actual outward delivery still needs its result suppliers. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -41,8 +43,9 @@ in their defining files.
 
 [Choice.cod](Choice.cod) re-exports `attempt`, `look_ahead` and `succeed`.
 Moving these three unreleased definitions into [Checkpoint.cod](Checkpoint.cod)
-changes their defining keys. The original child still needs its remaining
-operations translated before clients can select the three through that path.
+changes their defining keys. The entry now also publishes `Expectation`,
+`ExpectedItem`, `CustomMessage` and `UnexpectedKind` from the working
+diagnostic view. The recovery client reads them through the entry.
 
 ## Sources awaiting seed support
 
@@ -63,14 +66,12 @@ their callers.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`, and the free chunk, keyword, byte-run, bounded byte,
   line trivia, line recovery and bounded decimal families from the entry.
-- **Composition and recovery.** Cover observation, choice,
-  sequencing, labels, end of input, repetition, optional parsing, recovery and
-  cut. Exercise the `pcl/Rules.cod` implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
-  with real result types. Check the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
-  independently of the selected diagnostic and recovery offsets. In
-  [Choice.cod](Choice.cod), `observing` may accept a saved expectation at the
-  retry cursor while returning a diagnostic farther ahead. Rewinding to a
-  different cursor must discard the nested choice's retry expectations.
+- **Composition and recovery.** Exercise `cut()` in the actual `Parsing`
+  context and the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
+  with real result types. The [focused client](../../examples/choice/README.md)
+  checks the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
+  on the first lines. Replay the complete manifests with the actual byte
+  readers, grammar, result owners and renderer when available.
 - **Expressions.** Exercise `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
   Exercise finalization and rendering through a client using the public entry
   and the relevant child selections.

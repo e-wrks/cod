@@ -1,0 +1,7 @@
+using "./Recover.cod" report
+symbol from "std:io" @print
+
+behave @print(report("frame broken [x]:abc", 32:UInt64))
+behave @print(report("frame oversized [65536]:ignored", 64:UInt64))
+behave @print(report("frame broken [12x]:abc", 32:UInt64))
+behave @print(report("frame broken [12 x]:abc", 64:UInt64))

@@ -131,6 +131,7 @@ inductive Formal where
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 inductive Single where
+  | pointer (layout : Layout) (owner : String) (writable : Bool)
   | region (roots : RecordShape)
   | bits (kind : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
@@ -163,7 +164,7 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
-  | iteration (index : Nat)
+  | scope (index : Nat)
   | region (index : Nat)
   | image | frame | parameter (binder : String)
   deriving BEq, Inhabited
@@ -190,23 +191,38 @@ inductive Predicate where
   | parameter (index : Nat)
   deriving Inhabited
 
-/-- Only writable lexical scalar slots. Managed places use relative offsets. -/
+/-- Automatic scalar slots admitted for direct access from a here body. -/
+inductive SlotKind where
+  | word | boolean
+  deriving Inhabited
+
+def SlotKind.valueType : SlotKind → ValueType
+  | .word => .word
+  | .boolean => .boolean
+
 inductive Slot where
   | scoped (index region : Nat)
   | localVal (index : Nat)
   | field (call index : Nat)
-  | captured (index : Nat) (owner : Owner)
+  | captured (index : Nat) (kind : SlotKind) (owner : Owner)
   | forwarded (index : Nat) (binder : String)
   deriving Inhabited
 
 def Slot.owner : Slot → Owner
-  | .scoped _ region => .iteration region
-  | .captured _ owner => owner
+  | .scoped _ region => .scope region
+  | .captured _ _ owner => owner
   | .forwarded _ binder => .parameter binder
   | .localVal _ | .field .. => .frame
 
+inductive Callback where
+  | parameter (index : Nat)
+  | captured (index : Nat)
+  deriving Inhabited
+
 inductive Argument where
-  | observer (supplier : Link) (index : Nat) (slots : List Slot) (loans : List Loan)
+  | forward (source : Callback)
+  | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
+      (loans : List Loan) (callbacks : List Callback)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -236,6 +252,8 @@ structure Cell where
   deriving Inhabited
 
 inductive Step where
+  | registerDrain
+  | deliverPointer (source : Option StoredRef)
   | scope (body : Array Step)
   | beginRegion (id : Nat) (site : Site) (width : Value)
   | returnRegion (id : Nat) (roots : Loan)
@@ -273,7 +291,7 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
-  | observe (index : Nat) (inputs : List Loan)
+  | observe (source : Callback) (inputs : List Loan)
   | invoke (id : Nat) (callee : Signature) (args : List Argument)
   | print (value : Value)
   deriving Inhabited
@@ -287,6 +305,8 @@ structure Definition where
   steps : Array Step
   outputs : List Value
   observers : Array HereBody
+  /-- One nonrepeated registration in the callable scope, drained before owner release. -/
+  drain : Option (Array Step)
 
 structure Program where
   sums : List SumShape

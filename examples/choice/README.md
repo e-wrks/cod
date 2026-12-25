@@ -1,0 +1,43 @@
+# Retain a retry hint through failed recovery
+
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
+
+The [roadmap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
+asks which expectation survives after both a choice and its recovery fail.
+[The client](__main__.cod) supplies the first lines of the [four manifest inputs](https://github.com/e-wrks/cod-seed/tree/47b5362961be71025755dbc3dc0d28f429e4940a/workloads/level-3/transfer-manifest).
+It prints the saved diagnostic offsets, one per line.
+
+| Input | Diagnostic and recovery byte | Saved finding |
+| --- | ---: | --- |
+| `frame broken [x]:abc` | 14 | Expected payload length |
+| `frame oversized [65536]:ignored` | 22 | Payload length exceeds 65535 bytes |
+| `frame broken [12x]:abc` | 16 | Expected closing payload bracket and payload length, once each |
+| `frame broken [12 x]:abc` | 17 | Expected closing payload bracket |
+
+[Frame.cod](Frame.cod) recognizes just these malformed header forms. It
+reads the name with the Rune predicates, scans the digit span and compares
+its significant digits with 65535. [Recover.cod](Recover.cod) tries that
+arm and a route arm under `ordered_choice`. The cursor rewinds to 0. The
+recovery rule starts at the deeper failure, overwrites the working issue
+and fails after moving to the end.
+
+The only retry item is the token `route`. After `observing`, the continuation
+at 0 holds exactly those five bytes and the retry slot is empty. A subsequent
+empty failure at 0 acquires the hint through `sequence_with_diagnostics`.
+The caller can still read the independent saved header and its original
+labels or custom message. The [edit](../positions/check.sh) adds a digit to
+the spaced case and changes only the final printed offset, to 18.
+
+[Resume.cod](Resume.cod) retries with a committed middle arm. It increments
+the session cut count to exercise [commitment](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#committing-to-a-production).
+The third arm must stay uncalled. Recovery skips to the closing bracket,
+matches the colon and reads the payload to EOF. Successful observation
+returns null. All three recovery exits restore the enclosing count.
+
+The seed admits a single nonrepeated [deferred block](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+in a void callable. Its [owning scope](../../design/ControlFlow.md#drain-the-owning-scope)
+drains it on exit, with the live bindings still available. The client
+uses synchronous forwarding of zero-input callbacks. Outward delivery,
+general deferred exception handling, the installed `cut()` operation,
+[ByteStream](../../bundled/pcl/ByteStream.cod), rendering and the complete
+manifest replay remain ahead.

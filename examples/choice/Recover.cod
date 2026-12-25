@@ -1,0 +1,160 @@
+"""Observe the rejected choice after its recovery rule has also failed."""
+default {}
+
+using "cod/operators" { (+), (-), (==) }
+using "std:text-storage" { utf8_size, utf8_byte }
+using "pcl" {
+    ParseRun, fresh_run, ParseSession, ParseOutcome, Diagnostic, SourceBytes,
+    ordered_choice, with_recovery, observing, sequence_with_diagnostics,
+}
+using "pcl" { Expectation, ExpectedItem, CustomMessage, UnexpectedKind }
+using "./Frame.cod" { frame, route }
+using "./Resume.cod" resume
+
+proc select_header(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    ordered_choice(
+        () => { frame(session, issue, source) },
+        () => { route(session, issue, source) },
+        session, issue
+    )
+    assert session.outcome == (EmptyFailure:ParseOutcome)
+    assert session.state.offset == 0
+    assert session.error.recovery == issue.offset
+}
+
+proc recover(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    with_recovery(
+        () => { select_header(session, issue, source) },
+        (original) => {
+            assert session.state.offset == original.offset
+            assert session.cuts == 0
+            session.cuts <- session.cuts + 1
+            issue.expected_failure(source, original.offset, 1, Token:Expectation, ";")
+            session.move_cursor(source.size)
+            session.outcome <- ConsumedFailure:ParseOutcome
+        },
+        session, issue
+    )
+    retained(session)
+    assert session.cuts == 3
+    assert session.state.offset == 0
+    assert session.error.offset == issue.offset
+    assert session.error.recovery == issue.offset
+}
+
+func spelling(bytes:const SourceBytes in P, text:const String in T)
+    -> bool ∀[const owner P, const owner T] {
+    if (bytes.size != utf8_size(text)) return false;
+    for (i in 0:UInt64 .. bytes.size) {
+        if (bytes[i] != utf8_byte(text, i)) return false
+    }
+    return true
+}
+
+func sole_route(hint:const ExpectedItem in P) -> void ∀[const owner P] {
+    assert hint.kind == (Token:Expectation)
+    assert spelling(hint.bytes, "route")
+    case hint.next of { null -> {}; _ -> { assert false } }
+}
+
+func retained(session:const ParseSession in P) -> void ∀[const owner P] {
+    case session.retry of {
+        null -> { assert false };
+        ref hint:const ExpectedItem in P -> { sole_route(hint) }
+    }
+}
+
+func adjacent(saved:const Diagnostic in P) -> void ∀[const owner P] {
+    case saved.expected of {
+        null -> { assert false };
+        ref a:const ExpectedItem in P -> {
+            assert a.kind == (Label:Expectation)
+            case a.next of {
+                null -> { assert false };
+                ref b:const ExpectedItem in P -> {
+                    assert b.kind == (Label:Expectation)
+                    assert (spelling(a.bytes, "payload length") && spelling(b.bytes, "closing payload bracket")) ||
+                        (spelling(b.bytes, "payload length") && spelling(a.bytes, "closing payload bracket"))
+                    case b.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+func check_saved(saved:const Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[const owner P, const owner S] {
+    case saved.custom of {
+        null -> {
+            assert saved.unexpected == (UnexpectedBytes:UnexpectedKind)
+            assert source[saved.offset] == 120
+            assert saved.unexpected_past == saved.offset + 1
+            if (source[saved.offset - 1] == 91) {
+                assert saved.expects_only(Label:Expectation, "payload length")
+            } else {
+                if (source[saved.offset - 1] == 32) {
+                    assert saved.expects_only(Label:Expectation, "closing payload bracket")
+                } else {
+                    adjacent(saved)
+                }
+            }
+        };
+        ref message:const CustomMessage in P -> {
+            assert source[saved.offset] == 93
+            assert spelling(message.bytes, "payload length exceeds 65535 bytes")
+        }
+    }
+}
+
+# A later empty failure can use the hint without overwriting the saved header.
+proc observe(here parser() -> void, session:ParseSession in P, issue:Diagnostic in P,
+    source:const SourceBytes in S, ref offset:UInt64 in R)
+    -> void ∀[owner P, const owner S, const owner R] {
+    ptr result:const Diagnostic in P = observing(parser, session, issue)
+    assert session.outcome == (EmptySuccess:ParseOutcome)
+    assert session.state.offset == 0 && session.state.visible:UInt64 == 0
+    assert session.hints.offset == 0
+    case session.continuation of {
+        null -> { assert false };
+        ref hint:const ExpectedItem in P -> { sole_route(hint) }
+    }
+    case session.retry of { null -> {}; _ -> { assert false } }
+    case result of {
+        null -> { assert false };
+        ref saved:const Diagnostic in P -> {
+            offset <- saved.offset
+            assert session.error.offset == offset && session.error.recovery == offset
+            assert saved.offset != 0
+            sequence_with_diagnostics(
+                () => {},
+                () => {
+                    issue.unexpected_failure(source, 0, 1)
+                    session.error.offset <- 0
+                    session.outcome <- EmptyFailure:ParseOutcome
+                },
+                session, issue
+            )
+            assert issue.offset == 0 && issue.expects_only(Token:Expectation, "route")
+            assert saved.offset == offset
+            check_saved(saved, source)
+        }
+    }
+}
+
+proc inspect(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> UInt64 ∀[owner P, const owner S] {
+    session.cuts <- 3
+    val offset <- 0:UInt64
+    observe(() => { recover(session, issue, source) }, session, issue, source, offset)
+    resume(session, issue, source)
+    return offset
+}
+
+export proc report(line:const String in S, width:UInt64) -> UInt64 ∀[const owner S] {
+    const ref source = make SourceBytes(utf8_size(line), 0)
+    for (i in 0:UInt64 .. source.size) { source[i] <- utf8_byte(line, i) }
+    own region run:ParseRun <- fresh_run(width)
+    return inspect(run.session, run.issue, source)
+}
