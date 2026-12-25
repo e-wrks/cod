@@ -535,7 +535,7 @@ compile_case range
 expect_status 1 "$work/range" > "$work/actual" 2> "$work/diagnostic"
 printf '1\n5\n' > "$work/expected"
 diff -u "$work/expected" "$work/actual"
-printf 'compiler/Mark??=v2.cod:10:45: UInt64 - out of range\n' > "$work/expected"
+printf 'compiler/Mark??=v2.cod:11:45: UInt64 - out of range\n' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 
 # The second line contains two three-byte characters before the unsupported alias.

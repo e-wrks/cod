@@ -516,7 +516,16 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   unless ← accept "make" do
     let first ← name
     let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
-    return .receiveRef n base callee (← commaList "(" ")" (expression ops))
+    let args ← commaList "(" ")" (expression ops)
+    let placement ← if ← accept "where" then do
+      expect "["
+      let actual ← name
+      expect "->"
+      let binder ← name
+      expect "]"
+      pure (some (actual, binder))
+    else pure none
+    return .receiveRef n base callee args placement
   let ty ← name
   if ty.text == "bool" || ty.text == "UInt64" then
     expect "{"

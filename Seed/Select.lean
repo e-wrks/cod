@@ -61,7 +61,7 @@ private structure Context where
   capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
   capturedLoans : Array Token := #[]
-  allocators : List (String × Operand) := []
+  allocators : List (String × Backing) := []
   next : Nat := 0
   steps : Array Step := #[]
 
@@ -112,7 +112,7 @@ private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
 private def captureOwner (owner : Owner) (canAllocate : Bool) (target : Operand) : Build Unit := do
   if let .parameter role := owner then
     if canAllocate && ((← get).allocators.lookup role).isNone then
-      modify fun s => { s with allocators := (role, target) :: s.allocators }
+      modify fun s => { s with allocators := (role, .borrowed target) :: s.allocators }
 
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
@@ -343,7 +343,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .region i => return .region i
   | .scope _ => throw (site.error "seed has no nested scope backing")
   | .parameter binder =>
-    if let some i := (← get).allocators.lookup binder then return .borrowed i
+    if let some i := (← get).allocators.lookup binder then return i
     throw (site.error "owner does not grant allocation")
   | .restricted _ => throw (site.error "view role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
@@ -506,14 +506,15 @@ private partial def reference (view : View X) (env : Env) (read : Expr → Value
   | _ => directLoan view env e expected
 
 private partial def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
-    (callee : Token) (sig : Signature) (args : List Expr) :
+    (callee : Token) (sig : Signature) (args : List Expr) (placement : Option (Token × Token) := none) :
     Build (Nat × List (String × Owner)) :=
-  invokeWith view env read callee sig (args.map .expression) fun _ _ _ _ =>
-    throw (callee.error "expected a callback body")
+  invokeWith view env read callee sig (args.map .expression)
+    (fun _ _ _ _ => throw (callee.error "expected a callback body")) placement
 
 private partial def invokeWith (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Actual)
-    (prepare : List Token → List Command → List HereInput → List (String × Owner) → Build Argument) :
+    (prepare : List Token → List Command → List HereInput → List (String × Owner) → Build Argument)
+    (placement : Option (Token × Token) := none) :
     Build (Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
@@ -560,9 +561,22 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
     inputs := (fun _ _ => pure arg) :: inputs
-  for (binder, _) in sig.allocators do
+  if let some (actual, role) := placement then
+    unless sig.allocators.any (·.1 == role.text) do
+      throw (role.error "seed expects an allocating owner parameter")
+    let owner ← if actual.text == "here" then do
+      if (← get).inObserver || (← get).scopeId.isSome then
+        throw (actual.error "seed needs a callable scope for here placement")
+      pure Owner.frame
+    else pure (.parameter actual.text)
+    owners ← bindOwner owners role.text owner (.atom actual)
+  let mut destination := none
+  for (binder, input) in sig.allocators do
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
-    requireAllocator callee actual
+    if input.isNone then
+      let some (site, _) := placement | throw (callee.error "expected an explicit result owner")
+      destination := some (← backing site actual)
+    else requireAllocator callee actual
   let sig ← instantiate view callee sig equations
   let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
   let mut actuals := []
@@ -573,7 +587,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     | _ => pure ()
   let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
   modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
-  return (← fresh fun i => .invoke i sig prepared, owners)
+  return (← fresh fun i => .invoke i sig prepared destination, owners)
 
 end
 
@@ -1275,11 +1289,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some owner := owners.lookup part.owner | throw (callee.error "unbound component owner")
         return (part.name, Loan.mk part.layout owner part.writable (.component id i))
       env ← bind env n (.lexical shape.link fields)
-    | .receiveRef n base name args =>
+    | .receiveRef n base name args placement =>
       let (sig, actuals) ← match base with
         | some receiver => do pure (← method view env (.atom receiver) name, .atom receiver :: args)
         | none => do pure (← signature view env name args.length, args)
-      let res ← invoke view env (fun e k => value view env e (some k)) name sig actuals
+      let res ← invoke view env (fun e k => value view env e (some k)) name sig actuals placement
       env ← bind env n (.loan (← returned name sig res))
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
@@ -1472,7 +1486,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     let some owner := owners.lookup binder | throw (name.error "unbound here owner")
     let l : Loan := ⟨layout, owner, writable, .parameter i⟩
     if let .parameter role := owner then
-      if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
+      if (ctx.allocators.lookup role).isSome then allocators := (role, Backing.borrowed (.parameter i)) :: allocators
     scope ← bind scope name (.loan l)
   -- A double-braced body has a local return destination. In this slice it
   -- completes by falling through and cannot supply an outward value.
@@ -1535,13 +1549,16 @@ private partial def completes (steps : Array Step) : Bool :=
   match steps.back? with
   | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
   | some (.deliverPointer ..) | some (.deliverRef ..) => true
-  | some (.invoke _ head _) => (head.single matches some .bottom)
+  | some (.invoke _ head _ _) => (head.single matches some .bottom)
   | some (.branch _ yes no) => completes yes && completes no
   | _ => false
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
   let allocators := sig.allocators.map fun (role, i) =>
-    let source := if sig.params[i]? matches some (.wordSlot _) then Operand.wordOwner i else .parameter i
+    let source := match i with
+      | none => Backing.destination
+      | some index => .borrowed (if sig.params[index]? matches some (.wordSlot _) then
+          .wordOwner index else .parameter index)
     (role, source)
   let outward := match sig.single with
     | some (.bits .boolean) => some ValueType.boolean

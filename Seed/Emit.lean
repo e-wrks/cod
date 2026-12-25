@@ -142,7 +142,14 @@ private def callback : Callback → String
 private def carriesBindings (sig : Signature) : Bool :=
   sig.kind == .procedure || sig.params.any (· matches .observer _)
 
-private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument) : String :=
+private def controller : Backing → String
+  | .destination => "destination"
+  | .here => "&frame"
+  | .region n => s!"&v{n}"
+  | .borrowed source => s!"{operand source}.frame"
+
+private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
+    (destination : Option Backing) : String :=
   let n := sig.link.index
   let params := args.map fun
     | .forward cb => callback cb
@@ -170,6 +177,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     | .predicate f => predicate f
     | .loan l => operand l.operand
   let params := if carriesBindings sig then "active" :: params else params
+  let params := params ++ destination.toList.map controller
   let (decl, actuals) := match resultType sig with
     | none => ("", params)
     -- GCC may lose the result/status relationship through a cleanup loop.
@@ -185,11 +193,6 @@ private def pointer (source : Option StoredRef) : String :=
 private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
     if line.isEmpty then none else some ("    " ++ line ++ "\n"))
-
-private def controller : Backing → String
-  | .here => "&frame"
-  | .region n => s!"&v{n}"
-  | .borrowed source => s!"{operand source}.frame"
 
 private def success := "return finish(&frame, (Departure){0});\n"
 
@@ -368,7 +371,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let args := if cells.isEmpty then "NULL" else
           "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
         checked pending s!"{f}.call(&{f}, {args}, active)"
-      | .invoke i sig args => invoke pending i sig args
+      | .invoke i sig args dest => invoke pending i sig args dest
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
   return code
@@ -384,6 +387,7 @@ private def header (sig : Signature) : String :=
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
   let params := if carriesBindings sig then "Bindings active" :: params else params
+  let params := if sig.needsBacking then params ++ ["Frame *destination"] else params
   let params := match resultType sig with
     | some ty => params ++ [s!"{ty} *out"]
     | none => params
@@ -414,6 +418,7 @@ private def definition (fn : Definition) : String :=
     "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
     indent success ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
+  let params := if fn.signature.needsBacking then "    (void)destination;\n" :: params else params
   let run := match fn.drain with
     | none =>
       indent (steps fn.steps) ++ result ++

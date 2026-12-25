@@ -11,6 +11,7 @@ contract is [CoD v0.8.5](https://github.com/e-wrks/cod-lang/tree/v0.8.5/spec).
 
 | Area | What to follow in the source |
 | --- | --- |
+| [Byte storage](bytes/Storage.cod) | [FileBytes](os/file/Storage.cod) and [SourceBytes](pcl/SourceStorage.cod) name the same array. [PathBytes](os/path/PathStorage.cod) remains a separate type. |
 | [pcl](pcl/README.md) | The production [line index](pcl/SourceStorage.cod) feeds positioning, recovery and rendering. The entry publishes selections as native clients exercise them. |
 | [cod/operators](cod/operators/__modu__.cod) and [ordering](ordering/__modu__.cod) | Keep the intrinsic fixities in one catalog. [Eq](cod/operators/Vocabulary.cod) requires the existing equality family. The two [comparison defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Ordering.md#relations-between-the-four-heads) apply only after ordinary selection. Library clients select the child while publishing Eq from the catalog entry remains pending. |
 | [containers](containers/__modu__.cod) and [cod/lang](cod/lang/__modu__.cod) | The interfaces, collections, reuse policy and zip use their actual owners. [Array iteration](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Collections.md#array-iteration) is builtin for every readable array. No Rune-specific conformance is needed. |
@@ -18,6 +19,13 @@ contract is [CoD v0.8.5](https://github.com/e-wrks/cod-lang/tree/v0.8.5/spec).
 | [monad](monad/__modu__.cod) | [Monad and Alternative](monad/Operations.cod) own the operation identities for bind and choice. [Parser rules](pcl/Rules.cod) supply implementations. |
 | [os/path](os/path/__modu__.cod) and [uuid](uuid/__modu__.cod) | Path joining extends the selected division family. Path lookup and UUID generation require [path](os/path/PathPrimitives.cod) and [random byte](uuid/Entropy.cod) host operations. |
 | [os](os/__modu__.cod) and [runtime](runtime/__modu__.cod) | These entries mark [host facilities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#host-modules). They contain no host implementations. |
+
+The private named array `SourceOctets` in `pcl/SourceStorage.cod` was
+replaced by `Bytes` in `bytes/Storage.cod`. The original filename and name
+in its unreleased [defining key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities)
+both changed. The public synonym `SourceBytes` stays in its original file.
+The file library can supply the same bytes to an [indexed source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+without depending on pcl.
 
 [Output.cod](string/Output.cod) now defines the reference symbol `@sout`
 and both heads of `emit`. Moving these from the [string entry](string/__modu__.cod)

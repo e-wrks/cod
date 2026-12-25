@@ -26,9 +26,9 @@ export func copy_source(input:const array[UInt8, UInt64] in B, source:SourceByte
     return { count -> count }
 }
 
-# Pass the count from copy_source as the size. The initial start is zero.
-export func index_lines(source:const SourceBytes in S, lines:SourceLines in S)
-    -> void ∀[const owner S] {
+# Supply one slot per line in this revision. The initial start is zero.
+export func index_lines(source:const SourceBytes in S, lines:SourceLines in L)
+    -> void ∀[const owner S, const owner L] {
     lines[0] <- 0
     val next <- 1:UInt64
     val i <- 0:UInt64
@@ -40,6 +40,19 @@ export func index_lines(source:const SourceBytes in S, lines:SourceLines in S)
         i <-:+ 1
     }
     assert next == lines.size
+}
+
+# Bytes acquired directly in the revision need no copy. A temporary lookup
+# can also keep just its line starts in the caller's lexical storage.
+export func source_lines(source:const SourceBytes in S) -> ref const SourceLines in B
+    ∀[const owner S, owner B] {
+    val count <- 1:UInt64
+    for (i in 0:UInt64 .. source.size) {
+        if (source[i] == 10) { count <-:+ 1 }
+    }
+    const ref lines = make SourceLines(count, 0) in B
+    index_lines(source, lines)
+    return lines
 }
 
 # The diagnostic can outlive this lookup and the indexed revision itself.

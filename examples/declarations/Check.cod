@@ -3,8 +3,9 @@ default {}
 
 using "cod/operators" { (+), (-), (<), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
+using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
-using "compiler/SourcePosition.cod" index_lines
+using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, Selection, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
@@ -14,14 +15,11 @@ using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, 
 
 proc parse(doc:Document in N, text:const String in T, removed:UInt64, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner T, owner P] {
-    const ref source = make SourceBytes(utf8_size(text) - removed, 0) in N
-    val count <- 1:UInt64
+    const ref source = make FileBytes(utf8_size(text) - removed, 0) in N
     for (i in 0:UInt64 .. source.size) {
         source[i] <- utf8_byte(text, if (i < 136) { i } else { i + removed })
-        if (source[i] == 10) { count <- count + 1 }
     }
-    const ref lines = make SourceLines(count, 0) in N
-    index_lines(source, lines)
+    const ref lines = source_lines(source) where [N -> B]
     const ref project = make Sources { first = null }
     const ref reports = read_module(doc, source, lines, run, issue, project, "pcl/State.cod", ProjectFile:SourceRole)
     assert run.state.offset == source.size && run.state.published == 6
@@ -221,14 +219,11 @@ func describe(out:StringBuilder in D, outline:const Outline in N)
 
 export proc outline_of(text:const String in T, expected:const String in E)
     -> void ∀[const owner T, const owner E] {
-    const ref source = make SourceBytes(utf8_size(text), 0)
-    val count <- 1:UInt64
+    const ref source = make FileBytes(utf8_size(text), 0)
     for (i in 0:UInt64 .. source.size) {
         source[i] <- utf8_byte(text, i)
-        if (source[i] == 10) { count <- count + 1 }
     }
-    const ref lines = make SourceLines(count, 0)
-    index_lines(source, lines)
+    const ref lines = source_lines(source) where [here -> B]
     const ref outline = discover(source, lines)
     const ref out = make StringBuilder()
     describe(out, outline)
