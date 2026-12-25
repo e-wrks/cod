@@ -1,0 +1,6 @@
+using "./Group.cod" parse_group
+symbol from "std:io" @print
+
+# ( 界 ) followed by two spaces and LF
+val past <- parse_group(UInt8[40,32,231,149,140,32,41,32,32,10], 32:UInt64)
+behave @print(past)

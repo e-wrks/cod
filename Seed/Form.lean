@@ -60,10 +60,10 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     | .word => return .bits .word
     | .enumeration id _ => return .bits (.enumeration id)
     | _ => throw (t.error "seed expects a UInt64 or enum value parameter")
-  | .wordObserver => return .observer [.word]
   | .observer inputs =>
-    unique (inputs.map (·.name))
-    return .observer (← inputs.mapM fun p => do
+    unique (inputs.map (Sum.elim id (·.name)))
+    return .observer (← inputs.mapM fun input => do
+      let .inr p := input | return .word
       return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
