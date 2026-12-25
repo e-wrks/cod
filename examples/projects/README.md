@@ -678,6 +678,30 @@ own list. Label and width checks and actual acquisition belong to later stages. 
 [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options)
 and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#root-access-and-owner-roles).
 
+## Follow file reads into the shared library
+
+The [observer](Read.cod) reads [Files.cod](../../compiler/Files.cod)
+through the limited project pcl entry and the installed
+[Input.cod](../../bundled/os/file/Input.cod). A separate request uses
+Input as its entry alongside its relative Storage child. This keeps both
+trees available without exposing a dependency's private world.
+
+The Input tree keeps the handle type, its zero-input constructor, four
+bodyless C procedures and both CoD wrappers. The observer checks the
+written linkage and parameter lists, handle loans, acquisitions and
+simple `throws IOException` clauses. The [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#standard-exceptions-and-output)
+catalog currently supplies just that nominal head.
+
+Formation attaches the private constructor only to the matching local
+handle after collecting type heads. Its name is scoped under that type.
+The handle declaration alone contributes no constructor. See CoD v0.8.5
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/NativeInterop.md#native-handles),
+[Declarations and scalar results](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/NativeInterop.md#declarations-and-scalar-results)
+and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
+Other native functions, public constructors and constructors with
+arguments remain unsupported. Checking loan, cleanup and exception
+obligations and preparing native calls are separate from this read.
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of

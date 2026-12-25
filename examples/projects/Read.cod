@@ -255,12 +255,12 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nexpression\n")
-    expected.append("delivery\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nstatement_kind\nread_statement\nstatement\n")
+    expected.append("delivery\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nhandle_head\nstatement_kind\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nowner_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 100, 0, 1, text)
+    compiler_routines(doc, 101, 0, 1, text)
 }
 
 func entry_warning(out:StringBuilder in D, name:const String in T) -> void ∀[owner D, const owner T] {
@@ -335,4 +335,44 @@ export proc regional_sources() -> void {
     run.append("run_in here grammar(ref session:ParseSession in P,ref issue:Diagnostic in P)->void here observe(ref state:const ParseSession in P,ref bundle:const DiagnosticBundle in P)->void ref session:ParseSession in P ref issue:Diagnostic in P -> void owner P\n")
     const ref fresh = make String(run)
     compiler_routines(session.root, 2, 0, 1, fresh)
+}
+
+export proc input_sources() -> void {
+    const ref notices = make StringBuilder()
+    entry_warning(notices, "SourcePosition")
+    entry_warning(notices, "Syntax")
+    entry_warning(notices, "Formation")
+    entry_warning(notices, "Lexer")
+    entry_warning(notices, "Vocabulary")
+    entry_warning(notices, "Grouping")
+    entry_warning(notices, "Parser")
+    entry_warning(notices, "Revision")
+    entry_warning(notices, "Files")
+    const ref messages = make String(notices)
+    own region input:SyntaxTree <- new_tree(32)
+    own region files:SyntaxTree <- new_tree(64)
+    try {
+        observe("streams", "os/file/Input.cod", "bundled", true, "", input.root)
+        observe("original-reader", "compiler/Files.cod", "bundled", true, messages, files.root)
+    } catch (failure:const IOException) { assert false }
+
+    check_declarations(input.root, "private handle type InputFile\n")
+    const ref shared = make StringBuilder()
+    shared.append("func \"C\" InputFile()\n;\nproc \"C\" input_open handle file:InputFile in H path:const PathBytes in T -> bool throws IOException const owner H const owner T\n;\n")
+    shared.append("proc \"C\" input_size handle file:InputFile in H -> UInt64 throws IOException const owner H\n;\n")
+    shared.append("proc \"C\" input_read_exact handle file:InputFile in H bytes:FileBytes in D -> void throws IOException const owner H const owner D\n;\n")
+    shared.append("proc \"C\" input_finish handle file:InputFile in H -> void throws IOException const owner H\n;\n")
+    shared.append("regular_file_present path:const PathBytes in T -> bool throws IOException const owner T\n{\nown handle file:InputFile make own handle InputFile()\nval present input_open(file,path)\n")
+    shared.append("if !{present}\nsingle return false\nval size input_size(file)\ncall input_finish(file)\nreturn true\n}\n")
+    shared.append("read_if_present path:const PathBytes in T -> ptr const FileBytes in B throws IOException const owner T owner B\n{\nown handle file:InputFile make own handle InputFile()\nval present input_open(file,path)\n")
+    shared.append("if !{present}\n{\nreturn null in B\n}\nval size input_size(file)\nconst ref bytes make FileBytes(size,0) in B\ncall input_read_exact(file,bytes)\ncall input_finish(file)\nreturn bytes\n}\n")
+    const ref ops = make String(shared)
+    compiler_routines(input.root, 7, 0, 7, ops)
+
+    const ref client = make StringBuilder()
+    client.append("host_path\nfile_present filename:const String in T -> bool throws IOException const owner T\n{\nconst ref path host_path(filename) where [here->B]\nreturn regular_file_present(path)\n}\n")
+    client.append("read_bytes filename:const String in T -> ptr const SourceBytes in N throws IOException const owner T owner N\n{\nconst ref path host_path(filename) where [here->B]\nptr source:const SourceBytes in N read_if_present(path) where [N->B]\nreturn source\n}\n")
+    client.append("read_file filename:const String in F path:const String in T role:SourceRole dest:Document in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D -> ptr const DiagnosticBundle in P throws IOException const owner F const owner T owner N owner P owner D\n")
+    const ref calls = make String(client)
+    compiler_routines(files.root, 4, 1, 3, calls)
 }

@@ -95,6 +95,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (Sum:TypeForm)) { out.append("sum ") }
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
     if (decl.form == (RegionSchema:TypeForm)) { out.append("region ") }
+    if (decl.form == (Handle:TypeForm)) { out.append("handle type ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
     append(out, source, decl.name.first, decl.name.past)
     ptr roles:const OwnerBinder in N = decl.owners
@@ -121,7 +122,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         }
     }
     case decl.base of {
-        null -> { assert decl.form == (LexicalRecord:TypeForm) || decl.form == (RegionSchema:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
+        null -> { assert decl.form == (Handle:TypeForm) || decl.form == (LexicalRecord:TypeForm) || decl.form == (RegionSchema:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
             if (decl.form == (Product:TypeForm)) { out.append("<") }
             out.append(":")

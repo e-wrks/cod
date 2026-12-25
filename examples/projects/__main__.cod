@@ -1,4 +1,4 @@
-using "./Read.cod" { reader_source, regional_sources, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { reader_source, regional_sources, input_sources, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -332,14 +332,14 @@ lookup.append("const ref row make Operator in W{spelling=name;digits=digits;dire
 lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n{\n")
 lookup.append("const ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\nconst ref row operator_row(scope,name,digits,direction)\n}\n")
 lookup.append("copy_row\nadd_constructor\nadd_parent\ncopy_parent\ncopy_parents\nadd\nfile_package\nnote_source\nrecord_source\npublish\npublish_item\nappend\nappend_filename\nreport_path\nidentify\nconflict\nlocal_entry\nmerge\n")
-lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\ntext_head\nselect_resource\nstarts_with\n")
+lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\nresource_head\nselect_resource\nstarts_with\n")
 lookup.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 lookup.append("select_source here request_file(ref query:const FileRequest in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N package:Package source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
 lookup.append("declare\ndefine_head\ndeclare_name\ncollect_type\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
-lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\n")
+lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\nnative_constructor\n")
 lookup.append("form here request_file(ref query:const FileRequest in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
-source_routines("compiler/Formation.cod", 65, 0, 8, formation_text)
+source_routines("compiler/Formation.cod", 66, 0, 8, formation_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
     "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
 const ref grouping = make StringBuilder()
@@ -374,3 +374,4 @@ reader_source()
 installed_client("streams", "pcl/DiagnosticBundles.cod", 7, 0, 0,
     "append_entry\ncollect_issue\noffset_of\nmerge_entries\nsort_entries\nfinish_diagnostics\n(const DiagnosticBundle in P).visit here observe(ref issue:const Diagnostic in P)->void -> void const owner P\n")
 regional_sources()
+input_sources()
