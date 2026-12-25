@@ -159,7 +159,8 @@ func contract_set(out:StringBuilder in D, text:const String in S, exits:const Co
                 null -> { assert false };
                 ref right:const ByteSpan in N -> {
                     assert exits.first.past <= bar.first && bar.past <= right.first && right.past <= past
-                    out.append(utf8_slice(text, right.first, right.past))
+                    if (right.first == right.past) { out.append("?") }
+                    else { out.append(utf8_slice(text, right.first, right.past)) }
                     return right.past
                 }
             }

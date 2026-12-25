@@ -924,6 +924,31 @@ factory roles, checking calls and inferring requirements remain open.
 See CoD v0.8.5 [Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#operation-families)
 and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
 
+## Recover a missing requirement after a bar
+
+The [prepared input](prepare.sh) ends the first requirement list at
+the opening brace of the routine body.
+
+```cod
+proc first() -> A from X | {return x}
+proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
+```
+
+The [reader](Read.cod) checks three findings in order at (1, 28),
+(2, 35) and (2, 46). The second term has the empty span [27, 27)
+at the brace. A list without a bar has no second term. Both missing
+initializers and the return of 42 survive. Supplying the term removes
+the first finding. Only the fully repaired revision succeeds. The
+observer reads all three trees after the last read.
+
+Insertion after a bar leaves the next clause, owner, binder list or
+body opener for its reader. A native head or a method requirement can
+end at a semicolon. An ownerless function parameter can end at a comma
+or closing parenthesis. A stored function still needs its owner.
+A complete reading with a term named `from` or `in` takes precedence.
+A missing first term or damage without a recognized boundary can
+still stop the declaration read.
+
 ## Two operators return one mapped receiver
 
 The two factories take the mapper and the source in opposite orders.

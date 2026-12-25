@@ -103,3 +103,11 @@ sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@act
 cp compiler/Files.cod compiler/Project.cod "$work/original-reader/compiler/"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp examples/projects/reader/TakeNode.cod "$work/original-reader/"
+
+mkdir -p "$work/terms" "$work/terms-partial" "$work/terms-fixed"
+cat > "$work/terms/Main.cod" <<'END'
+proc first() -> A from X | {return x}
+proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
+END
+sed 's/X | {/X | Y {/' "$work/terms/Main.cod" > "$work/terms-partial/Main.cod"
+sed 's/<- ;/<- 1;/g' "$work/terms-partial/Main.cod" > "$work/terms-fixed/Main.cod"

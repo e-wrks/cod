@@ -7,10 +7,11 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Project.cod" read_project
 using "compiler/Files.cod" read_file
 using "compiler/Formation.cod" { Sources, SourceRole }
-using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic }
+using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request }
+using "compiler/Syntax.cod" { Unit, Routine, ContractSet }
 using "./Results.cod" { results, compiler_routines }
 using "./Returns.cod" control_sites
 
@@ -266,7 +267,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\nowner_tail\nmissing_term\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\nreject_span\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
@@ -275,7 +276,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nknowhow_head\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 126, 0, 1, text)
+    compiler_routines(doc, 128, 0, 1, text)
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -498,6 +499,52 @@ export proc fields_source() -> void {
     out.append("return read(run.session,run.issue,source,lines,rule,expected,commit,recognized)\n}\n")
     const ref expected = make String(out)
     compiler_routines(tree.root, 9, 8, 9, expected)
+}
+
+func check_gap(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && rev.errors == 3
+            case rev.syntax.first of {
+                null -> { assert false };
+                ref routine:const Routine in N -> {
+                    case routine.incoming of {
+                        null -> { assert false };
+                        ref clause:const ContractSet in N -> {
+                            case clause.second of {
+                                null -> { assert false };
+                                ref gap:const ByteSpan in N -> { assert gap.first == 27 && gap.past == 27 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export proc missing_requirement() -> void {
+    own region broken:SyntaxTree <- new_tree(32)
+    own region partial:SyntaxTree <- new_tree(64)
+    own region fixed:SyntaxTree <- new_tree(32)
+    const ref later = make StringBuilder()
+    later.append("Main.cod:2:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref two = make String(later)
+    const ref all = make StringBuilder()
+    all.append("Main.cod:1:28: error\n  proc first() -> A from X | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
+    all.append(two)
+    const ref three = make String(all)
+    try {
+        observe("terms", "Main.cod", "installed", false, three, broken.root)
+        observe("terms-partial", "Main.cod", "installed", false, two, partial.root)
+        observe("terms-fixed", "Main.cod", "installed", true, "", fixed.root)
+    } catch (failure:const IOException) { assert false }
+    check_gap(broken.root)
+    compiler_routines(broken.root, 2, 0, 2, "first -> A from X|?\n{\nreturn x\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+    compiler_routines(partial.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+    compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
 export proc monad_source() -> void {
