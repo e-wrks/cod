@@ -179,6 +179,15 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .decide i cond left right a b =>
         s!"{cType a.kind} v{i};\nif ({scalar cond}) \{\n" ++ indent (steps left pending ++ s!"v{i} = {scalar a};\n") ++
         "} else {\n" ++ indent (steps right pending ++ s!"v{i} = {scalar b};\n") ++ "}\n"
+      | .chooseText i cond left right a b =>
+        s!"Ref v{i};\nif ({scalar cond}) \{\n" ++
+        indent (steps left pending ++ s!"v{i} = {operand a.operand};\n") ++ "} else {\n" ++
+        indent (steps right pending ++ s!"v{i} = {operand b.operand};\n") ++ "}\n"
+      | .enumCase i subject kind arms =>
+        let cases := arms.map fun (tag, body, result) =>
+          s!"case {tag}: \{\n" ++ indent (steps body pending ++ s!"v{i} = {scalar result};\nbreak;\n") ++ "}\n"
+        s!"{cType kind} v{i};\nswitch ({scalar subject}) \{\n" ++
+        String.join cases ++ s!"default: {failed pending}\n" ++ "}\n"
       | .cases subject arms fallback =>
         let cases := arms.map fun (tag, body) =>
           s!"case {tag}: \{\n" ++ indent (steps body pending ++ "break;\n") ++ "}\n"
@@ -195,6 +204,14 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
       | .assign target v => s!"{slot target} = {scalar v};\n"
       | .image i bytes => image i bytes
+      | .slice i site text first past =>
+        let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
+        s!"Ref v{i};\n" ++ failure pending s!"!text_bounds({args})" site "invalid text slice" ++
+        failure pending s!"!freeze_text(&frame, byte_span({args}), &v{i})" site "String allocation failed"
+      | .appendSpan i site out bytes first past =>
+        let args := s!"{operand bytes.operand}, {scalar first}, {scalar past}"
+        let write := s!"append_utf8({operand out.operand}, byte_span({args}))"
+        s!"bool v{i} = valid_span({args});\n" ++ failure pending s!"v{i} && !{write}" site "builder growth failed"
       | .builder i site storage =>
         s!"Ref v{i};\n" ++ failure pending s!"!init_builder({controller storage}, &v{i})" site "builder allocation failed"
       | .freeze i site storage input =>

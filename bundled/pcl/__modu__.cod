@@ -7,7 +7,7 @@ using "./Choice.cod" {
     with_recovery, repeat_to_end, repeat_until,
 }
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
-using "./WorkingDiagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind }
+using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind, render_diagnostic }
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
@@ -48,6 +48,7 @@ export run_in
 export ParseSession
 export DiagnosticBundle
 export Diagnostic
+export render_diagnostic
 export Expectation
 export ExpectedItem
 export CustomMessage

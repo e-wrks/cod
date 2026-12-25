@@ -199,6 +199,32 @@ static inline bool freeze_text(Frame *owner, Piece piece, Ref *result) {
     return true;
 }
 
+/* Validate the whole selection before the first write. The decoder
+   distinguishes a malformed scalar (zero width) from a bounds failure. */
+static inline bool valid_span(Ref bytes, uint64_t first, uint64_t past) {
+    if (first > past || past > read64(bytes, 0)) return false;
+    while (first < past) {
+        uint32_t rune;
+        uint64_t width;
+        if (!decode_utf8(&rune, first, past, bytes, &width) || !width) return false;
+        first += width;
+    }
+    return true;
+}
+
+static inline Piece byte_span(Ref bytes, uint64_t first, uint64_t past) {
+    bytes.offset += 8 + first;
+    return (Piece){bytes, past - first};
+}
+
+static inline bool text_bounds(Ref text, uint64_t first, uint64_t past) {
+    /* String is well formed. Check both endpoints even for an empty slice. */
+    uint64_t size = read64(text, 0);
+    return first <= past && past <= size &&
+        (first == size || (read8(text, 8 + first) & 0xc0) != 0x80) &&
+        (past == size || (read8(text, 8 + past) & 0xc0) != 0x80);
+}
+
 "#
 
 end Seed.Emit

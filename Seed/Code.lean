@@ -151,6 +151,7 @@ structure Signature where
 inductive Fact where
   | type (layout : Layout) (methods : List (String × Signature))
   | constructor (shape : SumShape) (tag : Nat)
+  | utf8Slice | appendSpan
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
 
@@ -263,6 +264,10 @@ inductive Step where
   | builder (id : Nat) (site : Site) (storage : Backing)
   | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
   | append (site : Site) (dest : Loan) (piece : TextPiece)
+  | slice (id : Nat) (site : Site) (text : Loan) (first past : Value)
+  | appendSpan (id : Nat) (site : Site) (out bytes : Loan) (first past : Value)
+  | chooseText (id : Nat) (test : Value) (yes no : Array Step) (left right : Loan)
+  | enumCase (id : Nat) (subject : Value) (kind : ValueType) (arms : List (Nat × Array Step × Value))
   | registerDrain
   | deliverPointer (source : Option StoredRef)
   | scope (body : Array Step)

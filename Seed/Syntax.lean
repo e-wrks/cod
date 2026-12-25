@@ -25,6 +25,7 @@ inductive Expr where
   | construct (name : Token) (fields : List (Token × Expr))
   | negate (op : Token) (arg : Expr)
   | presence (subject : Expr) (binding : Option Pattern) (absent present : Expr)
+  | enumCase (site : Token) (subject : Expr) (arms : List (Token × Expr))
   | choice (site : Token) (test yes no : Expr)
   | text (literal : Token) (contents : String)
   | logical (op : Token) (left right : Expr)

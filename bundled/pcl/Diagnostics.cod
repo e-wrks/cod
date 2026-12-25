@@ -1,6 +1,6 @@
 using "cod/operators" { (+), (-), (/), (%), (<), (>), (>=), (==) }
 using "std:text-storage" { try_append_utf8_span, utf8_slice }
-using "string" StringBuilder
+using "string/Builder.cod" StringBuilder
 using "./IndexedSource.cod" { SourceBytes, SourceLines, SourcePosition, try_locate_line }
 using "./DiagnosticByteOrder.cod" { ByteOrder, compare_bytes }
 using "./WorkingDiagnostics.cod" {
@@ -134,7 +134,8 @@ func render_expected(out:StringBuilder in O, ref issue:const Diagnostic in P) ->
             }
         };
         case selected of {
-            null -> { return };
+            # The chain can contain more entries than distinct spellings.
+            null -> { out.append("\n"); return };
             ref item:const ExpectedItem in P -> {
                 out.append(if (ordinal == 0:UInt64) { "  expected " } else { " or " });
                 render_item(out, item);

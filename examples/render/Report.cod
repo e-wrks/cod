@@ -1,0 +1,72 @@
+"""Render findings from one indexed revision into the caller's writer."""
+default {}
+
+using "cod/operators" { (==), (+) }
+using "std:text-storage" { utf8_size, utf8_byte }
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, SourceLines, ParseRun, fresh_run, render_diagnostic }
+using "pcl/Diagnostics.cod" { Diagnostic, Expectation, render_diagnostic }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+func report(out:StringBuilder in O, issue:Diagnostic in P,
+    source:const SourceBytes in S, lines:const SourceLines in S) -> void
+    ∀[owner O, owner P, const owner S] {
+    issue.expected_failure(source, 0, 1, Label:Expectation, "name")
+    issue.expect(Label:Expectation, "name")
+    assert render_diagnostic(out, issue, source, lines)
+    assert render_diagnostic(out, issue, source, lines)
+
+    const ref detail = make StringBuilder() in P
+    issue.expected_failure(source, 11, 3, Label:Expectation, "value")
+    issue.expect(EndOfInput:Expectation, "")
+    issue.expect(Token:Expectation, "z")
+    issue.expect(Token:Expectation, "a")
+    assert render_diagnostic(detail, issue, source, lines)
+    const ref excerpt = make String(detail)
+    out.append(excerpt)
+
+    issue.custom_failure(source.size, "bad\nend")
+    assert render_diagnostic(out, issue, source, lines)
+    issue.unexpected_failure(source, source.size, 0)
+    assert render_diagnostic(out, issue, source, lines)
+    issue.custom_failure(source.size + 1, "outside")
+    assert !render_diagnostic(out, issue, source, lines)
+}
+
+proc diagnose(input:const array[UInt8, UInt64] in B, width:UInt64, out:StringBuilder in O)
+    -> void ∀[const owner B, owner O] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    report(out, run.issue, source, lines)
+}
+
+func check_piece(text:const String in O, first:UInt64, expected:const String in S)
+    -> UInt64 ∀[const owner O, const owner S] {
+    for (index in 0:UInt64 .. utf8_size(expected)) {
+        assert utf8_byte(text, first + index) == utf8_byte(expected, index)
+    }
+    return first + utf8_size(expected)
+}
+
+export proc render(width:UInt64) -> UInt64 {
+    const ref out = make StringBuilder()
+    diagnose(UInt8[
+        63,10,
+        231,149,140,240,159,154,128,65,66,9,0,255,194,128,92,34,226,130,13,10,
+    ], width, out)
+    const ref complete = make String(out)
+    val past <- 0:UInt64
+    for (copy in 0:UInt64 .. 2:UInt64) {
+        past <- check_piece(complete, past, "1:1: error\n  ?\n  unexpected \"?\"\n  expected label \"name\"\n")
+    }
+    past <- check_piece(complete, past, "2:10: error\n  界🚀AB\\t\\x00\\xFF\\xC2\\x80\\\\\\\"\\xE2\\x82\\r\n")
+    past <- check_piece(complete, past, "  unexpected \"\\t\\x00\\xFF\"\n")
+    past <- check_piece(complete, past, "  expected \"a\" or \"z\" or label \"value\" or end of input\n")
+    past <- check_piece(complete, past, "3:1: error\n  \n  bad\\nend\n")
+    past <- check_piece(complete, past, "3:1: error\n  \n  unexpected end of input\n")
+    assert past == utf8_size(complete)
+    return past
+}

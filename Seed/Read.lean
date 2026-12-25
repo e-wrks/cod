@@ -244,18 +244,26 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
         let subject ← expression ops 0
         expect "of"
         expect "{"
-        expect "null"
-        expect "->"
-        let absent ← expression ops 0
-        discard (accept ";")
-        let binding ← if ← accept "_" then pure none else do
-          expect "ref"
-          pure (some (← pointerPattern))
-        expect "->"
-        let present ← expression ops 0
-        discard (accept ";")
-        expect "}"
-        pure (Expr.presence subject binding absent present)
+        if ← accept "null" then
+          expect "->"
+          let absent ← expression ops 0
+          discard (accept ";")
+          let binding ← if ← accept "_" then pure none else do
+            expect "ref"
+            pure (some (← pointerPattern))
+          expect "->"
+          let present ← expression ops 0
+          discard (accept ";")
+          expect "}"
+          pure (Expr.presence subject binding absent present)
+        else
+          let mut arms := []
+          while !(← accept "}") do
+            let label ← name
+            expect "->"
+            arms := (label, ← expression ops 0) :: arms
+            discard (accept ";")
+          pure (Expr.enumCase t subject arms.reverse)
       else if t.text == "if" then
         expect "("
         let cond ← expression ops 0
@@ -605,6 +613,11 @@ private def receiptAhead : Parser Bool := do
     i := i + 1
   return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
 
+private partial def iterationStatement : Command → Bool
+  | .localVal .. | .store .. | .check .. | .invoke .. => true
+  | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
+  | _ => false
+
 private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
   expect "{"
   let full ← if ← receiptAhead then pure false else accept "{"
@@ -617,7 +630,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .receiveRef .. | .invoke .. | .rebind ..
-      unless simple || (!loopScope && borrowed) do
+      unless (if loopScope then iterationStatement cmd else simple || borrowed) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")
