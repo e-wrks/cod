@@ -1,0 +1,116 @@
+"""Read one complete CoD spelling, independent of the selected vocabulary."""
+default {}
+
+using "cod/operators" { (+), (-), (<), (<=), (==) }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "pcl" { ByteSpan, SourceBytes, RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
+using "pcl/Characters.cod" { initial, following, symbol }
+using "pcl/RuneInput.cod" rune_end
+
+export enum TokenKind:UInt8 {
+    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Malformed, Unexpected,
+}
+
+export data Lexeme { kind:TokenKind, first:UInt64, past:UInt64 }
+
+func same(left:Rune, right:Rune) -> bool {
+    return (left:UInt32):UInt64 == (right:UInt32):UInt64
+}
+
+func digit(value:Rune) -> bool {
+    val n <- (value:UInt32):UInt64
+    return 48 <= n && n <= 57
+}
+
+# A comment is still UTF-8 source. Stop at a damaged byte even inside one.
+func skip(source:const SourceBytes in I, first:UInt64, limit:UInt64) -> val ByteSpan ∀[const owner I] {
+    val at <- first
+    val comment <- false
+    val end <- first
+    while (at < limit) {
+        case read_rune(source, at, limit) of {
+            Decoded { val value <-, val past <-, } -> {
+                if (same(value, "#":Rune)) { comment <- true }
+                if (same(value, "\n":Rune)) { comment <- false }
+                if (!comment && !same(value, " ":Rune) && !same(value, "\t":Rune) &&
+                    !same(value, "\r":Rune) && !same(value, "\n":Rune)) return make ByteSpan { first <- at; past <- at }
+                at <- past
+            };
+            _ -> {
+                if (comment) {
+                    end <- at
+                    while (end < limit && source[end] != 10) { end <- end + 1 }
+                    return make ByteSpan { first <- at; past <- end }
+                }
+                return make ByteSpan { first <- at; past <- at }
+            }
+        }
+    }
+    return make ByteSpan { first <- at; past <- at }
+}
+
+# Scan on the supplied revision and range. No session or checkpoint is advanced.
+export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, token:Lexeme in L)
+    -> void ∀[const owner I, const owner L] {
+    val skipped <- skip(source, first, limit)
+    val at <- skipped.first
+    token.first <- at
+    token.past <- skipped.past
+    if (at != skipped.past) {
+        token.kind <- Malformed:TokenKind
+        return
+    }
+    case read_rune(source, at, limit) of {
+        AtEnd {} -> { token.kind <- End:TokenKind };
+        InvalidUtf8 {} -> {
+            token.kind <- Malformed:TokenKind
+            token.past <- at + 1
+        };
+        Decoded { val value <-, val past <-, } -> {
+            token.past <- past
+            if (initial(value)) {
+                token.kind <- Word:TokenKind
+                token.past <- rune_end(following, following, source, past, limit)
+                return
+            }
+            if (symbol(value)) {
+                token.kind <- Symbolic:TokenKind
+                token.past <- rune_end(symbol, symbol, source, past, limit)
+                return
+            }
+            if (digit(value)) {
+                token.kind <- Decimal:TokenKind
+                token.past <- rune_end(digit, digit, source, past, limit)
+                return
+            }
+            if (same(value, "@":Rune)) {
+                token.past <- rune_end(initial, following, source, past, limit)
+                token.kind <- if (token.past == past) { Unexpected:TokenKind } else { SymbolName:TokenKind }
+                return
+            }
+            if (same(value, "∀":Rune) || same(value, "∃":Rune) ||
+                same(value, "℩":Rune) || same(value, "⊥":Rune)) {
+                token.kind <- Marker:TokenKind
+                return
+            }
+            if (same(value, "(":Rune) || same(value, ")":Rune) ||
+                same(value, "[":Rune) || same(value, "]":Rune) ||
+                same(value, "{":Rune) || same(value, "}":Rune) ||
+                same(value, ",":Rune) || same(value, ";":Rune)) {
+                token.kind <- Delimiter:TokenKind
+                return
+            }
+            token.kind <- Unexpected:TokenKind
+        }
+    }
+}
+
+export func spells(source:const SourceBytes in I, token:const Lexeme in L, text:const String in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    val length <- token.past - token.first
+    if (length != utf8_size(text)) return false
+    for (i in 0:UInt64 .. length) {
+        if (source[token.first + i] != utf8_byte(text, i)) return false
+    }
+    return true
+}

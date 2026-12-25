@@ -1,0 +1,159 @@
+"""Use the located tree after the run and another revision have been released."""
+default {}
+
+using "cod/operators" { (+), (-), (==) }
+using "pcl" {
+    ParseRun, fresh_run, DiagnosticBundle, SourceBytes, SourceLines, SourcePosition, locate_source_position,
+}
+using "compiler/Revision.cod" { SyntaxTree, Document, Revision, new_tree, read_revision, parsed_cleanly }
+using "compiler/Syntax.cod" { Unit, Routine, Statement, StatementKind, Expression, ExpressionKind }
+using "compiler/Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "compiler/SourcePosition.cod" copy_source
+
+proc read(input:const array[UInt8, UInt64] in B, root:Document in N, width:UInt64, count:UInt64,
+    first:UInt64, last:UInt64) -> void ∀[const owner B, owner N] {
+    own region run:ParseRun <- fresh_run(width)
+    const ref findings = read_revision(input, root, run.session, run.issue)
+    assert findings.size == count
+    val seen <- 0:UInt64
+    findings.visit() (issue) => {
+        assert issue.offset == (if (seen == 0) { first } else { last })
+        seen <- seen + 1
+    }
+    assert seen == count
+}
+
+func expression(value:const Expression in N, kind:ExpressionKind, start:UInt64, length:UInt64)
+    -> void ∀[const owner N] {
+    assert value.kind == kind && value.first == start && value.past == start + length
+}
+
+func binding(stmt:const Statement in N, at:UInt64, missing:bool) -> void ∀[const owner N] {
+    assert stmt.kind == (ValueBinding:StatementKind)
+    if (missing) {
+        expression(stmt.value, MissingInitializer:ExpressionKind, at, 0)
+    } else {
+        expression(stmt.value, Integer:ExpressionKind, at, 1)
+    }
+}
+
+func body(routine:const Routine in N, count:UInt64, at:UInt64) -> void ∀[const owner N] {
+    ptr current:const Statement in N = routine.body
+    for (i in 0:UInt64 .. 3:UInt64) {
+        case current of {
+            null -> { assert false };
+            ref stmt:const Statement in N -> {
+                if (i == 0) { binding(stmt, 43, count == 2) }
+                if (i == 1) {
+                    binding(stmt, if (count == 2) { 63:UInt64 } else { 64:UInt64 }, count != 0)
+                }
+                if (i == 2) {
+                    assert stmt.kind == (Return:StatementKind)
+                    expression(stmt.value, Integer:ExpressionKind, at, 2)
+                }
+                current = stmt.next
+            }
+        }
+    }
+    case current of { null -> {}; _ -> { assert false } }
+}
+
+func answer(unit:const Unit in N, source:const SourceBytes in N, lines:const SourceLines in N,
+    count:UInt64) -> UInt64 ∀[const owner N] {
+    val at <- 78:UInt64 - count
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            assert routine.procedure && routine.first == 0 && routine.past == source.size - 1
+            assert routine.name.first == 5 && routine.name.past == 11
+            body(routine, count, at)
+        }
+    }
+    assert source[at] == 52 && source[at + 1] == 50
+    const ref position = make SourcePosition { line <- 0; byte_column <- 0 }
+    locate_source_position(source, lines, at, position)
+    assert position.line == 4 && position.byte_column == 12
+    return at
+}
+
+func inspect(root:const Document in N, count:UInt64) -> UInt64 ∀[const owner N] {
+    case root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && rev.errors == count
+            assert parsed_cleanly(rev) == (count == 0)
+            return answer(rev.syntax, rev.source, rev.lines, count)
+        }
+    }
+    return 0:UInt64
+}
+
+export proc edited(input:const array[UInt8, UInt64] in B, count:UInt64, first:UInt64, last:UInt64)
+    -> UInt64 ∀[const owner B] {
+    own region tree:SyntaxTree <- new_tree(64)
+    read(input, tree.root, 32, count, first, last)
+    return inspect(tree.root, count)
+}
+
+proc compare(input:const array[UInt8, UInt64] in B, repaired:const array[UInt8, UInt64] in C,
+    original_first:bool) -> UInt64 ∀[const owner B, const owner C] {
+    own region outer:SyntaxTree <- new_tree(32)
+    if (original_first) {
+        read(input, outer.root, 64, 2, 43, 63)
+        val clean <- edited(repaired, 0, 0, 0)
+        assert clean == 78
+        return inspect(outer.root, 2)
+    }
+    read(repaired, outer.root, 64, 0, 0, 0)
+    val damaged <- edited(input, 2, 43, 63)
+    assert damaged == 76
+    return inspect(outer.root, 0)
+}
+
+func partial(unit:const Unit in N, closed:bool) -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert !closed };
+        ref routine:const Routine in N -> { assert closed && routine.first == 0 && routine.past == 35 }
+    }
+}
+
+export proc suffix(input:const array[UInt8, UInt64] in B, at:UInt64, closed:bool) -> void ∀[const owner B] {
+    const ref root = make Document { revision = null }
+    read(input, root, 32, 1, at, at)
+    check_partial(root, closed)
+}
+
+func check_partial(root:const Document in N, closed:bool) -> void ∀[const owner N] {
+    case root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert !rev.complete && !parsed_cleanly(rev)
+            partial(rev.syntax, closed)
+        }
+    }
+}
+
+export func spellings(input:const array[UInt8, UInt64] in B) -> void ∀[const owner B] {
+    const ref bytes = make SourceBytes(input.size, 0)
+    {} := copy_source(input, bytes)
+    const ref token = make Lexeme { kind <- End:TokenKind; first <- 0; past <- 0 }
+    scan(bytes, 0, bytes.size, token)
+    assert token.kind == (Malformed:TokenKind) && token.first == 1 && token.past == 5
+    scan(bytes, token.past, bytes.size, token)
+    assert token.first == 6 && spells(bytes, token, "甲")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Symbolic:TokenKind) && spells(bytes, token, "⊗+")
+    scan(bytes, token.past, bytes.size, token)
+    assert spells(bytes, token, "乙")
+    scan(bytes, token.past, bytes.size, token)
+    assert spells(bytes, token, "while变量")
+    scan(bytes, 6, 8, token)
+    assert token.kind == (Malformed:TokenKind)
+    scan(bytes, 6, 6, token)
+    assert token.kind == (End:TokenKind)
+}
+
+export proc both(input:const array[UInt8, UInt64] in B, repaired:const array[UInt8, UInt64] in C)
+    -> { first:UInt64, second:UInt64 } ∀[const owner B, const owner C] {
+    return { compare(input, repaired, true) -> first, compare(input, repaired, false) -> second }
+}
