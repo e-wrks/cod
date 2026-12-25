@@ -39,6 +39,12 @@ Follow the [Lean proof exploration workflow](design/LeanProofs.md) for the seed.
 | [Lean exploration](design/LeanProofs.md#review-the-claim) | Do not reshape production for proof convenience, exclude legal callers to make a theorem hold, or claim evidence beyond the verified operation. No proof quotas or mandatory proof gate for production work. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 
+## Build products
+
+For a single feature branch, use the checkout’s ignored `.lake/` and ordinary disposable directories for development and review. When developing multiple features in parallel, agree on a `cod-stages/` location on that machine and collect build products there in separate feature directories. Keep machine paths out of portable defaults.
+
+Keep generated products out of Git. Each owner removes temporary outputs after their last consumer finishes. At handoff, identify the owner and cleanup point for anything still needed.
+
 ## Before handing off
 
 Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
