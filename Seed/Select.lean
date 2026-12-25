@@ -290,11 +290,18 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
   | .field base name =>
     if let some l ← component? view env base name then return l
     let ref ← edge (← container view env base) name
-    if !ref.nullable && (expected matches .parameter _) && ref.target.arguments.isEmpty then
-      return ⟨← nodeType view name ref.target.head, ref.owner, ref.writable, ref.operand⟩
-    if ref.nullable || expected.target? != some ref.target then
+    if ref.nullable then throw (name.error "expected a required reference")
+    -- Recover the edge's actual application before matching the call's
+    -- flexible parameters. A repeated argument must agree at every position.
+    let actual ← match expected with
+      | .parameter _ => nodeType view name ref.target.head
+      | .record shape =>
+        if ref.target.arguments.isEmpty then pure expected
+        else pure (.record (shape.substitute (shape.arguments.zip ref.target.arguments)))
+      | _ => pure expected
+    unless actual.target? == some ref.target do
       throw (name.error "expected a matching required reference")
-    return ⟨expected, ref.owner, ref.writable, ref.operand⟩
+    return ⟨actual, ref.owner, ref.writable, ref.operand⟩
   | .text t contents =>
     let bytes := contents.toUTF8
     if bytes.size > 2^32 - 16 then throw (t.error "String exceeds the seed image limit")
