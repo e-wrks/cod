@@ -352,7 +352,6 @@ def resolveType (find : String → Option Fact) (name : Token) (args : List Toke
 inductive Operand where
   | component (call index : Nat)
   | wordOwner (index : Nat)
-  | capturedWordOwner (index : Nat)
   | capturedAction (index : Nat)
   | capturedBits (index : Nat)
   | captured (index : Nat)
@@ -450,12 +449,21 @@ inductive ReturnTarget where
   | unavailable | localFrame | enclosing
   deriving Inhabited
 
+inductive Backing where
+  | destination
+  | captured (index : Nat)
+  | region (index : Nat)
+  | here
+  | borrowed (source : Operand)
+  deriving Inhabited
+
 inductive Argument where
   | handle (id : Nat)
   | action (value : Action)
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
-      (loans : List Loan) (callbacks : List Callback) (values : List Value) (actions : List Action) (target : ReturnTarget)
+      (loans : List Loan) (callbacks : List Callback) (values : List Value) (actions : List Action)
+      (allocators : List Backing) (target : ReturnTarget)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -475,13 +483,6 @@ structure Place where
   kind : Element
   base : Loan
   offset : Displacement
-
-inductive Backing where
-  | destination
-  | region (index : Nat)
-  | here
-  | borrowed (source : Operand)
-  deriving Inhabited
 
 structure Cell where
   kind : Element

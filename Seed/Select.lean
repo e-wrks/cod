@@ -32,8 +32,8 @@ private inductive Binding where
   | observer (source : Callback) (inputs : List HereInput)
   | outerBits (value : Value)
   | outerCallback (source : Callback) (inputs : List HereInput)
-  | outer (kind : SlotKind) (slot : Slot) (canAllocate : Bool)
-  | outerLoan (loan : Loan) (canAllocate : Bool)
+  | outer (kind : SlotKind) (slot : Slot)
+  | outerLoan (loan : Loan)
   | unsupportedCapture
   | bits (value : Value)
   | slot (kind : ValueType) (target : Slot)
@@ -66,6 +66,7 @@ private structure Context where
   capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
   capturedLoans : Array Token := #[]
+  capturedRoles : Array String := #[]
   allocators : List (String × Backing) := []
   next : Nat := 0
   steps : Array Step := #[]
@@ -114,25 +115,18 @@ private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
   let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
   bind env n (.slot v.kind slot)
 
-private def captureOwner (owner : Owner) (canAllocate : Bool) (target : Operand) : Build Unit := do
-  if let .parameter role := owner then
-    if canAllocate && ((← get).allocators.lookup role).isNone then
-      modify fun s => { s with allocators := (role, .borrowed target) :: s.allocators }
-
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
   if binding matches some .caught then throw (n.error "seed does not inspect exception objects")
   if binding matches some .unsupportedCapture then
     throw (n.error "unsupported capture in here body")
-  if let some (.outerLoan l canAllocate) := binding then
+  if let some (.outerLoan l) := binding then
     let refs := (← get).capturedLoans
     let i ← if let some i := refs.findIdx? (·.text == n.text) then pure i else do
       modify fun s => { s with capturedLoans := refs.push n }
       pure refs.size
-    let target := Operand.captured i
-    captureOwner l.owner canAllocate target
-    return some (.loan { l with operand := target })
+    return some (.loan { l with operand := .captured i })
   if let some (.outerAction v) := binding then
     let values := (← get).capturedActions
     let i ← if let some i := values.findIdx? (·.text == n.text) then pure i else do
@@ -151,12 +145,11 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
       modify fun s => { s with capturedCallbacks := callbacks.push n }
       pure callbacks.size
     return some (.observer (.captured i cb.formal) inputs)
-  let some (.outer kind slot canAllocate) := binding | return binding
+  let some (.outer kind slot) := binding | return binding
   let captures := (← get).captures
   let i ← if let some i := captures.findIdx? (·.1.text == n.text) then pure i else do
     modify fun s => { s with captures := captures.push (n, kind) }
     pure captures.size
-  if kind matches .word then captureOwner slot.owner canAllocate (.capturedWordOwner i)
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
 private def applicable (name : Token) (heads : List Signature) (arity : Nat) : Build Signature := do
@@ -349,14 +342,25 @@ private def placementOwner (actual : Token) : Build Owner := do
     throw (actual.error "seed needs a callable scope for here placement")
   return .frame
 
+private def allocator (site : Token) (binder : String) : Build Backing := do
+  let some source := (← get).allocators.lookup binder
+    | throw (site.error "owner does not grant allocation")
+  return source
+
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => return .here
   | .region i => return .region i
   | .scope _ => throw (site.error "seed has no nested scope backing")
   | .parameter binder =>
-    if let some i := (← get).allocators.lookup binder then return i
-    throw (site.error "owner does not grant allocation")
+    let source ← allocator site binder
+    let ctx ← get
+    unless ctx.inObserver do return source
+    -- An explicit placement can be the only use of a caller's result
+    -- owner. Its lexical grant is independent of all value captures.
+    if let some i := ctx.capturedRoles.idxOf? binder then return .captured i
+    modify fun s => { s with capturedRoles := s.capturedRoles.push binder }
+    return .captured ctx.capturedRoles.size
   | .restricted _ => throw (site.error "view role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
   | .image => throw (site.error "cannot allocate in the image")
@@ -364,7 +368,10 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
 -- Granting a callee permission needs no later read of a dynamic binding.
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
-  unless owner matches .incoming .. do discard (backing site owner)
+  match owner with
+  | .incoming .. => pure ()
+  | .parameter binder => discard (allocator site binder)
+  | _ => discard (backing site owner)
 
 private def returned (site : Token) (sig : Signature) (result : Nat × List (String × Owner)) :
     Build Loan := do
@@ -1502,23 +1509,19 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let some supplier := ctx.supplier
     | throw (callee.error "seed needs a here supplier inside a callable")
   if names.length != inputs.length then throw (callee.error "wrong here parameter count")
-  let granted := fun (owner : Owner) => match owner with
-    | .parameter role => (ctx.allocators.lookup role).isSome
-    | _ => false
   let outer := env.map fun (key, arg) => match arg with
     | .action v => (key, Binding.outerAction v)
     | .outerAction .. | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
-    | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target false)
-    | .slot .word target => (key, Binding.outer .word target (granted target.owner))
-    | .slot .boolean target => (key, Binding.outer .boolean target false)
+    | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
+    | .slot .word target => (key, Binding.outer .word target)
+    | .slot .boolean target => (key, Binding.outer .boolean target)
     | .observer cb inputs => (key, Binding.outerCallback cb inputs)
     | .bits v => match v.kind with
       | .word | .boolean | .variable _ => (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
-    | .loan l => (key, Binding.outerLoan l (granted l.owner))
+    | .loan l => (key, Binding.outerLoan l)
     | _ => (key, Binding.unsupportedCapture)
   let mut scope := []
-  let mut allocators := []
   for name in names, input in inputs, i in [:names.length] do
     if input matches .word then
       scope ← bind scope name (.bits ⟨.word, .parameter i⟩)
@@ -1526,8 +1529,6 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     let .loan layout binder writable := input | throw (name.error "expected a loan")
     let some owner := owners.lookup binder | throw (name.error "unbound here owner")
     let l : Loan := ⟨layout, owner, writable, .parameter i⟩
-    if let .parameter role := owner then
-      if (ctx.allocators.lookup role).isSome then allocators := (role, Backing.borrowed (.parameter i)) :: allocators
     scope ← bind scope name (.loan l)
   -- A double-braced body has a local return destination. In this slice it
   -- completes by falling through and cannot supply an outward value.
@@ -1539,7 +1540,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next,
-      allocators, supplier := some supplier, observers := ctx.observers, outward, throwsIO, inObserver := true })
+      allocators := ctx.allocators, supplier := some supplier, observers := ctx.observers, outward, throwsIO, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
@@ -1559,7 +1560,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let actions ← state.capturedActions.toList.mapM fun key => do
     let some (.action action) ← localBinding env key | throw (key.error "expected an enclosing action")
     return action
-  return .observer supplier index slots loans callbacks bits actions target
+  let allocators ← state.capturedRoles.toList.mapM fun role => backing callee (.parameter role)
+  return .observer supplier index slots loans callbacks bits actions allocators target
 
 end
 

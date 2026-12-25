@@ -6,7 +6,6 @@ namespace Seed.Emit
 private def operand : Operand → String
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
-  | .capturedWordOwner i => s!"self->slots[{i}].word.relative"
   | .capturedAction i => s!"self->actions[{i}]"
   | .capturedBits i => s!"self->values[{i}]"
   | .captured i => s!"self->refs[{i}]"
@@ -144,6 +143,7 @@ private def carriesBindings (sig : Signature) : Bool :=
 
 private def controller : Backing → String
   | .destination => "destination"
+  | .captured i => s!"self->allocators[{i}]"
   | .here => "&frame"
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
@@ -155,7 +155,9 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     | .handle i => s!"v{i}"
     | .forward cb => callback cb
     | .action value => operand value.operand
-    | .observer supplier i slots loans callbacks values actions target =>
+    | .observer supplier i slots loans callbacks values actions allocators target =>
+      let backings := if allocators.isEmpty then "NULL" else
+        "(Frame *[]){ " ++ String.intercalate ", " (allocators.map controller) ++ " }"
       let selections := if actions.isEmpty then "NULL" else
         "(Action[]){ " ++ String.intercalate ", " (actions.map (operand ·.operand)) ++ " }"
       let destination := match target with
@@ -172,7 +174,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
       let bits := if values.isEmpty then "NULL" else
         "(uint64_t[]){ " ++ String.intercalate ", " (values.map scalar) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {selections}, {destination} }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {selections}, {backings}, {destination} }"
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
@@ -513,6 +515,7 @@ struct Observer {
     const Observer *callbacks;
     const uint64_t *values;
     const Action *actions;
+    Frame *const *allocators;
     Frame *supplier;
 };
 "#
