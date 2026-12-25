@@ -576,14 +576,19 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     val maybe_null <- spells(source, token, "null")
     advance(source, run, token)
     if (maybe_null && spells(source, token, "in")) {
-        advance(source, run, token)
-        val role <- name(source, run, issue, token)
-        const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
-        const ref placed = make Expression in N {
-            kind <- PlacedNull:ExpressionKind; first <- first; past <- role.past
-            label = null; placement = owner_name; child = null; arguments = null; operation = null; alternatives = null
+        # A call or transfer starting with the name in belongs to the next statement.
+        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, token.past, source.size, next)
+        if (identifier(source, next)) {
+            advance(source, run, token)
+            val role <- name(source, run, issue, token)
+            const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
+            const ref placed = make Expression in N {
+                kind <- PlacedNull:ExpressionKind; first <- first; past <- role.past
+                label = null; placement = owner_name; child = null; arguments = null; operation = null; alternatives = null
+            }
+            return placed
         }
-        return placed
     }
     if (maybe_make && identifier(source, token)) {
         const ref open = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }

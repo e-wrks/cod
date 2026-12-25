@@ -227,3 +227,4 @@ lookup.append("same a:const SourceBytes in A b:const SourceBytes in B -> bool co
 lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I first:UInt64 past:UInt64 -> ptr const Binding in N const owner N const owner I\n{\nptr cursor:const Binding in N scope.first\nval more true\nwhile more\n{\ncase cursor\nnull ->\n{\nmore<-false\n}\nref item:const Binding in N ->\n{\nif matches(item.spelling,source,first,past)\nsingle return item\ncursor=item.next\n}\n}\nreturn null in N\n}\n")
 const ref lookup_text = make String(lookup)
 routines("compiler/Lookup.cod", lookup_text)
+routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
