@@ -13,7 +13,7 @@ lake build
     .lake/build/bin/cod-lean . examples/projects/__main__.cod > "$d/project.c"
     cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
         -include "$d/project.c" bundled/os/file/InputPosix.c -o "$d/project"
-    ln -s "$PWD/bundled" "$PWD/examples" "$d"
+    ln -s "$PWD/bundled" "$PWD/examples" "$PWD/compiler" "$d"
     examples/projects/prepare.sh "$d"
     cd "$d"
     ./project
