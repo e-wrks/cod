@@ -1,0 +1,47 @@
+"""Retain the source, line index and located unit together after the parse run retires."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
+using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
+using "./Syntax.cod" Unit
+using "./Parser.cod" parse_unit
+
+export data Revision {
+    const ref source:const SourceBytes, const ref lines:const SourceLines,
+    const ref syntax:const Unit, errors:UInt64, complete:bool,
+}
+
+export data Document { ptr revision:const Revision }
+export region SyntaxTree { ref root:Document }
+
+export func new_tree(width:UInt64) -> own region :SyntaxTree {
+    return make region(width -> ptr_bits) {
+        root = make Document { revision = null }
+    }
+}
+
+export func parsed_cleanly(revision:const Revision in N) -> bool ∀[const owner N] {
+    return revision.complete && revision.errors == 0
+}
+
+# Use a fresh document and run. The caller visits the findings while P is live.
+export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ref const DiagnosticBundle in P ∀[const owner B, owner N, owner P] {
+    const ref source = make SourceBytes(input.size, 0) in N
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0) in N
+    index_lines(source, lines)
+    const ref unit = make Unit in N { first = null; last = null }
+    parse_unit(unit, source, lines, run, issue)
+    const ref bundle = run.finish_diagnostics(issue)
+    val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)
+    const ref revision = make Revision in N {
+        source = source; lines = lines; syntax = unit
+        errors <- bundle.size
+        complete <- success && run.state.offset == source.size
+    }
+    dest.revision = revision
+    return bundle
+}

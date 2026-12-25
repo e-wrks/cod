@@ -1,0 +1,176 @@
+"""Read a compilation unit. Publish each routine only after its closing brace."""
+default {}
+
+using "cod/operators" { (+), (-), (==) }
+using "pcl" {
+    SourceBytes, SourceLines, ByteSpan, ParseSession, ParseOutcome, Diagnostic, Expectation,
+    Parsing, during, reject_token, end_of_input,
+}
+using "pcl/Parsing.cod" item
+using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./Syntax.cod" { Unit, Routine, Statement, StatementKind, Expression, ExpressionKind }
+
+# Keep the session on the first significant byte. This scratch spelling
+# belongs only to this invocation and contains no vocabulary decisions.
+proc look(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> void ∀[const owner I, owner P, const owner L] {
+    scan(source, run.state.offset, source.size, token)
+    if (token.first != run.state.offset) { run.move_cursor(token.first) }
+    if (token.kind == (Malformed:TokenKind)) {
+        issue.custom_failure(token.first, "malformed UTF-8")
+        run.error.offset <- token.first
+        run.outcome <- EmptyFailure:ParseOutcome
+        behave Parsing::@reject()
+    }
+    if (token.kind == (Unexpected:TokenKind)) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "CoD token")
+        behave Parsing::@reject()
+    }
+}
+
+proc advance(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> void ∀[const owner I, owner P, const owner L] {
+    run.move_cursor(token.past)
+    look(source, run, issue, token)
+}
+
+proc require(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
+    if (!spells(source, token, text)) {
+        reject_token(run, source, issue, token.past - token.first, Token:Expectation, text)
+        behave Parsing::@reject()
+    }
+}
+
+proc expect(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
+    require(text, source, run, issue, token)
+    advance(source, run, issue, token)
+}
+
+func identifier(source:const SourceBytes in I, token:const Lexeme in L) -> bool
+    ∀[const owner I, const owner L] {
+    return token.kind == (Word:TokenKind) && !spells(source, token, "while") && !spells(source, token, "knowhow")
+}
+
+proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (!identifier(source, token)) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "identifier")
+        behave Parsing::@reject()
+    }
+    val first <- token.first
+    val past <- token.past
+    advance(source, run, issue, token)
+    return make ByteSpan { first <- first; past <- past }
+}
+
+data Body { ptr last:Statement }
+
+proc statement(routine:Routine in N, draft:Body in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    val kind <- Return:StatementKind
+    ptr binding:const ByteSpan in N = null
+    if (spells(source, token, "val")) {
+        kind <- ValueBinding:StatementKind
+        advance(source, run, issue, token)
+        val label <- name(source, run, issue, token)
+        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+        binding = span
+        expect("<-", source, run, issue, token)
+    } else {
+        expect("return", source, run, issue, token)
+    }
+
+    val start <- token.first
+    val past <- token.past
+    val form <- Integer:ExpressionKind
+    # An explicit terminator permits insertion at this exact position.
+    # The statement still consumes the terminator after recovery.
+    if (kind == (ValueBinding:StatementKind) && spells(source, token, ";")) {
+        issue.expected_failure(source, start, 1, Label:Expectation, "initializer")
+        run.register_diagnostic(issue)
+        form <- MissingInitializer:ExpressionKind
+        past <- start
+    } else {
+        if (identifier(source, token)) {
+            form <- Name:ExpressionKind
+        } else {
+            if (token.kind != (Decimal:TokenKind)) {
+                reject_token(run, source, issue, past - start, Label:Expectation, "expression")
+                behave Parsing::@reject()
+            }
+        }
+        advance(source, run, issue, token)
+    }
+    const ref expr = make Expression in N { kind <- form; first <- start; past <- past }
+    if (spells(source, token, ";")) {
+        past <- token.past
+        advance(source, run, issue, token)
+    }
+    const ref current = make Statement in N {
+        kind <- kind; first <- first; past <- past; binding = binding; value = expr; next = null
+    }
+    case draft.last of {
+        null -> { routine.body = current };
+        ref previous:Statement in N -> { previous.next = current }
+    }
+    draft.last = current
+}
+
+proc declaration(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    val procedure <- spells(source, token, "proc")
+    if (!procedure && !spells(source, token, "func")) {
+        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "routine declaration")
+        behave Parsing::@reject()
+    }
+    advance(source, run, issue, token)
+    val label <- name(source, run, issue, token)
+    expect("(", source, run, issue, token)
+    expect(")", source, run, issue, token)
+    expect("->", source, run, issue, token)
+    val result <- name(source, run, issue, token)
+    expect("{", source, run, issue, token)
+    const ref routine = make Routine in N {
+        procedure <- procedure; first <- first; past <- token.first
+        name <- make ByteSpan { first <- label.first; past <- label.past }
+        result <- make ByteSpan { first <- result.first; past <- result.past }
+        body = null; next = null
+    }
+    const ref draft = make Body in N { last = null }
+    while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
+        statement(routine, draft, source, run, issue, token)
+    }
+    require("}", source, run, issue, token)
+    routine.past <- token.past
+    case unit.last of {
+        null -> { unit.first = routine };
+        ref prior:Routine in N -> { prior.next = routine }
+    }
+    unit.last = routine
+    run.state.published <- run.state.published + 1
+    # A lexical error after the closing brace belongs to the next item.
+    advance(source, run, issue, token)
+}
+
+proc declarations(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    look(source, run, issue, token)
+    while (token.kind != (End:TokenKind)) {
+        declaration(unit, source, run, issue, token)
+        if (spells(source, token, ";")) { advance(source, run, issue, token) }
+    }
+    end_of_input(run, issue, source)
+}
+
+export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    during(source, lines, run, issue) {{
+        item() {{ declarations(unit, source, run, issue) }}
+    }}
+}

@@ -58,6 +58,7 @@ expressions=examples/expressions/__main__.cod
 results=examples/results/__main__.cod
 actions=examples/actions/__main__.cod
 rules=examples/rules/__main__.cod
+syntax=examples/syntax/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -128,9 +129,11 @@ for build in first second; do
     run_case "$build-actions" "$actions"
     printf '%s\n' 5 4 4 2 0 > "$work/expected"
     run_case "$build-rules" "$rules"
+    printf '%s\n' 76 77 78 > "$work/expected"
+    run_case "$build-syntax" "$syntax"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

@@ -1,0 +1,21 @@
+"""Located source syntax. All offsets refer to the unmodified UTF-8 revision."""
+default {}
+
+using "pcl" ByteSpan
+
+export enum ExpressionKind:UInt8 { Name, Integer, MissingInitializer }
+export data Expression { kind:ExpressionKind, first:UInt64, past:UInt64 }
+
+export enum StatementKind:UInt8 { ValueBinding, Return }
+export data Statement {
+    kind:StatementKind, first:UInt64, past:UInt64,
+    ptr binding:const ByteSpan, const ref value:const Expression,
+    ptr next:Statement,
+}
+
+export data Routine {
+    procedure:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
+    ptr body:Statement, ptr next:Routine,
+}
+
+export data Unit { ptr first:Routine, ptr last:Routine }
