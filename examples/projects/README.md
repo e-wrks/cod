@@ -488,6 +488,26 @@ invocations and execution remain separate. See CoD v0.8.5
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
+## Follow the installed writer
+
+The project prepares the first 17 lines of [Output.cod](../../bundled/string/Output.cod)
+through both `emit` bodies. It reads [Field.cod](../output/Field.cod) and
+[Relay.cod](../output/Relay.cod) unchanged. The retained tree distinguishes
+the published `ref symbol` and owner binder, the grouped `(@sout)` receiver
+and the installation in `during`. [Writers.cod](types/Writers.cod) selects
+one identity through both the declaration and the re-export. The ordinary
+`log` and the alias `@log` coexist. [WriterConflict.cod](types/WriterConflict.cod)
+selects a different declaration under the same symbolic name and fails
+even without a use.
+
+This stage accepts a semicolon-terminated reference symbol, `var` selectors,
+single-name `symbol from`, standalone publication and direct installations.
+It retains uses for later checks. The [native client](../output/README.md)
+exercises execution. Standard capability contributions in the remainder of
+Output and package lookup from a bundled root are still pending. See CoD
+v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
+and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of

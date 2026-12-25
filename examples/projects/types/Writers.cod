@@ -1,0 +1,5 @@
+using "string/Output.cod" var @sout as @log
+symbol from "output/Field.cod" @sout as @log
+
+export var @log
+export func log() -> UInt64 { return 17:UInt64 }

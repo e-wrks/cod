@@ -1,0 +1,2 @@
+using "./Writers.cod" { log, var @log as @sout }
+symbol from "./OtherWriter.cod" @sout
