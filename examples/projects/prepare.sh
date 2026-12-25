@@ -142,12 +142,26 @@ symbol from "std:io" @print
 val charge <- ;
 behave @print(charge)
 COD
+cat > "$work/rates/Open.cod" <<'COD'
+symbol from "std:io" @print
+using "Absent.cod" { rate,
+val charge <- ;
+behave @print(charge)
+COD
 cat > "$work/rates/Names.cod" <<'COD'
 data(1)
 proc data(x:UInt64) -> void {}
 cap Log { export here @stop() -> ⊥, export here @abort() -> ⊥ }
 behave Log::@stop()
-data(2);
+data(2) # 終
+;
+proc proc(x:UInt64) -> void {}
+proc func(x:UInt64) -> void {}
+proc export() -> void {}
+proc(3)
+val n <- 4
+func(n);
+export()
 behave Log::@abort()
 COD
 echo 'symbol from "std:io" @prnt' > "$work/rates/Typo.cod"

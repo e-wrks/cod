@@ -643,6 +643,7 @@ export proc entry_sources() -> void {
     own region command:SyntaxTree <- new_tree(64)
     own region changed:SyntaxTree <- new_tree(32)
     own region edited:SyntaxTree <- new_tree(64)
+    own region opened:SyntaxTree <- new_tree(32)
     own region names:SyntaxTree <- new_tree(32)
     own region unfinished:SyntaxTree <- new_tree(64)
     own region rules:SyntaxTree <- new_tree(64)
@@ -653,6 +654,8 @@ export proc entry_sources() -> void {
         observe("revised", "billing/__modu__.cod", "bundled", true, "", revised.root)
         observe("rates", "Edit.cod", "bundled", false,
             "Edit.cod:2:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
+        observe("rates", "Open.cod", "bundled", false,
+            "Open.cod:3:1: error\n  val charge <- ;\n  unexpected \"val\"\n  expected label \"selector\"\nOpen.cod:3:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", opened.root)
         observe("rates", "Names.cod", "bundled", true, "", names.root)
         observe("rates", "Incomplete.cod", "bundled", false,
             "Incomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected label \"expression\"\n", unfinished.root)
@@ -663,8 +666,9 @@ export proc entry_sources() -> void {
     executable_prefix(changed.root, "behave @print(rate())\n", 0, true)
     executable_prefix(command.root, "behave @print(rate())\n", 0, true)
     executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
+    executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
     executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
-    executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\nbehave Log::@abort()\nLog::@stop\nLog::@abort\n", 0, true)
+    executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nLog::@stop\nLog::@abort\n", 0, true)
     const ref out = make StringBuilder()
     out.append("val empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
     out.append("val full quota(UInt8[111,110,61,10],42,false,true,64)\n")

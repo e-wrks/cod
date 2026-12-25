@@ -1198,7 +1198,8 @@ facts. Its private syntax is available only through a separate request.
 and qualified uses in order. A statement contributes its chains and
 qualifications only when it closes. The observer checks the two
 `behave @print(rate())` trees, a damaged initializer followed by an
-intact `behave`, contextual `data` calls beside a declaration and an
+intact `behave` (also after an unfinished selection), contextual calls
+named `data`, `proc`, `func` and `export` beside declarations and an
 unfinished call after a complete qualified use. It also compares the
 five initializers and five invocations in the unchanged
 [Rules entry](../rules/__main__.cod). Selection from `std:io` here

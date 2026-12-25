@@ -1052,7 +1052,7 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                             ref expr:const Expression in N -> {
                                 assert item.first <= expr.first && expr.past <= item.past
                                 if (item.past != expr.past) {
-                                    assert item.past == expr.past + 1 && utf8_byte(text, expr.past) == 59
+                                    assert utf8_byte(text, item.past - 1) == 59
                                 }
                                 inspect(out, text, item, expr)
                             }
