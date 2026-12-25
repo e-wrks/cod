@@ -52,8 +52,8 @@ private def translate (root entry : String) : Load Program := do
     else pure []
   let libraries ← leaves.reverse.mapM fun (lib, names) => do
     let localOps ← ofExcept (selectOperators catalog lib.selections)
-    let fns ← ofExcept (lib.finish localOps)
-    return Form.Library.mk fns names
+    let declarations ← ofExcept (lib.finish localOps)
+    return Form.Library.mk declarations names
   let ops ← ofExcept (selectOperators catalog operators)
   let cmds ← ofExcept (source.finish ops)
   ofExcept (Form.translate libraries cmds)

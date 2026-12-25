@@ -22,4 +22,8 @@ def Token.error (t : Token) (msg : String) : String :=
   let found := if t.text.isEmpty then "end of file" else s!"'{t.text}'"
   s!"{t.site.describe}: {msg}, found {found}"
 
+inductive Operator where
+  | add | sub | div | lt | le | eq
+  deriving Inhabited, BEq
+
 end Seed

@@ -17,28 +17,38 @@ expect_status() {
 }
 
 compile_case() {
-    "$seed" "$work" "$entry" > "$work/$1.c"
+    "$seed" "$work" "${2:-$entry}" > "$work/$1.c"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 "$work/$1.c" -o "$work/$1"
 }
 
 run_case() {
-    compile_case "$1"
+    compile_case "$@"
     "$work/$1" > "$work/actual"
     diff -u "$work/expected" "$work/actual"
 }
 
-mkdir -p "$work/examples/positions"
+indexed=examples/indexed/__main__.cod
+mkdir -p "$work/examples/positions" "$work/examples/indexed"
+cp "$indexed" "$work/$indexed"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
-printf '1\n5\n2\n8\n' > "$work/expected"
 for build in first second; do
     mkdir "$work/$build-build"
     cp -R lean-toolchain lakefile.toml Main.lean Seed "$work/$build-build/"
     (cd "$work/$build-build" && lake build)
     seed="$work/$build-build/.lake/build/bin/cod-lean"
+    printf '1\n5\n2\n8\n' > "$work/expected"
     run_case "$build"
+    printf '1\n5\n2\n8\n2\n1\n2\n8\n' > "$work/expected"
+    run_case "$build-indexed" "$indexed"
 done
 cmp "$work/first.c" "$work/second.c"
+cmp "$work/first-indexed.c" "$work/second-indexed.c"
+
+# Replace LF with a space in the first revision. Neither span changes offsets.
+sed 's/33, 10, 231/33, 32, 231/' "$indexed" > "$work/$indexed"
+printf '1\n5\n1\n14\n2\n1\n2\n8\n' > "$work/expected"
+run_case joined "$indexed"
 
 # Move the mark from after 界🚀 to after 界, four bytes earlier.
 sed 's/1, 6, 13/1, 6, 9/' "$entry" > "$work/$entry"

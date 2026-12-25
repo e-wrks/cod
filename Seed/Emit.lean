@@ -1,51 +1,128 @@
 import Seed.Code
+import Seed.Runtime
 
 namespace Seed.Emit
 
-private def scalar : U64 → String
+private def operand : Operand → String
   | .literal n => s!"UINT64_C({n})"
   | .parameter i => s!"p{i}"
   | .temporary i => s!"v{i}"
   | .field call i => s!"v{call}.f{i}"
 
-private def arithmetic (site : Site) (i : Nat) (a b : U64) (add : Bool) : String :=
+private def scalar (v : Value) := operand v.operand
+
+private def cType : Scalar → String
+  | .word => "uint64_t"
+  | .byte => "uint8_t"
+  | .boolean => "bool"
+
+private def width : Scalar → Nat
+  | .byte => 1
+  | .word => 8
+  | .boolean => 1
+
+private def location (site : Site) : String :=
+  -- C11 replaces trigraphs before it recognizes string literals.
+  ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
+
+private def failure (test : String) (site : Site) (msg : String) : String :=
+  s!"if ({test}) \{\n    fputs(\"{location site}: {msg}\\n\", stderr);\n" ++
+  "    return finish(&frame, EXIT_FAILURE);\n}\n"
+
+private def binary (i : Nat) (site : Site) (op : Operator) (a b : Value) : String :=
   let x := scalar a
   let y := scalar b
-  let op := if add then "+" else "-"
-  let fails := if add then s!"{x} > UINT64_MAX - {y}" else s!"{x} < {y}"
-  -- C11 replaces trigraphs before it recognizes string literals.
-  let location := ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
-  s!"    if ({fails}) \{\n" ++
-  s!"        fputs(\"{location}: UInt64 {op} out of range\\n\", stderr);\n" ++
-   "        exit(EXIT_FAILURE);\n    }\n" ++
-  s!"    uint64_t v{i} = {x} {op} {y};\n"
+  let (symbol, check) := match op with
+    | .add => ("+", failure s!"{x} > UINT64_MAX - {y}" site "UInt64 + out of range")
+    | .sub => ("-", failure s!"{x} < {y}" site "UInt64 - out of range")
+    | .div => ("/", failure s!"{y} == 0" site "division by zero")
+    | .eq => ("==", "")
+    | .lt => ("<", "")
+    | .le => ("<=", "")
+  let ty := cType op.result
+  check ++ s!"{ty} v{i} = {x} {symbol} {y};\n"
 
-private def steps (ops : Array Step) : String := Id.run do
+private def image (i : Nat) (bytes : List UInt8) : String :=
+  let elements := if bytes.isEmpty then "0" else String.intercalate ", " (bytes.map toString)
+  let count := bytes.length
+  s!"static const struct \{ uint64_t magic, count; uint8_t data[{max count 1}]; } " ++
+  s!"image{i} = \{UINT64_C(0x436f44696d616765), {count}, \{{elements}}};\n" ++
+  s!"Ref v{i} = \{NULL, (const unsigned char *)&image{i}, 8};\n"
+
+private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String :=
+  let n := sig.link.index
+  let params := args.map fun
+    | .bits v => scalar v
+    | .loan l => operand l.operand
+  let (decl, actuals) := if sig.fields.isEmpty then ("", params)
+    else (s!"result{n} v{id};\n", params ++ [s!"&v{id}"])
+  let call := s!"call{n}({String.intercalate ", " actuals})"
+  decl ++ s!"if ({call}) return finish(&frame, EXIT_FAILURE);\n"
+
+private def indent (s : String) : String :=
+  String.join (s.splitOn "\n" |>.filterMap fun line =>
+    if line.isEmpty then none else some ("    " ++ line ++ "\n"))
+
+private partial def steps (ops : Array Step) : String := Id.run do
   let mut code := ""
-  for op in ops, i in [:ops.size] do
+  for op in ops do
     code := code ++ match op with
-      | .add s a b => arithmetic s i a b true
-      | .subtract s a b => arithmetic s i a b false
-      | .invoke fn args =>
-        let actuals := String.intercalate ", " (args.map scalar)
-        s!"    result{fn.index} v{i} = call{fn.index}({actuals});\n"
-      | .print v => s!"    if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) return EXIT_FAILURE;\n"
+      | .binary i site op a b => binary i site op a b
+      | .localVal i v => s!"{cType v.kind} v{i} = {scalar v};\n"
+      | .assign i v => s!"v{i} = {scalar v};\n"
+      | .image i bytes => image i bytes
+      | .array i site size fill =>
+        let args := s!"{scalar size}, {width fill.kind}, {scalar fill}, &v{i}"
+        s!"Ref v{i};\n" ++ failure s!"!array_fill(&frame, {args})" site "array allocation failed"
+      | .record i site fields =>
+        s!"Ref v{i};\n" ++ failure s!"!reserve(&frame, {8 * fields}, &v{i})" site "allocation failed"
+      | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
+      | .index i site base idx kind =>
+        let args := s!"{operand base.operand}, {scalar idx}, {width kind}, &v{i}"
+        s!"uint32_t v{i};\n" ++
+        s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
+      | .load i p =>
+        let read := s!"read{width p.kind * 8}({operand p.base.operand}, {operand p.offset})"
+        s!"{cType p.kind} v{i} = {read};\n"
+      | .store p v =>
+        s!"write{width p.kind * 8}({operand p.base.operand}, {operand p.offset}, {scalar v});\n"
+      | .check site cond => failure s!"!{scalar cond}" site "assertion failed"
+      | .branch cond yes no =>
+        s!"if ({scalar cond}) \{\n" ++ indent (steps yes) ++ "}" ++
+          (if no.isEmpty then "" else " else {\n" ++ indent (steps no) ++ "}") ++ "\n"
+      | .loop test cond body =>
+        "for (;;) {\n" ++ indent (steps test ++ s!"if (!{scalar cond}) break;\n" ++ steps body) ++ "}\n"
+      | .invoke i sig args => invoke i sig args
+      | .print v =>
+        s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) return finish(&frame, EXIT_FAILURE);\n"
   return code
 
-private def definition (fn : Definition) : String :=
-  let n := fn.signature.link.index
-  let params := (List.range fn.signature.arity).map fun i => s!"uint64_t p{i}"
+private def header (sig : Signature) : String :=
+  let params := sig.params.zipIdx.map fun (param, i) =>
+    let ty := match param with | .word => "uint64_t" | .borrow .. => "Ref"
+    s!"{ty} p{i}"
+  let n := sig.link.index
+  let params := if sig.fields.isEmpty then params else params ++ [s!"result{n} *out"]
   let args := if params.isEmpty then "void" else String.intercalate ", " params
-  let fields := fn.outputs.zipIdx.map fun (_, i) => s!"    uint64_t f{i};\n"
-  let outputs := String.intercalate ", " (fn.outputs.map scalar)
-  "typedef struct {\n" ++ String.join fields ++ s!"} result{n};\n\n" ++
-  s!"static result{n} call{n}({args}) \{\n" ++ steps fn.steps ++
-  s!"    return (result{n})\{ {outputs} };\n" ++ "}\n\n"
+  s!"static inline int call{n}({args})"
+
+private def prototype (sig : Signature) : String :=
+  let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
+  let decl := if fields.isEmpty then "" else
+    "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
+  decl ++ header sig ++ ";\n"
+
+private def definition (fn : Definition) : String :=
+  let result := if fn.outputs.isEmpty then "" else
+    let outputs := String.intercalate ", " (fn.outputs.map scalar)
+    s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
+  header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
+  result ++ "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
 
 def program (p : Program) : String :=
-  "#include <inttypes.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n" ++
+  runtime ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
-  "int main(void) {\n" ++ steps p.entry ++
-  "    return fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;\n}\n"
+  "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++
+  "    return finish(&frame, fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);\n}\n"
 
 end Seed.Emit

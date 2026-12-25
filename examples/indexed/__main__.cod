@@ -1,0 +1,23 @@
+using "compiler/SourcePosition.cod" { diagnostic_span }
+symbol from "std:io" @print
+
+# UTF-8 bytes of a界!\n界🚀! with a span from the first ! up to the second !.
+{ val first_line <-, val first_column <-, val past_line <-, val past_column <- } :=
+    diagnostic_span(UInt8[97, 231, 149, 140, 33, 10, 231, 149, 140, 240, 159, 154, 128, 33], 4, 13);
+
+# Same text with CRLF. Select from the start of 界 on line two up to the final !.
+{
+    val crlf_first_line <- first_line, val crlf_first_column <- first_column,
+    val crlf_past_line <- past_line, val crlf_past_column <- past_column,
+} := diagnostic_span(
+    UInt8[97, 231, 149, 140, 33, 13, 10, 231, 149, 140, 240, 159, 154, 128, 33], 7, 14)
+
+# Both pairs remain available after their source and line-index storage has gone.
+behave @print(first_line)
+behave @print(first_column)
+behave @print(past_line)
+behave @print(past_column)
+behave @print(crlf_first_line)
+behave @print(crlf_first_column)
+behave @print(crlf_past_line)
+behave @print(crlf_past_column)

@@ -51,30 +51,26 @@ are removed on exit.
 [Main](../../Main.lean) takes a loose source root and a logical entry filename.
 It reads direct named selections of leaf files and the bundled
 [operator fixities](../../bundled/cod/operators/__modu__.cod) for the intrinsic
-`+` and `-` families. Each [reader](../../Seed/Read.lean) resumes after its
+arithmetic and comparison families. Each [reader](../../Seed/Read.lean) resumes after its
 selection header with that file's vocabulary. See CoD v0.8.5
 [operator grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [loose declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
-[Formation](../../Seed/Form.lean) establishes the exported signatures before
-checking their bodies. Only the signatures and invocation-local declaration
-links cross into the entry. Each view keeps its own abstract reference type.
+[Formation](../../Seed/Form.lean) establishes type layouts and signatures before
+checking bodies. The entry receives selected public facts and invocation-local
+declaration links. Each view keeps its own abstract reference type.
 [Selection](../../Seed/Select.lean) saves UInt64 computations in written order,
 then associates the saved values with their result fields. The
 [C emitter](../../Seed/Emit.lean) receives [typed operations](../../Seed/Code.lean).
 Call operands are already prepared, so C argument evaluation order cannot change
 [CoD evaluation order](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults).
 
-The accepted workload uses ASCII identifiers, one exported definition per
+The original caller uses ASCII identifiers, one exported definition per
 function family, UInt64 parameters, named UInt64 results, fresh `val` receivers
 and the entry's [`@print`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#standard-exceptions-and-output)
 with no rebinding. Arithmetic range failures terminate this program at the
-offending operation. No handlers, owned storage or deferred cleanup are involved.
+offending operation. This caller uses only scalar values.
 This is a translator for trusted sources. It does not validate arbitrary CoD.
 
-The next diagnostic caller needs a reader that tracks line starts in the acquired
-source and passes the selected span to this calculation. The sample supplies those
-offsets directly. The compiler's own log origins will also need real
-`source_location()` values, including the package UUID and logical filename.
-The current sources do not call that intrinsic, use cyclic declarations or
-build the production `cod` and `cfe` entries.
+The [indexed caller](../indexed/README.md) supplies UTF-8 bytes and a span.
+Its CoD code derives line starts and uses the same coordinate calculation.
