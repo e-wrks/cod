@@ -40,6 +40,14 @@ private def layout (types : Bindings) (name : Token) : Except String Layout := d
   let some (.type ty _) := types.lookup name.text | throw (name.error "expected a declared type")
   return ty
 
+private def actionType (cap : Capability) (input : Option Token) (result : Token) :
+    Except String ActionType := do
+  let scalar := fun (t : Token) => match t.text with
+    | "UInt64" => pure ValueType.word
+    | "bool" => pure ValueType.boolean
+    | _ => throw (t.error "unsupported action value type")
+  return ⟨cap, ← input.mapM scalar, ← scalar result⟩
+
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     Except String Formal := do
   let owner := fun (o : Token) => do
@@ -48,11 +56,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   match ty with
   | .action input result qualifier role =>
     let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
-    let scalar := fun (t : Token) => match t.text with
-      | "UInt64" => pure ValueType.word
-      | "bool" => pure ValueType.boolean
-      | _ => throw (t.error "unsupported action value type")
-    return .action ⟨cap, ← input.mapM scalar, ← scalar result⟩ (← owner role)
+    return .action (← actionType cap input result) (← owner role)
   | .number => return .bits .word
   | .byte => return .bits .byte
   | .rune => return .bits .rune
@@ -102,11 +106,14 @@ private def placeFields (id : Link) (name : Token)
     offset := offset.zip kind.width (· + ·)
   return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
 
-private def recordLayout (types : Bindings) (id : Link) (name : Token)
+private def recordLayout (types : Bindings) (ceilings : List (String × Capability)) (id : Link) (name : Token)
     (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
   let mut kinds := []
   for (label, mode, ty) in fields do
     let kind ← match mode with
+      | .action input qualifier => do
+        let some cap := ceilings.lookup qualifier.text | throw (qualifier.error "expected a cap")
+        pure (.action (← actionType cap input ty))
       | .bits => do
         match ty.text with
         | "bool" => pure (FieldKind.bits .boolean)
@@ -231,12 +238,22 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut conformances := []
   let mut writers := []
   let mut views := []
+  -- A field needs the nominal ceiling before a view member can use the record layout.
+  let mut ceilings := types.filterMap fun (key, fact) => match fact with
+    | .cap cap _ => some (key, cap)
+    | _ => none
   let mut caps := []
   for d in items do
     let (n, ty) ← match d.item with
       | .cap name members =>
         if d.published then publish := name :: publish
-        caps := (name, members) :: caps
+        if (ceilings.lookup name.text).isSome then throw (name.error "duplicate cap")
+        ofExcept (unique (members.map Prod.fst))
+        let symbols ← members.mapM fun (sym, _, _) => do
+          return SymbolRef.mk (← fresh next) (name.text ++ "::" ++ sym.text)
+        let cap := Capability.mk (← fresh next) symbols
+        ceilings := (name.text, cap) :: ceilings
+        caps := (name, cap, members) :: caps
         continue
       | .lexical name roles fields =>
         if d.published then publish := name :: publish
@@ -352,13 +369,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let (rows, containers) := records.reverse.partition fun (name, _, region) =>
     !region && elements.any (fun (_, element) => element.text == name.text)
   for (name, fields, _) in rows do
-    let shape ← ofExcept (recordLayout types (← fresh next) name fields)
+    let shape ← ofExcept (recordLayout types ceilings (← fresh next) name fields)
     types ← ofExcept (addType types name (.record shape))
   for (name, element) in elements do
     let kind ← ofExcept (arrayElement types element)
     types ← ofExcept (addType types name (.array (← fresh next) kind))
   for (name, fields, region) in containers do
-    let shape ← ofExcept (recordLayout types (← fresh next) name fields)
+    let shape ← ofExcept (recordLayout types ceilings (← fresh next) name fields)
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
 
   for (name, parent, fields) in builders do
@@ -414,13 +431,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- The declaring world sees its entire cap. The publication carries
   -- only accessible members, with their original symbol identities.
   let mut publicCaps := []
-  for (name, members) in caps do
+  for (name, cap, members) in caps do
     if (types.lookup name.text).isSome then throw (name.error "duplicate cap")
-    ofExcept (unique (members.map Prod.fst))
-    let id ← fresh next
     let mut all := []
     let mut visible := []
-    for (sym, publicName, decl) in members do
+    for (sym, publicName, decl) in members, symbol in cap.ceiling do
       let contract ← match decl with
         | .exit => pure CapValue.exit
         | .lexical ty roles owners => do
@@ -433,10 +448,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
                 throw (role.error "allocating view owner needs a writable target")
               grants := role.text :: grants
           pure (.lexical shape grants)
-      let slot := CapSlot.mk ⟨← fresh next, name.text ++ "::" ++ sym.text⟩ contract
+      let slot := CapSlot.mk symbol contract
       all := (sym.text, slot) :: all
       if publicName then visible := (sym.text, slot) :: visible
-    let cap : Capability := ⟨id, all.map (·.2.toSymbolRef)⟩
     types := (name.text, .cap cap all) :: types
     publicCaps := (name.text, Fact.cap cap visible) :: publicCaps
 

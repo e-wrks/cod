@@ -286,21 +286,24 @@ private def printSymbol : Parser Token := do
   unless t.text == "print" do throw (t.error "expected @print")
   return t
 
-private def parameter : Parser (Token × ParamType) := do
+private def actionParameter? : Parser (Option (Token × ParamType)) := do
   let cursor ← get
-  if (← peek).text == "action" && cursor.tokens[cursor.next + 1]?.any (·.isName) then
-    discard pop
-    let n ← name
-    expect ":"
-    expect "["
-    let arg ← if (← peek).text == "->" then pure none else pure (some (← name))
-    expect "->"
-    let result ← name
-    expect "]"
-    expect "with"
-    let cap ← name
-    expect "in"
-    return (n, .action arg result cap (← name))
+  unless (← peek).text == "action" && cursor.tokens[cursor.next + 1]?.any (·.isName) do return none
+  discard pop
+  let n ← name
+  expect ":"
+  expect "["
+  let arg ← if (← peek).text == "->" then pure none else pure (some (← name))
+  expect "->"
+  let result ← name
+  expect "]"
+  expect "with"
+  let cap ← name
+  expect "in"
+  return some (n, .action arg result cap (← name))
+
+private def parameter : Parser (Token × ParamType) := do
+  if let some p ← actionParameter? then return p
   if ← accept "here" then
     let n ← name
     let inputs ← commaList "(" ")" do
@@ -976,7 +979,15 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse
-    let parameters ← if (← peek).text == "[" then do
+    let start ← get
+    let role ← if (← peek).text == "[" && start.tokens[start.next+1]?.any (·.text == "owner") then do
+        expect "["
+        expect "owner"
+        let role ← name
+        expect "]"
+        pure (some role)
+      else pure none
+    let parameters ← if role.isNone && (← peek).text == "[" then do
         let params ← commaList "[" "]" do
           let param ← name
           return (param, ← if ← accept "=" then pure (some (← name)) else pure none)
@@ -988,6 +999,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       unless parameters.isEmpty do throw (n.error "unsupported generic conformance")
       if (← peek).text == ";" then return .conformance n contract
     let fields ← commaList "{" "}" do
+      if let some (label, .action input result cap owner) ← actionParameter? then
+        unless role.any (·.text == owner.text) do throw (owner.error "expected the record owner")
+        return (label, FieldMode.action input cap, result, [])
       let reference ← if ← accept "const" then do
           expect "ref"
           pure true

@@ -2,9 +2,10 @@
 
 [Build and run](../../README.md#run-the-first-caller) · [Parsing](../../bundled/pcl/Parsing.cod)
 
-[Frame.cod](Frame.cod) prepares a length reader and a payload reader
-before opening either input. The length reader keeps its original maximum
-of three after the settings change. Each [receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#short-and-explicit-instance-receivers)
+[Frame.cod](Frame.cod) stores a length reader and a payload reader
+in one grammar record. Both local bindings expire when `prepare` returns.
+The length reader keeps its original maximum of three after a second
+pair is built with a maximum of zero. Each [receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#short-and-explicit-instance-receivers)
 uses the [Parsing cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
 at invocation. The outer session pauses after its count at byte 1. A
 second session uses the same two actions, then the outer one resumes at
@@ -16,14 +17,21 @@ byte 1 to read its own payload.
 | `0:` | An empty payload returns true. | 3 |
 | `3:a` | The bounded read reaches the line limit and rejects there. | 3 |
 
-The [entry](__main__.cod) prints the sum `12` with a 32-bit grammar
+The same three-byte frame fails at byte 1 under the zero limit. The
+fixed-size grammar reads `:界` followed by LF, ending at byte 5. Its
+length reader takes no input bytes. It has the same signature as the
+decimal reader and a different executable tag.
+
+The [entry](__main__.cod) prints the sum of the first three offsets,
+`12` with a 32-bit grammar
 region and again with a 64-bit region. The two live parse runs have
 independent widths and lifetimes.
 
 The seed checks the selected procedure's requirements against the cap
 even for an unused action. Invocation requires the entire cap, including
 private symbols. The [executable selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#executable-identity-in-graph-nodes)
-here pairs a tag with a receiver loan. This caller uses immutable local
-actions, forwarding and synchronous captures with zero or one scalar
-input and one Boolean or UInt64 result. Stored action fields and generic
-[Rules](../../bundled/pcl/Rules.cod) composition remain to be exercised.
+uses a UInt64 tag and a receiver offset at the grammar region's width.
+A [field read](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#callable-selection-and-storage)
+prepares the current selection before the call's arguments. This caller
+uses zero or one scalar input and one Boolean or UInt64 result. Generic
+[Rules](../../bundled/pcl/Rules.cod) composition remains to be exercised.

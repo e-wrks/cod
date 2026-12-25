@@ -430,6 +430,41 @@ private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : B
   let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
   return ⟨shape, receiver.owner, .temporary id⟩
 
+private def storedAction (base : Loan) (label : Token) (f : Field) : Build Action := do
+  let .action shape := f.kind | throw (label.error "expected an action field")
+  let id ← fresh fun i => .readAction i base f.offset
+  return ⟨shape, base.owner, .temporary id⟩
+
+private def callableField? (env : Env) (receiver : Expr) (name : Token) : Build (Option Action) := do
+  let .atom t := receiver | return none
+  let some (.loan base) ← localBinding env t | return none
+  let .record row := base.layout | return none
+  let some f := row.fields.find? (·.name == name.text) | return none
+  unless f.kind matches .action _ do return none
+  return some (← storedAction base name f)
+
+private def actionSource (view : View X) (env : Env) (e : Expr) (shape : ActionType) : Build Action := do
+  let action ← match e with
+    | .atom name => do
+      let some (.action a) ← localBinding env name | throw (name.error "expected a bound action")
+      pure a
+    | .field receiver label => do
+      let base ← container view env receiver
+      storedAction base label (← member base label)
+    | _ => throw ((exprSite e).error "expected an action")
+  unless shape.same action.shape do throw ((exprSite e).error "incompatible action contract")
+  return action
+
+private def invokeAction (t : Token) (action : Action) (args : List Expr)
+    (read : Expr → ValueType → Build Value) : Build Value := do
+  unless (← get).caller == .procedure do throw (t.error "action invocation requires a procedure")
+  let input ← match action.shape.input, args with
+    | none, [] => pure none
+    | some k, [a] => pure (some (← read a k))
+    | _, _ => throw (t.error "wrong action arity")
+  for sym in action.shape.cap.ceiling do requireSymbol t sym
+  let id ← fresh fun i => .runAction i action input
+  return ⟨action.shape.result, .temporary id⟩
 
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
@@ -497,9 +532,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     let arg ← match param with
       | .observer _ => throw (callee.error "expected a here argument")
       | .action shape role => do
-        let .atom name := e | throw ((exprSite e).error "expected a bound action")
-        let some (.action action) ← localBinding env name | throw (name.error "expected a bound action")
-        unless shape.same action.shape do throw (name.error "incompatible action contract")
+        let action ← actionSource view env e shape
         owners ← bindOwner owners role action.owner e
         pure (.action action)
       | .bits k => do pure (Argument.bits (← read e k))
@@ -756,10 +789,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let id ← fresh fun i => .construct i shape tag payload
       pure ⟨.sum shape.link, .temporary id⟩
     | .method receiver name args => do
-      let sig ← method view env receiver name
-      let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
-      let (id, _) ← invoke view env (fun e k => value view env e (some k)) name sig (receiver :: args)
-      pure ⟨kind, .temporary id⟩
+      let read := fun a k => value view env a (some k)
+      if let some action ← callableField? env receiver name then
+        invokeAction name action args read
+      else
+        let sig ← method view env receiver name
+        let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
+        let (id, _) ← invoke view env read name sig (receiver :: args)
+        pure ⟨kind, .temporary id⟩
     | .callbackCall t args => do
       let sig ← signature view env t args.length
       let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
@@ -771,14 +808,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       if let some arg ← localBinding env t then
         match arg with
         | .action action =>
-          unless (← get).caller == .procedure do throw (t.error "action invocation requires a procedure")
-          let input ← match action.shape.input, args with
-            | none, [] => pure none
-            | some k, [a] => pure (some (← read a k))
-            | _, _ => throw (t.error "wrong action arity")
-          for sym in action.shape.cap.ceiling do requireSymbol t sym
-          let id ← fresh fun i => .runAction i action input
-          pure ⟨action.shape.result, .temporary id⟩
+          invokeAction t action args read
         | .predicate input target =>
           let [a] := args | throw (t.error "expected one predicate argument")
           let operand ← read a input
@@ -945,6 +975,12 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
 
 private partial def linkField (view : View X) (env : Env) (base : Loan) (label : Token) (f : Field)
     (e : Expr) (initializing : Bool) : Build Unit := do
+  if let .action shape := f.kind then
+    unless base.writable do throw (label.error "readonly binding")
+    let source ← actionSource view env e shape
+    unless source.owner.identity == base.owner.identity do throw (label.error "expected the same action owner")
+    emit (.writeAction base f.offset source)
+    return
   let .edge target nullable writable _ := f.kind | throw (label.error "expected a stored reference")
   unless base.writable && (initializing || nullable) do throw (label.error "readonly binding")
   let src ← linkSource view env e target base.owner nullable writable
@@ -972,7 +1008,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       checkRecord view name child
       let part ← embedded l child f.offset
       initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
-    | .edge .., .bind arg => linkField view env l label f arg true
+    | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
 private partial def constructRegion (view : View X) (env : Env) (site : Token) (width : Expr)
