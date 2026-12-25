@@ -6,13 +6,20 @@ namespace Seed
 structure View (X : Type) where
   find : String → Option X
   receiver : Layout → Option X
+  record : Link → Option X
   read : X → Fact
+  parameters : List (String × Link) := []
 
 namespace Select
 
+private def lookup (view : View X) (key : String) : Option Fact :=
+  match view.parameters.lookup key with
+  | some id => some (.type (.parameter id) {})
+  | none => (view.find key).map view.read
+
 private def resolve (view : View X) (name : Token) : Except String Fact := do
-  let some x := view.find name.text | throw (name.error "no selected declaration")
-  return view.read x
+  let some fact := lookup view name.text | throw (name.error "no selected declaration")
+  return fact
 
 private inductive Binding where
   | alias (target : Place)
@@ -53,6 +60,15 @@ private structure Context where
   steps : Array Step := #[]
 
 private abbrev Build := StateT Context (Except String)
+
+private def localType (view : View X) (name : Token) (args : List Token) : Build Layout := do
+  ofExcept (resolveType (lookup view) name args)
+
+private def nodeType (view : View X) (site : Token) (id : Link) : Build Layout := do
+  if view.parameters.any (·.2 == id) then return .parameter id
+  let some row := view.record id | throw (site.error "no visible record for a node type")
+  let .type layout _ := view.read row | throw (site.error "expected a record")
+  return layout
 
 private def emit (step : Step) : Build Unit :=
   modify fun s => { s with steps := s.steps.push step }
@@ -232,7 +248,7 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
     | .embedded shape => embedded base shape f.offset
     | .edge target false writable (some kind) =>
       let id ← fresh fun i => .readEdge i base f.offset
-      return ⟨.array target kind, base.owner, base.writable && writable, .temporary id⟩
+      return ⟨.array target.head kind, base.owner, base.writable && writable, .temporary id⟩
     | _ => throw (label.error "expected an embedded record or required array")
   | _ => throw ((exprSite e).error "expected a record or array")
 
@@ -251,6 +267,8 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
   | .field base name =>
     if let some l ← component? view env base name then return l
     let ref ← edge (← container view env base) name
+    if !ref.nullable && (expected matches .parameter _) && ref.target.arguments.isEmpty then
+      return ⟨← nodeType view name ref.target.head, ref.owner, ref.writable, ref.operand⟩
     if ref.nullable || expected.target? != some ref.target then
       throw (name.error "expected a matching required reference")
     return ⟨expected, ref.owner, ref.writable, ref.operand⟩
@@ -321,6 +339,67 @@ private def returned (site : Token) (sig : Signature) (result : Nat × List (Str
   let some owner := result.2.lookup binder | throw (site.error "unbound result owner")
   return ⟨layout, owner, writable, .temporary result.1⟩
 
+private abbrev Equations := List (Link × Link)
+
+/-- Only the selected head's parameters are flexible. The right hand side
+    is always a fixed identity, including a caller's own type parameter. -/
+private def matchLoan (site : Token) (params : List Link) (known : Equations)
+    (formal actual : Layout) : Build Equations := do
+  let wrong := site.error "wrong target type"
+  let mut equations := known
+  let pairs ← match formal, actual with
+    | .parameter t, .parameter u => pure [(t, u)]
+    | .parameter t, .record row =>
+      unless row.arguments.isEmpty do throw (site.error "nested type argument is unsupported")
+      pure [(t, row.link)]
+    | .record a, .record b =>
+      unless a.link == b.link && a.arguments.length == b.arguments.length do throw wrong
+      pure (a.arguments.zip b.arguments)
+    | _, _ =>
+      unless formal.sameType actual do throw wrong
+      pure []
+  for (key, value) in pairs do
+    if params.contains key && (equations.lookup key).isNone then
+      equations := (key, value) :: equations
+    else if (equations.lookup key).getD key != value then
+      throw (site.error "incompatible type argument")
+  return equations
+
+private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : Equations) :
+    Build Signature := do
+  if sig.parameters.isEmpty then return sig
+  for (_, key) in sig.parameters do
+    if (eqs.lookup key).isNone then throw (site.error "unbound input type parameter")
+  let subst := fun (ty : Layout) => do
+    match ty with
+    | .parameter id =>
+      let some actual := eqs.lookup id | throw (site.error "unbound type")
+      nodeType view site actual
+    | .record shape => return .record (shape.substitute eqs)
+    | _ => return ty
+  let params ← sig.params.mapM fun param => do
+    match param with
+    | .borrow layout role writable => return Formal.borrow (← subst layout) role writable
+    | .observer inputs =>
+      return .observer (← inputs.mapM fun input => do
+        let .loan layout role writable := input | return input
+        return .loan (← subst layout) role writable)
+    | _ => return param
+  return { sig with params, parameters := [] }
+
+private def forwardHere (name : Token) (source : Callback) (actual : List HereInput)
+    (formal : Formal) (owners : List (String × Owner)) : Build Argument := do
+  let .observer expected := formal | throw (name.error "expected a here parameter")
+  if actual.length != expected.length then throw (name.error "wrong here input count")
+  for input in expected, received in actual do
+    match input, received with
+    | .word, .word => pure ()
+    | .loan ty binder writable, .loan arg role access =>
+      unless ty.sameType arg && owners.lookup binder == some (.parameter role) && writable == access do
+        throw (name.error "incompatible forwarded here input")
+    | _, _ => throw (name.error "incompatible forwarded here input")
+  return .forward source
+
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -365,24 +444,27 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
-  -- Evaluate each ordinary argument now. Only the here bodies need owner
-  -- substitution from later loans. Creating one reads no captured value.
-  let mut inputs : List (List (String × Owner) → Build Argument) := []
+  let flexible := sig.parameters.map Prod.snd
+  let mut equations := []
+  -- Evaluate ordinary arguments in order. Here inputs can depend on
+  -- types and owner roles supplied by later ordinary arguments.
+  let mut inputs : List (Formal → List (String × Owner) → Build Argument) := []
   for actual in args, param in sig.params do
     if let .callback names body := actual then
-      let .observer refs := param | throw (callee.error "unexpected here argument")
-      inputs := prepare names body refs :: inputs
+      unless param matches .observer _ do throw (callee.error "unexpected here argument")
+      inputs := (fun formal roles => do
+        let .observer refs := formal | throw (callee.error "expected a here parameter")
+        prepare names body refs roles) :: inputs
       continue
     let .expression e := actual | throw (callee.error "expected an expression")
+    if param matches .observer _ then
+      let .atom name := e | throw ((exprSite e).error "expected a here parameter")
+      let some (.observer source actual) ← localBinding env name
+        | throw (name.error "expected a here parameter")
+      inputs := forwardHere name source actual :: inputs
+      continue
     let arg ← match param with
-      | .observer expected => do
-        let .atom name := e | throw ((exprSite e).error "expected a here parameter")
-        let some (.observer source actual) ← localBinding env name
-          | throw (name.error "expected a here parameter")
-        unless (expected.isEmpty && actual.isEmpty) ||
-            ((expected matches [.word]) && (actual matches [.word])) do
-          throw (name.error "unsupported here parameter forwarding")
-        pure (Argument.forward source)
+      | .observer _ => throw (callee.error "expected a here argument")
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
       | .wordSlot binder => do
@@ -393,15 +475,16 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         pure (.slot .word target)
       | .borrow layout binder writable => do
         let l ← reference view env read e layout
-        unless l.layout.sameType layout do throw ((exprSite e).error "wrong target type")
+        equations ← matchLoan (exprSite e) flexible equations layout l.layout
         if writable && !l.writable then throw ((exprSite e).error "expected writable storage")
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
-    inputs := (fun _ => pure arg) :: inputs
+    inputs := (fun _ _ => pure arg) :: inputs
   for (binder, _) in sig.allocators do
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
     requireAllocator callee actual
-  let prepared ← inputs.reverse.mapM (· owners)
+  let sig ← instantiate view callee sig equations
+  let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
   let mut actuals := []
   for arg in prepared, i in [:prepared.length] do
     match arg with
@@ -508,7 +591,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   unless target.nullable do throw ((exprSite subject).error "expected a pointer")
   let id ← fresh fun i => .present i target
   let some p := binding | return (⟨.boolean, .temporary id⟩, env)
-  let .type layout _ ← ofExcept (resolve view p.ty) | throw (p.ty.error "expected a type")
+  let layout ← localType view p.ty p.arguments
   unless layout.target? == some target.target && (!p.writable || target.writable) do
     throw (p.ty.error "expected a matching pointer target and access")
   unless target.owner == .parameter p.owner.text do throw (p.owner.error "expected the pointer owner")
@@ -530,7 +613,7 @@ private def initializers (shape : RecordShape) (ty : Token) (fields : List (Toke
 private def checkRecord (view : View X) (name : Token) (shape : RecordShape) : Build Unit := do
   let .type (.record actual) _ ← ofExcept (resolve view name)
     | throw (name.error "expected a record type")
-  if actual.link != shape.link then throw (name.error "wrong record type")
+  if actual.target != shape.target then throw (name.error "wrong record type")
 
 private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : Build Loan := do
   let storage ← backing ty owner
@@ -561,7 +644,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | .type (.brand id) _ => pure (.brand id)
           | .type (.enumeration id members) _ =>
             let .atom member := arg | throw (t.error "expected an enum member")
-            if (env.lookup member.text).isSome || (view.find member.text).isSome then
+            if (env.lookup member.text).isSome || (lookup view member.text).isSome then
               throw (member.error "seed does not convert a bound value to an enum")
             let some code := members.idxOf? member.text | throw (member.error "unknown enum member")
             return ← requireKind e ⟨.enumeration id, .literal code.toUInt64⟩ expected
@@ -780,7 +863,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
   emit (.store p (← value view env e (some p.kind.valueType)))
 
-private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (owner : Owner)
+private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do
   if let .atom n := e then
     if n.text == "null" then
@@ -853,7 +936,7 @@ private partial def constructRegion (view : View X) (env : Env) (site : Token) (
     let .edge target false writable _ := f.kind | throw (init.label.error "expected a reference root")
     let .type (.record shape) _ ← ofExcept (resolve view init.ty)
       | throw (init.ty.error "expected a record")
-    unless target == shape.link do throw (init.ty.error "wrong root target")
+    unless target == shape.target do throw (init.ty.error "wrong root target")
     let child ← reserveRecord init.ty shape owner
     initializeRecord view env child init.ty shape init.fields
     emit (.writeEdge root f.offset (some ⟨target, owner, false, writable, child.operand⟩))
@@ -1070,8 +1153,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .returnRegion site width initializers =>
       let some (.region roots) := result | throw (site.error "expected an owning region return")
       constructRegion view env site width roots initializers
-    | .makeRecord n ty placement fields =>
-      let .type (.record shape) _ ← ofExcept (resolve view ty)
+    | .makeRecord n ty args placement fields =>
+      let .record shape ← localType view ty args
         | throw (ty.error "expected a record")
       let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
       let l ← reserveRecord ty shape owner
@@ -1079,7 +1162,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
     | .pointer p init =>
-      let .type layout _ ← ofExcept (resolve view p.ty) | throw (p.ty.error "expected a type")
+      let layout ← localType view p.ty p.arguments
       let some id := layout.target? | throw (p.ty.error "expected a stored target")
       let owner := Owner.parameter p.owner.text
       let src ← linkSource view env init id owner true p.writable
@@ -1233,7 +1316,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
       if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
     scope ← bind scope name (.loan l)
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-    { caller := ctx.caller, depth := ctx.depth + 1, allocators, supplier := some supplier, observers := ctx.observers })
+    { caller := ctx.caller, depth := ctx.depth + 1,
+      allocators, supplier := some supplier, observers := ctx.observers })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
@@ -1279,7 +1363,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let allocators := sig.allocators.map fun (role, i) =>
     let source := if sig.params[i]? matches some (.wordSlot _) then Operand.wordOwner i else .parameter i
     (role, source)
-  let (outputs, state) ← (body view sig fn).run {
+  let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
     caller := sig.kind, supplier := some sig.link, allocators
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩

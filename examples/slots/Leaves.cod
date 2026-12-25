@@ -1,0 +1,117 @@
+"""Keep source spans for the name and the decimal literal of one binding."""
+default {}
+
+using "cod/operators" { (-), (<=), (==) }
+using "pcl" { ResultSlot, SourceBytes, SourceLines, ParseRun, fresh_run, ParseSession, Diagnostic, ParseOutcome, during }
+using "pcl/ExpressionSlots.cod" ResultSlot
+using "pcl/Parsing.cod" { item, token, lexeme, initial, following, end_line }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+data Name { first:UInt64, past:UInt64 }
+data Decimal { first:UInt64, past:UInt64 }
+type NameSlot = ResultSlot[Name]
+
+data Binding { ptr name:const Name, ptr number:const Decimal }
+region Tree { ref root:Binding }
+
+func new_tree(width:UInt64) -> own region :Tree {
+    return make region(width -> ptr_bits) {
+        root = make Binding { name = null; number = null }
+    }
+}
+
+func digit(value:Rune) -> bool {
+    val code <- (value:UInt32):UInt64
+    return 48 <= code && code <= 57
+}
+
+proc publish(output:ResultSlot[T] in N, leaf:const T in N) -> void ∀[T, const owner N] {
+    output.node = leaf
+}
+
+proc binding(name:ResultSlot[Name] in N, number:ResultSlot[Decimal] in N) -> void ∀[owner N] {
+    val left <- lexeme(initial, following, "name")
+    lexeme("=")
+    val right <- token(digit, "decimal")
+    end_line()
+    const ref key = make Name in N { first <- left.first; past <- left.past }
+    const ref value = make Decimal in N { first <- right.first; past <- right.past }
+    publish(name, key)
+    publish(number, value)
+}
+
+proc read(source:const SourceBytes in S, lines:const SourceLines in S,
+    session:ParseSession in P, issue:Diagnostic in P, name:NameSlot in N, number:ResultSlot[Decimal] in N)
+    -> void ∀[const owner S, owner P, owner N] {
+    during(source, lines, session, issue) {{
+        item(() => { binding(name, number) })
+    }}
+    assert session.outcome == (ConsumedSuccess:ParseOutcome) && session.state.offset == source.size
+}
+
+proc parse(source:const SourceBytes in S, lines:const SourceLines in S,
+    name:NameSlot in N, number:ResultSlot[Decimal] in N) -> void ∀[const owner S, owner N] {
+    own region run:ParseRun <- fresh_run(32)
+    read(source, lines, run.session, run.issue, name, number)
+}
+
+proc take(here accept(ref value:const T in N) -> void, output:ResultSlot[T] in N)
+    -> void ∀[T, const owner N] {
+    case output.node of {
+        null -> { assert false };
+        ref node:const T in N -> {
+            output.node = null
+            accept(node)
+        }
+    }
+}
+
+proc forward(here accept(ref value:const A in R) -> void, output:ResultSlot[A] in R)
+    -> void ∀[A, const owner R] {
+    take(accept, output)
+}
+
+proc collect(root:Binding in N, source:const SourceBytes in S, lines:const SourceLines in S)
+    -> void ∀[owner N, const owner S] {
+    const ref name = make NameSlot in N { node = null }
+    const ref number = make ResultSlot[Decimal] in N { node = null }
+    parse(source, lines, name, number)
+    # The parse run has retired. Each completed node remains in the tree.
+    forward(name) (key) => { root.name = key }
+    forward(number) (value) => { root.number = value }
+    case name.node of { null -> {}; _ -> { assert false } }
+    case number.node of { null -> {}; _ -> { assert false } }
+}
+
+func measure(root:const Binding in N, source:const SourceBytes in S)
+    -> { width:UInt64, digits:UInt64 } ∀[const owner N, const owner S] {
+    val width <- 0:UInt64
+    val digits <- 0:UInt64
+    case root.name of {
+        null -> { assert false };
+        ref key:const Name in N -> {
+            assert key.first == 0 && source[key.first] == 231
+            width <- key.past - key.first
+        }
+    }
+    case root.number of {
+        null -> { assert false };
+        ref value:const Decimal in N -> {
+            assert value.first == 6 && source[value.first] == 52
+            digits <- value.past - value.first
+        }
+    }
+    return { width -> width, digits -> digits }
+}
+
+export proc leaves(input:const array[UInt8, UInt64] in B, bits:UInt64)
+    -> { width:UInt64, digits:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region tree:Tree <- new_tree(bits)
+    collect(tree.root, source, lines)
+    { val width <-, val digits <- } := measure(tree.root, source)
+    return { width -> width, digits -> digits }
+}

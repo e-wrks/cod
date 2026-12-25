@@ -239,13 +239,20 @@ private def initializerFields (read : Parser α) : Parser (List (Token × α)) :
     unless ← accept ";" do discard (accept ",")
   return fields.reverse
 
+private def typeArguments : Parser (List Token) := do
+  if (← peek).text != "[" then return []
+  let args ← commaList "[" "]" name
+  if args.isEmpty then throw ((← peek).error "expected a type argument")
+  return args
+
 private def pointerPattern : Parser Pattern := do
   let n ← name
   expect ":"
   let readonly ← accept "const"
   let ty ← name
+  let args ← typeArguments
   expect "in"
-  return ⟨n, ty, ← name, !readonly⟩
+  return ⟨n, ty, ← name, !readonly, args⟩
 
 private def scalar : Parser Token := do
   let t ← name
@@ -322,9 +329,10 @@ private def parameter : Parser (Token × ParamType) := do
     expect "in"
     return (n, .bytes (← name))
   let ty ← name
-  if !byRef && !readonly && (← peek).text != "in" then return (n, .named ty)
+  let args ← typeArguments
+  if !byRef && !readonly && args.isEmpty && (← peek).text != "in" then return (n, .named ty)
   expect "in"
-  return (n, .borrow ty (← name) (!readonly))
+  return (n, .borrow ty (← name) (!readonly) args)
 
 private def callbackAhead : Parser Bool := do
   let s ← get
@@ -486,9 +494,10 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
     | [] | [_] => return .makeText n ty args.head? owner
     | [size, fill] => return .makeArray n ty size fill owner
     | _ => throw (ty.error "unsupported construction")
+  let args ← typeArguments
   let owner ← if ← accept "in" then pure (some (← name)) else pure none
   let fields ← recordFields ops
-  return .makeRecord n ty owner fields
+  return .makeRecord n ty args owner fields
 
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
     Parser (List Actual) := do
@@ -755,12 +764,15 @@ private partial def delivers : Command → Bool
   | .presence _ _ absent present => absent.getLast?.any delivers && present.getLast?.any delivers
   | _ => false
 
-private def ownerRoles : Parser (List (Token × Bool)) := do
+private def binders : Parser (List Token × List (Token × Bool)) := do
   expect "∀"
-  commaList "[" "]" do
+  let entries ← commaList "[" "]" do
     let readonly ← accept "const"
-    expect "owner"
-    return (← name, !readonly)
+    if readonly || (← peek).text == "owner" then
+      expect "owner"
+      return Sum.inr (← name, !readonly)
+    return Sum.inl (← name)
+  return (entries.filterMap Sum.getLeft?, entries.filterMap Sum.getRight?)
 
 private def function (ops : Vocabulary) (kind : CallableKind) (constant := false) : Parser Function := do
   let short ← if constant then do
@@ -781,7 +793,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let fn ← name
   let mut params ← commaList "(" ")" parameter
   if let some (ty, owner, readonly) := receiver then
-    params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly)) :: params
+    params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) []) :: params
   let subject := short <|> receiver.map (·.1)
   expect "->"
   let single ← if ← accept "⊥" then pure (some ResultType.bottom)
@@ -807,9 +819,9 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
-  let owners ← if (← peek).text == "∀" then ownerRoles else pure []
+  let (parameters, owners) ← if (← peek).text == "∀" then binders else pure ([], [])
   if (← peek).text == ";" then
-    return ⟨kind, fn, params, subject, owners, fields, single, [], [], true⟩
+    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], true⟩
   if let some ty := short then
     if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
     params := (⟨ty.site, "self"⟩, ParamType.number) :: params
@@ -826,7 +838,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   expect "}"
   if single.isSome && !body.head?.any delivers then
     throw (fn.error "seed needs a final value return")
-  return ⟨kind, fn, params, subject, owners, fields, single, body.reverse, results, false⟩
+  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false⟩
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if ← accept "cap" then
@@ -838,7 +850,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         expect ":"
         let ty ← name
         let roles ← commaList "[" "]" name
-        return (sym, visible, CapContract.lexical ty roles (← ownerRoles))
+        let (parameters, owners) ← binders
+        unless parameters.isEmpty do throw (ty.error "expected owner roles")
+        return (sym, visible, CapContract.lexical ty roles owners)
       expect "here"
       let sym ← symbolName
       expect "("
@@ -899,7 +913,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       expect "UInt64"
       return .brand n
     expect "="
-    return .synonym n (← name)
+    return .synonym n (← name) (← typeArguments)
   if ← accept "data" then
     let n ← name
     if ← accept "=" then
@@ -913,8 +927,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse
+    let parameters ← typeArguments
     let parent ← if ← accept "<:" then pure (some (← name)) else pure none
     if let some contract := parent then
+      unless parameters.isEmpty do throw (n.error "unsupported generic conformance")
       if (← peek).text == ";" then return .conformance n contract
     let fields ← commaList "{" "}" do
       let reference ← if ← accept "const" then do
@@ -930,6 +946,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
           pure (FieldMode.edge pointer (!readonly))
         else pure FieldMode.bits
       return (label, mode, ← name)
+    if !parameters.isEmpty then return .schema n parameters fields
     return .record n parent fields
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")

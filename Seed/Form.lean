@@ -24,7 +24,11 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type other _ => other.sameType ty
     | _ => false
-  ofExcept (use (X := Fin rows.size) ⟨find, receiver, fun i => rows[i].2⟩)
+  let record := fun id => rows.findFinIdx? fun row =>
+    match row.2 with
+    | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
+    | _ => false
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, (fun i => rows[i].2), []⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
@@ -60,10 +64,11 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .observer inputs =>
     unique (inputs.map (·.name))
     return .observer (← inputs.mapM fun p => do
-      return .loan (← layout types p.ty) (← owner p.owner) p.writable)
+      return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
-  | .borrow t o w =>
+  | .borrow t o w args =>
+    if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
     if t.text == "bool" then return .borrow .boolean (← owner o) w
     if t.text == "String" then
       if w then throw (t.error "expected a readonly String")
@@ -97,16 +102,27 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
       | .edge nullable writable => do
-        if ty.text == name.text then pure (.edge id nullable writable none)
+        if ty.text == name.text then pure (.edge ⟨id, []⟩ nullable writable none)
         else match ← layout types ty with
-          | .array target element => pure (.edge target nullable writable (some element))
-          | .record target => pure (.edge target.link nullable writable none)
+          | .array target element => pure (.edge ⟨target, []⟩ nullable writable (some element))
+          | .record target => pure (.edge target.target nullable writable none)
+          | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
           | _ => throw (ty.error "expected a stored target")
     offset := offset.zip kind.alignment align
     alignment := alignment.zip kind.alignment max
     placed := Field.mk label.text kind offset :: placed
     offset := offset.zip kind.width (· + ·)
-  return ⟨id, placed.reverse, offset.zip alignment align, alignment⟩
+  return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
+
+private def typeParameters (next : ST.Ref σ Nat) (names : List Token) :
+    Build σ (List (String × Link)) :=
+  names.mapM fun name => do
+    if ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text then
+      throw (name.error "seed cannot shadow a builtin type")
+    return (name.text, ← fresh next)
+
+private def withParameters (types : Bindings) (params : List (String × Link)) : Bindings :=
+  params.map (fun (key, id) => (key, Fact.type (.parameter id) {})) ++ types
 
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
@@ -193,6 +209,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut sums := []
   let mut functions := []
   let mut synonyms := []
+  let mut applications := []
   let mut arrays := []
   let mut records := []
   let mut builders := []
@@ -261,7 +278,25 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then publish := name :: publish
         records := (name, fields, d.item matches .region ..) :: records
         continue
-      | .synonym name target =>
+      | .schema name parameters fields =>
+        if (types.lookup name.text).isSome then throw (name.error "duplicate type")
+        ofExcept (unique (name :: parameters))
+        let params ← typeParameters next parameters
+        -- Edges have a known representation at both owner widths even when
+        -- the target is an opaque parameter of the enclosing declaration.
+        for (_, mode, t) in fields do
+          unless (mode matches .edge ..) && (params.lookup t.text).isSome do
+            throw (t.error "seed requires reference fields targeting type parameters")
+        let row ← ofExcept (recordLayout (withParameters [] params) (← fresh next) name fields)
+        let shape := { row with arguments := params.map Prod.snd }
+        types := (name.text, .schema shape) :: types
+        if d.published then publish := name :: publish
+        continue
+      | .synonym name target args =>
+        if !args.isEmpty then
+          applications := (name, target, args) :: applications
+          if d.published then publish := name :: publish
+          continue
         if d.published then publish := name :: publish
         synonyms := (name, target) :: synonyms
         continue
@@ -317,6 +352,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | throw (target.error "expected a declared type")
     types := (name.text, fact) :: types
 
+  let arguments := types
+  for (name, target, args) in applications do
+    let applied ← ofExcept (resolveType (fun key => arguments.lookup key) target args)
+    types ← ofExcept (addType types name applied)
+
   for (name, roles, fields) in views do
     if (types.lookup name.text).isSome then throw (name.error "duplicate type")
     ofExcept (unique roles)
@@ -324,7 +364,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if fields.isEmpty then throw (name.error "empty lexical record")
     let components ← ofExcept (fields.mapM fun field => do
       unless roles.any (·.text == field.owner.text) do throw (field.owner.error "undeclared view owner")
-      let ty ← layout types field.ty
+      let ty ← resolveType (fun key => types.lookup key) field.ty field.arguments
       unless ty.target?.isSome do throw (field.ty.error "expected a record or array component")
       return Component.mk field.name.text ty field.owner.text field.writable)
     let shape : LexicalRecord := ⟨← fresh next, components⟩
@@ -337,30 +377,37 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (fn, publicHead) in functions do
     let owners := fn.owners.map Prod.fst
     ofExcept (unique (fn.params.map Prod.fst))
-    ofExcept (unique owners)
+    ofExcept (unique (fn.parameters ++ owners))
+    if !fn.parameters.isEmpty && (fn.receiver.isSome || fn.requirement) then
+      throw (fn.name.error "seed expects a free generic callable")
+    let parameters ← typeParameters next fn.parameters
+    let localTypes := withParameters types parameters
     ofExcept (unique fn.fields)
-    let params ← ofExcept (fn.params.mapM fun p => formal types owners p.2)
+    let params ← ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
     let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun result => do
       match result with
       | .lexical t args =>
-        return .lexical (← applyView types owners t args)
+        return .lexical (← applyView localTypes owners t args)
       | .bottom => return .bottom
       | .region t =>
-        let .region roots ← layout types t | throw (t.error "expected a region schema")
+        let .region roots ← layout localTypes t | throw (t.error "expected a region schema")
         return Single.region roots
       | .pointer t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
-        let ty ← layout types t
+        let ty ← layout localTypes t
+        if ty matches .parameter _ then throw (t.error "unsupported type parameter result")
         if ty.target?.isNone then throw (t.error "expected a stored target")
         return .pointer ty o.text writable
       | .borrow t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
-        return .borrow (← layout types t) o.text writable
+        let ty ← layout localTypes t
+        if ty matches .parameter _ then throw (t.error "unsupported type parameter result")
+        return .borrow ty o.text writable
       | .scalar t byValue =>
         if t.text == "UInt64" then return .bits .word
         if t.text == "bool" then return .bits .boolean
-        match ← layout types t with
+        match ← layout localTypes t with
         | .record row =>
           let some kind := row.wordProduct? | throw (t.error "expected a record of words")
           unless byValue do throw (t.error "expected val for a record result")
@@ -368,7 +415,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .sum shape => return .bits (.sum shape.link)
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
-    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators []
+    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators [] parameters
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")
@@ -452,6 +499,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .schema a, .schema b => a.link == b.link
   | .cap a _, .cap b _ => a == b
   | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link

@@ -7,6 +7,13 @@ structure Link where
   index : Nat
   deriving BEq, Inhabited
 
+/-- The seed admits a flat list of nominal record arguments. A stored
+    edge retains the entire application even though only an offset is stored. -/
+structure Target where
+  head : Link
+  arguments : List Link := []
+  deriving BEq, Inhabited
+
 inductive ValueType where
   | product (id : Link) (labels : List String)
   | brand (id : Link)
@@ -49,7 +56,7 @@ mutual
 
   inductive FieldKind where
     | bits (kind : Element)
-    | edge (target : Link) (nullable writable : Bool) (array : Option ArrayElement)
+    | edge (target : Target) (nullable writable : Bool) (array : Option ArrayElement)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -64,8 +71,20 @@ mutual
     fields : List Field
     size : Measure
     alignment : Measure
+    arguments : List Link := []
     deriving Inhabited
 end
+
+def RecordShape.target (r : RecordShape) : Target := ⟨r.link, r.arguments⟩
+
+def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : RecordShape :=
+  let subst := fun id => (bindings.lookup id).getD id
+  let fields := r.fields.map fun field => match field.kind with
+    | .edge t nullable writable array =>
+      let actual : Target := ⟨subst t.head, t.arguments.map subst⟩
+      { field with kind := .edge actual nullable writable array }
+    | _ => field
+  { r with fields, arguments := r.arguments.map subst }
 
 def RecordShape.wordProduct? (shape : RecordShape) : Option ValueType :=
   if !shape.fields.isEmpty && shape.fields.all (·.kind matches .bits .word) then
@@ -103,6 +122,7 @@ structure SumShape where
   deriving Inhabited
 
 inductive Layout where
+  | parameter (id : Link)
   | contract (id : Link)
   | word
   | builder (id : Link)
@@ -117,9 +137,9 @@ inductive Layout where
   | record (shape : RecordShape)
   deriving Inhabited
 
-def Layout.target? : Layout → Option Link
-  | .record shape => some shape.link
-  | .array id .. => some id
+def Layout.target? : Layout → Option Target
+  | .record shape => some shape.target
+  | .parameter id | .array id .. => some ⟨id, []⟩
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
@@ -127,7 +147,8 @@ def Layout.sameType : Layout → Layout → Bool
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .boolean, .boolean | .text, .text | .bytes, .bytes => true
-  | .region a, .region b | .record a, .record b => a.link == b.link
+  | .parameter a, .parameter b => a == b
+  | .region a, .region b | .record a, .record b => a.target == b.target
   | .array a _, .array b _
   | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
   | _, _ => false
@@ -173,6 +194,7 @@ structure Signature where
   allocators : List (String × Nat)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
+  parameters : List (String × Link) := []
 
 abbrev Members := List (String × Signature)
 
@@ -237,6 +259,7 @@ inductive Demand where
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 inductive Fact where
+  | schema (shape : RecordShape)
   | cap (link : Link) (members : List (String × CapSlot))
   | lexical (roles : List String) (record : LexicalRecord)
   | writer (symbol : Writer)
@@ -245,6 +268,22 @@ inductive Fact where
   | utf8Slice | appendSpan
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
+
+def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :
+    Except String Layout := do
+  if args.isEmpty then
+    let some (.type ty _) := find name.text | throw (name.error "expected a declared type")
+    return ty
+  let some (.schema shape) := find name.text | throw (name.error "expected a generic record")
+  if args.length != shape.arguments.length then throw (name.error "wrong number of type arguments")
+  let actuals ← args.mapM fun arg => do
+    match find arg.text with
+    | some (.type (.parameter id) _) => return id
+    | some (.type (.record row) _) =>
+      unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
+      return row.link
+    | _ => throw (arg.error "expected a record type argument")
+  return .record (shape.substitute (shape.arguments.zip actuals))
 
 inductive Operand where
   | component (call index : Nat)
@@ -284,7 +323,7 @@ structure Loan where
 
 /-- A nullable link becomes a loan only inside the present arm. -/
 structure StoredRef where
-  target : Link
+  target : Target
   owner : Owner
   nullable : Bool
   writable : Bool

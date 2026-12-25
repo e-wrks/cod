@@ -52,6 +52,7 @@ stream=examples/stream/__main__.cod
 context=examples/context/__main__.cod
 manifest=examples/manifest/__main__.cod
 operators=examples/operators/__main__.cod
+slots=examples/slots/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -110,11 +111,33 @@ for build in first second; do
     run_case "$build-manifest" "$manifest"
     echo 13 > "$work/expected"
     run_case "$build-operators" "$operators"
+    printf '%s\n' 3 2 > "$work/expected"
+    run_case "$build-slots" "$slots"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# The generic slot uses its actual result owner after the parse run retires.
+sed 's/32:UInt64/64:UInt64/' "$slots" > "$work/$slots"
+run_case wide_slots "$slots"
+cp "$slots" "$work/$slots"
+
+# An extra decimal digit changes only the second completed leaf.
+sed 's/52,50,10/52,50,51,10/' "$slots" > "$work/$slots"
+printf '%s\n' 3 3 > "$work/expected"
+run_case longer_decimal "$slots"
+cp "$slots" "$work/$slots"
+
+# A decimal cannot be published in the name slot, even at the same width.
+leaves=examples/slots/Leaves.cod
+sed 's/publish(name, key)/publish(name, value)/' "$leaves" > "$work/$leaves"
+expect_status 1 "$seed" "$work" "$slots" > "$work/mismatch.c" 2> "$work/actual"
+test ! -s "$work/mismatch.c"
+printf "%s\n" "$leaves:39:19: incompatible type argument, found 'value'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$leaves" "$work/$leaves"
 
 sed 's/32:UInt64/64:UInt64/' "$operators" > "$work/$operators"
 echo 13 > "$work/expected"
@@ -444,4 +467,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, edits, failures and source locations.'

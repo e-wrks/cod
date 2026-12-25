@@ -14,6 +14,7 @@ structure Pattern where
   ty : Token
   owner : Token
   writable : Bool
+  arguments : List Token
   deriving Inhabited
 
 mutual
@@ -81,7 +82,7 @@ inductive Command where
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
   | pointer (binding : Pattern) (init : Expr)
   | rebind (dest : Expr) (source : Expr)
-  | makeRecord (name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
+  | makeRecord (name ty : Token) (args : List Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | finish (site : Token)
   | deliver (site : Token) (value : Expr)
@@ -118,7 +119,7 @@ inductive ParamType where
   | observer (inputs : List Pattern)
   | wordSlot (owner : Token)
   | bytes (owner : Token)
-  | borrow (ty owner : Token) (writable : Bool)
+  | borrow (ty owner : Token) (writable : Bool) (args : List Token)
 
 inductive ResultType where
   | bottom
@@ -133,6 +134,7 @@ structure Function where
   name : Token
   params : List (Token × ParamType)
   receiver : Option Token
+  parameters : List Token
   owners : List (Token × Bool)
   fields : List Token
   single : Option ResultType
@@ -153,7 +155,8 @@ inductive Item where
   | publication (name : Token)
   | function (fn : Function)
   | array (name element : Token)
-  | synonym (name target : Token)
+  | synonym (name target : Token) (args : List Token)
+  | schema (name : Token) (parameters : List Token) (fields : List (Token × FieldMode × Token))
   | sum (name : Token) (variants : List (Token × List (Token × Token)))
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
