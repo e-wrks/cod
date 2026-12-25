@@ -83,6 +83,7 @@ inductive Command where
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
   | pointer (binding : Pattern) (init : Expr)
   | rebind (dest : Expr) (source : Expr)
+  | makeAction (cap name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | makeRecord (name ty : Token) (args : List Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
   | finish (site : Token)
@@ -115,6 +116,7 @@ structure Selection where
   names : List Selector
 
 inductive ParamType where
+  | action (input : Option Token) (result cap owner : Token)
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
   | observer (inputs : List (Token ⊕ Pattern))

@@ -7,6 +7,7 @@ private def operand : Operand → String
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedWordOwner i => s!"self->slots[{i}].word.relative"
+  | .capturedAction i => s!"self->actions[{i}]"
   | .capturedBits i => s!"self->values[{i}]"
   | .captured i => s!"self->refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
@@ -146,7 +147,10 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
   let n := sig.link.index
   let params := args.map fun
     | .forward cb => callback cb
-    | .observer supplier i slots loans callbacks values target =>
+    | .action value => operand value.operand
+    | .observer supplier i slots loans callbacks values actions target =>
+      let selections := if actions.isEmpty then "NULL" else
+        "(Action[]){ " ++ String.intercalate ", " (actions.map (operand ·.operand)) ++ " }"
       let destination := match target with
         | .localFrame => "&frame"
         | .enclosing => "self->supplier"
@@ -161,7 +165,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
       let bits := if values.isEmpty then "NULL" else
         "(uint64_t[]){ " ++ String.intercalate ", " (values.map scalar) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {destination} }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {selections}, {destination} }"
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
@@ -194,6 +198,13 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
   let mut code := ""
   for op in ops do
     code := code ++ match op with
+      | .selectAction i receiver target =>
+        s!"Action v{i} = \{{operand receiver.operand}, {target.index}};\n(void)v{i};\n"
+      | .runAction i action input =>
+        let x := (input.map scalar).getD "0"
+        s!"uint64_t bits{i} = 0;\n" ++
+        checked pending s!"run_action(active, {operand action.operand}, {x}, &bits{i})" ++
+        s!"{cType action.shape.result} v{i} = bits{i};\n"
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
       | .product i link fields =>
@@ -359,6 +370,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
 private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
     match param with
+    | .action .. => s!"Action p{i}"
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
     | .wordSlot _ => s!"WordSlot p{i}"
@@ -444,6 +456,7 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 
 typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
 typedef union { uint64_t word; Ref loan; } HereInput;
+typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef struct Observer Observer;
 struct Observer {
     Departure (*call)(const Observer *, const HereInput *, Bindings);
@@ -451,6 +464,7 @@ struct Observer {
     const Ref *refs;
     const Observer *callbacks;
     const uint64_t *values;
+    const Action *actions;
     Frame *supplier;
 };
 "#
@@ -459,11 +473,21 @@ private def productType (shape : Link × Nat) : String :=
   let fields := (List.range shape.2).map fun i => s!"uint64_t f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
 
+private def dispatchActions (targets : List (Link × ActionType)) : String :=
+  let cases := targets.map fun (target, shape) =>
+    let input := if shape.input.isSome then ", input" else ""
+    s!"    case {target.index}: \{\n        {cType shape.result} result = 0;\n" ++
+    s!"        Departure d = call{target.index}(active, action.receiver{input}, &result);\n" ++
+    "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n"
+  "static inline Departure run_action(Bindings active, Action action, uint64_t input, uint64_t *out) {\n" ++
+  "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
+  String.join cases ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
+
 def program (p : Program) : String :=
   runtime ++ bindingType p.writers p.slots ++ observerTypes ++
   String.join (p.products.map productType) ++ String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
-  String.join (p.definitions.map definition) ++
+  dispatchActions p.actions ++ String.join (p.definitions.map definition) ++
   "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++
   indent success ++ "}\n\n" ++
   "int main(void) {\n    Departure d = start();\n" ++

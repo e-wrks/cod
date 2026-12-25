@@ -1,0 +1,100 @@
+"""Apply one frame grammar to independent source revisions."""
+default {}
+
+using "cod/operators" { (==), (+), (-) }
+using "pcl" {
+    ByteSpan, Parsing, ParseRun, ParseSession, ParseOutcome, Diagnostic, fresh_run, during,
+    SourceBytes, SourceLines,
+}
+using "pcl/Parsing.cod" { byte_count, token, bytes, end_line, item, offset }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+data Count { maximum:UInt64 }
+data Body { empty:bool }
+
+const proc Count.(())() -> UInt64 {
+    return byte_count(self.maximum, "length")
+}
+
+const proc Body.(())(count:UInt64) -> bool {
+    token(":")
+    const ref span = make ByteSpan { first <- 0; past <- 0 }
+    val size <- bytes(count, span, "payload")
+    assert span.past - span.first == size
+    end_line()
+    return (size == 0) == self.empty
+}
+
+proc frame(here after_count() -> void,
+    action length:[-> UInt64] with Parsing in G, action body:[UInt64 -> bool] with Parsing in G)
+    -> bool ∀[const owner G] {
+    val count <- length()
+    after_count()
+    return body(count)
+}
+
+proc parse(here after_count() -> void,
+    action length:[-> UInt64] with Parsing in G, action body:[UInt64 -> bool] with Parsing in G,
+    session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S, lines:const SourceLines in S,
+    expected:bool, success:bool) -> UInt64 ∀[const owner G, owner P, const owner S] {
+    val complete <- false
+    during(source, lines, session, issue) {{
+        item() {{
+            val result <- frame(after_count, length, body)
+            assert result == expected
+            complete <- true
+        }}
+    }}
+    assert complete == success
+    if (success) {
+        assert session.outcome == (ConsumedSuccess:ParseOutcome)
+        assert session.state.offset == source.size
+    } else {
+        assert session.outcome == (ConsumedFailure:ParseOutcome)
+        assert issue.offset == session.error.offset && issue.offset == session.state.offset
+    }
+    return session.state.offset
+}
+
+proc apply(here after_count() -> void,
+    action length:[-> UInt64] with Parsing in G, action body:[UInt64 -> bool] with Parsing in G,
+    input:const array[UInt8, UInt64] in B, expected:bool, success:bool, width:UInt64)
+    -> UInt64 ∀[const owner G, const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    return parse(after_count, length, body, run.session, run.issue, source, lines, expected, success)
+}
+
+data Settings { limit:UInt64 }
+region Grammar { ref settings:Settings }
+
+func grammar(width:UInt64) -> own region :Grammar {
+    return make region(width -> ptr_bits) {
+        settings = make Settings { limit <- 3 }
+    }
+}
+
+proc exercise(settings:Settings in G) -> UInt64 ∀[owner G] {
+    Parsing::action length = make Count in G { maximum <- settings.limit }
+    Parsing::action body = make Body in G { empty <- true }
+    settings.limit <- 0
+    val second <- 0:UInt64
+    val first <- apply(() => {
+        # The outer cursor is just after the count. The same receivers
+        # parse an empty payload on another revision before resuming it.
+        assert offset() == 1
+        second <- apply(() => {}, length, body, UInt8[48,58,10], true, true, 64)
+        assert offset() == 1
+    }, length, body, UInt8[51,58,231,149,140,10], false, true, 32)
+    val rejected <- apply(() => {}, length, body, UInt8[51,58,97,10], false, false, 32)
+    assert first == 6 && second == 3 && rejected == 3
+    return first + second + rejected
+}
+
+export proc frames(width:UInt64) -> UInt64 {
+    own region g:Grammar <- grammar(width)
+    return exercise(g.settings)
+}

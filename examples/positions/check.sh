@@ -56,6 +56,7 @@ slots=examples/slots/__main__.cod
 groups=examples/groups/__main__.cod
 expressions=examples/expressions/__main__.cod
 results=examples/results/__main__.cod
+actions=examples/actions/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -122,9 +123,11 @@ for build in first second; do
     run_case "$build-expressions" "$expressions"
     printf '%s\n' 5 8 2 > "$work/expected"
     run_case "$build-results" "$results"
+    printf '%s\n' 12 12 > "$work/expected"
+    run_case "$build-actions" "$actions"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
@@ -483,4 +486,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, nested parser actions, edits, failures and source locations.'
