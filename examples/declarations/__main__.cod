@@ -1,0 +1,6 @@
+using "./Check.cod" verify
+symbol from "std:io" @print
+{ val original <-, val damaged <-, val repaired <- } := verify("\"\"\"Checkpoint state and outcome of a parser step.\"\"\"\ndefault {}\n\nexport type GrammarMark =: UInt64\nexport data ParseState {\n    visible:GrammarMark,\n    offset:UInt64,\n    published:UInt64,\n    registered:UInt64,\n}\nexport data Hints { expected:UInt8, offset:UInt64 }\nexport data ParseError { recovery:UInt64, offset:UInt64, expected:UInt8 }\nexport enum ParseOutcome:UInt8 { ConsumedSuccess, ConsumedFailure, EmptySuccess, EmptyFailure }\n")
+behave @print(original)
+behave @print(damaged)
+behave @print(repaired)

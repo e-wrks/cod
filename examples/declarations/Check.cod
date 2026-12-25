@@ -1,0 +1,144 @@
+"""Read the real checkpoint definitions, drop one field type, then repair it."""
+default {}
+
+using "cod/operators" { (+), (-), (<), (==) }
+using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
+using "string/Builder.cod" StringBuilder
+using "compiler/SourcePosition.cod" index_lines
+using "compiler/Formation.cod" { Sources, SourceRole }
+using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member }
+using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
+
+proc parse(doc:Document in N, text:const String in T, removed:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner T, owner P] {
+    const ref source = make SourceBytes(utf8_size(text) - removed, 0) in N
+    val count <- 1:UInt64
+    for (i in 0:UInt64 .. source.size) {
+        source[i] <- utf8_byte(text, if (i < 136) { i } else { i + removed })
+        if (source[i] == 10) { count <- count + 1 }
+    }
+    const ref lines = make SourceLines(count, 0) in N
+    index_lines(source, lines)
+    const ref project = make Sources { first = null }
+    const ref reports = read_module(doc, source, lines, run, issue, project, "pcl/State.cod", ProjectFile:SourceRole)
+    assert run.state.offset == source.size && run.state.published == 6
+    assert reports.size == (if (removed == 0) { 0:UInt64 } else { 1:UInt64 })
+    reports.visit() (error) => {
+        assert error.offset == 136 && error.unexpected_past == 137
+        assert source[error.offset] == 44
+    }
+}
+
+proc read(doc:Document in N, text:const String in T, removed:UInt64) -> void ∀[owner N, const owner T] {
+    own region run:ParseRun <- fresh_run(32)
+    parse(doc, text, removed, run.session, run.issue)
+}
+
+func append(out:StringBuilder in D, source:const SourceBytes in N, first:UInt64, past:UInt64)
+    -> void ∀[owner D, const owner N] {
+    val copied <- try_append_utf8_span(out, source, first, past)
+    assert copied
+}
+
+func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
+    -> void ∀[owner D, const owner N] {
+    assert decl.published
+    if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
+    if (decl.form == (Product:TypeForm)) { out.append("data ") }
+    if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
+    append(out, source, decl.name.first, decl.name.past)
+    case decl.base of {
+        null -> { assert decl.form == (Product:TypeForm) };
+        ref base:const ByteSpan in N -> {
+            out.append(":")
+            append(out, source, base.first, base.past)
+        }
+    }
+    ptr cursor:const Member in N = decl.members
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:const Member in N -> {
+                out.append(" ")
+                append(out, source, entry.name.first, entry.name.past)
+                case entry.field_type of {
+                    null -> { assert decl.form == (Enumeration:TypeForm) };
+                    ref field:const ByteSpan in N -> {
+                        assert decl.form == (Product:TypeForm)
+                        out.append(":")
+                        if (field.first == field.past) {
+                            assert field.first == 136
+                            out.append("?")
+                        } else {
+                            append(out, source, field.first, field.past)
+                        }
+                    }
+                }
+                cursor = entry.next
+            }
+        }
+    }
+    out.append("\n")
+}
+
+func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner N] {
+    assert rev.complete && parsed_cleanly(rev) == (removed == 0)
+    case rev.syntax.doclet of {
+        null -> { assert false };
+        ref doc:const ByteSpan in N -> { assert doc.first == 0 && doc.past == 52 }
+    }
+    case rev.syntax.defaults of {
+        null -> { assert false };
+        ref group:const DefaultGroup in N -> { assert group.first == 53 && group.past == 63 }
+    }
+    const ref out = make StringBuilder()
+    val at <- 65:UInt64
+    ptr cursor:const TypeDeclaration in N = rev.syntax.types
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref decl:const TypeDeclaration in N -> {
+                assert decl.first == at && rev.source[decl.past] == 10
+                if (decl.form == (Enumeration:TypeForm)) { assert at == 341 - removed }
+                show(out, rev.source, decl)
+                at <- decl.past + 1
+                cursor = decl.next
+            }
+        }
+    }
+    assert at == rev.source.size
+    const ref expected = make StringBuilder()
+    expected.append("brand GrammarMark:UInt64\ndata ParseState visible:")
+    if (removed == 0) { expected.append("GrammarMark") } else { expected.append("?") }
+    expected.append(" offset:UInt64 published:UInt64 registered:UInt64\ndata Hints expected:UInt8 offset:UInt64\n")
+    expected.append("data ParseError recovery:UInt64 offset:UInt64 expected:UInt8\n")
+    expected.append("enum ParseOutcome:UInt8 ConsumedSuccess ConsumedFailure EmptySuccess EmptyFailure\n")
+    const ref want = make String(expected)
+    const ref actual = make String(out)
+    assert utf8_size(actual) == utf8_size(want)
+    for (i in 0:UInt64 .. utf8_size(want)) {
+        assert utf8_byte(actual, i) == utf8_byte(want, i)
+    }
+    return at
+}
+
+func size(doc:const Document in N, removed:UInt64) -> UInt64 ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> { return inspect(rev, removed) }
+    }
+    return 0:UInt64
+}
+
+export proc verify(text:const String in T) -> { original:UInt64, damaged:UInt64, repaired:UInt64 } ∀[const owner T] {
+    own region original:SyntaxTree <- new_tree(64)
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
+    read(original.root, text, 0)
+    read(damaged.root, text, 11)
+    read(repaired.root, text, 0)
+    return { size(original.root, 0) -> original, size(damaged.root, 11) -> damaged, size(repaired.root, 0) -> repaired }
+}

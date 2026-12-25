@@ -60,6 +60,11 @@ actions=examples/actions/__main__.cod
 rules=examples/rules/__main__.cod
 syntax=examples/syntax/__main__.cod
 worlds=examples/worlds/__main__.cod
+declarations=examples/declarations/__main__.cod
+# Keep the supplied module byte-identical until file-backed reads land.
+checkpoint_text=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$declarations" | sed 's/\\"/"/g')
+printf '%b' "$checkpoint_text" > "$work/checkpoint"
+cmp bundled/pcl/State.cod "$work/checkpoint"
 # The supplied catalog is a literal in the caller until shared file input lands.
 catalog=$(sed -n 's/^.* := verify("\(.*\)")$/\1/p' "$worlds")
 printf '%b' "$catalog" > "$work/catalog"
@@ -138,9 +143,11 @@ for build in first second; do
     run_case "$build-syntax" "$syntax"
     printf '%s\n' 14 10 > "$work/expected"
     run_case "$build-worlds" "$worlds"
+    printf '%s\n' 437 426 437 > "$work/expected"
+    run_case "$build-declarations" "$declarations"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
