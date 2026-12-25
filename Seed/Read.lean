@@ -460,6 +460,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           | .callback .. => none
         if ordinary.length == args.length then pure (Expr.call t ordinary)
         else pure (Expr.callbackCall t args)
+      else if ← accept "..." then pure (Expr.spread t)
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
       else
@@ -1034,6 +1035,161 @@ private def application (ops : Vocabulary) : Parser Item := do
     discard (accept ";")
   return .application ⟨receiver, args, result, errors, body.reverse⟩
 
+private def familyName : Parser Token := do
+  if (← peek).text == "(" then operatorName else name
+
+private def typePattern : Parser TypePattern := do
+  unless (← peek).text == "[" do return []
+  commaList "[" "]" do
+    if ← accept "(" then
+      let a ← name
+      expect "|"
+      let b ← name
+      expect ")"
+      return (← name, .choice [a,b])
+    if ← accept "bits" then return (← name, .bits)
+    if ← accept "owner" then return (← name, .owner false)
+    if ← accept "const" then
+      expect "owner"
+      return (← name, .owner true)
+    let t ← name
+    if ["ref", "val"].contains t.text then return (← name, .selected t)
+    return (t, if ← accept "..." then .pack else .plain)
+
+private def unionNames (keyword : String) : Parser (List Token) := do
+  unless ← accept keyword do return []
+  let mut names := [← name]
+  while ← accept "|" do names := (← name) :: names
+  return names.reverse
+
+mutual
+private partial def templateType : Parser TemplateType := do
+  if ← accept "action" then return ← templateCallable .procedure
+  if ← accept "func" then return ← templateCallable .function
+  if ← accept "ref" then
+    let readonly ← accept "const"
+    let ty ← familyName
+    let args ← typePattern
+    expect "in"
+    return .reference ty args false readonly (some (← name))
+  return .value (← name) (← accept "...")
+
+private partial def templateCallable (kind : CallableKind) : Parser TemplateType := do
+  let args ← if kind == .function then commaList "(" ")" templateType else do
+    expect "["
+    let mut args := []
+    if (← peek).text != "->" then
+      args := [← templateType]
+      while ← accept "," do args := (← templateType) :: args
+    pure args.reverse
+  expect "->"
+  let result ← templateType
+  if kind == .procedure then expect "]"
+  let errors ← unionNames "throwing"
+  let symbols ← unionNames "from"
+  expect "in"
+  return .callable kind args result errors symbols (← name)
+end
+
+private def templateInput : Parser (Token × TemplateType) := do
+  if ← accept "action" then
+    let n ← name
+    expect ":"
+    return (n, ← templateCallable .procedure)
+  let fixed ← accept "const"
+  let ref ← accept "ref"
+  if fixed && !ref then throw ((← peek).error "expected a reference")
+  let n ← name
+  expect ":"
+  if ref then
+    let readonly ← accept "const"
+    let ty ← name
+    let owner ← if ← accept "in" then pure (some (← name)) else pure none
+    return (n, .reference ty [] fixed readonly owner)
+  return (n, ← templateType)
+
+private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := false) : Parser Item := do
+  let c ← get
+  let explicit := (← peek).text == "(" && c.tokens[c.next+1]?.any (·.isName)
+  if explicit then expect "("
+  let readonly ← if explicit then accept "const" else pure short
+  let n ← familyName
+  let args ← typePattern
+  let owner ← if explicit then do
+      expect "in"
+      let role ← name
+      expect ")"
+      pure (some role)
+    else pure none
+  if short || explicit then
+    expect "."
+    expect "("
+    expect "("
+    expect ")"
+    expect ")"
+  let inputs ← commaList "(" ")" templateInput
+  expect "->"
+  let result ← templateType
+  let errors ← unionNames "throwing"
+  let symbols ← unionNames "from"
+  let params ← if ← accept "∀" then typePattern else pure []
+  let sig := TemplateMethod.mk kind inputs result errors symbols params
+  let head := if short || explicit then TemplateHead.method args readonly owner sig else .function sig
+  expect "{"
+  let start ← get
+  let body ← if (← peek).text == "return" && start.tokens[start.next+1]?.any (·.text == "make") then do
+      expect "return"
+      expect "make"
+      let ty ← familyName
+      let applied ← typePattern
+      let actuals ← if (← peek).text == "(" then do
+          pure (some (← commaList "(" ")" (expression ops)))
+        else pure none
+      expect "in"
+      let role ← name
+      let fields ← if actuals.isNone then recordFields ops else pure []
+      pure (TemplateBody.construct ty applied actuals role fields)
+    else if (← peek).text == "(" || start.tokens[start.next+1]?.any (·.text == "=") then do
+      let mut writes := []
+      while (← peek).text != "}" do
+        let grouped ← accept "("
+        let field ← name
+        let rhs ← if ← accept "=" then do pure (Initializer.bind (← expression ops)) else do
+          expect "<-"
+          pure (Initializer.transfer (← expression ops))
+        if grouped then
+          expect ")"
+          expect ":"
+          expect "void"
+        writes := (field, rhs) :: writes
+        discard (accept ";")
+      pure (.initialize writes.reverse)
+    else do
+      let mut stmts := []
+      while (← peek).text != "}" do
+        stmts := (← statement ops (block ops)) :: stmts
+        discard (accept ";")
+      pure (.commands stmts.reverse)
+  expect "}"
+  return .template n head body
+
+-- Inspect the current declaration head only. The cursor still belongs to
+-- the single body reader and no parsed declaration is retried.
+private def ahead (stop : List String) (offset := 0) : Parser (List String) := do
+  let c ← get
+  let mut i := c.next + offset
+  let mut result := []
+  while let some t := c.tokens[i]? do
+    if t.text.isEmpty || stop.contains t.text then break
+    result := t.text :: result
+    i := i + 1
+  return result.reverse
+
+private def templateData (ty : Token) : Parser Item := do
+  let args ← typePattern
+  let fields ← commaList "{" "}" templateInput
+  return .template ty (.data args fields) .fields
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   if ← accept "knowhow" then return ← knowhow
   if ← accept "cap" then
@@ -1072,19 +1228,34 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "]"
     return .writer symbol ty
   if ← accept "const" then
+    if ← accept "func" then return ← templateMethod ops .function true
     expect "proc"
     let c ← get
-    if c.tokens[c.next+1]?.any (·.text == "[") then return ← application ops
+    if (← peek).text == "(" then return ← templateMethod ops .procedure true
+    if c.tokens[c.next+1]?.any (·.text == "[") then
+      if (← ahead ["{"]).contains "from" then return ← templateMethod ops .procedure true
+      return ← application ops
     return .function (← function ops .procedure true)
-  if ← accept "func" then return .function (← function ops .function)
+  if ← accept "func" then
+    let c ← get
+    if (← peek).text == "(" then
+      if c.tokens[c.next+1]?.any (fun t => !t.isName) ||
+          (← ahead [")"]).contains "[" then return ← templateMethod ops .function
+    else
+      let result := (← ahead ["{", ";", "∀"]).dropWhile (· != "->")
+      if result.take 2 == ["->", "ref"] && result[3]? == some "[" then
+        return ← templateMethod ops .function
+    return .function (← function ops .function)
   if ← accept "proc" then
     let c ← get
+    if (← peek).text == "(" && c.tokens[c.next+1]?.any (fun t => !t.isName) then
+      return ← templateMethod ops .procedure
     if c.tokens[c.next+2]?.any (·.text == "action") &&
         c.tokens[c.next+3]?.any (·.isName) && c.tokens[c.next+4]?.any (·.text == ":") then
-      let mut i := c.next + 5
-      while c.tokens[i]?.any (fun tok => !["", ",", ")", "throwing"].contains tok.text) do
-        i := i + 1
-      if c.tokens[i]?.any (·.text == "throwing") then return ← factory
+      let header ← ahead ["{", ";", "∀"]
+      if header.contains "throwing" then
+        if header.contains "with" then return ← factory
+        return ← templateMethod ops .procedure
     return .function (← function ops .procedure)
   if ← accept "view" then
     let n ← name
@@ -1121,7 +1292,13 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "="
     return .synonym n (← name) (← typeArguments)
   if ← accept "data" then
-    let n ← name
+    let n ← familyName
+    if (← peek).text == "[" then
+      let args ← ahead ["]"]
+      if args.any (fun t => ["(","val","ref","proc","func"].contains t) then return ← templateData n
+      if args.contains "owner" && args.length > 3 then
+        let field ← ahead [",", "}"] (args.length + 1)
+        unless field.contains "with" do return ← templateData n
     if ← accept "=" then
       let mut variants := []
       repeat

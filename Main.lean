@@ -76,6 +76,7 @@ private def publication (pending : Read.Pending Declaration) (selected : Fixitie
     (items : List Declaration) : Except String Fixities := do
   for (key, op) in pending.declared do
     unless items.any (fun d => match d.item with
+      | .template name (.function _) _ => name.text == key
       | .requirement _ _ method => method.name.text == key
       | _ => false) do throw (op.token.error "fixity needs a locally defined family")
   let mut surface : Fixities := {}
@@ -89,6 +90,9 @@ private def publication (pending : Read.Pending Declaration) (selected : Fixitie
       let some (key, op) := selected.heads.lookup name.text | throw (name.error "missing head fixity")
       if key != method.name.text then throw (method.name.error "different operation")
       surface := ⟨(key,op) :: surface.bare, (name.text,key,op) :: surface.heads⟩
+    | .template name (.function _) _ =>
+      if let some op := pending.declared.lookup name.text then
+        surface := {surface with bare := (name.text, op) :: surface.bare}
     | .publication name =>
       if let some op := selected.bare.lookup name.text then
         surface := { surface with bare := (name.text,op) :: surface.bare }

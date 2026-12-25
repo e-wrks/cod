@@ -1,4 +1,4 @@
-import Seed.Source
+import Seed.Syntax
 
 namespace Seed
 
@@ -301,6 +301,7 @@ structure ActionFamily where
   implementations : List ActionBuild := []
 
 inductive Fact where
+  | template (heads : List (Link × TemplateHead))
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
