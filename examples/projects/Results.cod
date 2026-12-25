@@ -384,7 +384,14 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
             null -> { more <- false };
             ref routine:const Routine in N -> {
                 signature(out, text, routine)
-                statements(out, text, routine.block)
+                case routine.block of {
+                    null -> {
+                        assert utf8_byte(text, routine.past - 1) == 59
+                        if (routine.procedure) { out.append("proc;\n") }
+                        else { out.append("func;\n") }
+                    };
+                    ref block:const Block in N -> { statements(out, text, block) }
+                }
                 cursor = routine.next
             }
         }

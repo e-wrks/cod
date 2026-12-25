@@ -420,12 +420,12 @@ func select_group(entries:const Bindings in D, scope:Bindings in N, source:const
     }
 }
 
-# The resource publishes ordinary families under its canonical catalog
-# name. A selector or re-export can change only the receiving spelling.
+# The catalog defines one head per public name under the resource key.
+# A selector or re-export can change only the receiving spelling.
 func text_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner T, owner P] {
+    kind:Head) -> void ∀[owner D, const owner T] {
     const ref name = text_bytes(text) where [here -> W]
-    family(entries, resource, Builtin:Package, name, 0, name.size, true, run, issue)
+    const ref head = define_head(entries, resource, Builtin:Package, name, 0, name.size, kind, true)
 }
 
 func select_resource(scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
@@ -439,9 +439,12 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         return
     }
     const ref entries = bindings() where [here -> B]
-    text_head(entries, resource, "utf8_byte", run, issue)
-    text_head(entries, resource, "utf8_size", run, issue)
-    text_head(entries, resource, "try_decode_utf8", run, issue)
+    text_head(entries, resource, "utf8_byte", Family:Head)
+    text_head(entries, resource, "utf8_size", Family:Head)
+    text_head(entries, resource, "try_decode_utf8", Family:Head)
+    text_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
+    text_head(entries, resource, "append_utf8", Family:Head)
+    text_head(entries, resource, "try_append_utf8_span", Family:Head)
     select_group(entries, scope, source, request, run, issue)
 }
 

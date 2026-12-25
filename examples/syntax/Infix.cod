@@ -1,6 +1,8 @@
 """Observe the root operator and both operands after the parse session ends."""
 default {}
 
+using "examples/syntax/Body.cod" first_statement
+
 using "cod/operators" { (+), (-), (<=), (==) }
 using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
@@ -26,7 +28,8 @@ func root(unit:const Unit in N) -> UInt64 ∀[const owner N] {
     case unit.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            case routine.block.body of {
+            ptr routine_head:const Statement in N = first_statement(routine)
+            case routine_head of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> {
                     case stmt.value of {
@@ -240,7 +243,8 @@ func show_first(out:StringBuilder in D, text:const String in T, unit:const Unit 
     case unit.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            case routine.block.body of {
+            ptr routine_head:const Statement in N = first_statement(routine)
+            case routine_head of {
                 null -> { assert false };
                 ref stmt:const Statement in N -> {
                     case stmt.value of {

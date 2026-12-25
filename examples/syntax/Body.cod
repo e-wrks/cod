@@ -1,0 +1,13 @@
+"""Read the first statement of an expected definition."""
+default {}
+
+using "compiler/Syntax.cod" { Routine, Block, Statement }
+
+export func first_statement(routine:const Routine in N) -> ptr const Statement in N ∀[const owner N] {
+    ptr head:const Statement in N = null
+    case routine.block of {
+        null -> { assert false };
+        ref block:const Block in N -> { head = block.body }
+    }
+    return head
+}

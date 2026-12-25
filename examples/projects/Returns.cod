@@ -62,7 +62,10 @@ proc describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
             null -> { more <- false };
             ref routine:const Routine in N -> {
                 assert try_append_utf8_span(out, rev.source, routine.name.first, routine.name.past)
-                sites(out, routine.block)
+                case routine.block of {
+                    null -> { assert false };
+                    ref block:const Block in N -> { sites(out, block) }
+                }
                 out.append("\n")
                 cursor = routine.next
             }

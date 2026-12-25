@@ -1,0 +1,4 @@
+export type Sink;
+export proc (Sink in D).write() -> void ∀[owner D];
+export data Discard <: Sink {}
+export proc (Discard in D).write() -> void ∀[owner D] {}

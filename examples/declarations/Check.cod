@@ -79,6 +79,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     assert decl.published
+    if (decl.form == (Abstract:TypeForm)) { out.append("abstract ") }
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
     if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
@@ -96,8 +97,9 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         }
     }
     case decl.base of {
-        null -> { assert decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) };
+        null -> { assert decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
+            if (decl.form == (Product:TypeForm)) { out.append("<") }
             out.append(":")
             append(out, source, base.first, base.past)
         }

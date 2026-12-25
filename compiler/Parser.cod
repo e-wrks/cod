@@ -1370,7 +1370,11 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         name <- make ByteSpan { first <- label.first; past <- label.past }
         axis = null; base = null; members = null; variants = null; next = null
     }
-    if (!product) {
+    if (!product && !array_decl && !enumeration && spells(source, token, ";")) {
+        decl.form <- Abstract:TypeForm
+        decl.past <- token.past
+    }
+    if (!product && decl.form != (Abstract:TypeForm)) {
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
             expect("[", source, run, issue, token)
@@ -1401,6 +1405,12 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         advance(source, run, token)
         variants(decl, source, run, issue, token)
     } else {
+        if (product && spells(source, token, "<:")) {
+            advance(source, run, token)
+            val parent <- name(source, run, issue, token)
+            const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
+            decl.base = base
+        }
         if (product || enumeration) {
             const ref list = make Members in N { first = null; last = null }
             decl.past <- fields(list, product, source, run, issue, token)
@@ -1500,10 +1510,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         if (reference && identifier(source, next)) { scan(source, next.past, source.size, next) }
         return !spells(source, next, ":")
     }
-    if (spells(source, token, "data")) return !spells(source, next, "{") && !spells(source, next, "=")
+    if (spells(source, token, "data")) return !spells(source, next, "{") && !spells(source, next, "=") && !spells(source, next, "<:")
     if (spells(source, token, "array")) return !spells(source, next, "[")
     if (spells(source, token, "enum")) return !spells(source, next, ":")
-    return !spells(source, next, "=") && !spells(source, next, "=:")
+    return !spells(source, next, "=") && !spells(source, next, "=:") && !spells(source, next, ";")
 }
 
 proc export_name(unit:Unit in N, pending:Pending in N, first:UInt64, source:const SourceBytes in I,
@@ -1620,11 +1630,22 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         expect("]", source, run, issue, token)
     }
-    # Seal the draft after the closing brace. A bad lookahead belongs to the next declaration.
-    const ref body = group(draft, source, run, issue, token)
+    # A requirement ends at its semicolon. Only a written block has a body.
+    ptr body:const Block in N = null
+    val past <- token.past
+    if (spells(source, token, ";")) {
+        case receiver_type of {
+            null -> { reject(source, run, issue, token, Label:Expectation, "routine body") };
+            _ -> {}
+        }
+    } else {
+        const ref written = group(draft, source, run, issue, token)
+        body = written
+        past <- written.past
+    }
     const ref routine = make Routine in N {
         doclet = doclet; published <- published; operator_name <- operator_name
-        procedure <- procedure; first <- first; past <- body.past
+        procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
         receiver = receiver_type; result_mode = draft.result_mode; result_type = draft.result_type
