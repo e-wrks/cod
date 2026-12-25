@@ -477,3 +477,26 @@ export proc rule_source() -> void {
     control_sites(tree.root, 2609,
         "Bound\n(()) trailing{963-1087 973+ immediate{{980-1081 tail name1069-1070/1070\nBranch\n(()) c0(2014)2016=>2017{2020-2153 2030+ immediate{{2037-2147 tail name2131-2136/2136 trailing{2164-2296 2174+ immediate{{2181-2290 tail name2274-2279/2279\n")
 }
+
+export proc fields_source() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("fields", "examples/rules/Fields.cod", "bundled", true,
+            "examples/rules/Fields.cod: warning: project/monad/__modu__.cod shadows bundled/monad/__modu__.cod\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    const ref out = make StringBuilder()
+    out.append("const (DefaultQuota).(()) -> UInt64\nconst (Ceiling).(()) requested:UInt64 -> UInt64\n")
+    out.append("const (Enabled).(()) -> bool\nconst (Disabled).(()) -> bool\nconst (Quota).(()) enabled:bool -> UInt64\n")
+    out.append("const (Legacy).(()) -> UInt64\nconst (Check).(()) amount:UInt64 -> bool\nread\n")
+    out.append("quota input:const array[UInt8,UInt64] in B expected:UInt64 commit:bool recognized:bool width:UInt64 -> UInt64 const owner B\n")
+    out.append("{\nconst ref source make SourceBytes(input.size,0)\ncount<- := copy_source(input,source)\nconst ref lines make SourceLines(count,0)\n")
+    out.append("call index_lines(source,lines)\nown region run:ParseRun fresh_run(width)\n")
+    out.append("Ordinary::action initial make DefaultQuota{value<-64}\nOrdinary::action cap_value make Ceiling{limit<-42}\n")
+    out.append("action bounded (initial>>=cap_value)\nval maximum bounded()\n")
+    out.append("Parsing::action on make Enabled{commit<-commit}\nParsing::action off make Disabled{flag<-false}\n")
+    out.append("Parsing::action amount make Quota{maximum<-maximum;permitted<-recognized}\nParsing::action legacy make Legacy{amount<-17;permitted<-!{commit}}\n")
+    out.append("Parsing::action check make Check{expected<-expected}\naction modern ((on<|>off)>>=amount)\naction rule ((modern<|>legacy)>>=check)\n")
+    out.append("return read(run.session,run.issue,source,lines,rule,expected,commit,recognized)\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 9, 8, 9, expected)
+}
