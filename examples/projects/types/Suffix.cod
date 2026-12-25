@@ -1,0 +1,17 @@
+"""Read an optional bang after a successful field, retaining earlier consumption."""
+default {}
+
+using "pcl/IndexedSource.cod" SourceBytes
+using "pcl/Session.cod" ParseSession
+using "pcl/WorkingDiagnostics.cod" Diagnostic
+using "pcl/ByteInput.cod" expect_chunk
+using "pcl/Choice.cod" { continue_with, optional }
+
+export proc suffix(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    continue_with(session, issue) {{
+        optional(session, issue) {
+            expect_chunk(session, source, issue, "!"):void
+        }:void
+    }}:void
+}

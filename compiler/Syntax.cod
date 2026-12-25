@@ -14,9 +14,9 @@ export data Expression {
     ptr literal:const CallbackLiteral,
 }
 
-export data CallbackLiteral {
-    parameters:ByteSpan, ptr name:const ByteSpan, arrow:ByteSpan, const ref body:const Block,
-}
+# A block supplied directly after a call has no written parameter list or arrow.
+export data CallbackHead { parameters:ByteSpan, ptr name:const ByteSpan, arrow:ByteSpan }
+export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
 export data CallClause {
     first:UInt64, past:UInt64, actual:ByteSpan, arrow:ByteSpan, label:ByteSpan,

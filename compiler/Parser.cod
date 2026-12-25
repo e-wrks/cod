@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, TypeUse, FunctionType, CaseGuard, CaseArm, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
@@ -228,7 +228,7 @@ proc named_type(source:const SourceBytes in I, run:ParseSession in P,
     }
     if (!need_role) {
         if (spells(source, token, "[")) {
-            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null }
+            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
             advance(source, run, token)
             type_arguments(args, source, run, issue, token)
             current.arguments = args.first
@@ -532,7 +532,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
-    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null }
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null }
     if (spells(source, token, "(")) {
         advance(source, run, token)
         val trailing <- false
@@ -544,10 +544,13 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         expect(")", source, run, issue, token)
         if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
         if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
-        # A trailing supplier belongs to this call. Only a terminated call
-        # can precede a separate full scope here.
-        if (opens_scope(source, token)) {
-            reject(source, run, issue, token, Label:Expectation, "supported call suffix")
+        # Keep the supplier on this suffix when rank 1900 groups its receiver.
+        # A receiving list instead starts a new statement.
+        if (spells(source, token, "{") && !starts_receipt(source, token)) {
+            const ref body = group(draft, source, run, issue, token)
+            const ref supplied = make CallbackLiteral in N { head = null; body = body }
+            args.trailing = supplied
+            past <- body.past
         }
         append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
@@ -623,7 +626,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val ty <- name(source, run, issue, token)
     const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
-    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null }
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
     val positional <- spells(source, token, "(")
     val kind <- Construction:ExpressionKind
     val past <- ty.past
@@ -693,10 +696,11 @@ proc callback_literal(first:UInt64, draft:Draft in N, source:const SourceBytes i
     val end <- token.past
     expect("=>", source, run, issue, token)
     const ref body = group(draft, source, run, issue, token)
-    const ref literal = make CallbackLiteral in N {
+    const ref head = make CallbackHead in N {
         parameters <- make ByteSpan { first <- first; past <- past }
-        name = binding; arrow <- make ByteSpan { first <- start; past <- end }; body = body
+        name = binding; arrow <- make ByteSpan { first <- start; past <- end }
     }
+    const ref literal = make CallbackLiteral in N { head = head; body = body }
     const ref node = make Expression in N {
         kind <- Callback:ExpressionKind; first <- first; past <- body.past
         label = null; placement = null; child = null; arguments = null; clause = null
@@ -894,7 +898,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     val first <- token.first
     advance(source, run, token)
     if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
-    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null }
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null }
     comma_list("}", source, run, issue, token) {{
         delivery(args, draft, source, run, issue, token)
     }}

@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackLiteral, Statement, Expression, ExpressionKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -304,10 +304,12 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
                 if (kind == (Call:ExpressionKind)) {
                     out.append(")")
+                    val suffix <- child.past
                     case value.clause of {
                         null -> {};
                         ref clause:const CallClause in N -> {
-                            assert child.past <= clause.first && clause.past == value.past
+                            assert child.past <= clause.first && clause.past <= value.past
+                            suffix <- clause.past
                             assert clause.first <= clause.actual.first && clause.actual.past <= clause.arrow.first
                             assert clause.arrow.past <= clause.label.first && clause.label.past <= clause.past
                             out.append(" where [")
@@ -315,6 +317,16 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             out.append(utf8_slice(text, clause.arrow.first, clause.arrow.past))
                             out.append(utf8_slice(text, clause.label.first, clause.label.past))
                             out.append("]")
+                        }
+                    }
+                    case value.literal of {
+                        null -> { assert suffix == child.past || suffix == value.past };
+                        ref supplied:const CallbackLiteral in N -> {
+                            case supplied.head of { null -> {}; _ -> { assert false } }
+                            assert suffix <= supplied.body.first && supplied.body.past == value.past
+                            if (supplied.body.form == (Group:BlockForm)) { out.append(" group ") }
+                            else { assert supplied.body.form == (FullScope:BlockForm) out.append(" full ") }
+                            out.append(utf8_slice(text, supplied.body.first, supplied.body.past))
                         }
                     }
                 }
