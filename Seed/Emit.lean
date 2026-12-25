@@ -149,9 +149,10 @@ private def controller : Backing → String
   | .borrowed source => s!"{operand source}.frame"
 
 private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
-    (destination : Option Backing) : String :=
+    (destination : Option Backing) (handler : Option Nat) : String :=
   let n := sig.link.index
   let params := args.map fun
+    | .handle i => s!"v{i}"
     | .forward cb => callback cb
     | .action value => operand value.operand
     | .observer supplier i slots loans callbacks values actions target =>
@@ -184,7 +185,10 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     -- Only a successful call delivers the initialized result to CoD.
     | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
-  if sig.single matches some .bottom then leave pending call ++ "\n"
+  if let some id := handler then
+    decl ++ s!"\{ Departure d = {call}; if (d.io_error) goto caught{id}; " ++
+    s!"if (d.failed || d.target) {leave pending "d"} }\n"
+  else if sig.single matches some .bottom then leave pending call ++ "\n"
   else decl ++ checked pending call
 
 private def pointer (source : Option StoredRef) : String :=
@@ -196,10 +200,40 @@ private def indent (s : String) : String :=
 
 private def success := "return finish(&frame, (Departure){0});\n"
 
+private def boundaryFailure := "native_failure((NativeStatus){COD_NATIVE_BOUNDARY_ERROR, 0})"
+
+-- A provider never writes the caller's result directly. A failed transport
+-- makes even a previously filled temporary unavailable.
+private def nativeAdapter (name : String) (bytes : Option Bool) (result : NativeResult) : String :=
+  let (loan, part, input) := match bytes with
+    | none => ("", "", "")
+    | some writable =>
+      let ty := if writable then "NativeOutput" else "NativeInput"
+      ("uint64_t size;\n" ++ s!"if (!byte_extent(p1, &size)) return finish(&frame, {boundaryFailure});\n",
+       ", " ++ ty, s!", ({ty})\{p1.frame, p1.offset + 8, size}")
+  let (decl, output, arg, deliver) := match result with
+    | .unit => ("", "", "", "")
+    | .boolean => ("uint8_t value;\n", ", uint8_t *", ", &value",
+        s!"if (value > 1) return finish(&frame, {boundaryFailure});\n*out = value != 0;\n" ++ success)
+    | .word => ("uint64_t value;\n", ", uint64_t *", ", &value", "*out = value;\n" ++ success)
+  s!"extern NativeStatus cod_native_{name}(void *{part}{output});\n" ++ loan ++ decl ++
+  s!"NativeStatus status = cod_native_{name}(p0{input}{arg});\n" ++
+  "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
+
 private partial def steps (ops : Array Step) (pending := false) : String := Id.run do
   let mut code := ""
   for op in ops do
     code := code ++ match op with
+      | .acquire i name =>
+        s!"extern NativeStatus cod_new_{name}(void **);\nextern void cod_dispose_{name}(void *);\n" ++
+        s!"void *v{i} = NULL;\nNativeStatus acquired{i} = cod_new_{name}(&v{i});\n" ++
+        s!"if (acquired{i}.code != COD_NATIVE_OK) {leave pending s!"native_failure(acquired{i})"}\n" ++
+        s!"if (!v{i}) {leave pending boundaryFailure}\n" ++
+        s!"frame.handle = v{i};\nframe.dispose = cod_dispose_{name};\n"
+      | .native name bytes result => nativeAdapter name bytes result
+      | .protect id body handler =>
+        "{\n" ++ indent (steps body pending) ++ s!"    goto done{id};\n}\ncaught{id}: \{\n" ++
+        indent (steps handler pending) ++ s!"}\ndone{id}: ;\n"
       | .readAction i base delta =>
         let src := s!"{operand base.operand}, {fieldOffset base delta}"
         s!"Action v{i} = \{read_edge({src} + 8), read64({src})};\n"
@@ -371,7 +405,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let args := if cells.isEmpty then "NULL" else
           "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
         checked pending s!"{f}.call(&{f}, {args}, active)"
-      | .invoke i sig args dest => invoke pending i sig args dest
+      | .invoke i sig args dest handler => invoke pending i sig args dest handler
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
   return code
@@ -379,6 +413,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
 private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
     match param with
+    | .handle .. => s!"void *p{i}"
     | .action .. => s!"Action p{i}"
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"

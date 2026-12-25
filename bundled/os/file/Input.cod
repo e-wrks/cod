@@ -1,0 +1,31 @@
+"""Read one regular file into bytes owned by the caller."""
+default {}
+
+using "std:exceptions" IOException
+using "os/path/PathStorage.cod" PathBytes
+using "./Storage.cod" FileBytes
+
+handle type InputFile
+func "C" InputFile();
+
+proc "C" input_open(handle file:InputFile in H, path:const PathBytes in T)
+    -> bool throws IOException ∀[const owner H, const owner T];
+proc "C" input_size(handle file:InputFile in H)
+    -> UInt64 throws IOException ∀[const owner H];
+proc "C" input_read_exact(handle file:InputFile in H, bytes:FileBytes in D)
+    -> void throws IOException ∀[const owner H, const owner D];
+proc "C" input_finish(handle file:InputFile in H)
+    -> void throws IOException ∀[const owner H];
+
+# The path excludes any native terminator. Only an absent candidate yields null.
+export proc read_if_present(path:const PathBytes in T)
+    -> ptr const FileBytes in B throws IOException ∀[const owner T, owner B] {
+    own handle file:InputFile <- make own handle InputFile()
+    val present <- input_open(file, path)
+    if (!present) { return null in B }
+    val size <- input_size(file)
+    const ref bytes = make FileBytes(size, 0) in B
+    input_read_exact(file, bytes)
+    input_finish(file)
+    return bytes
+}

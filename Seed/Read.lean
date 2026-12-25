@@ -322,6 +322,14 @@ private def actionParameter? : Parser (Option (Token × ParamType)) := do
   return some (n, .action arg result cap (← name))
 
 private def parameter : Parser (Token × ParamType) := do
+  let cursor ← get
+  if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.isName) then
+    discard pop
+    let n ← name
+    expect ":"
+    let ty ← name
+    expect "in"
+    return (n, .handle ty (← name))
   if let some p ← actionParameter? then return p
   if ← accept "here" then
     let n ← name
@@ -666,8 +674,31 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let source ← expression ops
     if let .call fn args := source then return .receiveView n fn args
     return .bindView n source
+  if t.text == "try" && start.tokens[start.next+1]?.any (·.text == "{") then
+    discard pop
+    let body ← block .group
+    expect "catch"
+    expect "("
+    let ex ← name
+    expect ":"
+    expect "const"
+    let ty ← name
+    expect ")"
+    return .protectedCall ex ty body (← block .group)
   if ← accept "own" then
     unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
+    if ← accept "handle" then
+      let n ← name
+      expect ":"
+      let ty ← name
+      expect "<-"
+      expect "make"
+      expect "own"
+      expect "handle"
+      let ctor ← name
+      expect "("
+      expect ")"
+      return .ownHandle n ty ctor
     expect "region"
     let n ← name
     expect ":"
@@ -679,7 +710,9 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     checkDeclaration scope t
     let binding ← pointerPattern
     expect "="
-    return .pointer binding (← expression ops)
+    let init ← expression ops
+    let placement ← if init matches .call .. then placementClause else pure none
+    return .pointer binding init placement
   let constant ← accept "const"
   if constant && (← peek).text == "val" then
     checkDeclaration scope t
@@ -863,6 +896,7 @@ private def binders : Parser (List Token × List (Token × Bool)) := do
   return (entries.filterMap Sum.getLeft?, entries.filterMap Sum.getRight?)
 
 private def function (ops : Vocabulary) (kind : CallableKind) (constant := false) : Parser Function := do
+  let native ← accept "\"C\""
   let short ← if constant then do
       let ty ← name
       expect "."
@@ -913,9 +947,11 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
+  let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
   let (parameters, owners) ← if (← peek).text == "∀" then binders else pure ([], [])
+  if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" then
-    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], true⟩
+    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises⟩
   let mut owners := owners
   if let some ty := short then
     if fn.text == "()" then
@@ -936,7 +972,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false⟩
+  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises⟩
 
 private def genericParameter : Parser (Token × GenericMode) := do
   if ← accept "view" then return (← name, .view)
@@ -1212,6 +1248,11 @@ private def templateData (ty : Token) : Parser Item := do
   return .template ty (.data args fields) .fields
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
+  let cursor ← get
+  if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.text == "type") then
+    discard pop
+    expect "type"
+    return .handleType (← name)
   if ← accept "knowhow" then return ← knowhow
   if ← accept "cap" then
     let n ← name
@@ -1258,6 +1299,12 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       return ← application ops
     return .function (← function ops .procedure true)
   if ← accept "func" then
+    if ← accept "\"C\"" then
+      let ty ← name
+      expect "("
+      expect ")"
+      unless (← peek).text == ";" do throw (ty.error "expected a native handle constructor")
+      return .acquire ty
     let c ← get
     if (← peek).text == "(" then
       if c.tokens[c.next+1]?.any (fun t => !t.isName) ||

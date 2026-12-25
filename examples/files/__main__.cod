@@ -1,0 +1,9 @@
+using "./Read.cod" observe
+symbol from "std:io" @print
+
+behave @print(observe("图.bin", "a\0界🚀\r\n"))
+behave @print(observe("empty", ""))
+behave @print(observe("absent", ""))
+behave @print(observe(".", ""))
+behave @print(observe("empty\0suffix", ""))
+behave @print(observe("empty/child", ""))
