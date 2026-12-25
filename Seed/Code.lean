@@ -360,16 +360,21 @@ structure Value where
 
 inductive Owner where
   | restricted (actual : Owner)
-  | incoming (depth : Nat) (symbol : Link) (role : String) (canAllocate : Bool)
+  | incoming (depth : Nat) (symbol : Link) (role : String)
   | scope (index : Nat)
   | region (index : Nat)
   | image | frame | parameter (binder : String)
-  deriving BEq, Inhabited
+  deriving Inhabited
 
--- A const owner role preserves identity but cannot authorize a reservation.
-def Owner.identity : Owner → Owner
-  | .restricted actual => actual.identity
-  | owner => owner
+-- Compare actual owners only. Keep the original path for allocation checks.
+def Owner.shares : Owner → Owner → Bool
+  | .restricted a, b => a.shares b
+  | a, .restricted b => a.shares b
+  | .incoming d s r, .incoming e t q => d == e && s == t && r == q
+  | .scope i, .scope j | .region i, .region j => i == j
+  | .parameter a, .parameter b => a == b
+  | .image, .image | .frame, .frame => true
+  | _, _ => false
 
 structure Action where
   shape : ActionType
