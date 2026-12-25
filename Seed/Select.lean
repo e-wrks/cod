@@ -104,6 +104,11 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
   if (env.lookup name.text).isSome then throw (name.error "duplicate binding")
   return (name.text, arg) :: env
 
+private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
+  let id ← fresh fun i => .localVal i v
+  let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
+  bind env n (.slot v.kind slot)
+
 private def captureOwner (owner : Owner) (canAllocate : Bool) (target : Operand) : Build Unit := do
   if let .parameter role := owner then
     if canAllocate && ((← get).allocators.lookup role).isNone then
@@ -666,7 +671,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let layout ← localType view p.ty p.arguments
   unless layout.target? == some target.target && (!p.writable || target.writable) do
     throw (p.ty.error "expected a matching pointer target and access")
-  unless target.owner == .parameter p.owner.text do throw (p.owner.error "expected the pointer owner")
+  unless target.owner.identity == .parameter p.owner.text do throw (p.owner.error "expected the pointer owner")
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
@@ -1006,7 +1011,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
         pure (StoredRef.mk id role true access (.temporary res.1))
       else asStored name (← returned name sig res)
     | _ => readLink view env e
-  unless src.owner == owner && src.target == target && (!src.nullable || nullable) &&
+  unless src.owner.identity == owner.identity && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
     throw ((exprSite e).error "expected matching target, owner and access")
   return some src
@@ -1169,7 +1174,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
-        env ← bind env dest (.slot .word (.field id i))
+        env ← bindVal env dest ⟨.word, .component id i⟩
     | .discardCall callee args =>
       let sig ← signature view env callee args.length
       unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
@@ -1191,7 +1196,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
               | .word => do pure (HereArgument.word (← read e .word))
               | .loan layout binder writable => do
                 let l ← reference view env read e layout
-                unless l.layout.sameType layout && l.owner == .parameter binder &&
+                unless l.layout.sameType layout && l.owner.identity == .parameter binder &&
                     (!writable || l.writable) do
                   throw (callee.error "wrong callback input, owner or access")
                 pure (.loan { l with writable })
@@ -1216,10 +1221,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
-      let v ← value view env e
-      let id ← fresh fun i => .localVal i v
-      let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
-      env ← bind env n (.slot v.kind slot)
+      env ← bindVal env n (← value view env e)
     | .constant n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
@@ -1335,7 +1337,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | throw (label.error "unknown view component")
         if (saved.lookup label.text).isSome then throw (label.error "duplicate view component")
         let l ← reference view env (fun e k => value view env e (some k)) e part.layout
-        unless l.layout.sameType part.layout && l.owner == .parameter part.owner &&
+        unless l.layout.sameType part.layout && l.owner.identity == .parameter part.owner &&
             (!part.writable || l.writable) do
           throw ((exprSite e).error "wrong view target, owner or access")
         saved := (label.text, { l with writable := part.writable }) :: saved
@@ -1364,7 +1366,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
       | some (.borrow layout binder writable) =>
         let ref ← reference view env (fun e k => value view env e (some k)) e layout
-        unless ref.layout.sameType layout && ref.owner == .parameter binder && (!writable || ref.writable) do
+        unless ref.layout.sameType layout && ref.owner.identity == .parameter binder && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })
       | none =>
@@ -1474,13 +1476,15 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let outward := if body matches [.scope ..] then none else ctx.outward
   let target := if outward.isNone then ReturnTarget.unavailable
     else if ctx.inObserver then .enclosing else .localFrame
+  -- A captured slot and a local may meet at a repeated owner parameter.
+  -- Keep scope numbers distinct throughout this supplier and its here bodies.
   let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-    { caller := ctx.caller, depth := ctx.depth + 1,
+    { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next,
       allocators, supplier := some supplier, observers := ctx.observers, outward, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
-  modify fun s => { s with observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
+  modify fun s => { s with next := state.next, observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
     return (kind, target)

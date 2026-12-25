@@ -134,6 +134,35 @@ for example in indexed revisions runes predicates unicode lines state expectatio
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# A repeated source label initializes independent destinations after one call.
+cat > "$work/examples/positions/Receipt.cod" <<'COD'
+default {}
+using "cod/operators" (+)
+export func mark(ref calls:UInt64 in R) -> { line:UInt64 } ∀[const owner R] {
+    calls <-:+ 1
+    return { calls -> line }
+}
+export func advance(ref line:UInt64 in R) -> void ∀[const owner R] {
+    line <-:+ 1
+}
+COD
+cat > "$work/$entry" <<'COD'
+using "./Receipt.cod" { mark, advance }
+symbol from "std:io" @print
+val calls <- 0:UInt64
+{ val a <- line, val b <- line } := mark(calls)
+a <- 9:UInt64
+behave @print(a)
+behave @print(b)
+advance(b)
+behave @print(a)
+behave @print(b)
+behave @print(calls)
+COD
+printf '%s\n' 9 1 9 2 1 > "$work/expected"
+run_case repeated
+cp "$entry" "$work/$entry"
+
 # An identifier consumes input but its callback withholds the promised node.
 # Both the bare and grouped expression must fail before publishing a tree.
 recursive=examples/expressions/Recursive.cod

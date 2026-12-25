@@ -413,7 +413,6 @@ inductive Slot where
   | managed (index : Nat)
   | scoped (index region : Nat)
   | localVal (index : Nat)
-  | field (call index : Nat)
   | captured (index : Nat) (kind : SlotKind) (owner : Owner)
   | forwarded (index : Nat) (binder : String)
   deriving Inhabited
@@ -422,7 +421,7 @@ def Slot.owner : Slot → Owner
   | .scoped _ region => .scope region
   | .captured _ _ owner => owner
   | .forwarded _ binder => .parameter binder
-  | .managed _ | .localVal _ | .field .. => .frame
+  | .managed _ | .localVal _ => .frame
 
 inductive Callback where
   | parameter (index : Nat)

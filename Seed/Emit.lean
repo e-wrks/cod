@@ -24,7 +24,6 @@ private inductive Access where
 
 private def slot : Slot → Access
   | .localVal i | .scoped i _ => .direct s!"v{i}"
-  | .field call i => .direct s!"v{call}.f{i}"
   | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
   | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
   | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
