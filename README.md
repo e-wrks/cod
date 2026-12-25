@@ -89,7 +89,9 @@ the surviving return operand before and after two repairs, `62` for a grouped na
 and `58 64` for the roots of two [infix trees](examples/syntax/README.md#group-after-reading-the-declarations).
 The [supplied project](examples/worlds/README.md) prints `14 10` for the same
 expression under two selected fixities. The [declaration client](examples/declarations/README.md)
-prints `437 426 437` for the source sizes before, during and after a missing field type. Run
+prints `437 426 437` for the source sizes before, during and after a missing field type.
+The [file reader](examples/files/README.md) links a POSIX provider and
+checks presence, exact bytes and checked failures in a temporary directory. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

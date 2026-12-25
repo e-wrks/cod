@@ -1,0 +1,33 @@
+"""Compare a complete file including embedded zero bytes, and observe lookup failures."""
+default {}
+
+using "cod/operators" (==)
+using "std:text-storage" { utf8_size, utf8_byte }
+using "std:exceptions" IOException
+using "os/path/PathStorage.cod" PathBytes
+using "os/file/Storage.cod" FileBytes
+using "os/file/Input.cod" read_if_present
+
+proc compare(path:const PathBytes in P, expected:const String in E)
+    -> UInt64 throws IOException ∀[const owner P, const owner E] {
+    ptr found:const FileBytes in here = read_if_present(path) where [here -> B]
+    case found of {
+        null -> { return 1:UInt64 };
+        ref bytes:const FileBytes in here -> {
+            assert bytes.size == utf8_size(expected)
+            for (i in 0:UInt64 .. bytes.size) { assert bytes[i] == utf8_byte(expected, i) }
+            return 0:UInt64
+        }
+    }
+}
+
+export proc observe(name:const String in S, expected:const String in E)
+    -> UInt64 ∀[const owner S, const owner E] {
+    const ref path = make PathBytes(utf8_size(name), 0)
+    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(name, i) }
+    try {
+        return compare(path, expected)
+    } catch (failure:const IOException) {
+        return 2:UInt64
+    }
+}

@@ -181,6 +181,7 @@ inductive HereInput where
   | word
 
 inductive Formal where
+  | handle (identity : Link) (role : String)
   | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
   | observer (inputs : List HereInput)
@@ -220,6 +221,7 @@ structure Signature where
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
   parameters : List (String × Link) := []
+  throwsIO : Bool := false
 
 def Signature.needsBacking (sig : Signature) : Bool :=
   sig.allocators.any (·.2.isNone)
@@ -305,6 +307,8 @@ structure ActionFamily where
   implementations : List ActionBuild := []
 
 inductive Fact where
+  | ioException
+  | handle (identity : Link)
   | template (heads : List (Link × TemplateHead))
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
@@ -447,6 +451,7 @@ inductive ReturnTarget where
   deriving Inhabited
 
 inductive Argument where
+  | handle (id : Nat)
   | action (value : Action)
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
@@ -489,7 +494,14 @@ inductive TextPiece where
   | builder (source : Loan)
   deriving Inhabited
 
+inductive NativeResult where
+  | unit | boolean | word
+  deriving Inhabited
+
 inductive Step where
+  | acquire (id : Nat) (name : String)
+  | native (name : String) (bytes : Option Bool) (result : NativeResult)
+  | protect (id : Nat) (body handler : Array Step)
   | readAction (id : Nat) (base : Loan) (delta : Measure)
   | writeAction (base : Loan) (delta : Measure) (value : Action)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
@@ -552,6 +564,7 @@ inductive Step where
   | loop (test : Array Step) (condition : Value) (body : Array Step)
   | observe (source : Callback) (inputs : List HereArgument)
   | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
+      (handler : Option Nat)
   | print (value : Value)
   deriving Inhabited
 

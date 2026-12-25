@@ -16,6 +16,8 @@ typedef struct Frame {
     struct Frame *owned, *next;
     bool *delivery;
     uint64_t *word_delivery;
+    void *handle;
+    void (*dispose)(void *);
 } Frame;
 
 typedef struct {
@@ -37,9 +39,11 @@ typedef struct {
     Frame *target;
     uint64_t value;
     bool failed;
+    int io_error;
 } Departure;
 
 static inline Departure finish(Frame *frame, Departure status) {
+    if (frame->dispose) frame->dispose(frame->handle);
     for (Frame *region = frame->owned; region; region = region->next)
         free(region->data);
     free(frame->data);
@@ -239,6 +243,38 @@ static inline bool text_bounds(Ref text, uint64_t first, uint64_t past) {
     return first <= past && past <= size &&
         (first == size || (read8(text, 8 + first) & 0xc0) != 0x80) &&
         (past == size || (read8(text, 8 + past) & 0xc0) != 0x80);
+}
+
+/* Synchronous native loans of named managed byte arrays. Validate the
+   header and extent before exposing the offset, including an empty slice. */
+typedef struct { const Frame *owner; uint64_t offset, size; } NativeInput;
+typedef struct { Frame *owner; uint64_t offset, size; } NativeOutput;
+
+static inline bool byte_extent(Ref r, uint64_t *size) {
+    if (!r.frame || !r.offset || r.offset % 8 || r.offset > r.frame->used ||
+        r.frame->used - r.offset < 8) return false;
+    *size = read64(r, 0);
+    return *size <= r.frame->used - r.offset - 8;
+}
+
+static inline const unsigned char *input_bytes(NativeInput loan) {
+    return loan.owner->data + loan.offset;
+}
+static inline unsigned char *output_bytes(NativeOutput loan) {
+    return loan.owner->data + loan.offset;
+}
+
+typedef enum {
+    COD_NATIVE_OK, COD_NATIVE_IO, COD_NATIVE_FAILED, COD_NATIVE_BOUNDARY_ERROR
+} NativeCode;
+typedef struct { NativeCode code; int os_error; } NativeStatus;
+
+static inline Departure native_failure(NativeStatus status) {
+    if (status.code == COD_NATIVE_IO && status.os_error > 0)
+        return (Departure){.failed = true, .io_error = status.os_error};
+    fputs(status.code == COD_NATIVE_FAILED ? "COD_NATIVE_FAILED\n" :
+          "COD_NATIVE_BOUNDARY_ERROR\n", stderr);
+    return (Departure){.failed = true};
 }
 
 "#

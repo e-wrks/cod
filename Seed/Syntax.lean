@@ -105,6 +105,8 @@ inductive Command where
   | discardCall (name : Token) (args : List Actual)
   | returnNull (site owner : Token)
   | scope (body : List Command)
+  | ownHandle (name ty ctor : Token)
+  | protectedCall (error ty : Token) (body handler : List Command)
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
@@ -118,7 +120,7 @@ inductive Command where
   | makeBool (name ty : Token) (value : Expr)
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
       (placement : Option (Token × Token))
-  | pointer (binding : Pattern) (init : Expr)
+  | pointer (binding : Pattern) (init : Expr) (placement : Option (Token × Token))
   | rebind (dest : Expr) (source : Expr)
   | bindAction (name : Token) (source : Expr)
   | bindView (name : Token) (source : Expr)
@@ -156,6 +158,7 @@ structure Selection where
   published : Bool := false
 
 inductive ParamType where
+  | handle (ty role : Token)
   | action (input : Option Token) (result cap owner : Token)
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
@@ -184,6 +187,8 @@ structure Function where
   body : List Command
   results : List (Expr × Token)
   requirement : Bool
+  native : Bool
+  raises : Option Token
 
 inductive CapContract where
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
@@ -231,6 +236,8 @@ inductive TemplateBody where
   | commands (body : List Command)
 
 inductive Item where
+  | handleType (name : Token)
+  | acquire (name : Token)
   | template (name : Token) (head : TemplateHead) (body : TemplateBody)
   | receiver (name : Token) (parameters : List (Token × GenericMode)) (fields : List (Token × ActionSpec))
   | factory (decl : Factory)

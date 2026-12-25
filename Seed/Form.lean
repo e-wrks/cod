@@ -6,6 +6,7 @@ namespace Seed.Form
 inductive Use where
   | earlier (step : Nat) (names : List Selector) (importing : Bool)
   | textStorage (names : List Selector)
+  | exceptions (names : List Selector)
   deriving Inhabited
 
 structure Library where
@@ -54,6 +55,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
+  | .handle name role =>
+    let some (.handle identity) := types.lookup name.text | throw (name.error "expected a native handle type")
+    return .handle identity (← owner role)
   | .action input result qualifier role =>
     let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
     return .action (← actionType cap input result) (← owner role)
@@ -363,9 +367,9 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
-    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false⟩
+    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false, false, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
-    some (.bits last), [], [], []⟩
+    some (.bits last), [], [], [], false⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
 private structure SourceTemplate where
@@ -407,8 +411,19 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut calls := []
   let mut implementations := []
   let mut caps := []
+  let mut handles := []
+  let mut acquisitions := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .handleType name =>
+        if d.published || (types.lookup name.text).isSome then throw (name.error "expected a private handle type")
+        types := (name.text, .handle (← fresh next)) :: types
+        handles := name :: handles
+        continue
+      | .acquire name =>
+        if d.published then throw (name.error "expected a private handle constructor")
+        acquisitions := name :: acquisitions
+        continue
       | .template name head body =>
         let fields := match head with
           | .data _ fields => fields
@@ -529,6 +544,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
     types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
+  ofExcept (unique acquisitions)
+  for name in acquisitions do
+    unless handles.any (·.text == name.text) do throw (name.error "expected a local handle type")
+  for name in handles do
+    unless acquisitions.any (·.text == name.text) do throw (name.error "missing handle constructor")
 
   let mut publicTemplates := []
   for t in templates.reverse do
@@ -701,6 +721,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let localTypes := withParameters types parameters
     ofExcept (unique fn.fields)
     let params ← ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
+    if let some ty := fn.raises then
+      unless localTypes.lookup ty.text matches some .ioException do throw (ty.error "expected the selected std:exceptions IOException")
+      unless fn.kind == .procedure && fn.receiver.isNone && !fn.requirement do
+        throw (fn.name.error "seed supports checked free procedures")
+    if fn.native then
+      unless !publicHead && fn.raises.isSome && fn.owners.all (fun o => !o.2) && parameters.isEmpty do
+        throw (fn.name.error "expected a private checked C procedure borrowing its inputs")
     let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun result => do
       match result with
@@ -732,7 +759,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .sum shape => return .bits (.sum shape.link)
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
-    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators [] parameters
+    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators [] parameters fn.raises.isSome
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")
@@ -788,6 +815,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
+    if fact matches .handle .. then throw (name.error "seed needs private handles")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
     exports := (name.text, exposed) :: exports
   return (⟨bindings, definitions, templates.reverse⟩, exports, sums.reverse)
@@ -803,6 +831,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
+  | .ioException, .ioException => true
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
   | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte | .utf8Size, .utf8Size => true
@@ -838,6 +867,7 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
       | .earlier step names importing => do
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, importing)
+      | .exceptions names => pure ([("IOException", Fact.ioException)], names, false)
       | .textStorage names =>
         pure ([("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
                ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),

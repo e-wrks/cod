@@ -23,6 +23,8 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
   return fact
 
 private inductive Binding where
+  | handle (identity : Link) (id : Nat)
+  | caught
   | action (value : Action)
   | outerAction (value : Action)
   | alias (target : Place)
@@ -43,6 +45,9 @@ private abbrev Env := List (String × Binding)
 
 private structure Context where
   caller : CallableKind := .procedure
+  throwsIO : Bool := false
+  handler : Option Nat := none
+  ownsHandle : Bool := false
   supplied : List Link := []
   associations : List (Link × List (String × Owner)) := []
   -- Only enclosing bodies can contribute saved loans. Dynamic reads at
@@ -117,6 +122,7 @@ private def captureOwner (owner : Owner) (canAllocate : Bool) (target : Operand)
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
+  if binding matches some .caught then throw (n.error "seed does not inspect exception objects")
   if binding matches some .unsupportedCapture then
     throw (n.error "unsupported capture in here body")
   if let some (.outerLoan l canAllocate) := binding then
@@ -337,6 +343,12 @@ private def bindOwner (owners : List (String × Owner)) (binder : String) (actua
     return owners
   return (binder, actual) :: owners
 
+private def placementOwner (actual : Token) : Build Owner := do
+  if actual.text != "here" then return .parameter actual.text
+  if (← get).inObserver || (← get).scopeId.isSome then
+    throw (actual.error "seed needs a callable scope for here placement")
+  return .frame
+
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => return .here
@@ -518,6 +530,10 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     Build (Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
+  let ctx ← get
+  let handler := if sig.throwsIO then ctx.handler else none
+  if sig.throwsIO && handler.isNone && !ctx.throwsIO then
+    throw (callee.error "IOException requires a handler or a throws clause")
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
@@ -541,6 +557,11 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       inputs := forwardHere name source actual :: inputs
       continue
     let arg ← match param with
+      | .handle identity _ => do
+        let .atom name := e | throw ((exprSite e).error "expected a handle")
+        let some (.handle actual id) ← localBinding env name | throw (name.error "expected an owning handle")
+        unless identity == actual do throw (name.error "wrong native handle type")
+        pure (Argument.handle id)
       | .observer _ => throw (callee.error "expected a here argument")
       | .action shape role => do
         let action ← actionSource view env e shape
@@ -564,11 +585,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   if let some (actual, role) := placement then
     unless sig.allocators.any (·.1 == role.text) do
       throw (role.error "seed expects an allocating owner parameter")
-    let owner ← if actual.text == "here" then do
-      if (← get).inObserver || (← get).scopeId.isSome then
-        throw (actual.error "seed needs a callable scope for here placement")
-      pure Owner.frame
-    else pure (.parameter actual.text)
+    let owner ← placementOwner actual
     owners ← bindOwner owners role.text owner (.atom actual)
   let mut destination := none
   for (binder, input) in sig.allocators do
@@ -587,7 +604,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     | _ => pure ()
   let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
   modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
-  return (← fresh fun i => .invoke i sig prepared destination, owners)
+  return (← fresh fun i => .invoke i sig prepared destination handler, owners)
 
 end
 
@@ -688,7 +705,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let layout ← localType view p.ty p.arguments
   unless layout.target? == some target.target && (!p.writable || target.writable) do
     throw (p.ty.error "expected a matching pointer target and access")
-  unless target.owner.shares (.parameter p.owner.text) do throw (p.owner.error "expected the pointer owner")
+  unless target.owner.shares (← placementOwner p.owner) do throw (p.owner.error "expected the pointer owner")
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
@@ -1003,10 +1020,10 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
   emit (.store p (← value view env e (some p.kind.valueType)))
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
-    (nullable writable : Bool) : Build (Option StoredRef) := do
+    (nullable writable : Bool) (placement : Option (Token × Token) := none) : Build (Option StoredRef) := do
   if let .nullAt site role := e then
     unless nullable do throw (site.error "required reference cannot be null")
-    unless owner.shares (.parameter role.text) do throw (role.error "wrong null owner")
+    unless owner.shares (← placementOwner role) do throw (role.error "wrong null owner")
     return none
   if let .atom n := e then
     if n.text == "null" then
@@ -1021,7 +1038,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
       else do asStored n (← loan env n)
     | .call name args => do
       let sig ← signature view env name args.length
-      let res ← invoke view env (fun e k => value view env e (some k)) name sig args
+      let res ← invoke view env (fun e k => value view env e (some k)) name sig args placement
       if let some (.pointer layout binder access) := sig.single then
         let some role := res.2.lookup binder | throw (name.error "unbound pointer result owner")
         let some id := layout.target? | throw (name.error "expected stored target")
@@ -1099,6 +1116,28 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
   let mut env := initial
   for cmd in cmds do
     match cmd with
+    | .ownHandle n ty ctor =>
+      unless (site matches .callable) && !(← get).ownsHandle do
+        throw (n.error "seed supports one owning handle in the callable scope")
+      let .handle id ← ofExcept (resolve view ty) | throw (ty.error "expected a handle type")
+      let .handle actual ← ofExcept (resolve view ctor) | throw (ctor.error "expected a handle constructor")
+      unless id == actual do throw (ctor.error "wrong handle constructor")
+      let index ← fresh fun i => .acquire i ctor.text
+      modify fun s => { s with ownsHandle := true }
+      env ← bind env n (.handle id index)
+    | .protectedCall error ty body handler =>
+      unless lookup view ty.text matches some .ioException do throw (ty.error "expected the selected std:exceptions IOException")
+      unless site matches .callable do throw (ty.error "seed needs a callable-level try")
+      let id ← nextId
+      modify fun s => { s with handler := some id }
+      let (_, attempt) ← nested (commands view env body result)
+      modify fun s => { s with handler := none }
+      unless attempt.any (fun op => match op with
+        | .invoke _ _ _ _ (some label) => label == id
+        | _ => false) do throw (ty.error "seed needs a direct checked call in try")
+      let scope ← bind env error .caught
+      let (_, recover) ← nested (commands view scope handler result)
+      emit (.protect id attempt recover)
     | .onExit token body =>
       let valid := match site with
         | .unavailable | .full => false
@@ -1321,11 +1360,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       initializeRecord view env l ty shape fields
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
-    | .pointer p init =>
+    | .pointer p init placement =>
       let layout ← localType view p.ty p.arguments
       let some id := layout.target? | throw (p.ty.error "expected a stored target")
-      let owner := Owner.parameter p.owner.text
-      let src ← linkSource view env init id owner true p.writable
+      let owner ← placementOwner p.owner
+      let src ← linkSource view env init id owner true p.writable placement
       let slot ← fresh fun i => .pointer i src
       env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩)
     | .rebind (.atom name) rhs =>
@@ -1524,13 +1563,14 @@ end
 private def body (view : View X) (sig : Signature) (fn : Function) : Build (List Value) := do
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
-    let arg := match formal with
-      | .action shape binder => Binding.action ⟨shape, .parameter binder, .parameter i⟩
-      | .bits k => Binding.bits ⟨k, .parameter i⟩
-      | .wordSlot owner => .slot .word (.forwarded i owner)
-      | .observer inputs => .observer (.parameter i) inputs
-      | .predicate input => Binding.predicate input (.parameter i)
-      | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
+    let arg ← match formal with
+      | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
+      | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
+      | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
+      | .wordSlot owner => pure (.slot .word (.forwarded i owner))
+      | .observer inputs => pure (.observer (.parameter i) inputs)
+      | .predicate input => pure (Binding.predicate input (.parameter i))
+      | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
   let locals ← commands view env fn.body sig.single .callable
   let mut saved := []
@@ -1549,11 +1589,26 @@ private partial def completes (steps : Array Step) : Bool :=
   match steps.back? with
   | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
   | some (.deliverPointer ..) | some (.deliverRef ..) => true
-  | some (.invoke _ head _ _) => (head.single matches some .bottom)
+  | some (.protect _ body handler) => completes body && completes handler
+  | some (.invoke _ head _ _ _) => (head.single matches some .bottom)
   | some (.branch _ yes no) => completes yes && completes no
   | _ => false
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
+  if fn.native then
+    let bytes ← match sig.params with
+      | [.handle ..] => pure none
+      | [.handle _ lender, .borrow (.array _ (.scalar .byte)) role writable] =>
+        if lender == role then throw (fn.name.error "expected independent native loans")
+        pure (some writable)
+      | _ => throw (fn.name.error "expected a native handle with an optional byte array")
+    unless sig.fields.isEmpty do throw (fn.name.error "expected a scalar or void native result")
+    let result ← match sig.single with
+      | none => pure NativeResult.unit
+      | some (.bits .boolean) => pure .boolean
+      | some (.bits .word) => pure .word
+      | _ => throw (fn.name.error "unsupported native result")
+    return ⟨sig, [], #[.native fn.name.text bytes result], [], #[], none⟩
   let allocators := sig.allocators.map fun (role, i) =>
     let source := match i with
       | none => Backing.destination
@@ -1566,7 +1621,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
     | some (.bits (.variable id)) => some (.variable id)
     | _ => none
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
-    caller := sig.kind, supplier := some sig.link, allocators, outward
+    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link, allocators, outward
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
   if sig.single.isSome && !completes state.steps then
     throw (fn.name.error "seed needs a final value return or bottom call")

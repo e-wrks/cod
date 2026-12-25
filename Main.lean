@@ -111,6 +111,9 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
         let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
         ops := (name.text, op) :: ops
       continue
+    if s.path.text == "std:exceptions" then
+      uses := Form.Use.exceptions s.names :: uses
+      continue
     if s.path.text == "std:text-storage" then
       uses := Form.Use.textStorage s.names :: uses
       continue
