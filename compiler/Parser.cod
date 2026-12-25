@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form }
@@ -405,20 +405,55 @@ proc contract_set(source:const SourceBytes in I, run:ParseSession in P, issue:Di
     return exits
 }
 
+data ActionInputs { ptr first:ActionInput, ptr last:ActionInput }
+
+proc signature_input(list:ActionInputs in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val reference <- spells(source, token, "ref") && followed_by_name(source, token)
+    val nested <- false
+    if (spells(source, token, "action")) {
+        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, token.past, source.size, next)
+        nested <- spells(source, next, "[")
+    }
+    const ref item = make ActionInput in N {
+        mode = null; target = null; contract = null; ellipsis = null; next = null
+    }
+    if (reference || nested) {
+        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+        item.mode = mark
+        advance(source, run, token)
+    }
+    if (nested) {
+        const ref inner = action_contract(source, run, issue, token) where [N -> N]
+        item.contract = inner
+    } else {
+        const ref ty = named_type(false, source, run, issue, token) where [N -> N]
+        item.target = ty
+        if (!reference && spells(source, token, "...")) {
+            const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+            item.ellipsis = mark
+            advance(source, run, token)
+            require("->", source, run, issue, token)
+        }
+    }
+    case list.last of {
+        null -> { list.first = item };
+        ref previous:ActionInput in N -> { previous.next = item }
+    }
+    list.last = item
+}
+
 proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
     val first <- token.first
     expect("[", source, run, issue, token)
-    ptr input:const ByteSpan in N = null
-    ptr pack:const ByteSpan in N = null
-    if (identifier(source, token)) {
-        val ty <- name(source, run, issue, token)
-        const ref span = make ByteSpan in N { first <- ty.first; past <- ty.past }
-        input = span
-        if (spells(source, token, "...")) {
-            const ref suffix = make ByteSpan in N { first <- token.first; past <- token.past }
-            pack = suffix
+    const ref inputs = make ActionInputs in N { first = null; last = null }
+    if (!spells(source, token, "->")) {
+        signature_input(inputs, source, run, issue, token)
+        while (spells(source, token, ",")) {
             advance(source, run, token)
+            signature_input(inputs, source, run, issue, token)
         }
     }
     val left <- token.first
@@ -454,7 +489,7 @@ proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue
     val role <- name(source, run, issue, token)
     const ref contract = make ActionContract in N {
         signature <- make ByteSpan { first <- first; past <- past }
-        input = input; pack = pack
+        inputs = inputs.first
         arrow <- make ByteSpan { first <- left; past <- right }
         output <- make ByteSpan { first <- output.first; past <- output.past }
         nested = nested; capability = capability
@@ -493,6 +528,15 @@ proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue
 
 proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    case list.last of {
+        null -> {};
+        ref previous:Parameter in N -> {
+            case previous.ellipsis of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "final variadic or pack formal") }
+            }
+        }
+    }
     ptr demand:const ArgumentDemand in N = null
     if (operation && spells(source, token, "∃")) {
         const ref written = argument_demand(source, run, issue, token) where [N -> N]
@@ -501,6 +545,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
             reject(source, run, issue, token, Label:Expectation, "action input")
         }
     }
+    ptr ellipsis:const ByteSpan in N = null
     val maybe_here <- spells(source, token, "here")
     val action_input <- spells(source, token, "action") && followed_by_name(source, token)
     val marked <- parameter_mark(source, token)
@@ -542,10 +587,15 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
         } else {
             const ref named = named_type(true, source, run, issue, token) where [N -> N]
             ty = named
+            if (spells(source, token, "...")) {
+                const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+                ellipsis = mark
+                advance(source, run, token)
+            }
         }
     }
     const ref current = make Parameter in N {
-        demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
+        ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
         target = ty; callback = callback; contract = contract; next = null
     }
     case list.last of {
@@ -809,15 +859,15 @@ func link(args:Arguments in N, current:Argument in N) -> void ∀[const owner N]
 }
 
 func argument(args:Arguments in N, value:const Expression in N) -> void ∀[owner N] {
-    const ref current = make Argument in N { mode = null; value = value; label = null; marker = null; next = null }
+    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = null; marker = null; next = null }
     link(args, current)
 }
 
-proc type_argument(args:Arguments in N, source:const SourceBytes in I,
+proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr mode:const ByteSpan in N = null
-    if (element_mode(source, token) && followed_by_name(source, token)) {
+    if (!expand && element_mode(source, token) && followed_by_name(source, token)) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = mark
         advance(source, run, token)
@@ -827,7 +877,12 @@ proc type_argument(args:Arguments in N, source:const SourceBytes in I,
         kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
         label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
-    const ref written = make Argument in N { mode = mode; value = item; label = null; marker = null; next = null }
+    const ref written = make Argument in N { ellipsis = null; mode = mode; value = item; label = null; marker = null; next = null }
+    if (expand) {
+        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+        written.ellipsis = mark
+        advance(source, run, token)
+    }
     link(args, written)
 }
 
@@ -835,11 +890,23 @@ proc type_argument(args:Arguments in N, source:const SourceBytes in I,
 proc type_arguments(args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    type_argument(args, source, run, issue, token)
+    name_argument(false, args, source, run, issue, token)
     while (spells(source, token, ",")) {
         advance(source, run, token)
-        type_argument(args, source, run, issue, token)
+        name_argument(false, args, source, run, issue, token)
     }
+}
+
+# A final bare name followed by the exact ellipsis at an argument
+# boundary forwards the parameter. Leave longer infix tokens intact.
+func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, token)) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "...")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ")") || spells(source, next, ",")
 }
 
 proc value_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
@@ -892,6 +959,10 @@ proc conditional(chain:Chain in N, args:const Arguments in N, trailing:bool,
                 null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
                 ref test:const Argument in N -> {
                     if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
+                    case test.ellipsis of {
+                        null -> {};
+                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+                    }
                     case test.next of {
                         null -> {};
                         _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
@@ -965,7 +1036,8 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         advance(source, run, token)
         val trailing <- false
         comma_list(")", source, run, issue, token) {{
-            value_argument(args, draft, source, run, issue, token)
+            if (forwarding(source, token)) { name_argument(true, args, source, run, issue, token) }
+            else { value_argument(args, draft, source, run, issue, token) }
             trailing <- spells(source, token, ",")
         }}
         val past <- token.past
@@ -1051,7 +1123,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     if (spells(source, token, "=")) { advance(source, run, token) }
     else { expect("<-", source, run, issue, token) }
     const ref value = payload(ValueBinding:StatementKind, draft, source, run, issue, token)
-    const ref item = make Argument in N { mode = null; value = value; label = label; marker = marker; next = null }
+    const ref item = make Argument in N { ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
     link(args, item)
     if (spells(source, token, ";")) { advance(source, run, token) }
 }
@@ -1470,7 +1542,7 @@ proc delivery(args:Arguments in N, value:const Expression in N, source:const Sou
     expect("->", source, run, issue, token)
     val label <- name(source, run, issue, token)
     const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-    const ref current = make Argument in N { mode = null; value = value; label = span; marker = arrow; next = null }
+    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = span; marker = arrow; next = null }
     link(args, current)
 }
 

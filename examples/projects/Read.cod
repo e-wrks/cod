@@ -10,7 +10,7 @@ using "compiler/Formation.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
-using "examples/declarations/Check.cod" check_declarations
+using "examples/declarations/Check.cod" { check_declarations, check_request }
 using "./Results.cod" { results, compiler_routines }
 using "./Returns.cod" control_sites
 
@@ -266,16 +266,16 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
     expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\nvariable_head\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
-    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\ncontract_set\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
+    expected.append("trim\nstage\nfinish_requests\nname_run\nstarts_binders\nclause_word\nterm_name\ntype_word\nsymbolic_head\nfunction_type\nnamed_type\nparameter_mark\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
-    expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\nreject_span\npostfix\n")
+    expected.append("result_field\npossible_binders\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\nreject_span\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nknowhow_head\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 124, 0, 1, text)
+    compiler_routines(doc, 126, 0, 1, text)
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -481,8 +481,7 @@ export proc rule_source() -> void {
 export proc fields_source() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
-        observe("fields", "examples/rules/Fields.cod", "bundled", true,
-            "examples/rules/Fields.cod: warning: project/monad/__modu__.cod shadows bundled/monad/__modu__.cod\n", tree.root)
+        observe(".", "examples/rules/Fields.cod", "bundled", true, "", tree.root)
     } catch (failure:const IOException) { assert false }
     const ref out = make StringBuilder()
     out.append("const (DefaultQuota).(()) -> UInt64\nconst (Ceiling).(()) requested:UInt64 -> UInt64\n")
@@ -503,8 +502,9 @@ export proc fields_source() -> void {
 
 export proc monad_source() -> void {
     own region tree:SyntaxTree <- new_tree(64)
-    try { observe("fields", "monad/__modu__.cod", "bundled", true, "", tree.root) }
+    try { observe("bundled", "monad/__modu__.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
+    check_request(tree.root, 8846, "export import ./Operations.cod Monad Alternative (>>=) (<|>)\n")
     const ref types = make StringBuilder()
     types.append("private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Ordinary throwing X in G action next:[K... -> B] with Ordinary throwing Y in G\ndata pure (val|ref) A\nprivate data pure val A value:A\nprivate data pure ref A const ref target:A\n")
     types.append("data join type A type X1 type X2 type F1 type F2 owner O action select:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O\n")
@@ -514,6 +514,9 @@ export proc monad_source() -> void {
     types.append("data (·) (func|proc) K type I type A type B type X1 type X2 type F1 type F2 owner O\n")
     types.append("private data (·) type proc type I type A type B type X1 type X2 type F1 type F2 action outer:[A -> B] throwing X2 from F2 in O action inner:[I -> A] throwing X1 from F1 in O\n")
     types.append("private data (·) type func type I type A type B type X1 type X2 type F1 type F2 inner:func(I)->A throwing X1 in O outer:func(A)->B throwing X2 in O\n")
+    types.append("data BoundValue type I type R... type A type X type F owner O action target:[I, R... -> A] throwing X from F in O saved:I\n")
+    types.append("data BoundReference type I type R... type A type X type F owner O action target:[ref const I in O, R... -> A] throwing X from F in O const ref saved:const I\n")
+    types.append("data BoundAction type I type R... type A type X type F type XI type FI owner O action target:[action[-> I] throwing XI from FI in O, R... -> A] throwing X from F in O action saved:[-> I] throwing XI from FI in O\n")
     const ref products = make String(types)
     check_declarations(tree.root, products)
     const ref out = make StringBuilder()
@@ -548,6 +551,21 @@ export proc monad_source() -> void {
     out.append("export func · outer:func(A)->B throwing X2 in O inner:func(I)->A throwing X1 in O -> ref (·)[func,I,A,B,X1,X2,UInt64,UInt64] in O I A B X1 X2 owner O\n")
     out.append("{\nreturn make ·[func,I,A,B,X1,X2,UInt64,UInt64](outer,inner) in O\n}\n")
     out.append("const func ((·)[func,I,A,B,X1,X2,F1,F2]).(()) id:I -> B throwing X1|X2\n{\nreturn self.outer(self.inner(id))\n}\n")
+    out.append("export proc $ action target:[I,R...->A] throwing X from F in O x:I -> ref BoundValue[I,R,A,X,F] in O I R... A X F owner O\n")
+    out.append("{\nreturn make BoundValue[I,R,A,X,F] in O{target=target;saved<-x}\n}\n")
+    out.append("const (BoundValue[I,R,A,X,F]).(()) rest:R... -> A throwing X from F\n{\nreturn self.target(self.saved,rest...)\n}\n")
+    out.append("export proc \\ action target:[I,R...->A] throwing X from F in O x:I -> ref BoundValue[I,R,A,X,F] in O I R... A X F owner O\n")
+    out.append("{\nreturn make BoundValue[I,R,A,X,F] in O{target=target;saved<-x}\n}\n")
+    out.append("export proc $ action target:[ref const I in O,R...->A] throwing X from F in O ref value:const I in O -> ref BoundReference[I,R,A,X,F] in O I R... A X F owner O\n")
+    out.append("{\nreturn make BoundReference[I,R,A,X,F] in O{target=target;saved=value}\n}\n")
+    out.append("export proc \\ action target:[ref const I in O,R...->A] throwing X from F in O ref value:const I in O -> ref BoundReference[I,R,A,X,F] in O I R... A X F owner O\n")
+    out.append("{\nreturn make BoundReference[I,R,A,X,F] in O{target=target;saved=value}\n}\n")
+    out.append("const (BoundReference[I,R,A,X,F]).(()) rest:R... -> A throwing X from F\n{\nreturn self.target(self.saved,rest...)\n}\n")
+    out.append("export proc $ action target:[action[->I] throwing XI from FI in O,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in O -> ref BoundAction[I,R,A,X,F,XI,FI] in O I R... A X F XI FI owner O\n")
+    out.append("{\nreturn make BoundAction[I,R,A,X,F,XI,FI] in O{target=target;saved=value}\n}\n")
+    out.append("export proc \\ action target:[action[->I] throwing XI from FI in O,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in O -> ref BoundAction[I,R,A,X,F,XI,FI] in O I R... A X F XI FI owner O\n")
+    out.append("{\nreturn make BoundAction[I,R,A,X,F,XI,FI] in O{target=target;saved=value}\n}\n")
+    out.append("const (BoundAction[I,R,A,X,F,XI,FI]).(()) rest:R... -> A throwing X from F\n{\nreturn self.target(self.saved,rest...)\n}\n")
     const ref expected = make String(out)
-    compiler_routines(tree.root, 22, 2, 22, expected)
+    compiler_routines(tree.root, 31, 2, 31, expected)
 }

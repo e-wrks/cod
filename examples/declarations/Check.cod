@@ -498,6 +498,25 @@ export func check_outline(outline:const Outline in N, expected:const String in E
     compare(out, expected)
 }
 
+export func check_request(doc:const Document in N, size:UInt64, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    const ref out = make StringBuilder()
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev) && rev.source.size == size
+            case rev.syntax.selections of {
+                null -> { assert false };
+                ref only:const Request in N -> {
+                    requests(out, rev.source, only)
+                    case only.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+    compare(out, expected)
+}
+
 export func check_declarations(doc:const Document in N, expected:const String in E)
     -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
