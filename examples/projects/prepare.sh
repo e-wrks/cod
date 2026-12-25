@@ -95,7 +95,7 @@ done
 # entry is local. Its ordinary child selections reach the installed tree.
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler" "$work/$project/pcl"
-    cp compiler/Lexer.cod compiler/Syntax.cod compiler/Formation.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
+    cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Syntax.cod compiler/Formation.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp examples/projects/reader/pcl/__modu__.cod "$work/$project/pcl/"
 done
 cp compiler/Parser.cod "$work/original-reader/compiler/"

@@ -1,7 +1,7 @@
 """Expose only the installed pcl declarations used by the source reader."""
 default {}
 
-export import "pcl/SourceStorage.cod" { SourceBytes, SourceLines }
+export import "pcl/SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
 export import "pcl/IndexedSource.cod" ByteSpan
 export import "pcl/Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 export import "pcl/RuneDecode.cod" { RuneRead, read_rune }
@@ -10,3 +10,5 @@ export import "pcl/DiagnosticStorage.cod" { Diagnostic, Expectation }
 export import "pcl/Parsing.cod" { Parsing, during, cut }
 export import "pcl/Choice.cod" { with_recovery, end_of_input }
 export import "pcl/ByteInput.cod" reject_token
+export import "pcl/DiagnosticBundles.cod" DiagnosticBundle
+export import "pcl/Run.cod" { ParseRun, fresh_run, run_in }

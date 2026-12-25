@@ -11,7 +11,7 @@ export data Expression {
     ptr label:const ByteSpan, ptr placement:const ByteSpan,
     ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
     ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseArm,
-    ptr qualification:const Qualification, ptr literal:const CallbackLiteral,
+    ptr qualification:const Qualification, ptr literal:const CallbackLiteral, ptr options:const RegionOptions,
 }
 
 # A block supplied directly after a call has no written parameter list or arrow.
@@ -31,6 +31,9 @@ export data Operation {
     first:UInt64, past:UInt64,
     const ref left:const Expression, const ref right:const Expression,
 }
+
+# Present even for written (). The root writes stay on the construction.
+export data RegionOptions { first:UInt64, past:UInt64, ptr entries:const Argument }
 
 export data Argument { const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr next:Argument }
 
@@ -107,7 +110,7 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
-export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, Sum, Enumeration, NamedArray }
+export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Sum, Enumeration, NamedArray }
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 

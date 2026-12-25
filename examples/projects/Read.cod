@@ -257,29 +257,39 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nexpression\n")
     expected.append("delivery\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nstatement_kind\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\ncap_head\ncap_member\ncap_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nowner_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nowner_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
     compiler_routines(doc, 100, 0, 1, text)
 }
 
+func entry_warning(out:StringBuilder in D, name:const String in T) -> void ∀[owner D, const owner T] {
+    out.append("compiler/")
+    out.append(name)
+    out.append(".cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
+}
+
+func reader_dependencies(out:StringBuilder in D) -> void ∀[owner D] {
+    entry_warning(out, "Formation")
+    entry_warning(out, "Vocabulary")
+    entry_warning(out, "Grouping")
+}
+
 # Check the original revision after reading the damage and its repair.
 export proc reader_source() -> void {
     const ref reports = make StringBuilder()
-    reports.append("compiler/Lexer.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
-    reports.append("compiler/Syntax.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
-    reports.append("compiler/Formation.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
-    reports.append("compiler/Vocabulary.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
-    reports.append("compiler/Grouping.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
+    entry_warning(reports, "Lexer")
+    entry_warning(reports, "Syntax")
+    reader_dependencies(reports)
     const ref earlier = make String(reports)
-    reports.append("compiler/Parser.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
+    entry_warning(reports, "Parser")
     const ref warnings = make String(reports)
     const ref failures = make StringBuilder()
     failures.append(earlier)
     failures.append("compiler/Parser.cod:23:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:53:21: error\n          behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:56:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
-    failures.append("compiler/Parser.cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
+    entry_warning(failures, "Parser")
     const ref findings = make String(failures)
     own region before:SyntaxTree <- new_tree(32)
     own region damage:SyntaxTree <- new_tree(64)
@@ -292,4 +302,37 @@ export proc reader_source() -> void {
     check_reader(after.root, 0, "not::@reject")
     check_reader(damage.root, 3, "not::@active")
     check_reader(before.root, 0, "Parsing::@reject")
+}
+
+export proc regional_sources() -> void {
+    const ref notices = make StringBuilder()
+    entry_warning(notices, "SourcePosition")
+    entry_warning(notices, "Syntax")
+    entry_warning(notices, "Lexer")
+    reader_dependencies(notices)
+    entry_warning(notices, "Parser")
+    entry_warning(notices, "Revision")
+    const ref messages = make String(notices)
+    own region session:SyntaxTree <- new_tree(32)
+    own region retained:SyntaxTree <- new_tree(64)
+    try {
+        observe("streams", "pcl/Run.cod", "bundled", true, "", session.root)
+        observe("original-reader", "compiler/Revision.cod", "bundled", true, messages, retained.root)
+    } catch (failure:const IOException) { assert false }
+
+    check_declarations(retained.root,
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
+    compiler_routines(retained.root, 5, 0, 1,
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\n")
+
+    check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
+    const ref run = make StringBuilder()
+    run.append("fresh_run width:UInt64 -> own region : ParseRun\n{\nreturn make region(width->ptr_bits){")
+    run.append("session=make ParseSession{cuts<-0;state<-make ParseState{visible<-0:GrammarMark;offset<-0:UInt64;published<-0:UInt64;registered<-0:UInt64};")
+    run.append("history=null;hints<-make Hints{expected<-0:UInt8;offset<-0:UInt64};retry=null;continuation=null;")
+    run.append("error<-make ParseError{recovery<-0;offset<-0:UInt64;expected<-0:UInt8};outcome<-EmptySuccess:ParseOutcome};")
+    run.append("issue=make Diagnostic{offset<-0:UInt64;unexpected<-NoUnexpected:UnexpectedKind;unexpected_past<-0:UInt64;expected=null;custom=null}}\n}\n")
+    run.append("run_in here grammar(ref session:ParseSession in P,ref issue:Diagnostic in P)->void here observe(ref state:const ParseSession in P,ref bundle:const DiagnosticBundle in P)->void ref session:ParseSession in P ref issue:Diagnostic in P -> void owner P\n")
+    const ref fresh = make String(run)
+    compiler_routines(session.root, 2, 0, 1, fresh)
 }
