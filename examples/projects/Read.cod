@@ -263,41 +263,20 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     compiler_routines(doc, 106, 0, 1, text)
 }
 
-func entry_warning(out:StringBuilder in D, name:const String in T) -> void ∀[owner D, const owner T] {
-    out.append("compiler/")
-    out.append(name)
-    out.append(".cod: warning: project/pcl/__modu__.cod shadows bundled/pcl/__modu__.cod\n")
-}
-
-func reader_dependencies(out:StringBuilder in D) -> void ∀[owner D] {
-    entry_warning(out, "Formation")
-    entry_warning(out, "Vocabulary")
-    entry_warning(out, "Grouping")
-}
-
 # Check the original revision after reading the damage and its repair.
 export proc reader_source() -> void {
-    const ref reports = make StringBuilder()
-    entry_warning(reports, "Lexer")
-    entry_warning(reports, "Syntax")
-    reader_dependencies(reports)
-    const ref earlier = make String(reports)
-    entry_warning(reports, "Parser")
-    const ref warnings = make String(reports)
     const ref failures = make StringBuilder()
-    failures.append(earlier)
     failures.append("compiler/Parser.cod:23:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:53:21: error\n          behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("compiler/Parser.cod:56:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
-    entry_warning(failures, "Parser")
     const ref findings = make String(failures)
     own region before:SyntaxTree <- new_tree(32)
     own region damage:SyntaxTree <- new_tree(64)
     own region after:SyntaxTree <- new_tree(32)
     try {
-        observe("original-reader", "compiler/Parser.cod", "bundled", true, warnings, before.root)
+        observe("original-reader", "compiler/Parser.cod", "bundled", true, "", before.root)
         observe("damaged-reader", "compiler/Parser.cod", "bundled", false, findings, damage.root)
-        observe("repaired-reader", "compiler/Parser.cod", "bundled", true, warnings, after.root)
+        observe("repaired-reader", "compiler/Parser.cod", "bundled", true, "", after.root)
     } catch (failure:const IOException) { assert false }
     check_reader(after.root, 0, "not::@reject")
     check_reader(damage.root, 3, "not::@active")
@@ -305,19 +284,11 @@ export proc reader_source() -> void {
 }
 
 export proc regional_sources() -> void {
-    const ref notices = make StringBuilder()
-    entry_warning(notices, "SourcePosition")
-    entry_warning(notices, "Syntax")
-    entry_warning(notices, "Lexer")
-    reader_dependencies(notices)
-    entry_warning(notices, "Parser")
-    entry_warning(notices, "Revision")
-    const ref messages = make String(notices)
     own region session:SyntaxTree <- new_tree(32)
     own region retained:SyntaxTree <- new_tree(64)
     try {
         observe("streams", "pcl/Run.cod", "bundled", true, "", session.root)
-        observe("original-reader", "compiler/Revision.cod", "bundled", true, messages, retained.root)
+        observe("original-reader", "compiler/Revision.cod", "bundled", true, "", retained.root)
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
@@ -338,24 +309,9 @@ export proc regional_sources() -> void {
 }
 
 export proc input_sources() -> void {
-    const ref notices = make StringBuilder()
-    entry_warning(notices, "SourcePosition")
-    entry_warning(notices, "Syntax")
-    entry_warning(notices, "Formation")
-    entry_warning(notices, "Lexer")
-    entry_warning(notices, "Vocabulary")
-    entry_warning(notices, "Grouping")
-    entry_warning(notices, "Parser")
-    entry_warning(notices, "Revision")
-    entry_warning(notices, "Files")
-    const ref messages = make String(notices)
-    entry_warning(notices, "Project")
-    const ref all = make String(notices)
     const ref damage = make StringBuilder()
-    damage.append(messages)
     damage.append("compiler/DamagedProject.cod:92:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     damage.append("compiler/DamagedProject.cod:96:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    entry_warning(damage, "DamagedProject")
     const ref findings = make String(damage)
     own region broken:SyntaxTree <- new_tree(64)
     own region project:SyntaxTree <- new_tree(32)
@@ -363,9 +319,9 @@ export proc input_sources() -> void {
     own region files:SyntaxTree <- new_tree(64)
     try {
         observe("original-reader", "compiler/DamagedProject.cod", "bundled", false, findings, broken.root)
-        observe("original-reader", "compiler/Project.cod", "bundled", true, all, project.root)
+        observe("original-reader", "compiler/Project.cod", "bundled", true, "", project.root)
         observe("streams", "os/file/Input.cod", "bundled", true, "", input.root)
-        observe("original-reader", "compiler/Files.cod", "bundled", true, messages, files.root)
+        observe("original-reader", "compiler/Files.cod", "bundled", true, "", files.root)
     } catch (failure:const IOException) { assert false }
 
     check_declarations(input.root, "private handle type InputFile\n")

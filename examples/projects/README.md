@@ -227,8 +227,9 @@ The [project setup](prepare.sh) copies the complete
 It explicitly re-exports the four source declarations from the unchanged
 [storage child](../../bundled/pcl/SourceStorage.cod). The compiler file
 also selects `source_position` directly from that child. Both requests
-share one completed publication. This exercises ordinary project
-selection while discovery of the full bundled pcl entry remains open.
+share one completed publication. This smaller project exercises
+re-export alongside a direct child selection. The [compiler graph](#read-the-project-driver)
+uses the installed entry.
 
 [The client](__main__.cod) compares the syntax of all six routines in
 written order after the parser session ends. The input to `copy_source`
@@ -629,12 +630,9 @@ and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/
 [Prepare three projects](prepare.sh) with the same logical entry
 [compiler/Parser.cod](../../compiler/Parser.cod). Its five compiler
 dependencies are Lexer, Syntax, Formation, Vocabulary and Grouping.
-Each of these six files selects `pcl`. The [limited project entry](reader/pcl/__modu__.cod)
-selects the real installed children by their logical names. Each file
-therefore reports the same project-over-bundled entry shadow once.
-The installed children keep their original package and relative
-dependencies. This exercises the production reader on its own source
-without requiring the rest of the installed pcl entry to parse yet.
+Each of these six files selects the [installed pcl entry](../../bundled/pcl/__modu__.cod).
+Their explicit child selections meet the same publications. None of the
+three project roots supplies a local pcl file.
 
 [Read.reader_source](Read.cod) retains three independent trees. It starts
 with the unchanged source. The edit selects `Parsing as not`, qualifies
@@ -655,12 +653,11 @@ with the Lean seed.
 
 ## Read the run and retained revision constructors
 
-The project entry also selects the installed
+The installed pcl entry also selects the
 [DiagnosticBundle](../../bundled/pcl/DiagnosticBundles.cod) and
 [ParseRun](../../bundled/pcl/Run.cod) declarations.
 [Revision.cod](../../compiler/Revision.cod) reaches the parser through
-the same graph and adds its own selection and SourcePosition's to the
-six compiler advisories. The [observer](Read.cod) reads the unchanged
+the same graph and shares the entry with SourcePosition and Parser. The [observer](Read.cod) reads the unchanged
 Run and DiagnosticBundles children as entries in the streams project
 to retain those trees separately.
 
@@ -681,7 +678,7 @@ and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.5
 ## Follow file reads into the shared library
 
 The [observer](Read.cod) reads [Files.cod](../../compiler/Files.cod)
-through the limited project pcl entry and the installed
+through the installed pcl entry and the shared
 [Input.cod](../../bundled/os/file/Input.cod). A separate request uses
 Input as its entry alongside its relative Storage child. This keeps both
 trees available without exposing a dependency's private world.
@@ -705,9 +702,17 @@ obligations and preparing native calls are separate from this read.
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry now reaches
-all ten compiler files. The [limited pcl entry](reader/pcl/__modu__.cod)
-also selects the installed diagnostic renderer. The client checks one
-shadow advisory for each compiler file in dependency order.
+all ten compiler files. The clean read expects no findings or shadow
+warnings. It obtains `render_diagnostic` from the installed
+[pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
+publication in a disposable copy leaves the definition in its child
+but fails the selection at `compiler/Project.cod:8:79`.
+
+This graph reaches 24 pcl files, including the entry. The separate
+[Rules](../../bundled/pcl/Rules.cod) child is outside these selections.
+The remaining dependencies are the operator catalog, shared bytes,
+path and file storage, Input, Builder and Output. Only copied publication
+facts cross worlds. No dependency shares its parser with a caller.
 
 After reading the other file clients, the [observer](Read.cod) checks
 all nine project routines and the body of `analyze`. The local
@@ -853,8 +858,7 @@ formation and the rendered messages. The ordinary type path covers named declara
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
-spans without checking the types. General packages, discovery of the full pcl entry,
-module cycles, applied receiver types, general family extensions,
+spans without checking the types. General packages, module cycles, applied receiver types, general family extensions,
 overload checking, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
