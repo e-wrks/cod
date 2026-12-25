@@ -36,6 +36,7 @@ client locates both ends of a diagnostic span.
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [setting reader](../../examples/results/README.md) exercises `begin_result`, `combine_result` and `continue_result` through live Boolean and UInt64 returns, a restored grammar mark and a committed failure. |
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [frame reader](../../examples/actions/README.md) invokes stored actions with the `Parsing` cap under nested installations of `during` and `item`. |
+| `pcl/Rules.cod` | [Rules.cod](Rules.cod) | The [quota reader](../../examples/rules/README.md) selects `Monad[Parsing]` and `Alternative[Parsing]` with [Operations](../monad/Operations.cod). It instantiates `Bound` with bool to UInt64 and UInt64 to bool, and `Branch` with both result types. |
 | `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
 | `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../examples/groups/README.md) replaces a leaf with its parent through the same slot. |
 | `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../examples/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
@@ -76,15 +77,13 @@ The entry selects those same declarations through Expressions.
 `ResultSlot[T]`. Its move from [Expressions.cod](Expressions.cod) also
 changes its unreleased defining key. Both sources and the entry publish it.
 
-## Sources awaiting seed support
+## Remaining entry check
 
-The table lists the verified selections. The [bundled sources](../README.md)
-below still need translation and native client checks before the entry can
-publish the remaining contracts. Keep direct child selections available to
-their callers.
-
-- **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
-  with real result types.
+The direct [Rules](Rules.cod) client uses the defining operations.
+Exercise both implementations with the same operators selected from the
+[public monad entry](../monad/__modu__.cod) and complete the
+[composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
+inventory.
 
 ## Unicode data
 

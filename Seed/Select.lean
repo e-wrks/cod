@@ -690,6 +690,41 @@ private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : B
   let id ← fresh fun i => .record i ty.site storage shape.size
   return ⟨.record shape, owner, true, .temporary id⟩
 
+private partial def compose (view : View X) (env : Env) (e : Expr) : Build Action := do
+  match e with
+  | .atom t =>
+    let some (.action a) ← localBinding env t | throw (t.error "expected an action")
+    return a
+  | .field receiver name =>
+    let base ← container view env receiver
+    storedAction base name (← member base name)
+  | .call op [x, y] =>
+    if (← get).caller != .procedure then throw (op.error "procedure operation in a function")
+    if (← localBinding env op).isSome then throw (op.error "expected a selected operation")
+    let .operation family ← ofExcept (resolve view op) | throw (op.error "expected an action operation")
+    let a ← compose view env x
+    let b ← compose view env y
+    let cap := a.shape.cap
+    unless b.shape.cap.link == cap.link do throw (op.error "different action caps")
+    unless a.owner.identity == b.owner.identity do throw (op.error "expected a common action owner")
+    let some build := family.implementations.find? (·.cap.link == cap.link)
+      | throw (op.error "no selected implementation for this cap")
+    if a.shape.input.isSome then throw (op.error "expected a ready left action")
+    match family.equation with
+    | .sameResult =>
+      unless a.shape.same b.shape do throw (op.error "expected two ready actions with a common result")
+    | .continuation =>
+      unless b.shape.input == some a.shape.result do throw (op.error "result cannot supply continuation input")
+    requireAllocator op b.owner
+    let receiver ← reserveRecord op build.receiver a.owner
+    for (offset, i) in build.writes do
+      emit (.writeAction receiver offset [a, b][i]!)
+    let shape : ActionType := ⟨cap, none, b.shape.result⟩
+    modify fun s => { s with demands := .present op shape build.target :: s.demands }
+    let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
+    return ⟨shape, a.owner, .temporary id⟩
+  | _ => throw ((exprSite e).error "expected an action expression")
+
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
 private inductive CommandSite where
@@ -1218,6 +1253,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
+    | .bindView n e =>
+      let v ← value view env e
+      unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
+      env ← bind env n (.bits v)
+    | .bindAction n source =>
+      env ← bind env n (.action (← compose view env source))
     | .receiveView n callee args =>
       let sig ← signature view env callee args.length
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
@@ -1409,7 +1450,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot .boolean target => (key, Binding.outer .boolean target false)
     | .observer cb inputs => (key, Binding.outerCallback cb inputs)
     | .bits v => match v.kind with
-      | .word | .boolean => (key, Binding.outerBits v)
+      | .word | .boolean | .variable _ => (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l (granted l.owner))
     | _ => (key, Binding.unsupportedCapture)
@@ -1495,6 +1536,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let outward := match sig.single with
     | some (.bits .boolean) => some ValueType.boolean
     | some (.bits .word) => some .word
+    | some (.bits (.variable id)) => some (.variable id)
     | _ => none
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
     caller := sig.kind, supplier := some sig.link, allocators, outward

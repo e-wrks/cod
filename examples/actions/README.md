@@ -33,5 +33,5 @@ private symbols. The [executable selection](https://github.com/e-wrks/cod-lang/b
 uses a UInt64 tag and a receiver offset at the grammar region's width.
 A [field read](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#callable-selection-and-storage)
 prepares the current selection before the call's arguments. This caller
-uses zero or one scalar input and one Boolean or UInt64 result. Generic
-[Rules](../../bundled/pcl/Rules.cod) composition remains to be exercised.
+uses zero or one scalar input and one Boolean or UInt64 result. The [quota reader](../rules/README.md) composes actions with generic
+[Rules](../../bundled/pcl/Rules.cod) receivers.

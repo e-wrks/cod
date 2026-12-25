@@ -3,8 +3,10 @@ import Seed.Source
 namespace Seed
 
 structure Infix where
-  family : Operator
+  token : Token
+  family : Option Operator
   rank : Nat
+  right : Bool := false
   deriving Inhabited
 
 abbrev Vocabulary := List (String × Infix)
@@ -84,6 +86,8 @@ inductive Command where
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
   | pointer (binding : Pattern) (init : Expr)
   | rebind (dest : Expr) (source : Expr)
+  | bindAction (name : Token) (source : Expr)
+  | bindView (name : Token) (source : Expr)
   | makeAction (cap name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | makeRecord (name ty : Token) (args : List Token) (owner : Option Token) (fields : List (Token × Initializer))
   | store (dest value : Expr)
@@ -115,6 +119,7 @@ structure Selection where
   path : Token
   importing : Bool
   names : List Selector
+  published : Bool := false
 
 inductive ParamType where
   | action (input : Option Token) (result cap owner : Token)
@@ -150,7 +155,47 @@ inductive CapContract where
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
   | exit
 
+inductive GenericMode where
+  | plain | view | pack | owner
+  deriving BEq
+
+structure ActionSpec where
+  input : Option Token
+  spread : Bool
+  result : Token
+  cap : Token
+  errors : List Token
+  owner : Token
+
+structure Operation where
+  name : Token
+  inputs : List (Token × ActionSpec)
+  pass : Option (Token × Token × Token)
+  output : ActionSpec
+  parameters : List (Token × GenericMode)
+
+structure Factory where
+  receiver : Token
+  inputs : List (Token × ActionSpec)
+  arguments : List Token
+  owner : Token
+  parameters : List (Token × GenericMode)
+  fields : List (Token × Token)
+
+structure Application where
+  receiver : Token
+  args : List Token
+  result : Token
+  errors : List Token
+  body : List Command
+
 inductive Item where
+  | receiver (name : Token) (parameters : List (Token × GenericMode)) (fields : List (Token × ActionSpec))
+  | factory (decl : Factory)
+  | application (decl : Application)
+  | requirement (head param : Token) (operation : Operation)
+  | implementation (head cap : Token) (operation : Operation)
+      (receiver : Token) (operands : List Token) (owner : Token)
   | cap (name : Token) (members : List (Token × Bool × CapContract))
   | lexical (name : Token) (roles : List Token) (components : List Pattern)
   | writer (symbol ty : Token)

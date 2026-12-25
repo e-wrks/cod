@@ -1,0 +1,92 @@
+"""Read a switch with a default quota and a legacy spelling."""
+default {}
+
+using "cod/operators" { (==), (>) }
+using "monad/Operations.cod" { (>>=), (<|>) }
+using "pcl/Rules.cod" { Monad, Alternative }
+using "pcl" { Parsing, during, cut, SourceBytes, SourceLines, ParseSession, ParseOutcome, Diagnostic, ParseRun, fresh_run }
+using "pcl/Parsing.cod" { item, offset, token, end_line }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+data Enabled { commit:bool }
+data Disabled { flag:bool }
+data Quota { maximum:UInt64, permitted:bool }
+data Legacy { amount:UInt64, permitted:bool }
+data Check { expected:UInt64 }
+
+const proc Enabled.(())() -> bool {
+    token("o")
+    token("n")
+    if (self.commit) { cut() }
+    return true
+}
+
+const proc Disabled.(())() -> bool {
+    assert offset() == 0
+    token("off")
+    return self.flag
+}
+
+const proc Quota.(())(enabled:bool) -> UInt64 {
+    assert self.permitted
+    token("=")
+    if (enabled) return self.maximum
+    return 0:UInt64
+}
+
+const proc Legacy.(())() -> UInt64 {
+    assert self.permitted && offset() == 0
+    token("on?")
+    return self.amount
+}
+
+const proc Check.(())(amount:UInt64) -> bool {
+    assert amount == self.expected
+    return amount > 0
+}
+
+proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, action rule:[-> bool] with Parsing in G, expected:UInt64,
+    commit:bool, recognized:bool) -> UInt64 ∀[owner P, const owner S, const owner G] {
+    val done <- false
+    during(source, lines, session, issue) {{
+        item() {{
+            val enabled <- rule()
+            assert enabled == (expected > 0)
+            assert session.outcome == (ConsumedSuccess:ParseOutcome)
+            end_line()
+            done <- true
+        }}
+    }}
+    assert session.cuts == 0
+    if (commit) {
+        assert !done && session.outcome == (ConsumedFailure:ParseOutcome)
+        assert session.state.offset == 2 && issue.offset == 2
+    } else {
+        if (recognized) {
+            assert done && session.state.offset == source.size
+        } else {
+            assert !done && session.outcome == (EmptyFailure:ParseOutcome)
+            assert session.state.offset == 0
+        }
+    }
+    return session.state.offset
+}
+
+export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit:bool,
+    recognized:bool, width:UInt64) -> UInt64 ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+
+    Parsing::action on = make Enabled { commit <- commit }
+    Parsing::action off = make Disabled { flag <- false }
+    Parsing::action amount = make Quota { maximum <- 42; permitted <- recognized }
+    Parsing::action legacy = make Legacy { amount <- 17; permitted <- !commit }
+    Parsing::action check = make Check { expected <- expected }
+    action modern = on <|> off >>= amount
+    action rule = modern <|> legacy >>= check
+    return read(run.session, run.issue, source, lines, rule, expected, commit, recognized)
+}

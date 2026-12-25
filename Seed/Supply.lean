@@ -85,7 +85,13 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read &&
           !shape.cap.ceiling.any (·.link == sym.link) then
         throw (source.error s!"action cap does not cover {sym.name}")
-    if (actions.lookup target).isNone then actions := (target, shape) :: actions
+    if (actions.lookup target).isNone then
+      -- A single generic receiver can serve different scalar presentations.
+      -- Dispatch writes through the method's own delivery slot.
+      let some body := definitions.find? (·.signature.link == target)
+        | throw (source.error "missing action method")
+      let some (.bits result) := body.signature.single | throw (source.error "expected a scalar action")
+      actions := (target, { shape with result }) :: actions
 
   for use in entry.reverse do
     match use with
