@@ -1,0 +1,28 @@
+# Read a length-prefixed field
+
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+
+[Lengths.cod](Lengths.cod) reads [five lines](__main__.cod) using
+[ByteStream.cod](../../bundled/pcl/ByteStream.cod). The program prints
+`5` and `18446744073709551615` on separate lines.
+
+- In `3:界`, the three bytes of the payload occupy [2, 5). Limits of
+  one and two produce the exact singular and plural messages. The client
+  reads the copies in the diagnostic after the local writer has retired.
+- In `3:xy`, the read stops at LF and preserves the previous span.
+  In `5:x`, the count already exceeds the limit. The separator never runs.
+- The maximum UInt64 reaches the next parser once. One more consumes
+  the entire run of digits and skips that parser. A second attempt at
+  the exclamation mark fails without consuming input or changing the value.
+
+The [owner role](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#owner-qualified-construction)
+for the size is supplied through either an automatic slot or a reserved
+UInt64. The field reader allocates its span in that same owner and forwards
+the size through a synchronous callback. A reserved target keeps its
+owner and offset across growth. An automatic slot keeps its address.
+The seed checks the allocation grant separately from access to the slot.
+
+The seed currently supports one UInt64 value input to a `here` body,
+or the existing reference inputs. It prepares the magnitude before
+invocation. The [recovery client](../choice/README.md) also uses the
+child's byte count and tests the continuation hint on a failing delimiter.

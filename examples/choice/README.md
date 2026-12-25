@@ -15,8 +15,10 @@ It prints the saved diagnostic offsets, one per line.
 | `frame broken [12 x]:abc` | 17 | Expected closing payload bracket |
 
 [Frame.cod](Frame.cod) recognizes just these malformed header forms. It
-reads the name with the Rune predicates, scans the digit span and compares
-its significant digits with 65535. [Recover.cod](Recover.cod) tries that
+reads the name with the Rune predicates and calls
+[read_byte_count](../../bundled/pcl/ByteStream.cod) with a limit of 65535.
+The closing bracket rejection runs through `continue_with`. It retains
+the length hint only at the end of the digits. [Recover.cod](Recover.cod) tries that
 arm and a route arm under `ordered_choice`. The cursor rewinds to 0. The
 recovery rule starts at the deeper failure, overwrites the working issue
 and fails after moving to the end.
@@ -38,6 +40,5 @@ The seed admits a single nonrepeated [deferred block](https://github.com/e-wrks/
 in a void callable. Its [owning scope](../../design/ControlFlow.md#drain-the-owning-scope)
 drains it on exit, with the live bindings still available. The client
 uses synchronous forwarding of zero-input callbacks. Outward delivery,
-general deferred exception handling, the installed `cut()` operation,
-[ByteStream](../../bundled/pcl/ByteStream.cod), rendering and the complete
-manifest replay remain ahead.
+general deferred exception handling, the installed `cut()` operation and
+the complete manifest replay with rendering remain ahead.

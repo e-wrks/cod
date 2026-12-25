@@ -83,6 +83,9 @@ def Operator.result : Operator → ValueType
   | .lt | .le | .gt | .ge | .eq => .boolean
   | .add | .sub | .mul | .div | .rem => .word
 
+def Operator.resultFor (op : Operator) (operand : ValueType) : ValueType :=
+  if op == .sub then operand else op.result
+
 structure Variant where
   name : String
   fields : List (String × ValueType)
@@ -123,10 +126,9 @@ def Layout.sameType : Layout → Layout → Bool
   | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
   | _, _ => false
 
-structure HereInput where
-  layout : Layout
-  owner : String
-  writable : Bool
+inductive HereInput where
+  | loan (layout : Layout) (owner : String) (writable : Bool)
+  | word
 
 inductive Formal where
   | bits (kind : ValueType)
@@ -208,6 +210,9 @@ inductive Fact where
   | family (heads : List Signature)
 
 inductive Operand where
+  | wordOwner (index : Nat)
+  | capturedWordOwner (index : Nat)
+  | capturedBits (index : Nat)
   | captured (index : Nat)
   | literal (n : UInt64)
   | parameter (index : Nat)
@@ -247,7 +252,7 @@ inductive Predicate where
   | parameter (index : Nat)
   deriving Inhabited
 
-/-- Automatic scalar slots admitted for direct access from a here body. -/
+/-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
   | word | boolean
   deriving Inhabited
@@ -257,6 +262,7 @@ def SlotKind.valueType : SlotKind → ValueType
   | .boolean => .boolean
 
 inductive Slot where
+  | managed (index : Nat)
   | scoped (index region : Nat)
   | localVal (index : Nat)
   | field (call index : Nat)
@@ -268,7 +274,7 @@ def Slot.owner : Slot → Owner
   | .scoped _ region => .scope region
   | .captured _ _ owner => owner
   | .forwarded _ binder => .parameter binder
-  | .localVal _ | .field .. => .frame
+  | .managed _ | .localVal _ | .field .. => .frame
 
 inductive Callback where
   | parameter (index : Nat)
@@ -278,7 +284,7 @@ inductive Callback where
 inductive Argument where
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
-      (loans : List Loan) (callbacks : List Callback)
+      (loans : List Loan) (callbacks : List Callback) (values : List Value)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -361,13 +367,14 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
+  | observeWord (source : Callback) (value : Value)
   | observe (source : Callback) (inputs : List Loan)
   | invoke (id : Nat) (callee : Signature) (args : List Argument)
   | print (value : Value)
   deriving Inhabited
 
 structure HereBody where
-  inputs : List Loan
+  inputs : List HereInput
   steps : Array Step
 
 structure Definition where

@@ -4,6 +4,9 @@ import Seed.Runtime
 namespace Seed.Emit
 
 private def operand : Operand → String
+  | .wordOwner i => s!"p{i}.relative"
+  | .capturedWordOwner i => s!"self->slots[{i}].word.relative"
+  | .capturedBits i => s!"self->values[{i}]"
   | .captured i => s!"self->refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
   | .parameter i => s!"p{i}"
@@ -13,12 +16,27 @@ private def piece : TextPiece → String
   | .immutable l => s!"text_piece({operand l.operand})"
   | .builder l => s!"builder_piece({operand l.operand})"
 
-private def slot : Slot → String
-  | .localVal i | .scoped i _ => s!"v{i}"
-  | .field call i => s!"v{call}.f{i}"
-  | .forwarded i _ => s!"*p{i}"
-  | .captured i .word _ => s!"*self->slots[{i}].word"
-  | .captured i .boolean _ => s!"*self->slots[{i}].boolean"
+private inductive Access where
+  | direct (place : String)
+  | receipt (target : String)
+
+private def slot : Slot → Access
+  | .localVal i | .scoped i _ => .direct s!"v{i}"
+  | .field call i => .direct s!"v{call}.f{i}"
+  | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
+  | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
+  | .forwarded i _ => .receipt s!"p{i}"
+  | .captured i .word _ => .receipt s!"self->slots[{i}].word"
+
+private def readSlot (target : Slot) : String :=
+  match slot target with
+  | .direct place => place
+  | .receipt t => s!"load_word({t})"
+
+private def wordTarget (target : Slot) : String :=
+  match slot target with
+  | .direct place => s!"(WordSlot)\{ .direct = &{place}, .relative.frame = &frame }"
+  | .receipt t => t
 
 private def scalar (v : Value) := operand v.operand
 
@@ -61,7 +79,8 @@ private def binary (pending : Bool) (i : Nat) (site : Site) (op : Operator) (a b
   let (right, y) := prepare b s!"right{i}"
   let (symbol, check) := match op with
     | .add => ("+", failure pending s!"{x} > UINT64_MAX - {y}" site "UInt64 + out of range")
-    | .sub => ("-", failure pending s!"{x} < {y}" site "UInt64 - out of range")
+    | .sub => ("-", failure pending s!"{x} < {y}" site
+        (if a.kind == ValueType.byte then "UInt8 - out of range" else "UInt64 - out of range"))
     | .mul => ("*", failure pending s!"{x} != 0 && {y} > UINT64_MAX / {x}" site "UInt64 * out of range")
     | .rem => ("%", failure pending s!"{y} == 0" site "remainder by zero")
     | .gt => (">", "")
@@ -70,7 +89,7 @@ private def binary (pending : Bool) (i : Nat) (site : Site) (op : Operator) (a b
     | .eq => ("==", "")
     | .lt => ("<", "")
     | .le => ("<=", "")
-  let ty := cType op.result
+  let ty := cType (op.resultFor a.kind)
   left ++ right ++ check ++ s!"{ty} v{i} = {x} {symbol} {y};\n"
 
 private def image (i : Nat) (bytes : List UInt8) : String :=
@@ -117,18 +136,19 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
   let n := sig.link.index
   let params := args.map fun
     | .forward cb => callback cb
-    | .observer supplier i slots loans callbacks =>
+    | .observer supplier i slots loans callbacks values =>
       let slotArgs := slots.map fun (k, t) => match k with
-        | .word => s!"\{ .word = &{slot t} }"
-        | .boolean => s!"\{ .boolean = &{slot t} }"
+        | .word => s!"\{ .word = {wordTarget t} }"
+        | .boolean => s!"\{ .boolean = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
       let nested := if callbacks.isEmpty then "NULL" else
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested} }"
+      let bits := if values.isEmpty then "NULL" else
+        "(uint64_t[]){ " ++ String.intercalate ", " (values.map scalar) ++ " }"
+      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits} }"
     | .bits v => scalar v
-    | .slot _ (.forwarded i _) => s!"p{i}"
-    | .slot _ target => s!"&{slot target}"
+    | .slot _ target => wordTarget target
     | .predicate f => predicate f
     | .loan l => operand l.operand
   let params := if carriesBindings sig then "active" :: params else params
@@ -207,8 +227,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .localVal i v =>
         -- A saved local can be unused after a caller edit. Still run its initializer.
         s!"{cType v.kind} v{i} = {scalar v};\n(void)v{i};\n"
-      | .readSlot i k target => s!"{cType k} v{i} = {slot target};\n"
-      | .assign target v => s!"{slot target} = {scalar v};\n"
+      | .readSlot i k target => s!"{cType k} v{i} = {readSlot target};\n"
+      | .assign target v => match slot target with
+        | .direct place => s!"{place} = {scalar v};\n"
+        | .receipt t => s!"store_word({t}, {scalar v});\n"
       | .image i bytes => image i bytes
       | .slice i site text first past =>
         let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
@@ -286,9 +308,12 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
           indent (steps body pending) ++ "}\n"
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
+      | .observeWord cb v =>
+        let f := callback cb
+        s!"if ({f}.call(&{f}, NULL, {scalar v}, active)) {failed pending}\n"
       | .observe cb inputs =>
         let f := callback cb
-        s!"if ({f}.call(&{f}, {references inputs}, active)) {failed pending}\n"
+        s!"if ({f}.call(&{f}, {references inputs}, 0, active)) {failed pending}\n"
       | .invoke i sig args => invoke pending i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
@@ -299,7 +324,7 @@ private def header (sig : Signature) : String :=
     match param with
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
-    | .wordSlot _ => s!"uint64_t *p{i}"
+    | .wordSlot _ => s!"WordSlot p{i}"
     | .borrow .. => s!"Ref p{i}"
     | .predicate input => s!"int (*p{i})({cType input}, bool *)"
   let n := sig.link.index
@@ -325,9 +350,11 @@ private def definition (fn : Definition) : String :=
     let outputs := String.intercalate ", " (fn.outputs.map scalar)
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
-    let params := body.inputs.zipIdx.map fun (_, j) => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
-    s!"static int observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, Bindings active) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
+    let params := body.inputs.zipIdx.map fun (input, j) => match input with
+      | .word => s!"uint64_t p{j} = word;\n(void)p{j};\n"
+      | .loan .. => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
+    s!"static int observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, uint64_t word, Bindings active) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)word; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
     "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
   let run := match fn.drain with
@@ -353,13 +380,26 @@ private def bindingType (writers : List Writer) : String :=
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def observerTypes := r#"
-typedef union { uint64_t *word; bool *boolean; } Slot;
+/* Only automatic scalar slots have a direct address. A reserved word
+   keeps its owner and offset even when forwarded through another call.
+   Both forms carry the actual owner in relative.frame. */
+typedef struct { uint64_t *direct; Ref relative; } WordSlot;
+static inline uint64_t load_word(WordSlot slot) {
+    return slot.direct ? *slot.direct : read64(slot.relative, 0);
+}
+static inline void store_word(WordSlot slot, uint64_t value) {
+    if (slot.direct) *slot.direct = value;
+    else write64(slot.relative, 0, value);
+}
+
+typedef union { WordSlot word; bool *boolean; } Slot;
 typedef struct Observer Observer;
 struct Observer {
-    int (*call)(const Observer *, const Ref *, Bindings);
+    int (*call)(const Observer *, const Ref *, uint64_t, Bindings);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
+    const uint64_t *values;
 };
 "#
 

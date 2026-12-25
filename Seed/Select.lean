@@ -16,8 +16,9 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
 
 private inductive Binding where
   | observer (source : Callback) (inputs : List HereInput)
-  | outerCallback (source : Callback)
-  | outer (kind : SlotKind) (slot : Slot)
+  | outerBits (value : Value)
+  | outerCallback (source : Callback) (inputs : List HereInput)
+  | outer (kind : SlotKind) (slot : Slot) (canAllocate : Bool)
   | outerLoan (loan : Loan) (canAllocate : Bool)
   | unsupportedCapture
   | bits (value : Value)
@@ -37,6 +38,7 @@ private structure Context where
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (String × SlotKind × Slot) := #[]
+  capturedBits : Array (String × Value) := #[]
   capturedCallbacks : Array (String × Callback) := #[]
   drain : Option (Array Step) := none
   capturedLoans : Array (String × Loan) := #[]
@@ -71,6 +73,11 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
   if (env.lookup name.text).isSome then throw (name.error "duplicate binding")
   return (name.text, arg) :: env
 
+private def captureOwner (owner : Owner) (canAllocate : Bool) (target : Operand) : Build Unit := do
+  if let .parameter role := owner then
+    if canAllocate && ((← get).allocators.lookup role).isNone then
+      modify fun s => { s with allocators := (role, target) :: s.allocators }
+
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
@@ -82,21 +89,26 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
       modify fun s => { s with capturedLoans := refs.push (n.text, l) }
       pure refs.size
     let target := Operand.captured i
-    if let .parameter role := l.owner then
-      if canAllocate && ((← get).allocators.lookup role).isNone then
-        modify fun s => { s with allocators := (role, target) :: s.allocators }
+    captureOwner l.owner canAllocate target
     return some (.loan { l with operand := target })
-  if let some (.outerCallback cb) := binding then
+  if let some (.outerBits v) := binding then
+    let values := (← get).capturedBits
+    let i ← if let some i := values.findIdx? (·.1 == n.text) then pure i else do
+      modify fun s => { s with capturedBits := values.push (n.text, v) }
+      pure values.size
+    return some (.bits ⟨v.kind, .capturedBits i⟩)
+  if let some (.outerCallback cb inputs) := binding then
     let callbacks := (← get).capturedCallbacks
     let i ← if let some i := callbacks.findIdx? (·.1 == n.text) then pure i else do
       modify fun s => { s with capturedCallbacks := callbacks.push (n.text, cb) }
       pure callbacks.size
-    return some (.observer (.captured i) [])
-  let some (.outer kind slot) := binding | return binding
+    return some (.observer (.captured i) inputs)
+  let some (.outer kind slot canAllocate) := binding | return binding
   let captures := (← get).captures
   let i ← if let some i := captures.findIdx? (·.1 == n.text) then pure i else do
     modify fun s => { s with captures := captures.push (n.text, kind, slot) }
     pure captures.size
+  if kind matches .word then captureOwner slot.owner canAllocate (.capturedWordOwner i)
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
 private def applicable (name : Token) (heads : List Signature) (arity : Nat) : Build Signature := do
@@ -152,7 +164,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
 
 private def exprSite : Expr → Token
   | .presence subject .. | .index subject _ => exprSite subject
-  | .method _ t _ | .enumCase t .. => t
+  | .callbackCall t _ | .method _ t _ | .enumCase t .. => t
   | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .bytes t _ | .field _ t | .binary t .. => t
 
@@ -288,7 +300,7 @@ private partial def invoke (view : View X) (env : Env) (read : Expr → ValueTyp
     throw (callee.error "expected a callback body")
 
 private partial def invokeWith (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
-    (callee : Token) (sig : Signature) (args : List (Actual (List Command)))
+    (callee : Token) (sig : Signature) (args : List Actual)
     (prepare : List Token → List Command → List HereInput → List (String × Owner) → Build Argument) :
     Build (Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
@@ -310,8 +322,9 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         let .atom name := e | throw ((exprSite e).error "expected a here parameter")
         let some (.observer source actual) ← localBinding env name
           | throw (name.error "expected a here parameter")
-        unless expected.isEmpty && actual.isEmpty do
-          throw (name.error "seed forwards only zero-input here parameters")
+        unless (expected.isEmpty && actual.isEmpty) ||
+            ((expected matches [.word]) && (actual matches [.word])) do
+          throw (name.error "unsupported here parameter forwarding")
         pure (Argument.forward source)
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
@@ -384,7 +397,7 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
     | _ => throw ((exprSite arg).error "unsupported method input")
 
 private def selectMember (view : View X) (env : Env) (name : Token) (methods : Members)
-    (args : List (Actual (List Command))) : Build Signature := do
+    (args : List Actual) : Build Signature := do
   let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
   if heads.isEmpty then throw (name.error "no selected method")
   if let [sig] := heads then return { sig with family := [sig.link] }
@@ -396,7 +409,7 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
   return { sig with family := heads.map (·.link) }
 
 private def method (view : View X) (env : Env) (receiver name : Token)
-    (args : List (Actual (List Command)) := []) : Build Signature := do
+    (args : List Actual := []) : Build Signature := do
   let layout ← bindingLayout env receiver
   if layout matches .contract _ then
     throw (receiver.error "seed does not yet dispatch through a contract")
@@ -405,7 +418,7 @@ private def method (view : View X) (env : Env) (receiver name : Token)
   selectMember view env name members.methods args
 
 private def freeCall (view : View X) (env : Env) (name : Token) (heads : List Signature)
-    (args : List (Actual (List Command))) : Build Signature := do
+    (args : List Actual) : Build Signature := do
   let choices := heads.filter (·.params.length == args.length)
   if choices.length <= 1 then return ← applicable name heads args.length
   let [.expression arg] := args | throw (name.error "expected one input")
@@ -432,6 +445,37 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
+private def initializers (shape : RecordShape) (ty : Token) (fields : List (Token × α)) :
+    Build (List (Token × Field × α)) := do
+  let mut seen := []
+  let mut result := []
+  for (label, e) in fields do
+    if seen.contains label.text then throw (label.error "duplicate initializer")
+    seen := label.text :: seen
+    let some f := shape.fields.find? (·.name == label.text) | throw (label.error "unknown field")
+    result := (label, f, e) :: result
+  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
+  return result.reverse
+
+private def checkRecord (view : View X) (name : Token) (shape : RecordShape) : Build Unit := do
+  let .type (.record actual) _ ← ofExcept (resolve view name)
+    | throw (name.error "expected a record type")
+  if actual.link != shape.link then throw (name.error "wrong record type")
+
+private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : Build Loan := do
+  let storage ← backing ty owner
+  let id ← fresh fun i => .record i ty.site storage shape.size
+  return ⟨.record shape, owner, true, .temporary id⟩
+
+-- Only if-groups inherit the callable's registration site in this slice.
+-- A shorter-lived binding must never be referenced from its drain.
+private inductive CommandSite where
+  | unavailable
+  | full
+  | callable
+  | group (outerCount : Nat)
+
+mutual
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false) : Build Value := do
   let v ← match e with
@@ -514,6 +558,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let sig ← method view env receiver name
       let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
       let (id, _) ← invoke view env (fun e k => value view env e (some k)) name sig (.atom receiver :: args)
+      pure ⟨kind, .temporary id⟩
+    | .callbackCall t args => do
+      let sig ← signature view env t args.length
+      let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
+      let (id, _) ← invokeWith view env (fun a k => value view env a (some k)) t sig args
+        (prepareObserver view env t)
       pure ⟨kind, .temporary id⟩
     | .call t args => do
       let read := fun a k => value view env a (some k)
@@ -607,25 +657,25 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure (a, ← value view env right (some a.kind))
       let supported : Bool := match a.kind with
         | .word => true
-        | .byte => family.result == .boolean
+        | .byte => family.result == .boolean || family == .sub
         | .enumeration _ => family == .eq
         | _ => false
       unless supported do
         throw (op.error "unsupported operand type")
       let id ← fresh fun i => .binary i op.site family a b
-      pure (Value.mk family.result (.temporary id))
+      pure (Value.mk (family.resultFor a.kind) (.temporary id))
   if transfer && expected == some .word && v.kind == .byte then
     return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected
 
-private def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
+private partial def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
     Build (Nat × Signature) := do
   let sig ← signature view env callee args.length
   if sig.single.isSome then throw (callee.error "expected a void or named result")
   let (id, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
   return (id, sig)
 
-private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
+private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
     match ← localBinding env n with
     | some (.slot kind target) => emit (.assign target (← value view env e (some kind) true))
@@ -642,7 +692,7 @@ private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
   emit (.store p (← value view env e (some p.kind.valueType)))
 
-private def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (owner : Owner)
+private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do
   if let .atom n := e then
     if n.text == "null" then
@@ -669,31 +719,14 @@ private def linkSource (view : View X) (env : Env) (e : Expr) (target : Link) (o
     throw ((exprSite e).error "expected matching target, owner and access")
   return some src
 
-private def linkField (view : View X) (env : Env) (base : Loan) (label : Token) (f : Field)
+private partial def linkField (view : View X) (env : Env) (base : Loan) (label : Token) (f : Field)
     (e : Expr) (initializing : Bool) : Build Unit := do
   let .edge target nullable writable _ := f.kind | throw (label.error "expected a stored reference")
   unless base.writable && (initializing || nullable) do throw (label.error "readonly binding")
   let src ← linkSource view env e target base.owner nullable writable
   emit (.writeEdge base f.offset src)
 
-private def initializers (shape : RecordShape) (ty : Token) (fields : List (Token × α)) :
-    Build (List (Token × Field × α)) := do
-  let mut seen := []
-  let mut result := []
-  for (label, e) in fields do
-    if seen.contains label.text then throw (label.error "duplicate initializer")
-    seen := label.text :: seen
-    let some f := shape.fields.find? (·.name == label.text) | throw (label.error "unknown field")
-    result := (label, f, e) :: result
-  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
-  return result.reverse
-
-private def checkRecord (view : View X) (name : Token) (shape : RecordShape) : Build Unit := do
-  let .type (.record actual) _ ← ofExcept (resolve view name)
-    | throw (name.error "expected a record type")
-  if actual.link != shape.link then throw (name.error "wrong record type")
-
-private def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
+private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
     Build (List Cell) := do
   match kind with
   | .scalar k => return [⟨k, .fixed 0, ← value view env fill (some k.valueType)⟩]
@@ -718,12 +751,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
     | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
-private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : Build Loan := do
-  let storage ← backing ty owner
-  let id ← fresh fun i => .record i ty.site storage shape.size
-  return ⟨.record shape, owner, true, .temporary id⟩
-
-private def constructRegion (view : View X) (env : Env) (site : Token) (width : Expr)
+private partial def constructRegion (view : View X) (env : Env) (site : Token) (width : Expr)
     (roots : RecordShape) (initializers : List RootInit) : Build Unit := do
   let bits ← value view env width (some .word)
   let region ← fresh fun i => .beginRegion i site.site bits
@@ -743,14 +771,6 @@ private def constructRegion (view : View X) (env : Env) (site : Token) (width : 
     emit (.writeEdge root f.offset (some ⟨target, owner, false, writable, child.operand⟩))
   if seen.length != roots.fields.length then throw (site.error "missing region root")
   emit (.returnRegion region root)
-
--- Only if-groups inherit the callable's registration site in this slice.
--- A shorter-lived binding must never be referenced from its drain.
-private inductive CommandSite where
-  | unavailable
-  | full
-  | callable
-  | group (outerCount : Nat)
 
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option Single)
@@ -815,7 +835,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let sig ← signature view env callee args.length
       unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
       discard (invokeWith view env (fun e k => value view env e (some k)) callee sig args
-        fun _ _ _ _ => throw (callee.error "seed expects forwarded arguments for discarded results"))
+        (prepareObserver view env callee))
     | .invoke receiver callee args =>
       let read := fun e k => value view env e (some k)
       let (sig, actuals) ← if let some base := receiver then do
@@ -824,14 +844,19 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let binding ← localBinding env callee
         if let some (.observer cb inputs) := binding then
           if inputs.length != args.length then throw (callee.error "wrong callback input count")
+          if inputs matches [.word] then
+            let [.expression e] := args | throw (callee.error "expected a UInt64 input")
+            emit (.observeWord cb (← read e .word))
+            continue
           let mut loans := []
           for actual in args, input in inputs do
             let .expression e := actual | throw (callee.error "expected a reference")
-            let l ← reference view env read e input.layout
-            unless l.layout.sameType input.layout && l.owner == .parameter input.owner &&
-                (!input.writable || l.writable) do
+            let .loan layout binder writable := input | throw (callee.error "expected a loan")
+            let l ← reference view env read e layout
+            unless l.layout.sameType layout && l.owner == .parameter binder &&
+                (!writable || l.writable) do
               throw (callee.error "wrong callback input, owner or access")
-            loans := { l with writable := input.writable } :: loans
+            loans := { l with writable } :: loans
           emit (.observe cb loans.reverse)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
@@ -848,47 +873,21 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let .family heads := fact | throw (callee.error "expected a declared callable")
         pure (← freeCall view env callee heads args, args)
       if sig.single.isSome || !sig.fields.isEmpty then throw (callee.error "expected a void call")
-      let prepare := fun (names : List Token) body (inputs : List HereInput) (owners : List (String × Owner)) => do
-        let ctx ← get
-        let some supplier := ctx.supplier
-          | throw (callee.error "seed expects a single here level inside a callable")
-        if names.length != inputs.length then throw (callee.error "wrong here parameter count")
-        let outer := env.map fun (key, arg) => match arg with
-          | .slot .word target => (key, Binding.outer .word target)
-          | .slot .boolean target => (key, Binding.outer .boolean target)
-          | .observer cb [] => (key, Binding.outerCallback cb)
-          | .loan l =>
-            let allowed := match l.owner with
-              | .parameter role => (ctx.allocators.lookup role).isSome
-              | _ => false
-            (key, Binding.outerLoan l allowed)
-          | _ => (key, Binding.unsupportedCapture)
-        let mut scope := []
-        let mut loans := []
-        let mut allocators := []
-        for name in names, input in inputs, i in [:names.length] do
-          let some owner := owners.lookup input.owner | throw (name.error "unbound here owner")
-          let l : Loan := ⟨input.layout, owner, input.writable, .parameter i⟩
-          if let .parameter role := owner then
-            if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
-          loans := l :: loans
-          scope ← bind scope name (.loan l)
-        let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
-          { caller := ctx.caller, allocators, supplied := ctx.supplied })
-        -- Only supplies already proved at the supplying call count here.
-        -- A writer first installed by a forwarding callee needs more evidence.
-        let index := ctx.observers.size
-        modify fun s => { s with demands := state.demands ++ s.demands,
-                                  observers := s.observers.push ⟨loans.reverse, state.steps⟩ }
-        pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
-          (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd))
-      discard (invokeWith view env read callee sig actuals prepare)
+      discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
       let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
       env ← bind env n (.slot v.kind slot)
+    | .constant n e =>
+      let v ← value view env e
+      let id ← fresh fun i => .localVal i v
+      env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
+    | .makeWord n ty init =>
+      let id ← fresh fun i => .record i ty.site .here (.fixed 8)
+      emit (.assign (.managed id) (← value view env init (some .word)))
+      env ← bind env n (.slot .word (.managed id))
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
       let l : Loan := ⟨.boolean, .frame, true, .temporary id⟩
@@ -1043,6 +1042,50 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.loop setup cond steps)
   return env
 
+private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
+    (names : List Token) (body : List Command) (inputs : List HereInput)
+    (owners : List (String × Owner)) : Build Argument := do
+  let ctx ← get
+  let some supplier := ctx.supplier
+    | throw (callee.error "seed expects a single here level inside a callable")
+  if names.length != inputs.length then throw (callee.error "wrong here parameter count")
+  let granted := fun (owner : Owner) => match owner with
+    | .parameter role => (ctx.allocators.lookup role).isSome
+    | _ => false
+  let outer := env.map fun (key, arg) => match arg with
+    | .slot .word target => (key, Binding.outer .word target (granted target.owner))
+    | .slot .boolean target => (key, Binding.outer .boolean target false)
+    | .observer cb inputs => (key, Binding.outerCallback cb inputs)
+    | .bits v => match v.kind with
+      | .word | .boolean => (key, Binding.outerBits v)
+      | _ => (key, Binding.unsupportedCapture)
+    | .loan l => (key, Binding.outerLoan l (granted l.owner))
+    | _ => (key, Binding.unsupportedCapture)
+  let mut scope := []
+  let mut allocators := []
+  for name in names, input in inputs, i in [:names.length] do
+    if input matches .word then
+      scope ← bind scope name (.bits ⟨.word, .parameter i⟩)
+      continue
+    let .loan layout binder writable := input | throw (name.error "expected a loan")
+    let some owner := owners.lookup binder | throw (name.error "unbound here owner")
+    let l : Loan := ⟨layout, owner, writable, .parameter i⟩
+    if let .parameter role := owner then
+      if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
+    scope ← bind scope name (.loan l)
+  let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
+    { caller := ctx.caller, allocators, supplied := ctx.supplied })
+  -- Only supplies already proved at the supplying call count here.
+  -- A writer first installed by a forwarding callee needs more evidence.
+  let index := ctx.observers.size
+  modify fun s => { s with demands := state.demands ++ s.demands,
+                            observers := s.observers.push ⟨inputs, state.steps⟩ }
+  pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
+    (state.capturedLoans.toList.map Prod.snd) (state.capturedCallbacks.toList.map Prod.snd)
+    (state.capturedBits.toList.map Prod.snd))
+
+end
+
 private def body (view : View X) (sig : Signature) (fn : Function) : Build (List Value) := do
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
@@ -1065,8 +1108,11 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
     return v
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
+  let allocators := sig.allocators.map fun (role, i) =>
+    let source := if sig.params[i]? matches some (.wordSlot _) then Operand.wordOwner i else .parameter i
+    (role, source)
   let (outputs, state) ← (body view sig fn).run {
-    caller := sig.kind, supplier := some sig.link, allocators := sig.allocators.map fun (role, i) => (role, .parameter i)
+    caller := sig.kind, supplier := some sig.link, allocators
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩
 

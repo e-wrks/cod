@@ -56,10 +56,11 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     | .word => return .bits .word
     | .enumeration id _ => return .bits (.enumeration id)
     | _ => throw (t.error "seed expects a UInt64 or enum value parameter")
+  | .wordObserver => return .observer [.word]
   | .observer inputs =>
     unique (inputs.map (·.name))
     return .observer (← inputs.mapM fun p => do
-      return ⟨← layout types p.ty, ← owner p.owner, p.writable⟩)
+      return .loan (← layout types p.ty) (← owner p.owner) p.writable)
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w =>
@@ -123,7 +124,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
     let some i := params.findIdx? (fun p => match p with
-      | .borrow _ binder _ => binder == o.text
+      | .borrow _ binder _ | .wordSlot binder => binder == o.text
       | _ => false) | throw (o.error "seed needs a parameter supplying this backing")
     inputs := (o.text, i) :: inputs
   return inputs

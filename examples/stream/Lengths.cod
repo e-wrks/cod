@@ -1,0 +1,122 @@
+"""Read length-prefixed fields without publishing a partial payload."""
+default {}
+
+using "cod/operators" { (+), (==) }
+using "pcl" {
+    ByteSpan, SourceBytes, SourceLines, ParseSession, ParseRun, fresh_run, ParseOutcome,
+    Diagnostic, CustomMessage, ExpectedItem, Expectation, expect_chunk, succeed, skip_line, continue_with,
+    read_bounded_decimal, read_bounded_decimal_with_hint,
+    decimal_then, line_bytes_after, counted_line_bytes,
+}
+using "pcl/ByteStream.cod" read_byte_count
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+using "std:text-storage" { utf8_size, utf8_byte }
+
+func check_text(bytes:const SourceBytes in S, text:const String in T)
+    -> void ∀[const owner S, const owner T] {
+    assert bytes.size == utf8_size(text)
+    for (i in 0:UInt64 .. bytes.size) { assert bytes[i] == utf8_byte(text, i) }
+}
+
+proc limit(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    maximum:UInt64, expected:const String in T) -> void ∀[owner P, const owner S, const owner T] {
+    session.move_cursor(0)
+    val size <- 91:UInt64
+    assert !read_byte_count(session, source, issue, size, maximum, "length", "payload")
+    assert size == 91 && session.state.offset == 1 && session.error.offset == 1
+    assert session.outcome == (ConsumedFailure:ParseOutcome)
+    case issue.custom of {
+        null -> { assert false };
+        ref message:const CustomMessage in P -> { check_text(message.bytes, expected) }
+    }
+}
+
+# Place the receiving span in the length's owner before using that length.
+proc field(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S, ref size:UInt64 in V) -> UInt64 ∀[owner P, const owner S, owner V] {
+    const ref span = make ByteSpan in V { first <- 0; past <- 0 }
+    succeed(session)
+    assert continue_with(() => {{
+        read_bounded_decimal_with_hint(session, source, issue, size, 3, "length", "too long", "digit"):void
+    }}, session, issue)
+    assert session.hints.offset == 1
+    case session.continuation of {
+        null -> { assert false };
+        ref hint:const ExpectedItem in P -> { check_text(hint.bytes, "digit") }
+    }
+    assert expect_chunk(session, source, issue, ":")
+    assert line_bytes_after(session, source, lines, issue, span, size, "payload")
+    assert span.first == 2 && span.past == 5
+    return span.past
+}
+
+proc records(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S) -> UInt64 ∀[owner P, const owner S] {
+    limit(session, issue, source, 1, "payload exceeds 1 byte")
+    limit(session, issue, source, 2, "payload exceeds 2 bytes")
+    session.move_cursor(0)
+    val direct <- 99:UInt64
+    assert field(session, issue, source, lines, direct) == 5 && direct == 3
+    session.move_cursor(0)
+    ref size = make UInt64 { 0:UInt64 }
+    assert field(session, issue, source, lines, size) == 5 && size == 3
+
+    session.move_cursor(0)
+    const ref span = make ByteSpan { first <- 0; past <- 0 }
+    val separators <- 0:UInt64
+    assert counted_line_bytes(() => {{
+        separators <- separators + 1
+        expect_chunk(session, source, issue, ":"):void
+    }}, session, source, lines, issue, span, 3, "length", "too long", "payload")
+    assert span.first == 2 && span.past == 5 && source[span.first] == 231
+    skip_line(session, source, lines)
+    assert !counted_line_bytes(() => {{
+        separators <- separators + 1
+        expect_chunk(session, source, issue, ":"):void
+    }}, session, source, lines, issue, span, 3, "length", "too long", "payload")
+    assert session.state.offset == 10 && issue.expects_only(Label:Expectation, "payload")
+    skip_line(session, source, lines)
+    assert !counted_line_bytes(() => { separators <- separators + 1 },
+        session, source, lines, issue, span, 3, "length", "too long", "payload")
+    assert separators == 2 && span.first == 2 && span.past == 5
+    assert session.state.offset == 12
+    skip_line(session, source, lines)
+    return span.past
+}
+
+proc numbers(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
+    lines:const SourceLines in S) -> UInt64 ∀[owner P, const owner S] {
+    const val maximum <- 18446744073709551615:UInt64
+    val calls <- 0:UInt64
+    val value <- 0:UInt64
+    succeed(session)
+    assert decimal_then((magnitude) => {{
+        calls <- calls + 1
+        value <- magnitude
+        expect_chunk(session, source, issue, "!"):void
+    }}, session, source, issue, maximum, "number", "overflow", true)
+    assert session.outcome == (ConsumedSuccess:ParseOutcome)
+    assert value == maximum && calls == 1
+    skip_line(session, source, lines)
+    assert !decimal_then((magnitude) => { calls <- calls + 1 },
+        session, source, issue, maximum, "number", "overflow", false)
+    assert session.state.offset + 1 == source.size && issue.offset == session.state.offset
+    assert session.outcome == (ConsumedFailure:ParseOutcome)
+    assert calls == 1 && value == maximum
+    assert !read_bounded_decimal(session, source, issue, value, maximum, "number", "overflow")
+    assert session.outcome == (EmptyFailure:ParseOutcome)
+    assert issue.expects_only(Label:Expectation, "number") && value == maximum
+    return value
+}
+
+export proc lengths(input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> { past:UInt64, maximum:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    val past <- records(run.session, run.issue, source, lines)
+    val maximum <- numbers(run.session, run.issue, source, lines)
+    return { past -> past, maximum -> maximum }
+}

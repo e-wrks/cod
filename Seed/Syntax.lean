@@ -16,11 +16,13 @@ structure Pattern where
   writable : Bool
   deriving Inhabited
 
+mutual
 inductive Expr where
   | atom (token : Token)
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
   | method (receiver name : Token) (args : List Expr)
+  | callbackCall (callee : Token) (args : List Actual)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
   | negate (op : Token) (arg : Expr)
@@ -35,21 +37,6 @@ inductive Expr where
   | binary (op : Token) (family : Operator) (left right : Expr)
   deriving Inhabited
 
-def Expr.bareNumeral? : Expr → Option Token
-  | .atom t => if t.text.toNat?.isSome then some t else none
-  | _ => none
-
-structure Selector where
-  name : Token
-  members : List Token := []
-  rename : Option Token := none
-  deriving Inhabited
-
-structure Selection where
-  path : Token
-  importing : Bool
-  names : List Selector
-
 inductive Initializer where
   | transfer (value : Expr)
   | bind (source : Expr)
@@ -62,25 +49,27 @@ structure RootInit where
   ty : Token
   fields : List (Token × Initializer)
 
-inductive Actual (α : Type) where
+inductive Actual where
   | expression (value : Expr)
-  | callback (inputs : List Token) (body : α)
+  | callback (inputs : List Token) (body : List Command)
 
 inductive Command where
   | install (symbol : Token) (source : Expr)
   | send (symbol method : Token) (input : Expr)
   | onExit (site : Token) (body : List Command)
-  | discardCall (name : Token) (args : List (Actual (List Command)))
+  | discardCall (name : Token) (args : List Actual)
   | returnNull (site owner : Token)
   | scope (body : List Command)
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
-  | invoke (receiver : Option Token) (callee : Token) (args : List (Actual (List Command)))
+  | invoke (receiver : Option Token) (callee : Token) (args : List Actual)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeText (name ty : Token) (input : Option Expr) (owner : Option Token)
   | makeArray (name ty : Token) (size fill : Expr) (owner : Option Token)
+  | constant (name : Token) (init : Expr)
+  | makeWord (name ty : Token) (init : Expr)
   | makeBool (name ty : Token) (value : Expr)
   | receiveRef (name : Token) (base : Option Token) (callee : Token) (args : List Expr)
   | pointer (binding : Pattern) (init : Expr)
@@ -98,9 +87,27 @@ inductive Command where
   | loop (condition : Expr) (body : List Command)
   deriving Inhabited
 
+end
+
+def Expr.bareNumeral? : Expr → Option Token
+  | .atom t => if t.text.toNat?.isSome then some t else none
+  | _ => none
+
+structure Selector where
+  name : Token
+  members : List Token := []
+  rename : Option Token := none
+  deriving Inhabited
+
+structure Selection where
+  path : Token
+  importing : Bool
+  names : List Selector
+
 inductive ParamType where
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
+  | wordObserver
   | observer (inputs : List Pattern)
   | wordSlot (owner : Token)
   | bytes (owner : Token)
