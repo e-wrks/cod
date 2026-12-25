@@ -179,33 +179,32 @@ data Draft {
     ptr owners:OwnerBinder,
 }
 
-# A following word can qualify ref, val or const, unless it starts the
-# routine's throws or owner clause. The type forall[Item] remains a named type.
-func type_word(source:const SourceBytes in I, token:const Lexeme in L)
+# The type forall[Item] and an owner named forall remain ordinary names.
+func starts_owners(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return false
-    val failure <- spells(source, token, "throws")
-    if (!failure && !spells(source, token, "forall")) return true
+    if (!spells(source, token, "forall")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    # A result named ref can precede "throws E". In "ref throws in S"
-    # or "ref throws throws E" the first throws names the target.
-    if (failure) {
-        if (!identifier(source, next)) return true
-        if (spells(source, next, "forall")) {
-            scan(source, next.past, source.size, next)
-            return spells(source, next, "[")
-        }
-        if (!spells(source, next, "in") && !spells(source, next, "throws")) return false
-        scan(source, next.past, source.size, next)
-        return identifier(source, next)
-    }
-    if (!spells(source, next, "[")) return true
+    if (!spells(source, next, "[")) return false
     scan(source, next.past, source.size, next)
     if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
-    if (!spells(source, next, "owner")) return true
+    if (!spells(source, next, "owner")) return false
     scan(source, next.past, source.size, next)
-    return !identifier(source, next)
+    return identifier(source, next)
+}
+
+func type_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, token) || starts_owners(source, token)) return false
+    if (!spells(source, token, "throws")) return true
+    # A result named ref can precede "throws E". In "ref throws in S"
+    # or "ref throws throws E" the first throws names the target.
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || starts_owners(source, next)) return true
+    if (!spells(source, next, "in") && !spells(source, next, "throws")) return false
+    scan(source, next.past, source.size, next)
+    return identifier(source, next) && !starts_owners(source, next)
 }
 
 proc named_type(source:const SourceBytes in I, run:ParseSession in P,
@@ -279,10 +278,15 @@ proc named_type(source:const SourceBytes in I, run:ParseSession in P,
 
 data Parameters { ptr first:Parameter, ptr last:Parameter }
 
+func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "ref") || spells(source, token, "handle")
+}
+
 proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val maybe_here <- spells(source, token, "here")
-    val marked <- spells(source, token, "ref") || spells(source, token, "handle")
+    val marked <- parameter_mark(source, token)
     val label <- name(source, run, issue, token)
     ptr reference:const ByteSpan in N = null
     if (marked && identifier(source, token)) {
@@ -1608,6 +1612,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     }
     if (spells(source, token, "symbol")) return spells(source, next, "from")
     if (spells(source, token, "ref")) return spells(source, next, "symbol")
+    if (spells(source, next, "\"C\"")) return spells(source, token, "func") || spells(source, token, "proc")
     # In an outer list a contextual name can introduce an alias or
     # its own member selection, including data as X and default { X }.
     if (selector_name && spells(source, next, "as")) return false
@@ -2043,11 +2048,25 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
     run.state.published <- run.state.published + 1
 }
 
+# In "export handle type H = T" the assignment forces a separate
+# publication of handle followed by the declaration of H.
+func handle_declaration(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "handle")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "type")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return !spells(source, next, "=") && !spells(source, next, "=:")
+}
+
 func type_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "type") || spells(source, token, "data") ||
         spells(source, token, "enum") || spells(source, token, "array") || view_head(source, token, true) ||
-        braced_head(source, token, "region") || handle_head(source, token, "handle", "type")
+        braced_head(source, token, "region") || handle_declaration(source, token)
 }
 
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2110,7 +2129,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     val selection <- spells(source, token, "using") || spells(source, token, "import")
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
     if (spells(source, token, "cap")) return !braced_head(source, token, "cap")
-    if (spells(source, token, "handle")) return !handle_head(source, token, "handle", "type")
+    if (spells(source, token, "handle")) return !handle_declaration(source, token)
     if (spells(source, token, "region")) return !braced_head(source, token, "region")
     if (spells(source, token, "view")) return !view_head(source, token, true)
     if (!selection && !routine && !type_start(source, token)) return true
@@ -2129,9 +2148,9 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         # symbolic family or receiver. Both ordinary parameter heads need :.
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
-        val reference <- spells(source, next, "ref")
+        val marked <- parameter_mark(source, next)
         scan(source, next.past, source.size, next)
-        if (reference && identifier(source, next)) { scan(source, next.past, source.size, next) }
+        if (marked && identifier(source, next)) { scan(source, next.past, source.size, next) }
         return !spells(source, next, ":")
     }
     if (spells(source, token, "data")) return !spells(source, next, "{") && !spells(source, next, "=") && !spells(source, next, "<:")
