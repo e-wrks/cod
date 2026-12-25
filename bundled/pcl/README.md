@@ -29,6 +29,7 @@ client locates both ends of a diagnostic span.
 | `pcl/Choice.cod` | [Choice.cod](Choice.cod) | `RuleReturn`, `ordered_result` and `resume_result` translate. Actual outward delivery still needs its result suppliers. |
 | `pcl` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
 | `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
+| `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -64,16 +65,9 @@ publish the remaining contracts. Keep direct child selections available to
 their callers.
 
 - **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
-  Check the indexed line boundaries used for [recovery](ByteInput.cod)
-  in [rendering](Diagnostics.cod).
-- **Run and rendering.** Exercise `during`,
+- **Run and results.** Exercise `during`,
   `Parsing`, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
-  Exercise the re-exported definitions through
-  [`pcl/Diagnostics.cod`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
-  together with `render_diagnostic` and its [StringBuilder](../string/Builder.cod) writer.
-  The [message client](../../examples/builder/README.md) supplies frozen
-  text to `custom_failure`. Rendering that diagnostic is still pending.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`. Exercise the bounded decimal readers, byte counts
   and continuations from [ByteStream.cod](ByteStream.cod), including
@@ -85,8 +79,7 @@ their callers.
   on the first lines. Replay the complete manifests with the actual byte
   readers, grammar, result owners and renderer when available.
 - **Expressions.** Exercise `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
-  Exercise finalization and rendering through a client using the public entry
-  and the relevant child selections.
+  Check their diagnostics through the shared renderer.
 
 ## Unicode data
 

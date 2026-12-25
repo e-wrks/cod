@@ -31,6 +31,7 @@ private abbrev Env := List (String × Binding)
 private structure Context where
   caller : CallableKind := .procedure
   voidReturn : Bool := false
+  scopeId : Option Nat := none
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (String × SlotKind × Slot) := #[]
@@ -150,7 +151,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
 
 private def exprSite : Expr → Token
   | .presence subject .. | .index subject _ => exprSite subject
-  | .method _ t _ => t
+  | .method _ t _ | .enumCase t .. => t
   | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .bytes t _ | .field _ t | .binary t .. => t
 
@@ -253,11 +254,31 @@ private def returned (site : Token) (sig : Signature) (result : Nat × List (Str
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
-  if let .call name args := e then
-    let sig ← signature view env name args.length
-    returned name sig (← invoke view env read name sig args)
-  else if e matches .index .. then object env e read
-  else directLoan env e expected
+  match e with
+  | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
+    let cond ← read test .boolean
+    let (a, left) ← nested (directLoan env yes .text)
+    let (b, right) ← nested (directLoan env no .text)
+    let id ← fresh fun i => .chooseText i cond left right a b
+    return ⟨.text, .image, false, .temporary id⟩
+  | .call name args =>
+    if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
+    match ← ofExcept (resolve view name) with
+    | .utf8Slice =>
+      if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
+      let [source, first, past] := args | throw (name.error "expected text and byte bounds")
+      let text ← directLoan env source .text
+      unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+      let start ← read first .word
+      let stop ← read past .word
+      let id ← fresh fun i => .slice i name.site text start stop
+      return ⟨.text, .frame, false, .temporary id⟩
+    | .family heads =>
+      let sig ← applicable name heads args.length
+      returned name sig (← invoke view env read name sig args)
+    | _ => throw (name.error "expected a reference result")
+  | .index .. => object env e read
+  | _ => directLoan env e expected
 
 private partial def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Expr) :
@@ -346,11 +367,16 @@ private def method (view : View X) (env : Env) (receiver name : Token)
   let [.expression arg] := args | throw (name.error "expected one method input")
   let ty ← match arg with
     | .atom t => do pure (← loan env t).layout
-    | .text .. => pure Layout.text
+    | .text .. | .choice _ _ (.text ..) (.text ..) => pure Layout.text
     | .call t actuals => do
-      let some (.borrow ty ..) := (← signature view env t actuals.length).single
-        | throw (t.error "expected a reference result")
-      pure ty
+      if (← localBinding env t).isSome then throw (t.error "expected a declared callable")
+      match ← ofExcept (resolve view t) with
+      | .utf8Slice => pure Layout.text
+      | .family heads =>
+        let some (.borrow ty ..) := (← applicable t heads actuals.length).single
+          | throw (t.error "expected a reference result")
+        pure ty
+      | _ => throw (t.error "expected a reference result")
     | _ => throw ((exprSite arg).error "unsupported method input")
   let some sig := heads.find? (fun sig => match sig.params with
       | [_, .borrow input ..] => input.sameType ty
@@ -402,6 +428,22 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .negate _ arg => do
       let v ← value view env arg (some .boolean)
       pure ⟨.boolean, .temporary (← fresh fun i => .negate i v)⟩
+    | .enumCase site subject arms => do
+      let test ← value view env subject
+      let .enumeration link := test.kind | throw (site.error "expected an enum value")
+      let some row := view.receiver (.enumeration link []) | throw (site.error "unknown enum")
+      let .type (.enumeration _ labels) _ := view.read row | throw (site.error "expected an enum type")
+      let mut choices := []
+      let mut kind := expected
+      for (label, expr) in arms do
+        let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
+        if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
+        let (item, body) ← nested (value view env expr kind)
+        kind := some item.kind
+        choices := (tag, body, item) :: choices
+      if choices.length != labels.length then throw (site.error "seed requires exhaustive enum cases")
+      let some k := kind | throw (site.error "empty enum case")
+      pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse)⟩
     | .presence subject binding absent present => do
       let (cond, scope) ← presence view env subject binding
       let (a, left) ← nested (value view scope present expected)
@@ -464,6 +506,20 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let atByte ← read index .word
           let id ← fresh fun i => .index i t.site text atByte (.scalar .byte)
           load ⟨.byte, text, .element id⟩
+        | .appendSpan =>
+          let [.atom dest, source, first, past] := args
+            | throw (t.error "expected a builder, bytes and byte bounds")
+          let out ← loan env dest
+          unless out.writable && (out.layout matches .builder ..) do
+            throw (dest.error "expected a writable builder")
+          discard (backing dest out.owner)
+          let bytes ← container env source
+          unless bytes.layout matches .array _ (.scalar .byte) do
+            throw ((exprSite source).error "expected a named byte array")
+          let start ← read first .word
+          let stop ← read past .word
+          let id ← fresh fun i => .appendSpan i t.site out bytes start stop
+          pure ⟨.boolean, .temporary id⟩
         | .decodeUtf8 =>
           let [.atom dest, first, limit, .atom source] := args
             | throw (t.error "expected a Rune slot, first, limit and byte array")
@@ -658,7 +714,7 @@ private inductive DrainSite where
   | group (outerCount : Nat)
 
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
-    (result : Option Single) (scopeId : Option Nat := none)
+    (result : Option Single)
     (site : DrainSite := .unavailable) :
     Build Env := do
   let mut env := initial
@@ -678,7 +734,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit .registerDrain
     | .scope body =>
       let owner ← nextId
-      let (_, steps) ← nested (commands view env body result (some owner))
+      let enclosing := (← get).scopeId
+      modify fun s => { s with scopeId := some owner }
+      let (_, steps) ← nested (commands view env body result)
+      modify fun s => { s with scopeId := enclosing }
       emit (.scope steps)
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
@@ -758,7 +817,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .localVal n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
-      let slot := scopeId.map (Slot.scoped id) |>.getD (.localVal id)
+      let slot := (← get).scopeId.map (Slot.scoped id) |>.getD (.localVal id)
       env ← bind env n (.slot v.kind slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
@@ -897,8 +956,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let child := match site with
         | .callable => DrainSite.group env.length
         | other => other
-      let (_, a) ← nested (commands view env yes result none child)
-      let (_, b) ← nested (commands view env no result none child)
+      let (_, a) ← nested (commands view env yes result child)
+      let (_, b) ← nested (commands view env no result child)
       emit (.branch cond a b)
     | .range index start stop body =>
       let lo ← value view env start (some .word)
@@ -923,7 +982,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .predicate input => Binding.predicate input (.parameter i)
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env
-  let locals ← commands view env fn.body sig.single none .callable
+  let locals ← commands view env fn.body sig.single .callable
   let mut saved := []
   for (e, label) in fn.results do
     unless sig.fields.contains label.text do throw (label.error "unknown result label")

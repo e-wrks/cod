@@ -345,6 +345,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
+  | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
   | .decodeUtf8, .decodeUtf8 | .utf8Byte, .utf8Byte | .utf8Size, .utf8Size => true
   | _, _ => false
@@ -376,7 +377,8 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, importing)
       | .textStorage names =>
-        pure ([("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
+        pure ([("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
+               ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
                ("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
                ("utf8_size", Fact.utf8Size)], names, false)
     for item in selectors do
