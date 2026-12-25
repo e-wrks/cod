@@ -5,7 +5,10 @@
 [Fields.cod](Fields.cod) reads two switch spellings. A modern field ends
 in `=`. A legacy field spells `on?`. The example selects the two
 [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
-from Rules and the operators from their defining child.
+from Rules and the operators through the [monad entry](../../bundled/monad/__modu__.cod).
+Outside any parse session, `initial >>= cap_value` binds under
+`Ordinary` and caps the requested 64 at 42. That result supplies the
+modern grammar's maximum.
 
 ```cod
 action modern = on <|> off >>= amount
@@ -30,7 +33,7 @@ Boolean. The caller checks the result before consuming the final LF.
 The seed reads both complete requirements and their implementations.
 It checks the same-owner action constructor initializers in written
 order and carries the prepared operands in the typed operations.
-The two generic call bodies use their defining world's operations.
+The three generic call bodies use their defining world's operations.
 Each has one native body for the supported scalar presentations.
 An invocation uses its selected target's delivery slot. A delivered
 false or zero still completes its [parser choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing).
@@ -40,5 +43,5 @@ supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/
 passes one matching scalar to a private formal. The declared pack and
 independent result remain part of the receiver contract. Other modes,
 checked departures and general knowhow inference remain outside this
-slice. The [public monad entry](../../bundled/monad/__modu__.cod) has
-additional generic families and still needs a separate client.
+slice. See the [full inventory](../../bundled/pcl/Inventory.md) for the
+other monad templates and their translation limits.

@@ -19,11 +19,44 @@ structure Pattern where
   arguments : List Token
   deriving Inhabited
 
+/-- Source contracts of generic families. Preserve the complete binder modes,
+    applied selectors, argument packs and both kinds of departure. -/
+inductive ParameterMode where
+  | plain | pack | owner (readonly : Bool) | bits
+  | choice (options : List Token)
+  | selected (selector : Token)
+  deriving Inhabited
+
+abbrev TypePattern := List (Token × ParameterMode)
+
+inductive TemplateType where
+  | value (name : Token) (spread : Bool)
+  | reference (name : Token) (args : TypePattern) (fixed readonly : Bool) (owner : Option Token)
+  | callable (kind : CallableKind) (args : List TemplateType) (result : TemplateType)
+      (errors symbols : List Token) (owner : Token)
+  deriving Inhabited
+
+structure TemplateMethod where
+  kind : CallableKind
+  args : List (Token × TemplateType)
+  result : TemplateType
+  errors : List Token
+  symbols : List Token
+  parameters : TypePattern
+  deriving Inhabited
+
+inductive TemplateHead where
+  | data (args : TypePattern) (fields : List (Token × TemplateType))
+  | method (args : TypePattern) (readonly : Bool) (owner : Option Token) (signature : TemplateMethod)
+  | function (signature : TemplateMethod)
+  deriving Inhabited
+
 mutual
 inductive Expr where
   | nullAt (site owner : Token)
   | active (cap member : Token)
   | atom (token : Token)
+  | spread (token : Token)
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
   | method (receiver : Expr) (name : Token) (args : List Expr)
@@ -189,7 +222,15 @@ structure Application where
   errors : List Token
   body : List Command
 
+inductive TemplateBody where
+  | fields
+  | initialize (writes : List (Token × Initializer))
+  | construct (ty : Token) (args : TypePattern) (inputs : Option (List Expr))
+      (owner : Token) (fields : List (Token × Initializer))
+  | commands (body : List Command)
+
 inductive Item where
+  | template (name : Token) (head : TemplateHead) (body : TemplateBody)
   | receiver (name : Token) (parameters : List (Token × GenericMode)) (fields : List (Token × ActionSpec))
   | factory (decl : Factory)
   | application (decl : Application)

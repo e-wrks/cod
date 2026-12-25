@@ -2,9 +2,11 @@
 
 A developer edits a dependency and runs the client with `cod`. With `cfe` they save the same program for a later launch. Both commands must use the chosen sources and give the same answer.
 
-**The Lean seed builds native diagnostic examples.** The
+**The Lean seed compiles all 25 production pcl sources.** See the
+[source and API inventory](bundled/pcl/Inventory.md) for exercised
+generic instances and remaining dependency limits. The
 [CoD source-position code](compiler/SourcePosition.cod) indexes a UTF-8 revision
-and locates both endpoints of a selected span. It uses the [first public pcl operations](bundled/pcl/README.md).
+and locates both endpoints of a selected span. It uses the [public pcl operations](bundled/pcl/README.md).
 A [bounded Rune probe](examples/runes/README.md) uses the same source type.
 The production commands above and self-hosting remain ahead.
 

@@ -19,6 +19,7 @@ private def lookup (view : View X) (key : String) : Option Fact :=
 
 private def resolve (view : View X) (name : Token) : Except String Fact := do
   let some fact := lookup view name.text | throw (name.error "no selected declaration")
+  if fact matches .template _ then throw (name.error "unsupported generic instantiation")
   return fact
 
 private inductive Binding where
@@ -199,6 +200,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .spread t => t
   | .nullAt site _ => site
   | .active _ symbol => symbol
   | .presence subject .. | .index subject _ => exprSite subject
@@ -737,6 +739,7 @@ mutual
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false) : Build Value := do
   let v ← match e with
+    | .spread t => throw (t.error "unsupported argument pack")
     | .nullAt t _ => throw (t.error "expected a pointer context")
     | .active _ sym => throw (sym.error "expected a view component")
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩

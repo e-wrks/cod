@@ -343,8 +343,22 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
     some (.bits last), [], [], []⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
+private structure SourceTemplate where
+  name : Token
+  link : Link
+  head : TemplateHead
+  body : TemplateBody
+  published : Bool
+
+/-- Retain uninstantiated declarations in their own completed environment.
+    A consumer receives only the contracts selected for publication. -/
+private structure Bodies where
+  bindings : Bindings
+  functions : List (Function × Signature)
+  templates : List SourceTemplate
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
-    Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
+    Build σ (Bodies × Bindings × List SumShape) := do
   let mut types := selected.visible
   let mut publish : List Token := []
   let mut sums := []
@@ -362,6 +376,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut ceilings := types.filterMap fun (key, fact) => match fact with
     | .cap cap _ => some (key, cap)
     | _ => none
+  let mut templates : List SourceTemplate := []
   let mut receivers : List ReceiverDecl := []
   let mut factories := []
   let mut calls := []
@@ -369,6 +384,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut caps := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .template name head body =>
+        let fields := match head with
+          | .data _ fields => fields
+          | .method _ _ _ sig | .function sig => sig.args
+        ofExcept (unique (fields.map Prod.fst))
+        templates := ⟨name, ← fresh next, head, body, d.published⟩ :: templates
+        continue
       | .receiver name params fields =>
         if d.published then throw (name.error "unsupported public generic receiver")
         receivers := ⟨name,params,fields⟩ :: receivers
@@ -482,6 +504,18 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
     types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
+
+  let mut publicTemplates := []
+  for t in templates.reverse do
+    let key := t.name.text
+    if (publicTemplates.lookup key).isSome then continue
+    if (types.lookup key).isSome then throw (t.name.error "conflicting generic declaration")
+    let family := templates.reverse.filter (·.name.text == key)
+    let contract := fun (member : SourceTemplate) => (member.link, member.head)
+    types := (key, .template (family.map contract)) :: types
+    let visible := (family.filter (·.published)).map contract
+    publicTemplates := (key, Fact.template visible) :: publicTemplates
+    unless visible.isEmpty do publish := t.name :: publish
 
   -- An edge needs only the target head and arguments, even for a recursive
   -- link. No target layout is needed to place it at either width.
@@ -727,11 +761,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
-    exports := (name.text, (publicCaps.lookup name.text).getD fact) :: exports
-  return (bindings, exports, definitions, sums.reverse)
+    let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
+    exports := (name.text, exposed) :: exports
+  return (⟨bindings, definitions, templates.reverse⟩, exports, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .template a, .template b => a.map Prod.fst == b.map Prod.fst
   | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
@@ -800,11 +836,12 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let mut slots : List CapSlot := []
   let mut products := []
   let mut sums := []
-  let mut definitions := []
+  let mut work := #[]
   for lib in libraries do
     let selected ← ofExcept (merge publications lib.uses)
-    let (bindings, published, functions, shapes) ← collect next selected lib.declarations
-    for (_, fact) in bindings do
+    let (localBodies, published, shapes) ← collect next selected lib.declarations
+    work := work.push localBodies
+    for (_, fact) in localBodies.bindings do
       if let .type (.record row) _ := fact then
         if row.wordProduct?.isSome && (products.lookup row.link).isNone then
           products := (row.link, row.fields.length) :: products
@@ -815,7 +852,11 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
     publications := publications.push published
-    let bodies ← withWorld bindings fun view => functions.mapM fun (fn, sig) => Select.definition view fn sig
+  -- Keep the defining environments live while checking their consumers.
+  let mut definitions := []
+  for localBodies in work do
+    let bodies ← withWorld localBodies.bindings fun view =>
+      localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
   let entryScope ← ofExcept (merge publications uses)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds

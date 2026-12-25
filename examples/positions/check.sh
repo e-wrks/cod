@@ -134,6 +134,25 @@ for example in indexed revisions runes predicates unicode lines state expectatio
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# An identifier consumes input but its callback withholds the promised node.
+# Both the bare and grouped expression must fail before publishing a tree.
+recursive=examples/expressions/Recursive.cod
+sed 's/else { name(first, past, output) }/else { return }/' "$recursive" > "$work/$recursive"
+cat > "$work/$expressions" <<'COD'
+using "./Read.cod" { Grammar, check }
+symbol from "std:io" @print
+val bare <- check(Recursive:Grammar, UInt8[97,10], UInt8[43,226,138,149,60],
+    "1:2: error\n  a\n", 32:UInt64, 64:UInt64)
+val group <- check(Recursive:Grammar, UInt8[40,97,41,10], UInt8[43,226,138,149,60],
+    "1:3: error\n  (a)\n", 64:UInt64, 32:UInt64)
+behave @print(bare)
+behave @print(group)
+COD
+printf '%s\n' 15 17 > "$work/expected"
+run_case missing_result "$expressions"
+cp "$recursive" "$work/$recursive"
+cp "$expressions" "$work/$expressions"
+
 # An extra space before the closer changes the group span only.
 sed 's/32,41,32/32,32,41,32/;s/32:UInt64/64:UInt64/' "$groups" > "$work/$groups"
 echo 8 > "$work/expected"

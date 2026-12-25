@@ -2,7 +2,7 @@
 default {}
 
 using "cod/operators" { (==), (>) }
-using "monad/Operations.cod" { (>>=), (<|>) }
+using "monad" { Monad, Alternative, Ordinary, (>>=), (<|>) }
 using "pcl/Rules.cod" { Monad, Alternative }
 using "pcl" { Parsing, during, cut, SourceBytes, SourceLines, ParseSession, ParseOutcome, Diagnostic, ParseRun, fresh_run }
 using "pcl/Parsing.cod" { item, offset, token, end_line }
@@ -13,6 +13,15 @@ data Disabled { flag:bool }
 data Quota { maximum:UInt64, permitted:bool }
 data Legacy { amount:UInt64, permitted:bool }
 data Check { expected:UInt64 }
+data DefaultQuota { value:UInt64 }
+data Ceiling { limit:UInt64 }
+
+const proc DefaultQuota.(())() -> UInt64 { return self.value }
+
+const proc Ceiling.(())(requested:UInt64) -> UInt64 {
+    if (requested > self.limit) return self.limit
+    return requested
+}
 
 const proc Enabled.(())() -> bool {
     token("o")
@@ -81,9 +90,15 @@ export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(width)
 
+    # Establish the default outside the parser.
+    Ordinary::action initial = make DefaultQuota { value <- 64 }
+    Ordinary::action cap_value = make Ceiling { limit <- 42 }
+    action bounded = initial >>= cap_value
+    val maximum <- bounded()
+
     Parsing::action on = make Enabled { commit <- commit }
     Parsing::action off = make Disabled { flag <- false }
-    Parsing::action amount = make Quota { maximum <- 42; permitted <- recognized }
+    Parsing::action amount = make Quota { maximum <- maximum; permitted <- recognized }
     Parsing::action legacy = make Legacy { amount <- 17; permitted <- !commit }
     Parsing::action check = make Check { expected <- expected }
     action modern = on <|> off >>= amount
