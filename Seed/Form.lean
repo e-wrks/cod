@@ -288,24 +288,43 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let a := left.result
   let b := right.result
   let mut expected := [(a.text, GenericMode.plain)]
-  let mut typeArgs := [(a.text, GenericMode.plain)]
   if eq == .continuation then
     let some pack := right.input | throw (ty.error "expected a continuation pack")
     unless right.spread do throw (pack.error "expected a continuation pack")
     expected := [(a.text,.view), (pack.text,.pack), (b.text,.view)]
-    typeArgs := [(a.text,.plain), (pack.text,.pack), (b.text,.plain)]
   else if right.input.isSome || right.spread || b.text != a.text then
     throw (ty.error "expected a common result type")
-  let suffix := [(x.text,GenericMode.plain), (y.text,.plain), (g.text,.owner)]
-  let actual := fun (xs : List (Token × GenericMode)) => xs.map fun (t,m) => (t.text,m)
+  -- Identify constructor roles by use, independently of private binder order.
+  expected := expected ++ [(x.text,.plain), (y.text,.plain), (g.text,.owner)]
   ofExcept (unique (ctor.parameters.map Prod.fst))
   ofExcept (unique (ctor.inputs.map Prod.fst))
-  let names := (typeArgs ++ suffix.take 2).map Prod.fst
-  unless left.input.isNone && !left.spread && actual decl.parameters == typeArgs ++ suffix &&
-      actual ctor.parameters == expected ++ suffix && ctor.arguments.map (·.text) == names &&
-      app.args.map (·.text) == names && app.result.text == b.text &&
-      app.errors.map (·.text) == [x.text,y.text] do
-    throw (ty.error "unsupported receiver contract")
+  let actual := ctor.parameters.map fun (t,m) => (t.text,m)
+  unless left.input.isNone && !left.spread && actual.length == expected.length &&
+      actual.all expected.contains do
+    throw (ctor.receiver.error "unsupported constructor roles")
+
+  -- The constructor result supplies the arguments at each receiver position.
+  -- The field declarations and the call method each bind their own names.
+  let supplied := ctor.arguments ++ [g]
+  ofExcept (unique supplied)
+  ofExcept (unique (decl.parameters.map Prod.fst))
+  ofExcept (unique app.args)
+  unless supplied.length == actual.length && decl.parameters.length == supplied.length &&
+      app.args.length == ctor.arguments.length do
+    throw (ty.error "wrong receiver arity")
+  let mut fieldsInCtor := []
+  for (param, mode) in decl.parameters, arg in supplied do
+    let some kind := actual.lookup arg.text | throw (arg.error "unknown receiver argument")
+    unless mode == (if kind == .view then .plain else kind) do
+      throw (param.error "wrong receiver parameter mode")
+    fieldsInCtor := (param.text, arg.text) :: fieldsInCtor
+  let callInCtor := (app.args.map (·.text)).zip (ctor.arguments.map (·.text))
+  let role := fun (bindings : List (String × String)) (t : Token) => do
+    let some key := bindings.lookup t.text | throw (t.error "unbound receiver parameter")
+    pure key
+  unless (← role callInCtor app.result) == b.text &&
+      (← app.errors.mapM (role callInCtor)) == [x.text,y.text] do
+    throw (app.receiver.error "incompatible receiver result or checked exits")
   for input in [left,right] do
     unless input.cap.text == site.text && input.owner.text == g.text do
       throw (input.cap.error "wrong receiver cap or owner")
@@ -322,9 +341,11 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
     let some (_, field) := decl.fields.find? (·.1.text == label.text) | throw (label.error "unknown action field")
     let some i := ctor.inputs.findIdx? (·.1.text == arg.text) | throw (arg.error "unknown constructor input")
     let some (_, input) := ctor.inputs[i]? | throw (arg.error "missing input")
-    unless field.cap.text == input.cap.text && field.owner.text == input.owner.text &&
-        field.result.text == input.result.text && field.input.map (·.text) == input.input.map (·.text) &&
-        field.spread == input.spread && field.errors.map (·.text) == input.errors.map (·.text) do
+    let stored := role fieldsInCtor
+    unless field.cap.text == input.cap.text && (← stored field.owner) == input.owner.text &&
+        (← stored field.result) == input.result.text && field.spread == input.spread &&
+        (← field.input.mapM stored) == input.input.map (·.text) &&
+        (← field.errors.mapM stored) == input.errors.map (·.text) do
       throw (label.error "incompatible stored action")
     kinds := (label.text, FieldKind.action shapes[i]!) :: kinds
     labels := label :: labels
@@ -338,10 +359,11 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
     let some f := row.fields.find? (·.name == label) | throw (ty.error "missing field")
     return (f.offset, i)
   let target ← fresh next
-  let self : Token := ⟨ty.site, "self"⟩
-  let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty g false [])], some ty,
-    [], [(g,false)], [], some (.scalar app.result false), app.body, [], false⟩
-  let sig : Signature := ⟨.procedure, target, [.borrow (.record row) g.text false], [],
+  let self : Token := ⟨app.receiver.site, "self"⟩
+  let owner : Token := ⟨app.receiver.site, "(self)"⟩
+  let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
+    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false⟩
+  let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
     some (.bits last), [], [], []⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
