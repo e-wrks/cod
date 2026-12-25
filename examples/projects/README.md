@@ -232,6 +232,29 @@ Its finding covers the name at line 1, byte column 26. General
 [method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-method-families)
 and extensions remain pending.
 
+## Parse the compiler's syntax declarations
+
+The project copies [Syntax.cod](../../compiler/Syntax.cod) unchanged.
+Its [pcl entry](pcl/__modu__.cod) now also selects and publishes
+`ByteSpan` from [IndexedSource.cod](../../bundled/pcl/IndexedSource.cod)
+and `Associativity` from [Fixities.cod](../../bundled/pcl/Fixities.cod).
+Both children ultimately use the same source storage. This is an
+explicit project entry with six names. The complete bundled entry and
+automatic bundled discovery remain open.
+
+After the parser and dependency readers return, the [client](__main__.cod)
+checks each published type and member in source order. The
+[expected declarations](../sources/Expected.cod) also serve a separate
+[outline request](../sources/README.md). Neither request resumes the
+other. Changing the requested `Associativity` to `Associativit` fails
+at the selected spelling in `compiler/BadSyntax.cod`, line 4, byte column 38.
+
+[NamePosition.cod](types/NamePosition.cod) brings both compiler files
+into one project request. Its routine takes a `Routine` from the
+indexed revision and passes the two byte offsets of its name to
+`locate_span`. The observer checks the retained call and arguments.
+Executing that routine through a production backend is still pending.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one

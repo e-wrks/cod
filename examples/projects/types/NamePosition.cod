@@ -1,0 +1,8 @@
+using "compiler/Syntax.cod" Routine
+using "compiler/SourcePosition.cod" { SourceBytes, SourceLines, SourcePosition, locate_span }
+
+func locate_name(source:const SourceBytes in S, lines:const SourceLines in S,
+    routine:const Routine in S, start:SourcePosition in R, finish:SourcePosition in R)
+    -> void ∀[const owner S, const owner R] {
+    locate_span(source, lines, routine.name.first, routine.name.past, start, finish)
+}

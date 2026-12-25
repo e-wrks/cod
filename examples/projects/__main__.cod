@@ -1,5 +1,6 @@
 using "./Read.cod" { check, reports, check_io, storage, position_results, routines }
 using "string/Builder.cod" StringBuilder
+using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
 
 behave @print(check())
@@ -128,3 +129,11 @@ const ref table_text = make String(fixities)
 routines("pcl/Fixities.cod", table_text)
 reports("types", "Free.cod", false,
     "Free.cod:1:26: error\n  using \\\"pcl/Fixities.cod\\\" infix_at\n  unexpected \"infix_at\"\n  expected label \"published name\"\n")
+
+const ref syntax = make StringBuilder()
+syntax_types(syntax)
+const ref tree_text = make String(syntax)
+storage("compiler/Syntax.cod", tree_text)
+routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
+reports("types", "compiler/BadSyntax.cod", false,
+    "compiler/BadSyntax.cod:4:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")

@@ -7,7 +7,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Project.cod" read_project
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
-using "examples/declarations/Check.cod" check_declaration
+using "examples/declarations/Check.cod" check_declarations
 using "./Results.cod" results
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
@@ -91,7 +91,7 @@ export proc storage(path:const String in T, expected:const String in E)
     -> void ∀[const owner T, const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", path, tree.root) } catch (failure:const IOException) { assert false }
-    check_declaration(tree.root, expected)
+    check_declarations(tree.root, expected)
 }
 
 export proc routines(path:const String in T, expected:const String in E) -> void ∀[const owner T, const owner E] {

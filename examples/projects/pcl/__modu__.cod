@@ -1,4 +1,6 @@
-"""Supply the indexed source declarations used by the compiler's span reader."""
+"""Supply the span reader and syntax declarations in this project."""
 default {}
 
 export import "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
+export import "./IndexedSource.cod" { ByteSpan }
+export import "./Fixities.cod" { Associativity }
