@@ -259,6 +259,7 @@ working.append("same_bytes\ncontains\nmerge_items\nadd_missing\nmerge_expected\n
 working.append("select_choice_failure\nmerge_choice_failure\nset_unexpected\nunexpected_at\nreset_failure\nunexpected_failure\nexpected_failure\ncustom_failure\n")
 const ref working_text = make String(working)
 source_routines("pcl/WorkingDiagnostics.cod", 31, 7, 9, working_text)
+reports("types", "LocalReceiver.cod", true, "")
 reports("types", "ReadOnlyName.cod", false,
     "ReadOnlyName.cod:3:14: error\n  export func (A in P).extra() -> void ∀[const owner P] { return }\n  unexpected \"A\"\n  expected label \"nominal receiver declared here or imported\"\n")
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")

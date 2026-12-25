@@ -692,7 +692,8 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings 
     return head.target
 }
 
-func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N,
+    package:Package, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:SynonymHead in N = aliases.first
     ptr target:const Binding in N = null
@@ -709,8 +710,10 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceByt
                         run.register_diagnostic(issue)
                     };
                     ref origin:const Binding in N -> {
+                        # A synonym of a local declaration keeps its authority.
+                        # An import grant is specific to its selected spelling.
                         merge(scope, source, head.decl.name.first, head.decl.name.past, head.decl.published,
-                            false, origin, run, issue)
+                            origin.package == package && same(origin.filename, file), origin, run, issue)
                     }
                 }
                 cursor = head.next
@@ -823,7 +826,7 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
             }
         }
     }
-    synonyms(aliases, scope, source, run, issue)
+    synonyms(aliases, scope, file, package, source, run, issue)
     # Free families participate in selection conflicts. Member declarations
     # instead need the complete set of grants on their receiver spelling.
     ptr members:const Routine in N = unit.first

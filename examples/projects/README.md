@@ -493,7 +493,9 @@ remain distinct. See CoD v0.8.5 [Case heads and control](https://github.com/e-wr
 selections are complete. `import` grants permission on the written
 name. Another binding for that same type can still lack the grant.
 Repeated selections of one binding accumulate permission in either
-order. The declaration of `expect_token_span` stays with its receiver.
+order. A transparent synonym keeps a local nominal declaration's
+permission through any number of aliases. A synonym of a selected
+type cannot copy the import grant from its original spelling. The declaration of `expect_token_span` stays with its receiver.
 Selecting it as a free routine fails. See CoD v0.8.5
 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
 This stage handles simple nominal receiver names. It does not resolve
