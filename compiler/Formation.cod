@@ -1061,33 +1061,54 @@ func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:U
     return true
 }
 
-func bind_roles(roles:Roles in N, member:const CapMember in N, ty:const TypeUse in N,
+# A miss reaches the binder count. Compare each declaration's first
+# occurrence with its own position before resolving any argument.
+func role_index(member:const CapMember in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> UInt64 ∀[const owner N, const owner I] {
+    ptr cursor:const OwnerBinder in N = member.owners
+    val index <- 0:UInt64
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const OwnerBinder in N -> {
+                if (same_word(source, first, past, role.name.first, role.name.past)) return index
+                index <- index + 1
+                cursor = role.next
+            }
+        }
+    }
+    return index
+}
+
+func duplicate_role(member:const CapMember in N, source:const SourceBytes in I)
+    -> ptr const OwnerBinder in N ∀[const owner N, const owner I] {
+    ptr cursor:const OwnerBinder in N = member.owners
+    val index <- 0:UInt64
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const OwnerBinder in N -> {
+                if (role_index(member, source, role.name.first, role.name.past) != index) return role
+                index <- index + 1
+                cursor = role.next
+            }
+        }
+    }
+    return null in N
+}
+
+func bind_roles(roles:Roles in N, owners:UInt64, member:const CapMember in N, ty:const TypeUse in N,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
     ptr cursor:const Argument in N = ty.arguments
-    ptr binders:const OwnerBinder in N = null
-    val index <- 0:UInt64
-    val more <- false
     for (i in 0:UInt64 .. roles.size) {
         case cursor of {
             null -> { return false };
             ref arg:const Argument in N -> {
                 if (arg.value.kind != (Name:ExpressionKind)) return false
-                binders = member.owners
-                index <- 0
-                more <- true
-                while (more) {
-                    case binders of {
-                        null -> { return false };
-                        ref role:const OwnerBinder in N -> {
-                            if (same_word(source, arg.value.first, arg.value.past, role.name.first, role.name.past)) {
-                                roles[i] <- index
-                                more <- false
-                            }
-                            index <- index + 1
-                            binders = role.next
-                        }
-                    }
-                }
+                roles[i] <- role_index(member, source, arg.value.first, arg.value.past)
+                if (roles[i] == owners) return false
                 cursor = arg.next
             }
         }
@@ -1104,7 +1125,7 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, member:const Cap
     case decl.owners of { null -> {}; ref first:const OwnerBinder in N -> { inputs <- role_count(first) } }
     case member.owners of { null -> {}; ref first:const OwnerBinder in N -> { owners <- role_count(first) } }
     const ref roles = make Roles(inputs, 0) in N
-    if (!bind_roles(roles, member, ty, source)) return false
+    if (!bind_roles(roles, owners, member, ty, source)) return false
     const ref readonly = make Restrictions(owners, 0) in N
     record_roles(readonly, member)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
@@ -1173,6 +1194,16 @@ func requirement(scope:Bindings in N, head:Binding in N, member:const CapMember 
     case member.view_type of {
         null -> {};
         ref ty:const TypeUse in N -> {
+            ptr duplicate:const OwnerBinder in N = duplicate_role(member, source)
+            case duplicate of {
+                null -> {};
+                ref role:const OwnerBinder in N -> {
+                    issue.expected_failure(source, role.name.first, role.name.past - role.name.first,
+                        Label:Expectation, "unique cap owner binder")
+                    run.register_diagnostic(issue)
+                    return
+                }
+            }
             if (!local_view(scope, entry, member, ty, unit, source)) {
                 issue.expected_failure(source, ty.type_name.first, ty.past - ty.type_name.first,
                     Label:Expectation, "local lexical record with bound owner arguments")

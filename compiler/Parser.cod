@@ -854,7 +854,7 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "-")) return Negative:ExpressionKind
     if (spells(source, token, "+")) return Positive:ExpressionKind
     if (spells(source, token, "!")) return Bang:ExpressionKind
-    if (spells(source, token, "not")) return Not:ExpressionKind
+    if (spells(source, token, "not") && !qualified_head(source, token)) return Not:ExpressionKind
     return Ungrouped:ExpressionKind
 }
 
@@ -1087,7 +1087,7 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
 proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (kind != (Branch:StatementKind) || !spells(source, token, "return")) {
+    if (kind != (Branch:StatementKind) || !spells(source, token, "return") || qualified_head(source, token)) {
         return group(draft, source, run, issue, token)
     }
     const ref one = read_statement(draft, source, run, issue, token)
@@ -1126,7 +1126,7 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
         target = null; group = body; qualification = null; alternative = null; arms = null; transfer = null
         binding = binding; receipt = null; next = null
     }
-    if (kind == (Branch:StatementKind) && spells(source, token, "else")) {
+    if (kind == (Branch:StatementKind) && spells(source, token, "else") && !qualified_head(source, token)) {
         advance(source, run, token)
         const ref other = group(draft, source, run, issue, token)
         current.alternative = other
@@ -1258,6 +1258,8 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
+    # Even a contextual word can name the cap of a transfer destination.
+    if (qualified_head(source, token)) return ValueTransfer:StatementKind
     if (spells(source, token, "const")) {
         const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, next)

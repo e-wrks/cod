@@ -336,10 +336,10 @@ lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_su
 lookup.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 lookup.append("select_source here request_file(ref query:const FileRequest in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N package:Package source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
 lookup.append("declare\ndefine_head\ndeclare_name\ncollect_type\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
-lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\n")
+lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\n")
 lookup.append("form here request_file(ref query:const FileRequest in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
-source_routines("compiler/Formation.cod", 63, 0, 8, formation_text)
+source_routines("compiler/Formation.cod", 65, 0, 8, formation_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
     "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
 const ref grouping = make StringBuilder()
