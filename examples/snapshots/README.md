@@ -29,8 +29,8 @@ stored [relative offsets](../../design/Ownership.md#growth-and-replacement)
 valid. A mutable borrow of the original issue lets the caller change it
 without writing through a saved loan.
 
-The seed currently handles public methods defined with their receiver
-type and readonly reference results. The [registration client](../registration/README.md)
-uses this method in a session. Extending an imported interpretation in
-[Diagnostics.cod](../../bundled/pcl/Diagnostics.cod) and building completed
-bundles remain separate steps.
+The [registration client](../registration/README.md) saves these headers
+in a session. The [bundle client](../bundles/README.md) checks their visit
+order and the [run client](../runs/README.md) keeps them live across
+region growth. The remaining [diagnostic members](../../bundled/pcl/Diagnostics.cod)
+still need seed support.

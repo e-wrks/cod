@@ -38,6 +38,7 @@ expectations=examples/expectations/__main__.cod
 snapshots=examples/snapshots/__main__.cod
 registration=examples/registration/__main__.cod
 bundles=examples/bundles/__main__.cod
+runs=examples/runs/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -68,11 +69,29 @@ for build in first second; do
     run_case "$build-registration" "$registration"
     printf '%s\n' 0 6 144447 276658 45 > "$work/expected"
     run_case "$build-bundles" "$bundles"
+    printf '%s\n' 2 7 2 7 > "$work/expected"
+    run_case "$build-runs" "$runs"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Only the second record now has its terminator. The first history stays live.
+sed 's/159, 154, 128]/159, 154, 128, 59]/' "$runs" > "$work/$runs"
+printf '%s\n' 2 0 2 0 > "$work/expected"
+run_case terminated "$runs"
+cp "$runs" "$work/$runs"
+
+# An unsupported second width fails while the first region is still owned.
+parse=examples/runs/Parse.cod
+sed 's/fresh_run(64:UInt64)/fresh_run(48:UInt64)/' "$parse" > "$work/$parse"
+compile_case bad_width "$runs"
+expect_status 1 "$work/bad_width" > "$work/actual" 2> "$work/diagnostic"
+test ! -s "$work/actual"
+printf 'pcl/Run.cod:9:5: unsupported region pointer width\n' > "$work/expected"
+diff -u "$work/expected" "$work/diagnostic"
+cp "$parse" "$work/$parse"
 
 # Move just the terminal failure before the tied registrations.
 review=examples/bundles/Review.cod
@@ -300,4 +319,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, edits, failures and source locations.'

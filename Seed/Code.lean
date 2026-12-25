@@ -28,6 +28,17 @@ def Element.width : Element → Nat
   | .byte | .enumeration _ => 1
   | .word | .brand _ => 8
 
+/-- The same declaration can be reached in both graph formats in one invocation. -/
+structure Measure where
+  narrow : Nat
+  wide : Nat
+  deriving Inhabited
+
+def Measure.fixed (bytes : Nat) : Measure := ⟨bytes, bytes⟩
+
+def Measure.zip (a b : Measure) (op : Nat → Nat → Nat) : Measure :=
+  ⟨op a.narrow b.narrow, op a.wide b.wide⟩
+
 mutual
   inductive FieldKind where
     | bits (kind : Element)
@@ -38,23 +49,23 @@ mutual
   structure Field where
     name : String
     kind : FieldKind
-    offset : Nat
+    offset : Measure
     deriving Inhabited
 
   structure RecordShape where
     link : Link
     fields : List Field
-    size : Nat
-    alignment : Nat
+    size : Measure
+    alignment : Measure
     deriving Inhabited
 end
 
-def FieldKind.width : FieldKind → Nat
-  | .bits k => k.width
-  | .edge .. => 4  -- the seed currently admits only 32-bit lexical backing
+def FieldKind.width : FieldKind → Measure
+  | .bits k => .fixed k.width
+  | .edge .. => ⟨4, 8⟩
   | .embedded shape => shape.size
 
-def FieldKind.alignment : FieldKind → Nat
+def FieldKind.alignment : FieldKind → Measure
   | .embedded shape => shape.alignment
   | kind => kind.width
 
@@ -79,6 +90,7 @@ inductive Layout where
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (element : Element)
+  | region (roots : RecordShape)
   | record (shape : RecordShape)
   deriving Inhabited
 
@@ -90,19 +102,25 @@ def Layout.target? : Layout → Option Link
 def Layout.sameType : Layout → Layout → Bool
   | .sum a, .sum b => a.link == b.link
   | .text, .text | .bytes, .bytes => true
-  | .record a, .record b => a.link == b.link
+  | .region a, .region b | .record a, .record b => a.link == b.link
   | .array a _, .array b _
   | .brand a, .brand b | .enumeration a _, .enumeration b _ => a == b
   | _, _ => false
 
+structure HereInput where
+  layout : Layout
+  owner : String
+  writable : Bool
+
 inductive Formal where
   | bits (kind : ValueType)
-  | observer (layout : Layout) (owner : String)
+  | observer (inputs : List HereInput)
   | wordSlot (owner : String)
   | predicate
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 inductive Single where
+  | region (roots : RecordShape)
   | bits (kind : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
@@ -133,6 +151,7 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
+  | region (index : Nat)
   | image | frame | parameter (binder : String)
   deriving BEq, Inhabited
 
@@ -178,18 +197,26 @@ inductive Argument where
   | bits (value : Value)
   | loan (ref : Loan)
 
+inductive Displacement where
+  | field (offset : Measure)
+  | element (id : Nat)
+
 /-- A field or checked element keeps a relative position until the access. -/
 structure Place where
   kind : Element
   base : Loan
-  offset : Operand
+  offset : Displacement
 
 inductive Backing where
+  | region (index : Nat)
   | here
   | parameter (index : Nat)
   deriving Inhabited
 
 inductive Step where
+  | beginRegion (id : Nat) (site : Site) (width : Value)
+  | returnRegion (id : Nat) (roots : Loan)
+  | receiveRegion (id region : Nat)
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
@@ -206,15 +233,15 @@ inductive Step where
   | assign (target : Slot) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
   | array (id : Nat) (site : Site) (kind : Element) (size fill : Value)
-  | record (id : Nat) (site : Site) (backing : Backing) (size : Nat)
+  | record (id : Nat) (site : Site) (backing : Backing) (size : Measure)
   | size (id : Nat) (base : Loan)
   | index (id : Nat) (site : Site) (base : Loan) (index : Value) (element : Element)
-  | embedded (id : Nat) (base : Loan) (offset : Nat)
+  | embedded (id : Nat) (base : Loan) (offset : Measure)
   | pointer (id : Nat) (source : Option StoredRef)
   | readPointer (id : Nat) (source : StoredRef)
   | setPointer (target : StoredRef) (source : Option StoredRef)
-  | readEdge (id : Nat) (base : Loan) (offset : Nat)
-  | writeEdge (base : Loan) (offset : Nat) (source : Option StoredRef)
+  | readEdge (id : Nat) (base : Loan) (offset : Measure)
+  | writeEdge (base : Loan) (offset : Measure) (source : Option StoredRef)
   | present (id : Nat) (ref : StoredRef)
   | load (id : Nat) (place : Place)
   | store (place : Place) (value : Value)
@@ -222,16 +249,20 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
-  | observe (index : Nat) (input : Loan)
+  | observe (index : Nat) (inputs : List Loan)
   | invoke (id : Nat) (callee : Signature) (args : List Argument)
   | print (value : Value)
   deriving Inhabited
+
+structure HereBody where
+  inputs : List Loan
+  steps : Array Step
 
 structure Definition where
   signature : Signature
   steps : Array Step
   outputs : List Value
-  observers : Array (Array Step)
+  observers : Array HereBody
 
 structure Program where
   sums : List SumShape

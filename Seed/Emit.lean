@@ -16,6 +16,18 @@ private def slot : Slot → String
 
 private def scalar (v : Value) := operand v.operand
 
+private def measure (owner : String) (bytes : Measure) : String :=
+  if bytes.narrow == bytes.wide then toString bytes.narrow
+  else s!"(({owner})->wide ? {bytes.wide} : {bytes.narrow})"
+
+private def fieldOffset (base : Loan) (delta : Measure) : String :=
+  measure s!"{operand base.operand}.frame" delta
+
+private def displacement (p : Place) : String :=
+  match p.offset with
+  | .field delta => fieldOffset p.base delta
+  | .element id => s!"v{id}"
+
 private def cType : ValueType → String
   | .word | .brand _ => "uint64_t"
   | .byte | .enumeration _ => "uint8_t"
@@ -63,6 +75,7 @@ private def resultType (sig : Signature) : Option String :=
   match sig.single with
   | some (.bits k) => some (cType k)
   | some (.borrow ..) => some "Ref"
+  | some (.region ..) => some "Frame"
   | none => if sig.fields.isEmpty then none else some s!"result{sig.link.index}"
 
 private def sumType (shape : SumShape) : String :=
@@ -92,7 +105,9 @@ private def invoke (id : Nat) (sig : Signature) (args : List Argument) : String 
     | .loan l => operand l.operand
   let (decl, actuals) := match resultType sig with
     | none => ("", params)
-    | some ty => (s!"{ty} v{id};\n", params ++ [s!"&v{id}"])
+    -- GCC may lose the result/status relationship through a cleanup loop.
+    -- Only a successful call delivers the initialized result to CoD.
+    | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
   decl ++ s!"if ({call}) return finish(&frame, EXIT_FAILURE);\n"
 
@@ -113,6 +128,16 @@ private partial def steps (ops : Array Step) : String := Id.run do
         let payload := if values.isEmpty then "" else
           s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
         s!"sum{shape.link.index} v{i} = \{ .tag = {tag}{payload} };\n"
+      | .beginRegion i site width =>
+        let w := scalar width
+        failure s!"{w} != 32 && {w} != 64" site "unsupported region pointer width" ++
+        s!"Frame v{i} = \{.wide = {w} == 64};\nattach(&frame, &v{i});\n"
+      | .returnRegion i roots =>
+        s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
+        s!".root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
+        "return finish(&frame, EXIT_SUCCESS);\n"
+      | .receiveRegion i region =>
+        s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
       | .deliverRef ref => s!"*out = {operand ref.operand};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
       | .payload i v tag field k =>
@@ -145,29 +170,30 @@ private partial def steps (ops : Array Step) : String := Id.run do
       | .record i site backing size =>
         let owner := match backing with
           | .here => "&frame"
+          | .region n => s!"&v{n}"
           | .parameter n => s!"p{n}.frame"
-        s!"Ref v{i};\n" ++ failure s!"!reserve({owner}, {size}, &v{i})" site "allocation failed"
+        s!"Ref v{i};\n" ++ failure s!"!reserve({owner}, {measure owner size}, &v{i})" site "allocation failed"
       | .size i base => s!"uint64_t v{i} = read64({operand base.operand}, 0);\n"
       | .index i site base idx kind =>
         let args := s!"{operand base.operand}, {scalar idx}, {kind.width}, &v{i}"
-        s!"uint32_t v{i};\n" ++
+        s!"uint64_t v{i};\n" ++
         s!"if (!element({args}, \"{location site}\")) return finish(&frame, EXIT_FAILURE);\n"
       | .embedded i base delta =>
-        s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {delta};\n"
+        s!"Ref v{i} = {operand base.operand};\nv{i}.offset += {fieldOffset base delta};\n"
       | .pointer i src => s!"Ref v{i} = {pointer src};\n"
       | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
       | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
       | .readEdge i base delta =>
-        s!"Ref v{i} = read_edge({operand base.operand}, {delta});\n"
+        s!"Ref v{i} = read_edge({operand base.operand}, {fieldOffset base delta});\n"
       | .writeEdge base delta source =>
         let offset := source.map (fun r => s!"{operand r.operand}.offset") |>.getD "0"
-        s!"write_edge({operand base.operand}, {delta}, {offset});\n"
+        s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
       | .present i r => s!"bool v{i} = {operand r.operand}.offset != 0;\n"
       | .load i p =>
-        let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {operand p.offset})"
+        let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {displacement p})"
         s!"{cType p.kind.valueType} v{i} = {read};\n"
       | .store p v =>
-        s!"write{p.kind.width * 8}({operand p.base.operand}, {operand p.offset}, {scalar v});\n"
+        s!"write{p.kind.width * 8}({operand p.base.operand}, {displacement p}, {scalar v});\n"
       | .check site cond => failure s!"!{scalar cond}" site "assertion failed"
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes) ++ "}" ++
@@ -177,8 +203,9 @@ private partial def steps (ops : Array Step) : String := Id.run do
           indent (steps body) ++ "}\n"
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test ++ s!"if (!{scalar cond}) break;\n" ++ steps body) ++ "}\n"
-      | .observe i input =>
-        s!"if (p{i}.call(p{i}.slots, {operand input.operand})) return finish(&frame, EXIT_FAILURE);\n"
+      | .observe i inputs =>
+        let args := String.intercalate ", " (inputs.map fun l => operand l.operand)
+        s!"if (p{i}.call(p{i}.slots, (Ref[])\{{args}})) return finish(&frame, EXIT_FAILURE);\n"
       | .invoke i sig args => invoke i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) return finish(&frame, EXIT_FAILURE);\n"
@@ -210,15 +237,16 @@ private def definition (fn : Definition) : String :=
     let outputs := String.intercalate ", " (fn.outputs.map scalar)
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
-    s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, Ref p0) \{\n" ++
-    "    Frame frame = {0};\n    (void)slots;\n    (void)p0;\n" ++ indent (steps body) ++
+    let params := body.inputs.zipIdx.map fun (_, j) => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
+    s!"static int observe{fn.signature.link.index}_{i}(uint64_t **slots, const Ref *inputs) \{\n" ++
+    "    Frame frame = {0};\n    (void)slots;\n" ++ indent (String.join params ++ steps body.steps) ++
     "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
   String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++ indent (steps fn.steps) ++
   result ++ (if fn.signature.single.isSome then "" else "    return finish(&frame, EXIT_SUCCESS);\n") ++
   "}\n\n"
 
 def program (p : Program) : String :=
-  runtime ++ "typedef struct { int (*call)(uint64_t **, Ref); uint64_t **slots; } Observer;\n" ++
+  runtime ++ "typedef struct { int (*call)(uint64_t **, const Ref *); uint64_t **slots; } Observer;\n" ++
   String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
   "int main(void) {\n    Frame frame = {0};\n" ++ indent (steps p.entry) ++

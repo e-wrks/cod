@@ -45,7 +45,10 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .byte => return .bits .byte
   | .rune => return .bits .rune
   | .predicate => return .predicate
-  | .observer t o => return .observer (← layout types t) (← owner o)
+  | .observer inputs =>
+    unique (inputs.map (·.name))
+    return .observer (← inputs.mapM fun p => do
+      return ⟨← layout types p.ty, ← owner p.owner, p.writable⟩)
   | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w =>
@@ -64,8 +67,8 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
   unique (fields.map Prod.fst)
   if fields.isEmpty then throw (name.error "empty record is unsupported")
   let align := fun (n a : Nat) => (n + a - 1) / a * a
-  let mut offset := 0
-  let mut alignment := 1
+  let mut offset := Measure.fixed 0
+  let mut alignment := Measure.fixed 1
   let mut placed := []
   for (label, mode, ty) in fields do
     let kind ← match mode with
@@ -84,11 +87,11 @@ private def recordLayout (types : Bindings) (id : Link) (name : Token)
           let some target := (← layout types ty).target? | throw (ty.error "expected a stored target")
           pure target
         pure (.edge target nullable writable)
-    offset := align offset kind.alignment
-    alignment := max alignment kind.alignment
+    offset := offset.zip kind.alignment align
+    alignment := alignment.zip kind.alignment max
     placed := Field.mk label.text kind offset :: placed
-    offset := offset + kind.width
-  return .record ⟨id, placed.reverse, align offset alignment, alignment⟩
+    offset := offset.zip kind.width (· + ·)
+  return .record ⟨id, placed.reverse, offset.zip alignment align, alignment⟩
 
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
@@ -100,7 +103,10 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     let writable := params.any fun
       | .borrow _ binder true | .wordSlot binder => binder == o.text
       | _ => false
-    unless writable || fn.resultOwner.any (·.1.text == o.text) do
+    let returns := match fn.single with
+      | some (.borrow _ role _) => role.text == o.text
+      | _ => false
+    unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
     let some i := params.findIdx? (fun p => match p with
       | .borrow _ binder _ => binder == o.text
@@ -159,6 +165,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (unique members)
         if members.isEmpty || members.length > 256 then throw (name.error "invalid UInt8 enum size")
         pure (name, Layout.enumeration (← fresh next) (members.map (·.text)))
+      | .region name roots => do
+        let .record shape ← ofExcept (recordLayout types (← fresh next) name roots)
+          | throw (name.error "expected a root record")
+        pure (name, .region shape)
       | .record name fields => do
         pure (name, ← ofExcept (recordLayout types (← fresh next) name fields))
       | .synonym name target =>
@@ -187,14 +197,19 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     ofExcept (unique fn.fields)
     let params ← ofExcept (fn.params.mapM fun p => formal types owners p.2)
     let allocators ← ofExcept (allocationInputs fn params)
-    let single ← ofExcept (fn.single.mapM fun t => do
-      if let some (o, writable) := fn.resultOwner then
+    let single ← ofExcept (fn.single.mapM fun result => do
+      match result with
+      | .region t =>
+        let .region roots ← layout types t | throw (t.error "expected a region schema")
+        return Single.region roots
+      | .borrow t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
-        return Single.borrow (← layout types t) o.text writable
-      if t.text == "UInt64" then return .bits .word
-      if t.text == "bool" then return .bits .boolean
-      let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
-      return .bits (.sum shape.link))
+        return .borrow (← layout types t) o.text writable
+      | .scalar t =>
+        if t.text == "UInt64" then return .bits .word
+        if t.text == "bool" then return .bits .boolean
+        let .sum shape ← layout types t | throw (t.error "seed expects a value sum result")
+        return .bits (.sum shape.link))
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators
     definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then

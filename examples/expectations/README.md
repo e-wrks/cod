@@ -19,7 +19,7 @@ The [checks](../positions/check.sh) change the first item's kind, then
 clear the diagnostic's head in a separate input. The first edit still
 requires following the link to the second item.
 
-The seed currently uses the default 32-bit lexical backing. A stored edge
+This client uses the default 32-bit lexical backing. A stored edge
 is a relative offset under the containing owner, with zero for absence.
 Later allocations can move the backing, so each read uses the current
 base and the stored offset. See [ownership and growth](../../design/Ownership.md#growth-and-replacement).

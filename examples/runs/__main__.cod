@@ -1,0 +1,9 @@
+using "./Parse.cod" compare_runs
+symbol from "std:io" @print
+
+{ val first <-, val second <-, val again <-, val other <- } :=
+    compare_runs(UInt8[206, 177], UInt8[231, 149, 140, 240, 159, 154, 128])
+behave @print(first)
+behave @print(second)
+behave @print(again)
+behave @print(other)

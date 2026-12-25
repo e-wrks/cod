@@ -35,4 +35,5 @@ and history entry belongs to that owner. The seed checks the declared
 before preparing a direct invocation or a function value.
 
 The [bundle client](../bundles/README.md) checks ordering and visitation
-after restoring an earlier history. Region-backed runs still need support.
+after restoring an earlier history. The [run client](../runs/README.md)
+revisits two histories in separate regions.
