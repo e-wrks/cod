@@ -278,7 +278,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.transfer of {
         null -> {};
         ref transfer:const Transfer in N -> {
-            assert item.kind == (ValueTransfer:StatementKind)
+            if (utf8_byte(text, transfer.marker.first) == 61) {
+                assert item.kind == (ReferenceAssignment:StatementKind)
+            } else { assert item.kind == (ValueTransfer:StatementKind) }
             assert transfer.destination.first == item.first && transfer.destination.past <= transfer.marker.first
             assert transfer.marker.past <= expr.first
             if (item.first == 1317) {
@@ -300,10 +302,11 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         }
     }
     if (expr.kind == (MissingSource:ExpressionKind)) {
-        assert expr.first == 1332 && expr.past == 1332 && item.past == 1333
+        val at <- if (item.kind == (ReferenceAssignment:StatementKind)) { 2209:UInt64 } else { 1332:UInt64 }
+        assert expr.first == at && expr.past == at && item.past == at + 1
         case item.next of {
             null -> { assert false };
-            ref following:const Statement in N -> { assert following.first == 1338 }
+            ref following:const Statement in N -> { assert following.first == at + 6 }
         }
         out.append("?")
     } else {

@@ -827,6 +827,7 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
     case unit.first of {
         null -> {};
         _ -> {
+            fixed(scope, "=", "100", Rightward:Associativity)
             fixed(scope, "<-", "100", Rightward:Associativity)
             fixed(scope, "<-:+", "100", Rightward:Associativity)
             fixed(scope, "||", "1000", Leftward:Associativity)

@@ -386,6 +386,27 @@ keyword and trivia admits a bare return here. A malformed expression
 still produces a finding. The reader leaves result checking to the
 [callable result rules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
+## Follow the session's saved diagnostic
+
+[DiagnosticStorage.cod](../../bundled/pcl/DiagnosticStorage.cod) and
+[Session.cod](../../bundled/pcl/Session.cod) enter the same file-backed
+project unchanged. The observer checks the snapshot method, all five
+session routines and the session's standalone exports. In registration,
+`const ref entry = make …` declares a binding, `self.history = entry`
+assigns a reference and `(self.state.registered <- count):void`
+transfers bits. The grouped `(session.continuation = null):void`
+keeps the assignment inside the group. The exact marker spans remain
+available to later checking.
+
+The [edit](prepare.sh) removes the source of the history assignment.
+The retained node has an empty source at byte 2209. Its semicolon
+produces the only finding at line 63, column 20. The transfer at
+2215 survives. See CoD v0.8.5 [reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#reference-assignment-and-swap)
+and [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
+The supported standalone and parenthesized assignments share the
+right-associative rank 100 with transfers. General unparenthesized
+assignment chains and swaps remain open.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one

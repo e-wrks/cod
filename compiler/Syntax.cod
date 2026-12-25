@@ -44,7 +44,7 @@ export data CaseArm {
     const ref body:const Block, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, ValueTransfer, ExpressionStatement, FixedReference }
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, ptr value:const Expression,

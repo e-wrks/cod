@@ -101,6 +101,16 @@ export proc routines(path:const String in T, expected:const String in E) -> void
     results(tree.root, expected)
 }
 
+export proc missing_history(expected:const String in E) -> void ∀[const owner E] {
+    own region broken:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "pcl/MissingHistory.cod", false,
+            "pcl/MissingHistory.cod:63:20: error\n      self.history = ;\n  unexpected \";\"\n  expected label \"assignment source\"\n",
+            broken.root)
+    } catch (failure:const IOException) { assert false }
+    results(broken.root, expected)
+}
+
 export proc position_results(original:const String in O, damaged:const String in D, expected:const String in E)
     -> void ∀[const owner O, const owner D, const owner E] {
     own region source:SyntaxTree <- new_tree(64)
