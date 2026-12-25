@@ -719,7 +719,13 @@ all nine project routines and the body of `analyze`. The local
 Both keep their own parameter and arrow spans and their written block.
 The following case remains a separate statement.
 
+In a second copy, remove the initializers for `run` and `rendered` and
+leave the two semicolons in place. The read fails at 92:32 and 96:21.
+The retained tree keeps both zero-width initializer sites, the region
+type, the two suppliers and the following case after the clean read.
+
 The reader recognizes empty or one-name supplier lists with an arrow.
+A single name can take the [optional trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
 Without it, another pair of parentheses remains a postfix call.
 See CoD v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options).

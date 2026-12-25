@@ -786,7 +786,10 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, token, "(")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    if (identifier(source, next)) { scan(source, next.past, source.size, next) }
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, ",")) { scan(source, next.past, source.size, next) }
+    }
     if (!spells(source, next, ")")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "=>")
@@ -802,6 +805,7 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
         val input <- name(source, run, issue, token)
         const ref label = make ByteSpan in N { first <- input.first; past <- input.past }
         binding = label
+        if (spells(source, token, ",")) { advance(source, run, token) }
     }
     val past <- token.past
     expect(")", source, run, issue, token)
@@ -1016,14 +1020,19 @@ proc delivery(args:Arguments in N, value:const Expression in N, source:const Sou
     link(args, current)
 }
 
+func initialized_binding(kind:StatementKind) -> bool {
+    return kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
+        kind == (ViewBinding:StatementKind) || kind == (FixedReference:StatementKind) ||
+        kind == (ReferenceBinding:StatementKind) || kind == (PointerBinding:StatementKind) ||
+        kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind)
+}
+
 proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    val initializer <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
-        kind == (ViewBinding:StatementKind)
-    if ((initializer || write) && spells(source, token, ";")) {
+    if ((initialized_binding(kind) || write) && spells(source, token, ";")) {
         # The statement consumes the terminator after insertion.
         val first <- token.first
         val form <- MissingInitializer:ExpressionKind
@@ -1411,8 +1420,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
     ptr ty:const TypeUse in N = null
     val bits <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
     val owned <- kind == (OwnedHandle:StatementKind) || kind == (OwnedRegion:StatementKind)
-    if (bits || owned || kind == (PlaceAlias:StatementKind) || kind == (ViewBinding:StatementKind) || kind == (FixedReference:StatementKind) ||
-        kind == (ReferenceBinding:StatementKind) || kind == (PointerBinding:StatementKind)) {
+    if (initialized_binding(kind) || kind == (PlaceAlias:StatementKind)) {
         advance(source, run, token)
         if (kind == (OwnedHandle:StatementKind)) { expect("handle", source, run, issue, token) }
         if (kind == (OwnedRegion:StatementKind)) { expect("region", source, run, issue, token) }

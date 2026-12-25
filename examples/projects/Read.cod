@@ -255,12 +255,12 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\nresult_type\nlink\nargument\ntype_argument\ntype_arguments\nvalue_argument\nbranches\nconditional\nclaim_clause\ncall_clause\npostfix\n")
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_literal\nqualify\nprimary\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nexpression\n")
-    expected.append("delivery\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nread_statement\nstatement\n")
+    expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\nfollowing_item\nselected_member\nselected_name\nselector\nselection\ndefaults\nfollowed_by_name\nreadonly_field\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\nbraced_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nowner_clause\nconst_method\ndeclaration\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 104, 0, 1, text)
+    compiler_routines(doc, 105, 0, 1, text)
 }
 
 func entry_warning(out:StringBuilder in D, name:const String in T) -> void ∀[owner D, const owner T] {
@@ -351,10 +351,18 @@ export proc input_sources() -> void {
     const ref messages = make String(notices)
     entry_warning(notices, "Project")
     const ref all = make String(notices)
+    const ref damage = make StringBuilder()
+    damage.append(messages)
+    damage.append("compiler/DamagedProject.cod:92:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    damage.append("compiler/DamagedProject.cod:96:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    entry_warning(damage, "DamagedProject")
+    const ref findings = make String(damage)
+    own region broken:SyntaxTree <- new_tree(64)
     own region project:SyntaxTree <- new_tree(32)
     own region input:SyntaxTree <- new_tree(32)
     own region files:SyntaxTree <- new_tree(64)
     try {
+        observe("original-reader", "compiler/DamagedProject.cod", "bundled", false, findings, broken.root)
         observe("original-reader", "compiler/Project.cod", "bundled", true, all, project.root)
         observe("streams", "os/file/Input.cod", "bundled", true, "", input.root)
         observe("original-reader", "compiler/Files.cod", "bundled", true, messages, files.root)
@@ -380,16 +388,27 @@ export proc input_sources() -> void {
     const ref calls = make String(client)
     compiler_routines(files.root, 4, 1, 3, calls)
 
+    project_body(project.root, false)
+    project_body(broken.root, true)
+}
+
+func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
     const ref driver = make StringBuilder()
     driver.append("append_path\nhost_file\nrequest query:const FileRequest in K root:const String in R bundled:const String in B sources:Sources in D messages:StringBuilder in M -> void throws IOException const owner K const owner R const owner B owner D owner M\n")
     driver.append("same_path\ninstalled_role\nshadows\nanalyze source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner M\n")
-    driver.append("{\nown region run:ParseRun fresh_run(64)\nconst ref lines source_lines(source) where [N->B]\n")
+    driver.append("{\nown region run:ParseRun ")
+    if (damaged) { driver.append("?") }
+    else { driver.append("fresh_run(64)") }
+    driver.append("\nconst ref lines source_lines(source) where [N->B]\n")
     driver.append("const ref reports read_module((query)=> group { request(query, root, bundled, sources, messages) },dest,source,lines,run.session,run.issue,sources,path,role)\n")
-    driver.append("val rendered false\nval installed (role!=[ProjectFile:SourceRole])\ncall reports.visit() (error)=> group {\n")
+    driver.append("val rendered ")
+    if (damaged) { driver.append("?") }
+    else { driver.append("false") }
+    driver.append("\nval installed (role!=[ProjectFile:SourceRole])\ncall reports.visit() (error)=> group {\n")
     driver.append("        report_path(messages, path, installed)\n        messages.append(\":\")\n        rendered <- render_diagnostic(messages, error, source, lines)\n        assert rendered\n    }\n")
     driver.append("case dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\ncall shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load root:const String in R bundled:const String in B path:const String in T demand:Demand dest:Document in N sources:Sources in D messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
     const ref read = make String(driver)
-    compiler_routines(project.root, 9, 6, 7, read)
+    compiler_routines(doc, 9, 6, 7, read)
 }
