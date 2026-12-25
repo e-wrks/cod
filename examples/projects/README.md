@@ -1,4 +1,4 @@
-# Discover operator and type definitions on disk
+# Discover declarations on disk
 
 [Project reader](../../compiler/Project.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
@@ -130,9 +130,37 @@ This covers simple named parameter types, owner binders, assertions,
 braced `while` and `if` bodies and ordinary `<-` transfers. It does not
 check access or establish that an expression is writable.
 
+## Re-export the line locator
+
+[Preparation](prepare.sh) takes the prefix of
+[IndexedSource.cod](../../bundled/pcl/IndexedSource.cod) through the
+`ByteSpan` declaration and keeps its full [SourceStorage.cod](../../bundled/pcl/SourceStorage.cod)
+dependency. The observer marks each retained export name with brackets
+and compares all four in written order. Formation resolves the marks
+against local heads, selections and completed synonyms.
+[Locate.cod](types/Locate.cod) publishes `type` before selecting the
+family under that name. The following `using` and quoted path begin the
+selection. A consumer renames that contextual name to `locate`.
+The spelling `export data default {}` has two possible readings and
+currently gives a located limitation. Write `export data; default {}`
+for separate items or `data default {} export default` for the product.
+
+[Direct.cod](types/Direct.cod) and [Indirect.cod](types/Indirect.cod)
+select `locate_source_position` directly and through both re-exports in
+opposite orders. Both paths identify the same free family.
+[Unrelated.cod](types/Unrelated.cod) selects an identical definition
+from a different file. Its unused alias conflicts at byte column 56,
+with both original files and names in the report. [NotType.cod](types/NotType.cod)
+tries to use the family as a synonym target and fails at `locate`.
+
+See CoD v0.8.5 [publication prefixes](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
+The family binding establishes the name for publication. It carries
+no applicability decision for an individual overload.
+
 ## Limits
 
-This is synchronous discovery of explicit operator and type selections under one
+This is synchronous discovery of explicit operator, type and free family selections under one
 project root. Supply a normalized entry filename and a fresh document.
 Each request reads the trusted installed catalog up front. Completed and
 missing files are remembered for that request only. Errors are rendered
@@ -143,6 +171,6 @@ ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, bundled discovery
-beyond the separate operator catalog, module cycles, members, callable
-selections, structured reporting for tools and delivery through the
+beyond the separate operator catalog, module cycles, members, family extensions,
+overload checking, the remaining IndexedSource routines, structured reporting for tools and delivery through the
 commands remain open.

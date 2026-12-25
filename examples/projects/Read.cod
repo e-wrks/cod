@@ -94,6 +94,12 @@ export proc storage(path:const String in T, expected:const String in E)
     check_declaration(tree.root, expected)
 }
 
+export proc indexed(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { read("types", "pcl/IndexedSource.cod", tree.root) } catch (failure:const IOException) { assert false }
+    results(tree.root, expected)
+}
+
 export proc position_results(original:const String in O, damaged:const String in D, expected:const String in E)
     -> void ∀[const owner O, const owner D, const owner E] {
     own region source:SyntaxTree <- new_tree(64)

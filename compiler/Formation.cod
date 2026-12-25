@@ -1,11 +1,11 @@
-"""Form type and operator bindings in one world. Only copied publications cross owners."""
+"""Form type and family bindings in one world. Only copied publications cross owners."""
 default {}
 
 using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Routine, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm }
+using "./Syntax.cod" { Unit, Routine, InfixDeclaration, Selection, Request, TypeDeclaration, TypeForm, ExportName }
 
 # Only the separately supplied intrinsic catalog contributes intrinsic families.
 export enum SourceRole:UInt8 { ProjectFile, OperatorCatalog }
@@ -17,7 +17,10 @@ export data Operator {
     ptr next:const Operator,
 }
 
+enum Head:UInt8 { Nominal, Family }
+
 data Binding {
+    kind:Head,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator,
     # Top-level declaration key in this one-project input.
@@ -112,7 +115,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         ref row:const Operator in O -> { fixity = copy_row(dest, name, row) }
     }
     const ref item = make Binding in W {
-        spelling = name; fixity = fixity
+        kind <- origin.kind; spelling = name; fixity = fixity
         catalog <- origin.catalog; filename = filename; original = original
         published <- published; extend <- extend; next = dest.first
     }
@@ -199,9 +202,16 @@ func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[own
 func conflict(existing:const Binding in W, other:const Binding in D, source:const SourceBytes in I, at:UInt64, past:UInt64,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
-    case existing.fixity of {
-        null -> { out.append("conflicting type ") };
-        _ -> { out.append("conflicting operator ") }
+    if (existing.kind != other.kind) {
+        out.append("conflicting name ")
+    } else {
+        case existing.fixity of {
+            null -> {
+                if (existing.kind == (Family:Head)) { out.append("conflicting family ") }
+                else { out.append("conflicting type ") }
+            };
+            _ -> { out.append("conflicting operator ") }
+        }
     }
     append(out, existing.spelling)
     out.append(" from ")
@@ -214,27 +224,38 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     run.register_diagnostic(issue)
 }
 
-func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64, published:bool, extend:bool,
-    other:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner D, owner P] {
+# Only the receiving world can update a binding's publication or permission.
+func local_entry(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> ptr Binding in W ∀[const owner W, const owner I] {
     ptr cursor:Binding in W = scope.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref existing:Binding in W -> {
-                if (matches(existing.spelling, source, first, past)) {
-                    if (existing.catalog != other.catalog || !same(existing.filename, other.filename) ||
-                        !same(existing.original, other.original)) {
-                        conflict(existing, other, source, first, past, run, issue)
-                    } else {
-                        existing.published <- existing.published || published
-                        existing.extend <- existing.extend || extend
-                    }
-                    return
-                }
-                cursor = existing.next
+            ref item:Binding in W -> {
+                if (matches(item.spelling, source, first, past)) return item
+                cursor = item.next
             }
+        }
+    }
+    return null in W
+}
+
+func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64, published:bool, extend:bool,
+    other:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner D, owner P] {
+    ptr prior:Binding in W = local_entry(scope, source, first, past)
+    case prior of {
+        null -> {};
+        ref existing:Binding in W -> {
+            if (existing.kind != other.kind || existing.catalog != other.catalog ||
+                !same(existing.filename, other.filename) || !same(existing.original, other.original)) {
+                conflict(existing, other, source, first, past, run, issue)
+            } else {
+                existing.published <- existing.published || published
+                existing.extend <- existing.extend || extend
+            }
+            return
         }
     }
     const ref name = copy(scope, source, first, past)
@@ -258,7 +279,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             Label:Expectation, "published operator")
     } else {
         issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
-            Label:Expectation, "published type")
+            Label:Expectation, "published name")
     }
     run.register_diagnostic(issue)
 }
@@ -427,7 +448,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, catalog:bool, uni
     const ref row = operator_row(scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         spelling = spelling; original = spelling; filename = file; catalog <- catalog
-        fixity = row
+        kind <- Family:Head; fixity = row
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -443,24 +464,28 @@ data SynonymHead {
     const ref base:const ByteSpan, ptr next:SynonymHead, started:bool, ptr target:const Binding,
 }
 
-func nominal(scope:Bindings in N, file:const SourceBytes in N, catalog:bool,
-    source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
+# Local heads precede selection. Overloads share a family spelling,
+# while a second nominal declaration cannot reuse the first name.
+func local_head(scope:Bindings in N, file:const SourceBytes in N, catalog:bool, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    val first <- decl.name.first
-    val past <- decl.name.past
-    ptr prior:const Binding in N = lookup(scope, source, first, past)
+    ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
         null -> {};
-        _ -> {
-            issue.expected_failure(source, first, past - first, Label:Expectation, "unique type declaration")
-            run.register_diagnostic(issue)
+        ref existing:Binding in N -> {
+            if (kind == (Family:Head) && existing.kind == kind) {
+                existing.published <- existing.published || published
+            } else {
+                issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
+                run.register_diagnostic(issue)
+            }
             return
         }
     }
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
-        spelling = name; original = name; filename = file; catalog <- catalog; fixity = null
-        published <- decl.published; extend <- true; next = scope.first
+        kind <- kind; spelling = name; original = name; filename = file; catalog <- catalog; fixity = null
+        published <- published; extend <- true; next = scope.first
     }
     scope.first = item
 }
@@ -469,7 +494,8 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     if (decl.form != (Synonym:TypeForm)) {
-        nominal(scope, file, catalog, source, decl, run, issue)
+        local_head(scope, file, catalog, source, decl.name.first, decl.name.past,
+            Nominal:Head, decl.published, run, issue)
         return
     }
     case decl.base of {
@@ -506,7 +532,13 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:const Bindings 
             }
         }
     }
-    head.target = lookup(scope, source, first, past)
+    ptr binding:const Binding in N = lookup(scope, source, first, past)
+    case binding of {
+        null -> {};
+        ref item:const Binding in N -> {
+            if (item.kind == (Nominal:Head)) { head.target = item }
+        }
+    }
     return head.target
 }
 
@@ -532,6 +564,30 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, source:const SourceByt
                     }
                 }
                 cursor = head.next
+            }
+        }
+    }
+}
+
+func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const ExportName in N = unit.exports
+    ptr item:Binding in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref mark:const ExportName in N -> {
+                item = local_entry(scope, source, mark.name.first, mark.name.past)
+                case item of {
+                    null -> {
+                        issue.expected_failure(source, mark.name.first, mark.name.past - mark.name.first,
+                            Label:Expectation, "bound export name")
+                        run.register_diagnostic(issue)
+                    };
+                    ref entry:Binding in N -> { entry.published <- true }
+                }
+                cursor = mark.next
             }
         }
     }
@@ -566,6 +622,20 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
             }
         }
     }
+    ptr routines:const Routine in N = unit.first
+    more <- true
+    while (more) {
+        case routines of {
+            null -> { more <- false };
+            ref routine:const Routine in N -> {
+                if (!routine.operator_name) {
+                    local_head(scope, file, role == (OperatorCatalog:SourceRole), source, routine.name.first, routine.name.past,
+                        Family:Head, routine.published, run, issue)
+                }
+                routines = routine.next
+            }
+        }
+    }
     ptr request:Request in N = unit.selections
     more <- true
     while (more) {
@@ -578,5 +648,6 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
         }
     }
     synonyms(aliases, scope, source, run, issue)
+    mark_exports(unit, scope, source, run, issue)
     return scope
 }

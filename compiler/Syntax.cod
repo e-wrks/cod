@@ -89,7 +89,10 @@ export data TypeDeclaration {
 
 export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
 
+export data ExportName { first:UInt64, name:ByteSpan, ptr next:ExportName }
+
 export data Unit {
+    ptr exports:ExportName,
     ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,
     ptr selections:Request, ptr last_selection:Request,
     ptr first:Routine, ptr last:Routine,

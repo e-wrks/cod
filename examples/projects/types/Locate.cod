@@ -1,0 +1,2 @@
+export type
+using "pcl/IndexedSource.cod" locate_source_position as type
