@@ -3029,11 +3029,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, token)) return false
     val selection <- spells(source, token, "using") || spells(source, token, "import")
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
-    if (spells(source, token, "cap")) return !declaration_head(source, token, "cap")
+    val braced <- spells(source, token, "cap") || spells(source, token, "region") ||
+        spells(source, token, "view")
     if (spells(source, token, "handle")) return !handle_declaration(source, token)
-    if (spells(source, token, "region")) return !declaration_head(source, token, "region")
-    if (spells(source, token, "view")) return !view_head(source, token, true)
-    if (!selection && !routine && !type_start(source, token)) return true
+    if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
@@ -3041,9 +3040,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!declaration_start(source, next)) return false
     if (selection) return true
     val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
-    val product_default <- spells(source, token, "data") && spells(source, next, "default")
+    val defaults <- spells(source, next, "default")
     scan(source, next.past, source.size, next)
-    if (product_default && nested_default(source, next)) return true
+    if (defaults && nested_default(source, next)) return true
+    if (braced) return false
     if (routine) {
         if (!spells(source, next, "(")) return true
         if (!another_routine) return false
