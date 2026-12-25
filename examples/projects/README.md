@@ -807,6 +807,37 @@ See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/
 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields).
 
+## Select a knowhow operation for grouping
+
+[Operations.cod](../../bundled/monad/Operations.cod) declares two
+bodyless requirements. The [observer](Results.cod) reads the retained
+heads, publication marks, action inputs and results. For bind it
+checks the private parameter in `∃[arg P, A -> P]`, both view binders
+and the written exit union `X | Y`. The owner remains a separate binder.
+
+[Compose.cod](types/Compose.cod) is a syntax example. It selects the
+operators directly from the installed child. The precedence of 600
+for choice and 500 for bind give `(a <|> b) >>= k` and
+`a >>= (b <|> k)` on the two unparenthesized inputs.
+
+The declaring head is part of the operation key before publication.
+Selecting just a head carries its operation keys and fixities without
+installing any bare spelling. Selecting a published operation under a
+short name puts its fixity in the vocabulary. This works even when
+the head itself is private. An ambiguous unqualified fixity or short
+selection fails at the operator.
+
+This stage reads one cap parameter per head and symbolic procedure
+requirements with an action result. It retains the syntax in the
+source revision. Formation copies the keys, visibility and fixity
+facts needed for selection and grouping. It does not yet convey
+checked signatures or implementation evidence. Shared requirements,
+qualified calls, implementation blocks and the full monad entry
+remain open. See CoD v0.8.5
+[Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

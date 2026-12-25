@@ -1,0 +1,7 @@
+"""Inspect the grouping before any demand for a particular implementation."""
+default {}
+
+using "monad/Operations.cod" { (>>=), (<|>) }
+
+proc left() -> T { return a <|> b >>= k }
+proc right() -> T { return a >>= b <|> k }
