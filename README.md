@@ -19,7 +19,7 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
@@ -78,7 +78,8 @@ The [expression client](examples/expressions/README.md) prints
 including conflict sites and a recovered argument.
 The [setting reader](examples/results/README.md) prints `5 8 2` after
 returning a switch and a limit through parser choices and checking a
-committed failure. Run
+committed failure. The [frame reader](examples/actions/README.md) prints
+`12 12` after applying the same actions in nested parse sessions. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

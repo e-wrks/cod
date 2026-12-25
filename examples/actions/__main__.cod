@@ -1,0 +1,7 @@
+using "./Frame.cod" frames
+symbol from "std:io" @print
+
+val narrow <- frames(32:UInt64)
+val wide <- frames(64:UInt64)
+behave @print(narrow)
+behave @print(wide)

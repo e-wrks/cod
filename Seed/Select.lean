@@ -22,6 +22,8 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
   return fact
 
 private inductive Binding where
+  | action (value : Action)
+  | outerAction (value : Action)
   | alias (target : Place)
   | lexical (identity : Link) (components : List (String × Loan))
   | observer (source : Callback) (inputs : List HereInput)
@@ -54,6 +56,7 @@ private structure Context where
   observers : Array HereBody := #[]
   captures : Array (Token × SlotKind) := #[]
   capturedBits : Array Token := #[]
+  capturedActions : Array Token := #[]
   capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
   capturedLoans : Array Token := #[]
@@ -118,6 +121,12 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     let target := Operand.captured i
     captureOwner l.owner canAllocate target
     return some (.loan { l with operand := target })
+  if let some (.outerAction v) := binding then
+    let values := (← get).capturedActions
+    let i ← if let some i := values.findIdx? (·.text == n.text) then pure i else do
+      modify fun s => { s with capturedActions := values.push n }
+      pure values.size
+    return some (.action { v with operand := .capturedAction i })
   if let some (.outerBits v) := binding then
     let values := (← get).capturedBits
     let i ← if let some i := values.findIdx? (·.text == n.text) then pure i else do
@@ -403,6 +412,25 @@ private def forwardHere (name : Token) (source : Callback) (actual : List HereIn
     | _, _ => throw (name.error "incompatible forwarded here input")
   return .forward source
 
+private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : Build Action := do
+  let .cap contract _ ← ofExcept (resolve view cap) | throw (cap.error "expected a cap")
+  let some row := view.receiver receiver.layout | throw (ty.error "unknown receiver")
+  let .type _ members := view.read row | throw (ty.error "expected a receiver type")
+  let some head := members.methods.lookup "()" | throw (ty.error "expected a call operator")
+  let .borrow _ _ false :: inputs := head.params | throw (ty.error "expected a readonly receiver")
+  let some (.bits result) := head.single | throw (ty.error "expected a scalar action")
+  let input ← match inputs with
+    | [] => pure none
+    | [.bits k] => pure (some k)
+    | _ => throw (ty.error "unsupported action inputs")
+  unless (result :: input.toList).all (· matches .word | .boolean) && head.kind == .procedure do
+    throw (ty.error "expected a bool or UInt64 procedure")
+  let shape : ActionType := ⟨contract, input, result⟩
+  modify fun s => { s with demands := .present cap shape head.link :: s.demands }
+  let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
+  return ⟨shape, receiver.owner, .temporary id⟩
+
+
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -468,6 +496,12 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       continue
     let arg ← match param with
       | .observer _ => throw (callee.error "expected a here argument")
+      | .action shape role => do
+        let .atom name := e | throw ((exprSite e).error "expected a bound action")
+        let some (.action action) ← localBinding env name | throw (name.error "expected a bound action")
+        unless shape.same action.shape do throw (name.error "incompatible action contract")
+        owners ← bindOwner owners role action.owner e
+        pure (.action action)
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
       | .wordSlot binder => do
@@ -735,11 +769,22 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .call t args => do
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
-        let .predicate input target := arg | throw (t.error "expected a callable value")
-        let [a] := args | throw (t.error "expected one predicate argument")
-        let operand ← read a input
-        let id ← fresh fun i => .apply i target operand
-        pure ⟨.boolean, .temporary id⟩
+        match arg with
+        | .action action =>
+          unless (← get).caller == .procedure do throw (t.error "action invocation requires a procedure")
+          let input ← match action.shape.input, args with
+            | none, [] => pure none
+            | some k, [a] => pure (some (← read a k))
+            | _, _ => throw (t.error "wrong action arity")
+          for sym in action.shape.cap.ceiling do requireSymbol t sym
+          let id ← fresh fun i => .runAction i action input
+          pure ⟨action.shape.result, .temporary id⟩
+        | .predicate input target =>
+          let [a] := args | throw (t.error "expected one predicate argument")
+          let operand ← read a input
+          let id ← fresh fun i => .apply i target operand
+          pure ⟨.boolean, .temporary id⟩
+        | _ => throw (t.error "expected a callable value")
       else
         match ← ofExcept (resolve view t) with
         | .family heads =>
@@ -1163,6 +1208,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .returnRegion site width initializers =>
       let some (.region roots) := result | throw (site.error "expected an owning region return")
       constructRegion view env site width roots initializers
+    | .makeAction cap n ty placement fields =>
+      let .record shape ← localType view ty [] | throw (ty.error "expected a record")
+      let owner := placement.map (fun t => Owner.parameter t.text) |>.getD .frame
+      let l ← reserveRecord ty shape owner
+      initializeRecord view env l ty shape fields
+      env ← bind env n (.action (← presentAction view cap ty l))
     | .makeRecord n ty args placement fields =>
       let .record shape ← localType view ty args
         | throw (ty.error "expected a record")
@@ -1315,7 +1366,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .parameter role => (ctx.allocators.lookup role).isSome
     | _ => false
   let outer := env.map fun (key, arg) => match arg with
-    | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
+    | .action v => (key, Binding.outerAction v)
+    | .outerAction .. | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target false)
     | .slot .word target => (key, Binding.outer .word target (granted target.owner))
     | .slot .boolean target => (key, Binding.outer .boolean target false)
@@ -1361,7 +1413,10 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let bits ← state.capturedBits.toList.mapM fun key => do
     let some (.bits v) ← localBinding env key | throw (key.error "expected enclosing bits")
     return v
-  return .observer supplier index slots loans callbacks bits target
+  let actions ← state.capturedActions.toList.mapM fun key => do
+    let some (.action action) ← localBinding env key | throw (key.error "expected an enclosing action")
+    return action
+  return .observer supplier index slots loans callbacks bits actions target
 
 end
 
@@ -1369,6 +1424,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg := match formal with
+      | .action shape binder => Binding.action ⟨shape, .parameter binder, .parameter i⟩
       | .bits k => Binding.bits ⟨k, .parameter i⟩
       | .wordSlot owner => .slot .word (.forwarded i owner)
       | .observer inputs => .observer (.parameter i) inputs

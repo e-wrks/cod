@@ -21,7 +21,8 @@ private inductive Need where
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
 def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
-    (entry : List Demand) : Except String Unit := do
+    (entry : List Demand) : Except String (List (Link × ActionType)) := do
+  let mut presentations := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
   for fn in definitions do
@@ -31,6 +32,8 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
+        | .present source shape target =>
+          presentations := (source, shape, target) :: presentations
         | .read _ sym => pending := (site, sym.link, .read) :: pending
         | .invoke _ i supplied =>
           for sym in symbols do
@@ -71,8 +74,22 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           invoked := invoked.insert body edge.site
           for item in known.getD body [] do pending := (edge.site, symbol, item) :: pending
 
+  -- Presentation is checked even if the action is never invoked. Installed
+  -- symbols at the construction site cannot discharge a receiver requirement.
+  let mut actions := []
+  for use in entry do
+    if let .present source shape target := use then
+      presentations := (source, shape, target) :: presentations
+  for (source, shape, target) in presentations.reverse do
+    for sym in symbols do
+      if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read &&
+          !shape.cap.ceiling.any (·.link == sym.link) then
+        throw (source.error s!"action cap does not cover {sym.name}")
+    if (actions.lookup target).isNone then actions := (target, shape) :: actions
+
   for use in entry.reverse do
     match use with
+    | .present .. => pure ()
     | .read site sym => throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
     | .call site family supplied _ =>
@@ -81,5 +98,6 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           unless supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
+  return actions
 
 end Seed

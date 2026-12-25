@@ -157,7 +157,27 @@ inductive HereInput where
   | loan (layout : Layout) (owner : String) (writable : Bool)
   | word
 
+structure SymbolRef where
+  link : Link
+  name : String
+  deriving Inhabited
+
+structure Capability where
+  link : Link
+  ceiling : List SymbolRef
+  deriving Inhabited
+
+structure ActionType where
+  cap : Capability
+  input : Option ValueType
+  result : ValueType
+  deriving Inhabited
+
+def ActionType.same (a b : ActionType) : Bool :=
+  a.cap.link == b.cap.link && a.input == b.input && a.result == b.result
+
 inductive Formal where
+  | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
   | observer (inputs : List HereInput)
   | wordSlot (owner : String)
@@ -232,10 +252,6 @@ structure TypeView where
   methods : Members := []
   contracts : List Link := []
 
-structure SymbolRef where
-  link : Link
-  name : String
-
 inductive CapValue where
   | lexical (shape : LexicalRecord) (grants : List String)
   | exit
@@ -253,6 +269,7 @@ inductive HereSource where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
+  | present (site : Token) (shape : ActionType) (target : Link)
   | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
   | call (site : Token) (family supplied : List Link)
@@ -260,7 +277,7 @@ inductive Demand where
 
 inductive Fact where
   | schema (shape : RecordShape) (defaults : List (Option Link))
-  | cap (link : Link) (members : List (String × CapSlot))
+  | cap (contract : Capability) (members : List (String × CapSlot))
   | lexical (roles : List String) (record : LexicalRecord)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
@@ -300,6 +317,7 @@ inductive Operand where
   | component (call index : Nat)
   | wordOwner (index : Nat)
   | capturedWordOwner (index : Nat)
+  | capturedAction (index : Nat)
   | capturedBits (index : Nat)
   | captured (index : Nat)
   | literal (n : UInt64)
@@ -324,6 +342,12 @@ inductive Owner where
 def Owner.identity : Owner → Owner
   | .restricted actual => actual.identity
   | owner => owner
+
+structure Action where
+  shape : ActionType
+  owner : Owner
+  operand : Operand
+  deriving Inhabited
 
 structure Loan where
   layout : Layout
@@ -387,9 +411,10 @@ inductive ReturnTarget where
   deriving Inhabited
 
 inductive Argument where
+  | action (value : Action)
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
-      (loans : List Loan) (callbacks : List Callback) (values : List Value) (target : ReturnTarget)
+      (loans : List Loan) (callbacks : List Callback) (values : List Value) (actions : List Action) (target : ReturnTarget)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
@@ -428,6 +453,8 @@ inductive TextPiece where
   deriving Inhabited
 
 inductive Step where
+  | selectAction (id : Nat) (receiver : Loan) (method : Link)
+  | runAction (id : Nat) (value : Action) (input : Option Value)
   | installRecord (symbol : Link) (components : List Loan)
   | installExit (symbol : Link) (value : Bool)
   | exit (symbol : Link)
@@ -504,6 +531,7 @@ structure Definition where
   drain : Option (Array Step)
 
 structure Program where
+  actions : List (Link × ActionType)
   slots : List CapSlot
   writers : List Writer
   products : List (Link × Nat)

@@ -287,6 +287,20 @@ private def printSymbol : Parser Token := do
   return t
 
 private def parameter : Parser (Token × ParamType) := do
+  let cursor ← get
+  if (← peek).text == "action" && cursor.tokens[cursor.next + 1]?.any (·.isName) then
+    discard pop
+    let n ← name
+    expect ":"
+    expect "["
+    let arg ← if (← peek).text == "->" then pure none else pure (some (← name))
+    expect "->"
+    let result ← name
+    expect "]"
+    expect "with"
+    let cap ← name
+    expect "in"
+    return (n, .action arg result cap (← name))
   if ← accept "here" then
     let n ← name
     let inputs ← commaList "(" ")" do
@@ -530,6 +544,20 @@ private partial def returned (ops : Vocabulary) (site : Token) : Parser Command 
 private partial def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
+  let start ← get
+  if t.isName && start.tokens[start.next+1]?.any (·.text == "::") &&
+      start.tokens[start.next+2]?.any (·.text == "action") &&
+      start.tokens[start.next+3]?.any (·.isName) && start.tokens[start.next+4]?.any (·.text == "=") then
+    checkDeclaration scope t
+    let cap ← name
+    expect "::"
+    expect "action"
+    let n ← name
+    expect "="
+    expect "make"
+    let ty ← name
+    let owner ← if ← accept "in" then pure (some (← name)) else pure none
+    return .makeAction cap n ty owner (← recordFields ops)
   if ← accept "var" then
     checkDeclaration scope t
     let n ← name
@@ -801,7 +829,13 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       expect "."
       pure (some (ty, owner, readonly))
     else pure none
-  let fn ← name
+  let fn ← if short.isSome && (← peek).text == "(" then do
+      let op ← pop
+      expect "("
+      expect ")"
+      expect ")"
+      pure { op with text := "()" }
+    else name
   let mut params ← commaList "(" ")" parameter
   if let some (ty, owner, readonly) := receiver then
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) []) :: params
@@ -833,9 +867,15 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let (parameters, owners) ← if (← peek).text == "∀" then binders else pure ([], [])
   if (← peek).text == ";" then
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], true⟩
+  let mut owners := owners
   if let some ty := short then
-    if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
-    params := (⟨ty.site, "self"⟩, ParamType.number) :: params
+    if fn.text == "()" then
+      let role : Token := ⟨ty.site, "(self)"⟩
+      owners := (role, false) :: owners
+      params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false []) :: params
+    else
+      if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
+      params := (⟨ty.site, "self"⟩, ParamType.number) :: params
   expect "{"
   let mut body := []
   while (← peek).text != "}" && (fields.isEmpty || (← peek).text != "return") do

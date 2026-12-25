@@ -46,6 +46,13 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
+  | .action input result qualifier role =>
+    let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
+    let scalar := fun (t : Token) => match t.text with
+      | "UInt64" => pure ValueType.word
+      | "bool" => pure ValueType.boolean
+      | _ => throw (t.error "unsupported action value type")
+    return .action ⟨cap, ← input.mapM scalar, ← scalar result⟩ (← owner role)
   | .number => return .bits .word
   | .byte => return .bits .byte
   | .rune => return .bits .rune
@@ -244,7 +251,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
       | .function fn =>
         if fn.receiver.isSome then
-          unless d.published do throw (fn.name.error "seed expects a public method")
+          unless d.published || fn.name.text == "()" do throw (fn.name.error "seed expects a public method")
         functions := (fn, d.published) :: functions
         continue
       | .array name element =>
@@ -404,6 +411,35 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let shape : LexicalRecord := ⟨← fresh next, components⟩
     types := (name.text, .lexical (roles.map (·.text)) shape) :: types
 
+  -- The declaring world sees its entire cap. The publication carries
+  -- only accessible members, with their original symbol identities.
+  let mut publicCaps := []
+  for (name, members) in caps do
+    if (types.lookup name.text).isSome then throw (name.error "duplicate cap")
+    ofExcept (unique (members.map Prod.fst))
+    let id ← fresh next
+    let mut all := []
+    let mut visible := []
+    for (sym, publicName, decl) in members do
+      let contract ← match decl with
+        | .exit => pure CapValue.exit
+        | .lexical ty roles owners => do
+          ofExcept (unique (owners.map Prod.fst))
+          let shape ← ofExcept (applyView types (owners.map Prod.fst) ty roles)
+          let mut grants := []
+          for (role, allocates) in owners do
+            if allocates then
+              unless shape.components.any (fun part => part.owner == role.text && part.writable) do
+                throw (role.error "allocating view owner needs a writable target")
+              grants := role.text :: grants
+          pure (.lexical shape grants)
+      let slot := CapSlot.mk ⟨← fresh next, name.text ++ "::" ++ sym.text⟩ contract
+      all := (sym.text, slot) :: all
+      if publicName then visible := (sym.text, slot) :: visible
+    let cap : Capability := ⟨id, all.map (·.2.toSymbolRef)⟩
+    types := (name.text, .cap cap all) :: types
+    publicCaps := (name.text, Fact.cap cap visible) :: publicCaps
+
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
@@ -456,6 +492,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     else definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)
+      if !publicHead && publish.any (fun name => match types.lookup name.text with
+          | some (.type other _) => ty.sameType other
+          | _ => false) then
+        throw (fn.name.error "private call operator on a published type is unsupported")
       if fn.requirement != (ty matches .contract _) then
         throw (receiver.error "only a contract declares bodyless methods")
       ofExcept (selected.checkExtension receiver ty)
@@ -498,33 +538,6 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       throw (ty.error "expected writer methods")
     let writer := Writer.mk ⟨← fresh next, symbol.text⟩ id members.methods
     bindings := (symbol.text, .writer writer) :: bindings
-  -- The declaring world sees its entire cap. The publication carries
-  -- only accessible members, with their original symbol identities.
-  let mut publicCaps := []
-  for (name, members) in caps do
-    if (bindings.lookup name.text).isSome then throw (name.error "duplicate cap")
-    ofExcept (unique (members.map Prod.fst))
-    let id ← fresh next
-    let mut all := []
-    let mut visible := []
-    for (sym, publicName, decl) in members do
-      let contract ← match decl with
-        | .exit => pure CapValue.exit
-        | .lexical ty roles owners => do
-          ofExcept (unique (owners.map Prod.fst))
-          let shape ← ofExcept (applyView types (owners.map Prod.fst) ty roles)
-          let mut grants := []
-          for (role, allocates) in owners do
-            if allocates then
-              unless shape.components.any (fun part => part.owner == role.text && part.writable) do
-                throw (role.error "allocating view owner needs a writable target")
-              grants := role.text :: grants
-          pure (.lexical shape grants)
-      let slot := CapSlot.mk ⟨← fresh next, name.text ++ "::" ++ sym.text⟩ contract
-      all := (sym.text, slot) :: all
-      if publicName then visible := (sym.text, slot) :: visible
-    bindings := (name.text, .cap id all) :: bindings
-    publicCaps := (name.text, Fact.cap id visible) :: publicCaps
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
@@ -534,7 +547,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
   | .schema a _, .schema b _ => a.link == b.link
-  | .cap a _, .cap b _ => a == b
+  | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
@@ -617,8 +630,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let entryScope ← ofExcept (merge publications uses)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
-  ofExcept (checkSupply definitions symbols demands)
-  return ⟨slots, writers, products, sums, definitions, entry⟩
+  let actions ← ofExcept (checkSupply definitions symbols demands)
+  return ⟨actions, slots, writers, products, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Except String Program :=
