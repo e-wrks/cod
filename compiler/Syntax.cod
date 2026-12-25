@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource }
+export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -18,7 +18,7 @@ export data Operation {
     const ref left:const Expression, const ref right:const Expression,
 }
 
-export data Argument { const ref value:const Expression, ptr label:const ByteSpan, ptr next:Argument }
+export data Argument { const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.
 export data Receiver {
@@ -31,10 +31,10 @@ export data Receipt {
 }
 
 # A single-braced group retains its delimiters without introducing a full scope.
-export data Block { first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
+export data Block { braced:bool, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
 export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Branch, ValueTransfer }
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Branch, ValueTransfer, Invocation, FixedReference }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, const ref value:const Expression,
@@ -43,7 +43,7 @@ export data Statement {
 }
 
 export data Parameter {
-    name:ByteSpan, type_name:ByteSpan, ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr next:Parameter,
+    ptr reference:const ByteSpan, name:ByteSpan, type_name:ByteSpan, ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr next:Parameter,
 }
 
 export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpan, ptr next:OwnerBinder }
@@ -51,7 +51,7 @@ export data OwnerBinder { first:UInt64, past:UInt64, readonly:bool, name:ByteSpa
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
 
 export data Routine {
-    published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
+    ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
     ptr parameters:Parameter, ptr fields:ResultField, ptr owners:OwnerBinder,
     const ref block:const Block, ptr next:Routine,
 }

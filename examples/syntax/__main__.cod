@@ -113,3 +113,15 @@ assert grouped_at("proc f()->void { x <- a ⊗ b } infix right 00100 (⊗) func 
 assert grouped_at("proc f()->void { x <- a ⊗ b } infix left 101 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
 assert grouped_at("proc f()->void { val x <- a ⊗ b } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 28
 assert grouped_at("func f(x:const,y:const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69
+
+# Fixed logical spellings and negated equality share the exact rank ordering.
+mixed("999", "a ⊗ b || c", "(a⊗(b||c))")
+mixed("1001", "a ⊗ b || c", "((a⊗b)||c)")
+mixed("1199", "a ⊗ b != c", "(a⊗(b!=c))")
+mixed("1201", "a ⊗ b != c", "((a⊗b)!=c)")
+mixed("1500", "a || b && c != d", "(a||(b&&(c!=d)))")
+mixed("1500", "make Pair { a <- 1 b <- make T { x <- 2 } }", "make Pair{a<-1;b<-make T{x<-2}}")
+rejected_at("func f()->T { return a || b ⊗ c } infix right 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28, 31)
+assert grouped_at("func f()->T { return a || b ⊗ c } infix left 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28
+rejected_at("func f()->T { return a != b ⊗ c } infix right 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28, 31)
+assert grouped_at("func f()->T { return a != b ⊗ c } infix left 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28

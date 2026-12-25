@@ -99,6 +99,15 @@ func operator_row(dest:Bindings in W, name:const SourceBytes in W, digits:const 
     return row
 }
 
+# Fixed spellings take part in the same ordinal comparisons. They
+# introduce no selectable binding, family or extension permission.
+func fixed(scope:Bindings in W, spelling:const String in T, rank:const String in R)
+    -> void ∀[owner W, const owner T, const owner R] {
+    const ref name = text_bytes(spelling) where [W -> W]
+    const ref digits = text_bytes(rank) where [W -> W]
+    const ref row = operator_row(scope, name, digits, Leftward:Associativity)
+}
+
 func copy_row(dest:Bindings in W, name:const SourceBytes in W, row:const Operator in O)
     -> ref const Operator in W ∀[owner W, const owner O] {
     const ref digits = copy(dest, row.digits, 0, row.digits.size)
@@ -649,5 +658,13 @@ export func form(here request_file(ref path:const SourceBytes in N) -> void,
     }
     synonyms(aliases, scope, source, run, issue)
     mark_exports(unit, scope, source, run, issue)
+    case unit.first of {
+        null -> {};
+        _ -> {
+            fixed(scope, "||", "1000")
+            fixed(scope, "&&", "1100")
+            fixed(scope, "!=", "1200")
+        }
+    }
     return scope
 }
