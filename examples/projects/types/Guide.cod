@@ -1,0 +1,13 @@
+using "ASCII"
+using "cod/operators" (==)
+export ASCII
+
+export func scan(byte:UInt8, prior:bool) -> bool {
+    val comment <- prior
+    comment <- byte != LF && (comment || byte == HASH)
+    return comment
+}
+
+export func escape(byte:UInt8) -> bool {
+    return byte == ESC:ASCII
+}

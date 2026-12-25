@@ -421,9 +421,31 @@ defaults against the completed public bindings. A matching name on
 [a different enum](types/WrongMember.cod) cannot supply the member.
 The group itself publishes nothing.
 
-This step checks named member lists. Omitted selectors, wildcard
-expansion, lexical use of the names, alias targets, inferred codes,
-range and value uniqueness remain open. See CoD v0.8.5
+### Select the default ASCII names
+
+[Guide.cod](types/Guide.cod) starts with `using "ASCII"` and uses
+the [byte scanner](https://github.com/e-wrks/cod-lang/blob/v0.8.5/docs/IdiomaticCoD.md#ascii-members-in-a-byte-scanner).
+The client compares the grouped transfer and the typed `ESC:ASCII`
+after reading two more files. The omitted selection brings in the
+type and the five short names. The type keeps its entire table,
+including ESC.
+
+[DefaultControl.cod](types/DefaultControl.cod) selects the defaults
+of Characters with `export import`. The original request keeps its
+path and has no written selectors. The adapter receives Control,
+LF and HASH. Its own publication of Control carries the same type
+and all 128 members. Its own default set is empty.
+[Paths.cod](types/Paths.cod) selects ESC through that type and the
+same original head through Guide. The two bindings agree.
+
+Formation unions the named groups per public spelling. It records
+which members a receiver selected, independently of the receiver's
+own defaults and extension permission. A module with an empty union
+requires an explicit selector. Omission is supported at a terminator,
+end of input or a recognized next item. General statement boundaries,
+other default shapes, wildcard expansion, checking ordinary name uses,
+alias targets, inferred codes, range and value uniqueness remain open.
+See CoD v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors),
 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#typed-enum-domains),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Byte-oriented ASCII names](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#byte-oriented-ascii-names).
