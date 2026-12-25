@@ -64,7 +64,51 @@ proc inline_site(out:StringBuilder in D, arg:const Argument in N, index:UInt64)
     }
 }
 
+proc tail_site(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
+    case block.last of {
+        null -> {};
+        ref stmt:const Statement in N -> {
+            if (stmt.kind == (ExpressionStatement:StatementKind)) {
+                case stmt.value of {
+                    null -> { assert false };
+                    ref tail:const Expression in N -> {
+                        assert stmt.first == tail.first && tail.past <= stmt.past
+                        out.append(" tail")
+                        if (tail.kind == (Name:ExpressionKind)) { out.append(" name") }
+                        if (tail.kind == (Call:ExpressionKind)) { out.append(" call") }
+                        if (tail.kind == (Discard:ExpressionKind)) { out.append(" discard") }
+                        position(tail.first)
+                        out.append("-")
+                        position(tail.past)
+                        out.append("/")
+                        position(stmt.past)
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc immediate(out:StringBuilder in D, expr:const Expression in N) -> void ∀[owner D, const owner N] {
+    case expr.literal of {
+        null -> { assert false };
+        ref scope:const CallbackLiteral in N -> {
+            case scope.head of { null -> {}; _ -> { assert false } }
+            assert scope.body.form == (FullScope:BlockForm)
+            assert expr.first == scope.body.first && expr.past == scope.body.past
+            out.append(" immediate")
+            block_site(out, scope.body)
+            sites(out, scope.body)
+            tail_site(out, scope.body)
+        }
+    }
+}
+
 proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[owner D, const owner N] {
+    if (call.kind == (Immediate:ExpressionKind)) {
+        immediate(out, call)
+        return
+    }
     if (call.kind == (Discard:ExpressionKind) || call.kind == (Bang:ExpressionKind)) {
         case call.child of {
             null -> { assert false };
