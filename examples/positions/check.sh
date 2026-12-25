@@ -41,6 +41,7 @@ bundles=examples/bundles/__main__.cod
 runs=examples/runs/__main__.cod
 failures=examples/failures/__main__.cod
 fixities=examples/fixities/__main__.cod
+checkpoint=examples/checkpoint/__main__.cod
 cp -R examples bundled compiler "$work/"
 for build in first second; do
     mkdir "$work/$build-build"
@@ -77,11 +78,19 @@ for build in first second; do
     run_case "$build-failures" "$failures"
     printf '%s\n' 1 0 1 2 3 17 41 > "$work/expected"
     run_case "$build-fixities" "$fixities"
+    printf '%s\n' 8 4 0 4 7 7 > "$work/expected"
+    run_case "$build-checkpoint" "$checkpoint"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities; do
+for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# The two-byte name α grows only the successful attempt by one byte.
+sed 's/149,65/149,206,177/' "$checkpoint" > "$work/$checkpoint"
+printf '%s\n' 9 4 0 4 7 7 > "$work/expected"
+run_case longer_name "$checkpoint"
+cp "$checkpoint" "$work/$checkpoint"
 
 # A changed fill affects untouched rows. The explicit rank stays at 41.
 lookup=examples/fixities/Lookup.cod
@@ -348,4 +357,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, edits, failures and source locations.'

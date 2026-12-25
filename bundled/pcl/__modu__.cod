@@ -1,6 +1,7 @@
 """Parser clients select the source types and operations used by their grammar."""
 default {}
 
+using "./Checkpoint.cod" { attempt, look_ahead, succeed }
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./WorkingDiagnostics.cod" Diagnostic
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
@@ -10,6 +11,9 @@ using "./SourceStorage.cod" { SourceBytes, SourceLines, SourcePosition, locate_s
 using "./IndexedSource.cod" ByteSpan
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 
+export attempt
+export look_ahead
+export succeed
 export GrammarMark
 export ParseState
 export Associativity

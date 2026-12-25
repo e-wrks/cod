@@ -17,6 +17,7 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
 private inductive Binding where
   | observer (index : Nat) (inputs : List HereInput)
   | outer (slot : Slot)
+  | outerLoan (loan : Loan) (canAllocate : Bool)
   | unsupportedCapture
   | bits (value : Value)
   | slot (kind : ValueType) (target : Slot)
@@ -32,7 +33,8 @@ private structure Context where
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (String × Slot) := #[]
-  allocators : List (String × Nat) := []
+  capturedLoans : Array (String × Loan) := #[]
+  allocators : List (String × Operand) := []
   next : Nat := 0
   steps : Array Step := #[]
 
@@ -63,11 +65,21 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
   if (env.lookup name.text).isSome then throw (name.error "duplicate binding")
   return (name.text, arg) :: env
 
-/-- Select a loan to the supplying activation on the first use of a lexical slot. -/
+/-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
   if binding matches some .unsupportedCapture then
-    throw (n.error "seed captures only lexical UInt64 slots")
+    throw (n.error "seed captures only lexical UInt64 slots and fixed references")
+  if let some (.outerLoan l canAllocate) := binding then
+    let refs := (← get).capturedLoans
+    let i ← if let some i := refs.findIdx? (·.1 == n.text) then pure i else do
+      modify fun s => { s with capturedLoans := refs.push (n.text, l) }
+      pure refs.size
+    let target := Operand.captured i
+    if let .parameter role := l.owner then
+      if canAllocate && ((← get).allocators.lookup role).isNone then
+        modify fun s => { s with allocators := (role, target) :: s.allocators }
+    return some (.loan { l with operand := target })
   let some (.outer slot) := binding | return binding
   let captures := (← get).captures
   let i ← if let some i := captures.findIdx? (·.1 == n.text) then pure i else do
@@ -81,7 +93,7 @@ private def signature (view : View X) (env : Env) (name : Token) : Build Signatu
   return sig
 
 private def loan (env : Env) (name : Token) : Build Loan := do
-  let some (.loan l) := env.lookup name.text | throw (name.error "expected a reference")
+  let some (.loan l) ← localBinding env name | throw (name.error "expected a reference")
   return l
 
 private def member (base : Loan) (name : Token) : Build Field := do
@@ -210,7 +222,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .region i => return .region i
   | .iteration _ => throw (site.error "seed has no iteration backing")
   | .parameter binder =>
-    if let some i := (← get).allocators.lookup binder then return .parameter i
+    if let some i := (← get).allocators.lookup binder then return .borrowed i
     throw (site.error "owner does not grant allocation")
   | .image => throw (site.error "cannot allocate in the image")
 
@@ -625,6 +637,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         if names.length != inputs.length then throw (callee.error "wrong here parameter count")
         let outer := env.map fun (key, arg) => match arg with
           | .slot .word target => (key, Binding.outer target)
+          | .loan l =>
+            let allowed := match l.owner with
+              | .parameter role => (ctx.allocators.lookup role).isSome
+              | _ => false
+            (key, Binding.outerLoan l allowed)
           | _ => (key, Binding.unsupportedCapture)
         let mut scope := []
         let mut loans := []
@@ -633,14 +650,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           let some owner := owners.lookup input.owner | throw (name.error "unbound here owner")
           let l : Loan := ⟨input.layout, owner, input.writable, .parameter i⟩
           if let .parameter role := owner then
-            if (ctx.allocators.lookup role).isSome then allocators := (role, i) :: allocators
+            if (ctx.allocators.lookup role).isSome then allocators := (role, Operand.parameter i) :: allocators
           loans := l :: loans
           scope ← bind scope name (.loan l)
         let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
           { caller := ctx.caller, allocators })
         let index := ctx.observers.size
         modify fun s => { s with observers := s.observers.push ⟨loans.reverse, state.steps⟩ }
-        pure (Argument.observer supplier index (state.captures.toList.map Prod.snd))
+        pure (Argument.observer supplier index (state.captures.toList.map Prod.snd)
+          (state.capturedLoans.toList.map Prod.snd))
       discard (invokeWith view env read callee sig actuals prepare)
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
@@ -794,7 +812,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
   let (outputs, state) ← (body view sig fn).run {
-    caller := sig.kind, supplier := some sig.link, allocators := sig.allocators
+    caller := sig.kind, supplier := some sig.link, allocators := sig.allocators.map fun (role, i) => (role, .parameter i)
     voidReturn := sig.single.isNone && sig.fields.isEmpty }
   return ⟨sig, state.steps, outputs, state.observers⟩
 

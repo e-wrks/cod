@@ -24,6 +24,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/WorkingDiagnostics.cod` | [WorkingDiagnostics.cod](WorkingDiagnostics.cod) | The [failure client](../../examples/failures/README.md) exercises `Diagnostic` expectation, copy, unexpected input and custom failure members. The child re-exports the storage types and supplies `diagnostic_scratch`, `continuation_label`, `select_choice_failure` and `merge_choice_failure`. |
 | `pcl/DiagnosticByteOrder.cod` | [DiagnosticByteOrder.cod](DiagnosticByteOrder.cod) | `ByteOrder` and `compare_bytes` serve spelling comparison. Only this implementation child exports them. |
 | `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../examples/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
+| `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -37,6 +38,11 @@ free helpers. Moving the working definitions and the byte comparison out
 of the unreleased rendering child changes their [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
 The storage declarations, `snapshot_failure` and `render_diagnostic` stay
 in their defining files.
+
+[Choice.cod](Choice.cod) re-exports `attempt`, `look_ahead` and `succeed`.
+Moving these three unreleased definitions into [Checkpoint.cod](Checkpoint.cod)
+changes their defining keys. The original child still needs its remaining
+operations translated before clients can select the three through that path.
 
 ## Sources awaiting seed support
 
@@ -57,7 +63,7 @@ their callers.
 - **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
   in `pcl/Parsing.cod`, and the free chunk, keyword, byte-run, bounded byte,
   line trivia, line recovery and bounded decimal families from the entry.
-- **Composition and recovery.** Cover attempts, lookahead, observation, choice,
+- **Composition and recovery.** Cover observation, choice,
   sequencing, labels, end of input, repetition, optional parsing, recovery and
   cut. Exercise the `pcl/Rules.cod` implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. Check the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
