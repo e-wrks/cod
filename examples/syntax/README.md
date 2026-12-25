@@ -112,7 +112,11 @@ before the earlier infix can reduce. The observer also checks explicit
 parentheses, successive calls, argument order and the difference between
 `-1` and `- 1` under [numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
 Only an adjacent minus with a complete integer operand joins its span.
-These are syntax checks. Callable applicability remains a later decision.
+One immediate annotation still types that literal. In `-128:Int8`, the
+integer covers `-128` and the annotation covers the whole expression.
+In `- 1:T` and `-(1:T)` the minus remains a prefix, as it does in
+`-1:T ⊗ b` when the infix rank reaches 1800. The [sign decision](https://github.com/e-wrks/cod-lang/blob/main/design/NumericLiterals.md#group-first-then-recognize-a-sign)
+leaves range checks such as rejecting `-1:UInt8` to semantic analysis.
 
 [The observer](Infix.cod) reads `lines[low]`, `source.size` and
 `0:UInt64` as used in [the line locator](../../bundled/pcl/SourceStorage.cod).

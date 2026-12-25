@@ -68,6 +68,33 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
     chain.value = node
 }
 
+# In the Julia vocabulary with e = 2, -2^e gives -4 and (-2)^e gives 4.
+# Only now is the complete operand known. One immediate annotation still
+# types the numeral itself. Its label and arguments keep their own spans.
+func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N] {
+    if (right.kind == (Integer:ExpressionKind)) {
+        node.kind <- Integer:ExpressionKind
+        node.child = null
+        return
+    }
+    if (right.kind != (Annotation:ExpressionKind)) { return }
+    case right.child of {
+        null -> { assert false };
+        ref literal:const Expression in N -> {
+            if (literal.kind == (Integer:ExpressionKind)) {
+                const ref number = make Expression in N {
+                    kind <- Integer:ExpressionKind; first <- node.first; past <- literal.past
+                    label = null; child = null; arguments = null; operation = null
+                }
+                node.kind <- Annotation:ExpressionKind
+                node.label = right.label
+                node.child = number
+                node.arguments = right.arguments
+            }
+        }
+    }
+}
+
 func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
     case chain.value of {
         null -> { assert false };
@@ -78,11 +105,8 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
                         kind <- step.kind; first <- step.first; past <- right.past
                         label = null; child = right; arguments = null; operation = null
                     }
-                    # Only the complete operand can supply a numeral's sign.
-                    if (step.kind == (Negative:ExpressionKind) && step.past == right.first &&
-                        right.kind == (Integer:ExpressionKind)) {
-                        unary.kind <- Integer:ExpressionKind
-                        unary.child = null
+                    if (step.kind == (Negative:ExpressionKind) && step.past == right.first) {
+                        sign(unary, right)
                     }
                     chain.value = unary
                 };
