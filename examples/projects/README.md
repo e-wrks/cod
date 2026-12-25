@@ -38,6 +38,11 @@ bytes, its relative request loads the file once. In reverse order the
 completed entry also establishes presence. The tests check both orders,
 a damaged project file blocking fallback and a hidden syntax error that
 appears only on direct selection.
+
+Diagnostics prefix installed paths with `bundled/`. A project path that
+itself starts with `bundled/` or `project/` gains a leading `project/`.
+This keeps both locations distinct when compiling a checkout that includes
+its own bundled tree.
 Each new file has its own syntax tree and parse run. While a dependency
 is being read, the requesting file retains its collected declarations
 and ungrouped expressions. The supplier receives only the normalized spelling and the requested operation.
@@ -449,7 +454,7 @@ the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
-The observer visits all 42 routines in order and checks the first
+The observer visits all 44 routines in order and checks the first
 eight bodies through `fixed`. In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next

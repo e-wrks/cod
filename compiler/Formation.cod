@@ -239,9 +239,25 @@ func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[ow
     assert ok
 }
 
+# Reserve the two display prefixes even when the project itself contains
+# bundled/ or project/. Neither the lookup path nor the defining key changes.
+func append_filename(out:StringBuilder in O, path:const SourceBytes in T, package:Package)
+    -> void ∀[owner O, const owner T] {
+    if (package == (Bundled:Package)) { out.append("bundled/") }
+    if (package == (Project:Package) && (starts_with(path, 0, path.size, "bundled/") ||
+        starts_with(path, 0, path.size, "project/"))) { out.append("project/") }
+    append(out, path)
+}
+
+export func report_path(out:StringBuilder in O, path:const String in T, installed:bool)
+    -> void ∀[owner O, const owner T] {
+    const ref name = text_bytes(path) where [here -> W]
+    val package <- if (installed) { Bundled:Package } else { Project:Package }
+    append_filename(out, name, package)
+}
+
 func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[owner O, const owner W] {
-    if (family.package == (Bundled:Package)) { out.append("bundled/") }
-    append(out, family.filename)
+    append_filename(out, family.filename, family.package)
     case family.fixity of {
         null -> { out.append(" ") append(out, family.original) };
         _ -> { out.append(" (") append(out, family.original) out.append(")") }

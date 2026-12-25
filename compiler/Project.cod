@@ -10,7 +10,7 @@ using "./Files.cod" { read_bytes, file_present }
 using "./Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" source_lines
-using "./Formation.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
+using "./Formation.cod" { Sources, SourceRole, Demand, FileRequest, note_source, report_path }
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
@@ -65,8 +65,7 @@ func shadows(rev:const Revision in N, path:const String in T, role:SourceRole, m
                 case selection.shadow of {
                     null -> {};
                     ref name:const SourceBytes in N -> {
-                        if (role != (ProjectFile:SourceRole)) { messages.append("bundled/") }
-                        messages.append(path)
+                        report_path(messages, path, role != (ProjectFile:SourceRole))
                         messages.append(": warning: project/")
                         append_path(messages, name)
                         messages.append(" shadows bundled/")
@@ -91,8 +90,7 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
     val rendered <- false
     val installed <- role != (ProjectFile:SourceRole)
     reports.visit() (error) => {
-        if (installed) { messages.append("bundled/") }
-        messages.append(path)
+        report_path(messages, path, installed)
         messages.append(":")
         rendered <- render_diagnostic(messages, error, source, lines)
         assert rendered
@@ -140,7 +138,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     val clean <- load(root, bundled, entry, ReadProject:Demand, dest, sources, messages)
     case dest.revision of {
         null -> {
-            messages.append(entry)
+            report_path(messages, entry, false)
             messages.append(": missing entry\n")
         };
         _ -> {}
