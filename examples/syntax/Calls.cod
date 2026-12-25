@@ -30,7 +30,12 @@ func parameters(score:const Routine in N, source:const SourceBytes in N)
             null -> { assert false };
             ref p:const Parameter in N -> {
                 assert p.name.first == 11 + i * 10 && p.name.past == p.name.first + 1
-                assert p.target.type_name.first == p.name.first + 2 && p.target.type_name.past == p.name.first + 8
+                case p.target of {
+                    null -> { assert false };
+                    ref ty:const TypeUse in N -> {
+                        assert ty.type_name.first == p.name.first + 2 && ty.type_name.past == p.name.first + 8
+                    }
+                }
                 assert source[p.name.first]:UInt64 == 97 + i
                 current = p.next
             }

@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, missing_history, builder_contract }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data, lexer_source, formation_source, missing_history, builder_contract }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -225,8 +225,17 @@ lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:UIn
 lookup.append("matches a:const SourceBytes in A b:const SourceBytes in B first:UInt64 past:UInt64 -> bool const owner A const owner B\n{\nif (a.size!=(past-first))\nsingle return false\nfor i (0:UInt64..a.size)\n{\nif (a[i]!=b[(first+i)])\nsingle return false\n}\nreturn true\n}\n")
 lookup.append("same a:const SourceBytes in A b:const SourceBytes in B -> bool const owner A const owner B\n{\nreturn matches(a,b,0,b.size)\n}\n")
 lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I first:UInt64 past:UInt64 -> ptr const Binding in N const owner N const owner I\n{\nptr cursor:const Binding in N scope.first\nval more true\nwhile more\n{\ncase cursor\nnull ->\n{\nmore<-false\n}\nref item:const Binding in N ->\n{\nif matches(item.spelling,source,first,past)\nsingle return item\ncursor=item.next\n}\n}\nreturn null in N\n}\n")
-const ref lookup_text = make String(lookup)
-routines("compiler/Lookup.cod", lookup_text)
+lookup.append("operator_row dest:Bindings in W name:const SourceBytes in W digits:const SourceBytes in W direction:Associativity -> ref const Operator in W owner W\n{\n")
+lookup.append("const ref row make Operator in W{spelling=name;digits=digits;direction<-direction;next=dest.operators.first}\ndest.operators.first=row\nreturn row\n}\n")
+lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n{\n")
+lookup.append("const ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\nconst ref row operator_row(scope,name,digits,direction)\n}\n")
+lookup.append("copy_row\nadd_constructor\nadd\nnote_project\nrecord_source\npublish\npublish_item\nappend\nidentify\nconflict\nlocal_entry\nmerge\n")
+lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\ntext_head\nselect_resource\nstarts_with\n")
+lookup.append("select_source here request_file(ref path:const SourceBytes in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
+lookup.append("declare\ndefine_head\nfamily\ncollect_type\nresolve\nsynonyms\nlocal_receiver\nmark_exports\n")
+lookup.append("form here request_file(ref path:const SourceBytes in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
+const ref formation_text = make String(lookup)
+formation_source(formation_text)
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
 routines("Placements.cod",
     "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nconst ref placed outer(inner() where [here->W]) where [N->D]\ncall where(placed)\nwhere[i]<-first\ncall build()\ncall where[i](placed)\nreturn f() where [X->A](second) where [Y->B]\n}\n")
