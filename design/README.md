@@ -10,6 +10,7 @@ Start with the operation you are changing. Each chapter gives a caller, the gove
 | Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
+| Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
 | Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. A failed [diagnostic flush](Diagnostics.md#delivery) gives exit status 74. |
 
