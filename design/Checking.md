@@ -27,6 +27,10 @@ For [implementation checking](https://github.com/e-wrks/cod-lang/blob/main/desig
 
 For a requirement `C(L,R)` and an offer `C(S,T)` with private binder order `[T,S]`, the correspondence `S = L` and `T = R` gives private order `[R,L]`. Renaming in order would miss that solution. A body requiring one shared owner cannot fulfill the independent-owner promise.
 
+In [the parser bind operation](../bundled/pcl/Rules.cod), rename the constructor's private `A` and its uses to `SourceT`. Leave the data declaration and call operator unchanged. The first action still produces the first type argument of `Bound`. The same check applies to [ordinary composition](../bundled/monad/__modu__.cod). Establish correspondence from scoped uses and equations. Spelling, declaration order and equal layouts cannot establish it.
+
+A consistent permutation of independent private binders may work. Changing a repeated use, pack, mode, owner equation, result dependency or checked exit can break the contract. Preserve [public binder names and positions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#public-binder-names-on-an-action-result) for callers and inference. Keep source spellings for diagnostics.
+
 ## Keep scalar domains intact
 
 A [declared result](ControlFlow.md#join-only-delivered-results) supplies context to every delivery. Preserve [numeric conversion rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#numeric-conversions), exactness, units and nominal identity. The same bits in unrelated brands cannot justify a match.

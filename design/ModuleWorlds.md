@@ -57,6 +57,12 @@ Restrict [checking](Checking.md) by type to facts, identities and permissions in
 - Where did the contributions merge? Handing the checker a method chosen by import path hides the error even if the path itself is gone. Borrowing or copying that result cannot fix the choice.
 - Can the [array initializer](Construction.md#an-inline-fill) ask “Is `Entry` local or external?” If so, it can skip the ordinary constructor check for one case. Give it the concrete element type and the same check in both cases.
 
+## What must be known before layout?
+
+For `data Entry { n:UInt64, flag:Tag }`, resolve the [transparent synonym](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#values-and-member-types) `type Tag = Flag` in time to lay out the enum field. Declaring the synonym here or selecting it from a child must give the same field and [inline array fill](Construction.md#an-inline-fill). Preserve the effective members and conformances of the type. Keep extension permission on the authorized spelling.
+
+With `type Next = Node` and `data Node { n:UInt64, ptr next:const Next }`, a stored edge needs the target identity, access, nullability and the backing's link width. Requiring the complete target layout here would make a legal recursive declaration wait for itself. Resolve the head and its arguments first. Demand a finite inline extent where a value actually occupies space. Do not branch on the spelling `Node` or restart the pass.
+
 ## Explaining a selection
 
 Preserve provenance for [diagnostics](Diagnostics.md#which-source-location). Report a resolved alias with the written spelling and canonical fully qualified name. When identifying a [method](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#method-identities-in-error-reports), give both namespaces and spellings and the full UUID of the family or definition being reported. This includes runtime errors tied to a named source use.

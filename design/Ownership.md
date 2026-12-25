@@ -21,6 +21,14 @@ Enforce the distinctions through the consumer's input types. After substitution,
 
 With independent owners L and R, `L is R && a is b` checks the owners first. The reached right operand can compare the targets. Two distinct targets in one owner give false. For `p is null` the bare null takes p's owner. For `p is null in R` require proof that p belongs to R even when p is empty. [Decision #160](https://github.com/e-wrks/cod-lang/issues/160)
 
+## Prove sharing independently of authority
+
+A callback in a full scope declares `val x`. A nested callback in another full scope declares `val y` and calls `together(x, y)`, whose two `ref` inputs require one owner. Reject this call even if both scopes were numbered zero by separate walks. Preserve the captured slot's owner and distinguish scopes wherever their loans can meet. Two slots in one scope can satisfy the requirement. Independent owner parameters can accept either case.
+
+Suppose `reader.item` borrows an `Item` in A. After `effect Current::@read = reader`, the installed view's `const owner` role permits returning `Current::@read.item` as `ref const Item in A` or as the corresponding component of a fresh view. Both loans must see a later change from 17 to 41 through the caller's writable reference.
+
+Compare actual owners for sharing. Retain the original access, lifetime and [allocation permissions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#owner-qualified-construction) for their own checks. Reject a write through either readonly loan and allocation relying on the restricted role. A [proof of owner equality](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-and-testing-an-owner) grants no extra authority.
+
 ## No early managed address
 
 A managed payload address serves the immediate read or write only. Never retain one across another operation, even when movement looks unlikely. **Never recover a managed offset from an address**, even with an unchanged base.

@@ -4,6 +4,16 @@
 
 A parser produces trees for two source revisions. The client releases one owner while the other tree still needs its spans. The same byte interval can designate different names in the two revisions. A diagnostic must still show the correct original name.
 
+## Enforce invariants at the use
+
+A [receiving list](ControlFlow.md#receiving-one-field-twice) can request the same result field twice. Both reads are valid. Treating the field itself as both new variables gives a later write two names for one slot. Remove that writable representation from fresh value reception. Keep [live component slots](Ownership.md#live-binding-or-saved-reference) for the operations that borrow them.
+
+Apply this reasoning to the Lean seed and the CoD compiler. Identify the first operation that needs a fact and the producer that can establish it. Preserve earlier legal states. In order of preference, remove an unnecessary way to express the error, narrow the interface, then separate identities or roles by type. Use the simplest combination that preserves the caller's contract. A seed limitation must leave a path to the full semantics. A temporary key can distinguish roles within one analysis. Never use that numbering to establish persistent declaration identity or runtime owner sharing.
+
+A local proof can cover a remaining obligation in the implementation. Check its assumptions against the real caller. Distinct destinations alone still allow both receivers to read field zero when one requested field one. A proof of lookup after inserting an alias cannot show that formation inserted it in time. Reject a second model maintained only for proof, a wrapper that leaves the invalid operation available, or a premise that assumes the result under review. Formal verification remains optional in CoD¹.
+
+For each counterexample, keep the valid use and the observable failure with the owning rule as candidates for CoD² proof work. Use [independent observations](../AGENTS.md#before-handing-off) to check delivered behavior.
+
 ## One region per module world
 
 **The production compiler written in CoD gives each module world its own independent region.** Keep that world's semantic objects and their local connections there. This governs compiler storage. It gives no identity to a module and imposes no region layout on the compiled program.
@@ -37,6 +47,8 @@ While checking a caller, one branch calls a method whose incoming effects are st
 2. Make a restart unreachable from consumers, callbacks, fallbacks, notifications and scheduled work, including indirect calls. One run that happened to visit each body once cannot prove this.
 3. Share graph storage across traversals within the same module world. Keep each traversal's navigation private and the edges it traverses stable. Give independent checks separate walks unless start sites, order, branches and stopping conditions coincide by construction. An identity lookup and an overload search can stop at different points.
 4. Introduce rescheduling only for a concrete outcome that direct traversal or ordered passes cannot meet. Restrict each work item to the required operation. The scheduling algorithm and data representation remain open.
+
+A [reader](LeanSeed.md#read-the-expression-in-its-callers-world) can wait for operator fixities. In a [declaration cycle](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ModuleWorlds.md#declaration-only-cycles), make established declarations available while bodies are still pending. Requiring both dependencies to finish first would block `even` and `odd` forever. Within a parse, [pcl choice and recovery](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice) can restore their own checkpoints. Preserve that grammar behavior while keeping pass entry private.
 
 Across edits, use recorded dependencies to refresh affected facts where reuse is permitted. Follow the [package policy](Packages.md). A new invocation still reads, parses and checks current project and manual dependency sources afresh.
 
