@@ -1,4 +1,4 @@
-using "./Infix.cod" { grouped_at, rejected_at }
+using "./Infix.cod" { grouped_at, rejected_at, mixed }
 using "cod/operators" { (==), (+) }
 using "./Calls.cod" score_call
 using "./Check.cod" { both, edited, suffix, spellings }
@@ -54,3 +54,19 @@ assert explicit == high + 2
 assert longer == low
 behave @print(low)
 behave @print(high)
+
+mixed("1799", "-a ⊗ b", "(-{a}⊗b)")
+mixed("001800", "-a ⊗ b", "-{(a⊗b)}")
+mixed("1801", "-a ⊗ b", "-{(a⊗b)}")
+mixed("1899", "a ⊗ b(1)", "(a⊗b(1))")
+mixed("01900", "a ⊗ b(1)", "(a⊗b)(1)")
+mixed("1901", "a ⊗ b(1)", "(a⊗b)(1)")
+mixed("1901", "a ⊗ -b(1)", "(a⊗-{b(1)})")
+mixed("1900", "(-a) ⊗ (b(1))", "([-{a}]⊗[b(1)])")
+mixed("1799", "(a ⊗ b)(1)", "[(a⊗b)](1)")
+mixed("18446744073709551617", "not ! +a ⊗ b()(1, b(a))", "not{!{+{(a⊗b)()(1,b(a))}}}")
+mixed("1799", "-1 ⊗ - 2", "(-1⊗-{2})")
+mixed("1800", "-1 ⊗ b", "-{(1⊗b)}")
+mixed("1800", "not(notable)", "not{[notable]}")
+mixed("1800", "not (notable)", "not{[notable]}")
+rejected_at("func f()->T { return not }", 25, 26)

@@ -11,7 +11,7 @@ using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind, Argument, InfixDeclaration, Selection, Request }
 using "./Vocabulary.cod" vocabulary
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
-using "./Grouping.cod" { Chain, append_operand, group_chain }
+using "./Grouping.cod" { Chain, Arguments, append_operator, set_operand, append_call, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
@@ -125,8 +125,6 @@ proc comma_list(here element() -> void, source:const SourceBytes in I,
     }
 }
 
-data Arguments { ptr first:Argument, ptr last:Argument }
-
 proc argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -139,10 +137,10 @@ proc argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in
     args.last = current
 }
 
-proc calls(callee:const Expression in N, draft:Draft in N, source:const SourceBytes in I,
+proc call_site(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (!spells(source, token, "(")) return callee
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
     advance(source, run, token)
     const ref args = make Arguments in N { first = null; last = null }
     comma_list(source, run, issue, token) {{
@@ -150,12 +148,7 @@ proc calls(callee:const Expression in N, draft:Draft in N, source:const SourceBy
     }}
     val past <- token.past
     expect(")", source, run, issue, token)
-    const ref call = make Expression in N {
-        kind <- Call:ExpressionKind; first <- callee.first; past <- past
-        child = callee; arguments = args.first; operation = null
-    }
-    const ref result = calls(call, draft, source, run, issue, token)
-    return result
+    append_call(chain, first, past, args)
 }
 
 proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -186,20 +179,34 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     return leaf
 }
 
-proc operand(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref base = primary(draft, source, run, issue, token)
-    const ref result = calls(base, draft, source, run, issue, token)
-    return result
+func prefix(source:const SourceBytes in I, token:const Lexeme in L)
+    -> ExpressionKind ∀[const owner I, const owner L] {
+    if (spells(source, token, "-")) return Negative:ExpressionKind
+    if (spells(source, token, "+")) return Positive:ExpressionKind
+    if (spells(source, token, "!")) return Bang:ExpressionKind
+    if (spells(source, token, "not")) return Not:ExpressionKind
+    return Ungrouped:ExpressionKind
+}
+
+proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val kind <- prefix(source, token)
+    while (kind != (Ungrouped:ExpressionKind)) {
+        append_operator(chain, kind, token.first, token.past)
+        advance(source, run, token)
+        kind <- prefix(source, token)
+    }
+    const ref atom = primary(draft, source, run, issue, token)
+    set_operand(chain, atom)
 }
 
 proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val spelling <- operator_span(source, run, issue, token)
-    const ref right = operand(draft, source, run, issue, token)
-    append_operand(chain, spelling.first, spelling.past, right)
+    append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past)
+    operand(chain, draft, source, run, issue, token)
 }
 
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -215,18 +222,31 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         }
         return missing
     }
-    const ref left = operand(draft, source, run, issue, token)
-    if (token.kind != (Symbolic:TokenKind)) return left
+    val first <- token.first
+    ptr initial:const Expression in N = null
+    if (prefix(source, token) == (Ungrouped:ExpressionKind)) {
+        const ref atom = primary(draft, source, run, issue, token)
+        if (token.kind != (Symbolic:TokenKind) && !spells(source, token, "(")) return atom
+        initial = atom
+    }
     const ref result = make Expression in N {
-        kind <- Ungrouped:ExpressionKind; first <- left.first; past <- left.past
+        kind <- Ungrouped:ExpressionKind; first <- first; past <- first
         child = null; arguments = null; operation = null
     }
     const ref chain = make Chain in N {
-        result = result; value = left; first = null; last = null; top = null; previous = draft.latest
+        result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
     }
     draft.latest = chain
-    while (token.kind == (Symbolic:TokenKind)) {
-        continuation(chain, draft, source, run, issue, token)
+    case initial of {
+        null -> { operand(chain, draft, source, run, issue, token) };
+        _ -> {}
+    }
+    while (token.kind == (Symbolic:TokenKind) || spells(source, token, "(")) {
+        if (token.kind == (Symbolic:TokenKind)) {
+            continuation(chain, draft, source, run, issue, token)
+        } else {
+            call_site(chain, draft, source, run, issue, token)
+        }
     }
     return result
 }
@@ -494,15 +514,16 @@ export proc parse_source(unit:Unit in N, source:const SourceBytes in I, lines:co
     const ref scratch = diagnostic_scratch(issue)
     const ref scope = form(sources, path, role, unit, source, run, scratch)
     case pending.latest of { null -> { return scope }; _ -> {} }
+    val prefix_rank <- 0:UInt64
     val call_rank <- 0:UInt64
-    const ref table = vocabulary(scope, run, call_rank)
+    const ref table = vocabulary(scope, run, prefix_rank, call_rank)
     ptr cursor:Chain in N = pending.latest
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref chain:Chain in N -> {
-                group_chain(chain, table, call_rank, source, run, scratch)
+                group_chain(chain, table, prefix_rank, call_rank, source, run, scratch)
                 cursor = chain.previous
             }
         }
