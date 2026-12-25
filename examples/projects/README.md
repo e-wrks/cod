@@ -200,6 +200,25 @@ Short-circuit evaluation and [negated equality](https://github.com/e-wrks/cod-la
 remain later responsibilities. See also [doclet attachment](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets)
 and [executable initialization](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
 
+## Retain both loans in a revision
+
+The [project reader](__main__.cod) reads the unchanged
+[Compare.cod](../revisions/Compare.cod) with the same explicit pcl
+entry as its [span reader](../../compiler/SourcePosition.cod).
+The private `Revision` record has one owner parameter. Both `bytes`
+and `lines` fix their reference bindings and borrow readonly targets
+in `Storage`. The result `Revision[S]` supplies the owner explicitly.
+Its producer delivers `lines` before `bytes`. The caller receives it
+once with `view revision := borrow_revision(source, lines)` and uses
+both components before and after the intervening diagnostic.
+
+This covers owner parameters, simple component types and fresh
+unannotated reception under CoD v0.8.5
+[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#lexical-records).
+The tree distinguishes a fixed binding from a readonly target.
+Component access, lifetime and owner consistency still need checking.
+The [native example](../revisions/README.md) runs the two live revisions.
+
 ## Parse the compiler's span reader
 
 The [project setup](prepare.sh) copies the complete

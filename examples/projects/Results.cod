@@ -339,6 +339,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.binding of {
         null -> {};
         ref variable:const ByteSpan in N -> {
+            if (item.kind == (ViewBinding:StatementKind)) { out.append("view ") }
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
             if (item.kind == (ReferenceBinding:StatementKind)) { out.append("ref ") }
@@ -347,6 +348,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
             out.append(utf8_slice(text, variable.first, variable.past))
+            if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             case item.target of {
                 null -> { assert item.kind != (PointerBinding:StatementKind) };
                 ref ty:const TypeUse in N -> {

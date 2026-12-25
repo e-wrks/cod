@@ -10,7 +10,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, OwnerBinder }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -70,6 +70,14 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         }
                     }
                 }
+                case entry.owner_name of {
+                    null -> {};
+                    ref role:const ByteSpan in N -> {
+                        assert entry.mode == (Required:FieldMode) || entry.mode == (Nullable:FieldMode)
+                        out.append(" in ")
+                        append(out, source, role.first, role.past)
+                    }
+                }
                 cursor = entry.next
             }
         }
@@ -78,7 +86,8 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
 
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
-    assert decl.published
+    if (!decl.published) { out.append("private ") }
+    if (decl.form == (LexicalRecord:TypeForm)) { out.append("view ") }
     if (decl.form == (Abstract:TypeForm)) { out.append("abstract ") }
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
     if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
@@ -87,6 +96,20 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
     if (decl.form == (Enumeration:TypeForm)) { out.append("enum ") }
     append(out, source, decl.name.first, decl.name.past)
+    ptr roles:const OwnerBinder in N = decl.owners
+    val pending <- true
+    while (pending) {
+        case roles of {
+            null -> { pending <- false };
+            ref role:const OwnerBinder in N -> {
+                assert decl.form == (LexicalRecord:TypeForm) && role.name.past == role.past
+                if (role.readonly) { out.append(" const") }
+                out.append(" owner ")
+                append(out, source, role.name.first, role.name.past)
+                roles = role.next
+            }
+        }
+    }
     case decl.axis of {
         null -> { assert decl.form != (NamedArray:TypeForm) };
         ref axis:const ByteSpan in N -> {
@@ -97,7 +120,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         }
     }
     case decl.base of {
-        null -> { assert decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
+        null -> { assert decl.form == (LexicalRecord:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
             if (decl.form == (Product:TypeForm)) { out.append("<") }
             out.append(":")

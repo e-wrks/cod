@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, builder_contract, installed_output, installed_client }
+using "./Read.cod" { check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -75,6 +75,17 @@ order.append(":= source_position(0,0,4)\n")
 order.append("byte_column -> column\nrow -> number\n}\n")
 const ref written = make String(order)
 position_results(original, damaged, written)
+
+const ref compare = make StringBuilder()
+compare.append("borrow_revision source:const SourceBytes in S index:const SourceLines in S -> Revision[S] const owner S\n{\nindex -> lines\nsource -> bytes\n}\n")
+compare.append("compare_revisions original:const array[UInt8,UInt64] in A edited:const array[UInt8,UInt64] in B start:SourcePosition in R finish:SourcePosition in R later_start:SourcePosition in R later_finish:SourcePosition in R -> { first_line:UInt64 first_column:UInt64 past_line:UInt64 past_column:UInt64 } const owner A const owner B const owner R\n{\n")
+compare.append("const ref source make SourceBytes(original.size,0)\ncount<- := copy_source(original,source)\nconst ref lines make SourceLines(count,0)\ncall index_lines(source,lines)\n")
+compare.append("view revision := borrow_revision(source,lines)\ncall locate_span(revision.bytes,revision.lines,4,13,start,finish)\n")
+compare.append("first_line<- first_column<- past_line<- past_column<- := diagnostic_span(edited,4,13)\ncall locate_span(revision.bytes,revision.lines,6,revision.bytes.size,later_start,later_finish)\n")
+compare.append("first_line -> first_line\nfirst_column -> first_column\npast_line -> past_line\npast_column -> past_column\n}\n")
+const ref comparison = make String(compare)
+declarations_and_routines("examples/revisions/Compare.cod",
+    "private view Revision owner Storage const ref bytes:const SourceBytes in Storage const ref lines:const SourceLines in Storage\n", comparison)
 
 const ref child = make StringBuilder()
 child.append("export [SourceBytes]\nexport [SourceLines]\nexport [SourcePosition]\nexport [locate_source_position]\n")
@@ -291,7 +302,7 @@ methods.append("(StringBuilder in D).append piece:const StringBuilder in S -> vo
 methods.append("(StringBuilder in D).writeUtf8 piece:const String in S -> void owner D const owner S\n{\ncall self.append(piece)\nreturn;\n}\n")
 methods.append("(StringBuilder in D).writeUtf8 piece:const StringBuilder in S -> void owner D const owner S\n{\ncall self.append(piece)\nreturn;\n}\n")
 const ref method_text = make String(methods)
-builder_contract("abstract Utf8StreamOut\ndata StringBuilder<:Utf8StreamOut storage:Utf8BuilderStorage\n", method_text)
+declarations_and_routines("string/Builder.cod", "abstract Utf8StreamOut\ndata StringBuilder<:Utf8StreamOut storage:Utf8BuilderStorage\n", method_text)
 routines("OutputContract.cod", "(Sink in D).write -> void owner D\nproc;\n(Discard in D).write -> void owner D\n{\n}\n")
 
 const ref lookup = make StringBuilder()

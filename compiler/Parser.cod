@@ -157,7 +157,7 @@ data Draft {
     ptr latest:Chain,
     ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
-    ptr owners:OwnerBinder, ptr last_owner:OwnerBinder,
+    ptr owners:OwnerBinder,
 }
 
 # A following word can qualify ref, val or const, unless it starts the
@@ -296,7 +296,9 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-proc owner_binder(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+data Owners { ptr first:OwnerBinder, ptr last:OwnerBinder }
+
+proc owner_binder(list:Owners in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     val readonly <- spells(source, token, "const")
@@ -308,11 +310,25 @@ proc owner_binder(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
         name <- make ByteSpan { first <- label.first; past <- label.past }
         next = null
     }
-    case draft.last_owner of {
-        null -> { draft.owners = current };
+    case list.last of {
+        null -> { list.first = current };
         ref previous:OwnerBinder in N -> { previous.next = current }
     }
-    draft.last_owner = current
+    list.last = current
+}
+
+proc owner_list(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Owners in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref list = make Owners in N { first = null; last = null }
+    expect("[", source, run, issue, token)
+    owner_binder(list, source, run, issue, token)
+    while (spells(source, token, ",")) {
+        advance(source, run, token)
+        owner_binder(list, source, run, issue, token)
+    }
+    expect("]", source, run, issue, token)
+    return list
 }
 
 # Lists end at the closing delimiter. Each element consumes its
@@ -873,7 +889,9 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) || write) && spells(source, token, ";")) {
+    val initializer <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
+        kind == (ViewBinding:StatementKind)
+    if ((initializer || write) && spells(source, token, ";")) {
         # The statement consumes the terminator after insertion.
         val first <- token.first
         val form <- MissingInitializer:ExpressionKind
@@ -1164,6 +1182,17 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     return current
 }
 
+func view_head(source:const SourceBytes in I, token:const Lexeme in L, declaration:bool)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "view")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (declaration) return spells(source, next, "[") || spells(source, next, "{")
+    return spells(source, next, ":=")
+}
+
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (spells(source, token, "const")) {
@@ -1176,6 +1205,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
     if (spells(source, token, "val")) return ValueBinding:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
+    if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (opens_scope(source, token)) return Scoped:StatementKind
     if (spells(source, token, "{")) return Reception:StatementKind
     if (variable_head(source, token, "effect")) return Installation:StatementKind
@@ -1230,7 +1260,7 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
     ptr transfer:const Transfer in N = null
     ptr ty:const TypeUse in N = null
     val bits <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
-    if (bits || kind == (FixedReference:StatementKind) ||
+    if (bits || kind == (ViewBinding:StatementKind) || kind == (FixedReference:StatementKind) ||
         kind == (ReferenceBinding:StatementKind) || kind == (PointerBinding:StatementKind)) {
         advance(source, run, token)
         if (kind == (FixedValue:StatementKind)) { expect("val", source, run, issue, token) }
@@ -1244,7 +1274,10 @@ proc read_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSe
             ty = named
         }
         if (bits) { expect("<-", source, run, issue, token) }
-        else { expect("=", source, run, issue, token) }
+        else {
+            if (kind == (ViewBinding:StatementKind)) { expect(":=", source, run, issue, token) }
+            else { expect("=", source, run, issue, token) }
+        }
     }
     if (kind == (Installation:StatementKind)) {
         advance(source, run, token)
@@ -1573,7 +1606,7 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
     advance(source, run, token)
 }
 
-data Members { ptr first:Member, ptr last:Member }
+data Members { form:TypeForm, ptr first:Member, ptr last:Member }
 
 # A field qualifier needs another word. A colon ends the label and a
 # comma or closing brace ends the type, including names like ref and const.
@@ -1584,9 +1617,23 @@ func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     return identifier(source, next)
 }
 
-proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:ParseSession in P,
+# A lexical reference requires an owner. In "const in O" the first
+# word names the target. A readonly target named in needs "const in in O".
+func readonly_field(source:const SourceBytes in I, token:const Lexeme in L, form:TypeForm)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "const")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (form != (LexicalRecord:TypeForm) || !spells(source, next, "in")) return identifier(source, next)
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "in")) return false
+    return followed_by_name(source, next)
+}
+
+proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
+    val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
     val mode <- Plain:FieldMode
@@ -1599,16 +1646,19 @@ proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:
             else { mode <- Plain:FieldMode }
         }
     }
+    if (list.form == (LexicalRecord:TypeForm) && mode == (Plain:FieldMode)) {
+        reject(source, run, issue, token, Label:Expectation, "view component mode")
+    }
     val label <- name(source, run, issue, token)
     const ref entry = make Member in N {
         first <- first; mode <- mode; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        field_type = null; next = null
+        field_type = null; owner_name = null; next = null
     }
     if (product) {
         expect(":", source, run, issue, token)
-        if ((mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) &&
-            spells(source, token, "const") && followed_by_name(source, token)) {
+        val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
+        if (binding && readonly_field(source, token, list.form)) {
             entry.readonly <- true
             advance(source, run, token)
         }
@@ -1621,6 +1671,12 @@ proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:
             field.past <- ty.past
         }
         entry.field_type = field
+        if (list.form == (LexicalRecord:TypeForm) && binding) {
+            expect("in", source, run, issue, token)
+            val owner <- name(source, run, issue, token)
+            const ref span = make ByteSpan in N { first <- owner.first; past <- owner.past }
+            entry.owner_name = span
+        }
     }
     case list.last of {
         null -> { list.first = entry };
@@ -1629,15 +1685,15 @@ proc member(list:Members in N, product:bool, source:const SourceBytes in I, run:
     list.last = entry
 }
 
-proc fields(list:Members in N, product:bool, source:const SourceBytes in I,
+proc fields(list:Members in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
     expect("{", source, run, issue, token)
-    if (!product && spells(source, token, "}")) {
+    if (list.form == (Enumeration:TypeForm) && spells(source, token, "}")) {
         reject(source, run, issue, token, Label:Expectation, "enum member")
     }
     comma_list("}", source, run, issue, token) {{
-        member(list, product, source, run, issue, token)
+        member(list, source, run, issue, token)
     }}
     val past <- token.past
     expect("}", source, run, issue, token)
@@ -1647,8 +1703,8 @@ proc fields(list:Members in N, product:bool, source:const SourceBytes in I,
 proc variant(decl:TypeDeclaration in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref Variant in N ∀[owner N, const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
-    const ref payload = make Members in N { first = null; last = null }
-    val past <- fields(payload, true, source, run, issue, token)
+    const ref payload = make Members in N { form <- Sum:TypeForm; first = null; last = null }
+    val past <- fields(payload, source, run, issue, token)
     const ref arm = make Variant in N {
         name <- make ByteSpan { first <- label.first; past <- label.past }
         past <- past; fields = payload.first; next = null
@@ -1677,6 +1733,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val array_decl <- spells(source, token, "array")
+    val lexical <- spells(source, token, "view")
     val product <- spells(source, token, "data")
     val enumeration <- spells(source, token, "enum")
     advance(source, run, token)
@@ -1684,13 +1741,20 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     const ref decl = make TypeDeclaration in N {
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        axis = null; relation = null; base = null; members = null; variants = null; next = null
+        axis = null; relation = null; base = null; owners = null; members = null; variants = null; next = null
     }
-    if (!product && !array_decl && !enumeration && spells(source, token, ";")) {
+    if (lexical) {
+        decl.form <- LexicalRecord:TypeForm
+        if (spells(source, token, "[")) {
+            const ref roles = owner_list(source, run, issue, token) where [N -> N]
+            decl.owners = roles.first
+        }
+    }
+    if (!lexical && !product && !array_decl && !enumeration && spells(source, token, ";")) {
         decl.form <- Abstract:TypeForm
         decl.past <- token.past
     }
-    if (!product && decl.form != (Abstract:TypeForm)) {
+    if (!lexical && !product && decl.form != (Abstract:TypeForm)) {
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
             expect("[", source, run, issue, token)
@@ -1733,9 +1797,9 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
                 decl.past <- token.past
             }
         }
-        if (decl.form == (Product:TypeForm) || enumeration) {
-            const ref list = make Members in N { first = null; last = null }
-            decl.past <- fields(list, product, source, run, issue, token)
+        if (decl.form == (Product:TypeForm) || lexical || enumeration) {
+            const ref list = make Members in N { form <- decl.form; first = null; last = null }
+            decl.past <- fields(list, source, run, issue, token)
             decl.members = list.first
         }
     }
@@ -1750,7 +1814,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
 func type_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "type") || spells(source, token, "data") ||
-        spells(source, token, "enum") || spells(source, token, "array")
+        spells(source, token, "enum") || spells(source, token, "array") || view_head(source, token, true)
 }
 
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
@@ -1812,6 +1876,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, token)) return false
     val selection <- spells(source, token, "using") || spells(source, token, "import")
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
+    if (spells(source, token, "view")) return !view_head(source, token, true)
     if (!selection && !routine && !type_start(source, token)) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
@@ -1860,13 +1925,8 @@ proc owner_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, "∀") || spells(source, token, "forall")) {
         advance(source, run, token)
-        expect("[", source, run, issue, token)
-        owner_binder(draft, source, run, issue, token)
-        while (spells(source, token, ",")) {
-            advance(source, run, token)
-            owner_binder(draft, source, run, issue, token)
-        }
-        expect("]", source, run, issue, token)
+        const ref roles = owner_list(source, run, issue, token) where [N -> N]
+        draft.owners = roles.first
     }
 }
 
@@ -1953,7 +2013,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     const ref draft = make Draft in N {
         indexed_where <- 0; latest = pending.latest
         result_mode = null; result_type = null
-        fields = null; last_field = null; owners = null; last_owner = null
+        fields = null; last_field = null; owners = null
     }
     if (reference) {
         advance(source, run, token)

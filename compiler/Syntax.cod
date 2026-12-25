@@ -55,7 +55,7 @@ export data CaseArm {
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, Assertion, Installation, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
@@ -107,7 +107,7 @@ export data Request {
     ptr shadow:const SourceBytes,
 }
 
-export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, Sum, Enumeration, NamedArray }
+export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, Sum, Enumeration, NamedArray }
 
 export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 
@@ -115,7 +115,7 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable }
 # insertion span where a type name was required.
 export data Member {
     first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
-    name:ByteSpan, ptr field_type:const ByteSpan, ptr next:Member,
+    name:ByteSpan, ptr field_type:const ByteSpan, ptr owner_name:const ByteSpan, ptr next:Member,
 }
 
 export data Variant {
@@ -125,7 +125,7 @@ export data Variant {
 export data TypeDeclaration {
     form:TypeForm, published:bool, first:UInt64, past:UInt64,
     name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan,
-    ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
+    ptr owners:OwnerBinder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
 export data DefaultGroup { first:UInt64, past:UInt64, ptr next:DefaultGroup }
