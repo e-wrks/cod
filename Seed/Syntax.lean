@@ -16,6 +16,8 @@ inductive Expr where
   | cast (name : Token) (value : Expr)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
+  | negate (op : Token) (arg : Expr)
+  | choice (site : Token) (test yes no : Expr)
   | both (op : Token) (left right : Expr)
   | bytes (site : Token) (items : List Token)
   | field (base name : Token)
@@ -53,7 +55,7 @@ inductive Command where
   deriving Inhabited
 
 inductive ParamType where
-  | number
+  | number | rune | predicate
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool)
 

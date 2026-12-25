@@ -1,0 +1,23 @@
+"""Probe a spelling with distinct rules for its first and subsequent Runes."""
+default {}
+
+using "cod/operators" { (==), (<=) }
+using "pcl" { SourceBytes }
+using "pcl/RuneInput.cod" { rune_end }
+using "compiler/SourcePosition.cod" { copy_source }
+
+func initial(r:Rune) -> bool {
+    return (r:UInt32):UInt64 == 30028:UInt64
+}
+
+func following(r:Rune) -> bool {
+    return (r:UInt32):UInt64 == 128640:UInt64
+}
+
+export func spelling(input:const array[UInt8, UInt64] in B, first:UInt64, limit:UInt64)
+    -> { past:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    assert first <= limit && limit <= source.size
+    return { rune_end(initial, following, source, first, limit) -> past }
+}

@@ -1,0 +1,6 @@
+using "./Spelling.cod" { spelling }
+symbol from "std:io" @print
+
+# In !界🚀🚀界 the second 界 belongs to the next spelling.
+{ val past <- } := spelling(UInt8[33, 231, 149, 140, 240, 159, 154, 128, 240, 159, 154, 128, 231, 149, 140], 1, 15)
+behave @print(past)

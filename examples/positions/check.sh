@@ -30,9 +30,10 @@ run_case() {
 indexed=examples/indexed/__main__.cod
 revisions=examples/revisions/__main__.cod
 runes=examples/runes/__main__.cod
+predicates=examples/predicates/__main__.cod
 mkdir -p "$work/examples/positions" "$work/examples/indexed"
 cp "$indexed" "$work/$indexed"
-cp -R examples/revisions examples/runes "$work/examples/"
+cp -R examples/revisions examples/runes examples/predicates "$work/examples/"
 cp -R bundled compiler "$work/"
 cp "$entry" "$work/$entry"
 for build in first second; do
@@ -48,11 +49,45 @@ for build in first second; do
     run_case "$build-revisions" "$revisions"
     printf '2\n128640\n5\n' > "$work/expected"
     run_case "$build-runes" "$runes"
+    echo 12 > "$work/expected"
+    run_case "$build-predicates" "$predicates"
 done
 cmp "$work/first.c" "$work/second.c"
 cmp "$work/first-indexed.c" "$work/second-indexed.c"
 cmp "$work/first-revisions.c" "$work/second-revisions.c"
 cmp "$work/first-runes.c" "$work/second-runes.c"
+cmp "$work/first-predicates.c" "$work/second-predicates.c"
+
+# The second argument replaces the Rune read by the first.
+printf '69\n128640\n' > "$work/expected"
+run_case arguments examples/predicates/order/__main__.cod
+
+# The predicate fails if reached. Only a decoded scalar can reach it.
+spelling=examples/predicates/Spelling.cod
+scan_range() {
+    sed "s/], 1, 15)/], $1, $2)/" "$predicates" > "$work/$predicates"
+    echo "$3" > "$work/expected"
+    run_case scan "$predicates"
+}
+sed '/^func initial(/a\
+    assert 1:UInt64 == 2:UInt64
+' "$spelling" > "$work/$spelling"
+scan_range 1 1 1   # empty
+scan_range 2 15 2  # continuation byte at entry
+
+sed '/^func following(/a\
+    assert 1:UInt64 == 2:UInt64
+' "$spelling" > "$work/$spelling"
+scan_range 4 15 4  # a rocket cannot start the spelling
+scan_range 1 4 4   # exact end after 界
+scan_range 1 7 4   # incomplete rocket after 界
+cp "$predicates" "$work/$predicates"
+compile_case tail_failure "$predicates"
+expect_status 1 "$work/tail_failure" > "$work/actual" 2> "$work/diagnostic"
+test ! -s "$work/actual"
+printf '%s\n' "$spelling:14:5: assertion failed" > "$work/expected"
+diff -u "$work/expected" "$work/diagnostic"
+cp "$spelling" "$work/$spelling"
 
 # An exclusive bound inside the rocket leaves a truncated first scalar.
 probe() {
@@ -165,4 +200,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, bounded Runes, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, bounded Runes, predicate calls, edits, failures and source locations.'

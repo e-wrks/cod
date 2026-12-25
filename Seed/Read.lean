@@ -204,7 +204,21 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
       pure inner
     else do
       let t ← pop
-      if t.text == "make" then
+      if t.text == "!" then
+        pure (Expr.negate t (← expression ops 1800))
+      else if t.text == "if" then
+        expect "("
+        let cond ← expression ops 0
+        expect ")"
+        expect "{"
+        let yes ← expression ops 0
+        expect "}"
+        expect "else"
+        expect "{"
+        let no ← expression ops 0
+        expect "}"
+        pure (Expr.choice t cond yes no)
+      else if t.text == "make" then
         let ctor ← name
         let fields ← if (← peek).text == "{" then initializerFields (expression ops 0) else pure []
         pure (Expr.construct ctor fields)
@@ -276,7 +290,16 @@ private def parameter : Parser (Token × ParamType) := do
   let byRef ← accept "ref"
   let n ← name
   expect ":"
-  if !byRef && (← accept "UInt64") then return (n, .number)
+  if !byRef then
+    if ← accept "UInt64" then return (n, .number)
+    if ← accept "Rune" then return (n, .rune)
+    if ← accept "func" then
+      expect "("
+      expect "Rune"
+      expect ")"
+      expect "->"
+      expect "bool"
+      return (n, .predicate)
   let readonly ← accept "const"
   if ← accept "array" then
     unless readonly do throw (n.error "seed needs readonly input bytes")
@@ -351,7 +374,16 @@ private def statement (ops : Vocabulary) (block : Bool → Parser (List Command)
       else block inLoop
     let no ← if ← accept "else" then block inLoop else pure []
     return .branch test yes no
+  let grouped ← accept "("
   let dest ← expression ops
+  if grouped && (← peek).text == "<-" then
+    discard pop
+    let rhs ← expression ops
+    expect ")"
+    expect ":"
+    expect "void"
+    return .store dest rhs
+  if grouped then expect ")"
   if let .call n args := dest then return .invoke n args
   if let .atom _ := dest then
     if (← peek).text == "<-:+" then
@@ -373,7 +405,9 @@ private def function (ops : Vocabulary) : Parser Function := do
   let fn ← name
   let params ← commaList "(" ")" parameter
   expect "->"
-  let single ← if ← accept "val" then pure (some (← name)) else pure none
+  let single ← if (← accept "val") || ["bool", "UInt64"].contains (← peek).text then
+      pure (some (← name))
+    else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")

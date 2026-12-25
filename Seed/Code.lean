@@ -48,7 +48,8 @@ def Layout.sameType : Layout → Layout → Bool
   | _, _ => false
 
 inductive Formal where
-  | word
+  | bits (kind : ValueType)
+  | predicate
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 structure Signature where
@@ -86,7 +87,14 @@ structure Loan where
   operand : Operand
   deriving Inhabited
 
+/-- The closed signature func(Rune) -> bool needed for predicate scans. -/
+inductive Predicate where
+  | declared (link : Link)
+  | parameter (index : Nat)
+  deriving Inhabited
+
 inductive Argument where
+  | predicate (target : Predicate)
   | bits (value : Value)
   | loan (ref : Loan)
 
@@ -100,7 +108,10 @@ inductive Step where
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
-  | cases (subject : Value) (arms : List (Nat × Array Step))
+  | cases (subject : Value) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
+  | negate (id : Nat) (arg : Value)
+  | decide (id : Nat) (condition : Value) (yes no : Array Step) (whenYes whenNo : Value)
+  | apply (id : Nat) (target : Predicate) (arg : Value)
   | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
   | deliver (value : Value)
   | decodeUtf8 (id target : Nat) (first limit : Value) (source : Loan) (site : Site)

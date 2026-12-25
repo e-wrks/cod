@@ -42,5 +42,6 @@ The seed handles the value sum with Rune and UInt64 payloads used here.
 [Case selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control)
 evaluates the subject once. Each arm reads only the payload of its own
 constructor, matching fields by name. The observer retains independent numbers
-after its source storage is released. General patterns, predicate callbacks and
-consuming parser sessions remain separate work.
+after its source storage is released. The [predicate scan](../predicates/README.md)
+uses this same reader. General patterns and consuming parser sessions remain
+separate work.

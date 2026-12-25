@@ -73,7 +73,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
-  | .both t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
+  | .negate t _ | .choice t .. | .both t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .word t | .bytes t _ | .field t _ | .index t _ | .binary t .. => t
 
 private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
@@ -98,7 +98,17 @@ private def constructor (view : View X) (t : Token) : Build (SumShape × Nat × 
   let .constructor shape tag ← ofExcept (resolve view t) | throw (t.error "expected a constructor")
   return (shape, tag, shape.variants[tag]!)
 
-private def invoke (env : Env) (readWord : Expr → Build Value)
+private def predicate (view : View X) (env : Env) (e : Expr) : Build Predicate := do
+  let .atom name := e | throw ((exprSite e).error "expected a function name")
+  if let some arg := env.lookup name.text then
+    let .predicate target := arg | throw (name.error "expected a Rune predicate")
+    return target
+  let sig ← ofExcept (signature view name)
+  unless (sig.params matches [.bits .rune]) && sig.single == some .boolean do
+    throw (name.error "expected func(Rune) -> bool")
+  return .declared sig.link
+
+private def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Expr) : Build Nat := do
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
@@ -106,7 +116,8 @@ private def invoke (env : Env) (readWord : Expr → Build Value)
   let mut inputs := []
   for e in args, param in sig.params do
     match param with
-    | .word => inputs := Argument.bits (← readWord e) :: inputs
+    | .bits k => inputs := Argument.bits (← read e k) :: inputs
+    | .predicate => inputs := Argument.predicate (← predicate view env e) :: inputs
     | .borrow layout binder writable =>
       let l ← reference env e
       unless l.layout.sameType layout do throw ((exprSite e).error "wrong target type")
@@ -129,6 +140,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | .u32, "UInt64" => pure ValueType.word
         | _, _ => throw (t.error "unsupported conversion")
       pure ⟨k, .temporary (← fresh fun i => .cast i k v)⟩
+    | .negate _ arg => do
+      let v ← value view env arg (some .boolean)
+      pure ⟨.boolean, .temporary (← fresh fun i => .negate i v)⟩
+    | .choice _ test yes no => do
+      let cond ← value view env test (some .boolean)
+      let (a, left) ← nested (value view env yes (some .boolean))
+      let (b, right) ← nested (value view env no (some .boolean))
+      pure ⟨.boolean, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .both _ left right => do
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
@@ -143,40 +162,49 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         let some kind := variant.fields.lookup label.text | throw (label.error "unknown payload field")
         if (saved.lookup label.text).isSome then throw (label.error "duplicate payload field")
         let v ← value view env arg (some kind)
-        -- Capture a value now, before another initializer can write its source.
-        let id ← fresh fun i => .localVal i v
-        saved := (label.text, Value.mk kind (.temporary id)) :: saved
+        saved := (label.text, v) :: saved
       let payload ← variant.fields.mapM fun (label, _) => do
         let some v := saved.lookup label | throw (t.error s!"missing field '{label}'")
         return v
       let id ← fresh fun i => .construct i shape tag payload
       pure ⟨.sum shape.link, .temporary id⟩
     | .call t args => do
-      let readWord := fun a => value view env a (some .word)
-      match ← ofExcept (resolve view t) with
-      | .function sig =>
-        let some kind := sig.single | throw (t.error "expected a single value result")
-        let id ← invoke env readWord t sig args
-        pure ⟨kind, .temporary id⟩
-      | .decodeUtf8 =>
-        let [.atom dest, first, limit, .atom source] := args
-          | throw (t.error "expected a Rune slot, first, limit and byte array")
-        let some (.bits ⟨.rune, .temporary target⟩) := env.lookup dest.text
-          | throw (dest.error "expected a writable Rune local")
-        let start ← readWord first
-        let stop ← readWord limit
-        let bytes ← loan env source
-        unless bytes.layout matches .array _ .byte do throw (source.error "expected a named byte array")
-        let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
-        pure ⟨.word, .temporary id⟩
-      | _ => throw (t.error "expected a function")
+      let read := fun a k => value view env a (some k)
+      if let some arg := env.lookup t.text then
+        let .predicate target := arg | throw (t.error "expected a callable value")
+        let [a] := args | throw (t.error "expected one Rune argument")
+        let operand ← read a .rune
+        let id ← fresh fun i => .apply i target operand
+        pure ⟨.boolean, .temporary id⟩
+      else
+        match ← ofExcept (resolve view t) with
+        | .function sig =>
+          let some kind := sig.single | throw (t.error "expected a single value result")
+          let id ← invoke view env read t sig args
+          pure ⟨kind, .temporary id⟩
+        | .decodeUtf8 =>
+          let [.atom dest, first, limit, .atom source] := args
+            | throw (t.error "expected a Rune slot, first, limit and byte array")
+          let some (.bits ⟨.rune, .temporary target⟩) := env.lookup dest.text
+            | throw (dest.error "expected a writable Rune local")
+          let start ← read first .word
+          let stop ← read limit .word
+          let bytes ← loan env source
+          unless bytes.layout matches .array _ .byte do throw (source.error "expected a named byte array")
+          let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
+          pure ⟨.word, .temporary id⟩
+        | _ => throw (t.error "expected a function")
     | .atom t => do
       if t.text.toNat?.isSome then
         let some kind := expected | throw (t.error "seed needs a typed integer context")
         literal t kind
       else
         let some (.bits v) := env.lookup t.text | throw (t.error "expected a scalar")
-        pure v
+        -- Freeze a local read here. A later argument or initializer can write
+        -- the same slot. Destinations and loans retain their own selections.
+        if v.operand matches .temporary _ then
+          pure ⟨v.kind, .temporary (← fresh fun i => .localVal i v)⟩
+        else pure v
     | .field n f => do
       let l ← loan env n
       if f.text == "size" && !(l.layout matches .record ..) then
@@ -205,7 +233,7 @@ private def call (view : View X) (env : Env) (callee : Token) (args : List Expr)
     Build (Nat × Signature) := do
   let sig ← ofExcept (signature view callee)
   if sig.single.isSome then throw (callee.error "expected a void or named result")
-  let id ← invoke env (fun e => value view env e (some .word)) callee sig args
+  let id ← invoke view env (fun e k => value view env e (some k)) callee sig args
   return (id, sig)
 
 private def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
@@ -270,7 +298,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let .sum link := v.kind | throw (site.error "expected a sum value")
       let mut branches := []
       let mut count := 0
+      let mut fallback := none
       for (ctor, bindings, body) in arms do
+        if fallback.isSome then throw (ctor.error "expected the wildcard arm last")
+        if ctor.text == "_" then
+          unless bindings.isEmpty do throw (ctor.error "unexpected wildcard fields")
+          let (_, steps) ← nested (commands view env body result)
+          fallback := some steps
+          continue
         let (shape, tag, variant) ← constructor view ctor
         unless shape.link == link do throw (ctor.error "wrong sum type")
         if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
@@ -285,8 +320,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             scope ← bind scope dest (.bits ⟨kind, .temporary id⟩)
           commands view scope body result
         branches := (tag, arm) :: branches
-      if count == 0 || count != branches.length then throw (site.error "seed requires exhaustive cases")
-      emit (.cases v branches.reverse)
+      if fallback.isNone && (count == 0 || count != branches.length) then throw (site.error "seed requires exhaustive cases")
+      emit (.cases v branches.reverse fallback)
     | .check site test => emit (.check site.site (← value view env test (some .boolean)))
     | .branch test yes no =>
       let cond ← value view env test (some .boolean)
@@ -303,7 +338,8 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg := match formal with
-      | .word => Argument.bits ⟨.word, .parameter i⟩
+      | .bits k => Argument.bits ⟨k, .parameter i⟩
+      | .predicate => Argument.predicate (.parameter i)
       | .borrow layout owner writable => .loan ⟨layout, .parameter owner, writable, .parameter i⟩
     env := (p.text, arg) :: env
   let locals ← commands view env fn.body sig.single
