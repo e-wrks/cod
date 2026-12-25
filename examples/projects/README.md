@@ -463,6 +463,21 @@ See CoD v0.8.5 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v
 This covers named callback inputs with simple named results. Callback
 literals, nonlocal control and contract checking are separate work.
 
+## Read the routines that group expressions
+
+The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
+`Fixities`, `InfixTable` and `infix_table` from the real Fixities child.
+[Preparation](prepare.sh) copies [Vocabulary.cod](../../compiler/Vocabulary.cod)
+and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Grouping
+follows its selections through Vocabulary to Formation.
+
+The [observer](Results.cod) compares the four and twelve routine names
+in source order. It reads the multiplication, addition and grouped
+subtraction in `below`, and the grouped Boolean conditions and indexed
+field reads of `fits`. These are syntax observations under the selected
+operators. The [worlds client](../worlds/README.md) exercises the
+grouping operations themselves.
+
 ## Keep each clause on its call
 
 The formation code calls `text_bytes` and `bindings` with labeled
