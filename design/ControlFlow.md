@@ -22,6 +22,19 @@ Keep [lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spe
 
 Make discard and reception exclusive. In a [void context](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context), evaluate once and preserve effects, failures and cleanup. An unused rebind must perform the binding without reading back the target. Discard grants no conversion or overload preference.
 
+## Receiving one field twice
+
+The [position calculation](../bundled/pcl/SourceStorage.cod) returns line 1 and byte column 5.
+
+```cod
+{ val a <- line, val b <- line } := source_position(0, 0, 4)
+a <- 9:UInt64
+```
+
+Now `a` is 9 and `b` is 1. Selecting `byte_column` for `b` instead gives 9 and 5. Evaluate the producer once. After successful delivery use ordinary value initialization for each fresh `val`. A result component supplies the value. Giving either new variable the component itself as writable storage can make both reads yield 9.
+
+Keep the [rules for existing destinations, through-writes and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap). Two references can bind the same target. Preserve [live view components](Ownership.md#live-binding-or-saved-reference) when borrowing a lexical record.
+
 ## Prove supply at the use
 
 Track each canonical symbol and kind separately through scopes and actual control flow. Keep proof of availability distinct by type from the active binding or activation. Two branches may both supply a symbol with different handlers. A missing supply on one reaching path cannot be repaired by the other.

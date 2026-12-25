@@ -10,13 +10,13 @@ In the [declaration cycle](https://github.com/e-wrks/cod-lang/blob/v0.8.4/design
 
 **Share one outer [`runST`](https://github.com/leanprover/lean4/blob/v4.37.1/src/Init/System/ST.lean#L154-L160) for interdependent work. Hide a separate abstract type `X` for local references in each world.** The shared `σ` lets the driver sequence operations. It cannot distinguish two worlds' references.
 
-Here is one way to expose the steps. Each `start` opens a local scope once. Its operations close over the same state and `X` for their whole lifetime.
+In this sketch the producer opens each world once. It records the needed signature through `receive` and advances its own pending work. Reading `result` only observes the saved judgment. Repeating either operation cannot restart checking.
 
 ```lean
 structure Pending (σ : Type) where
   published : Sig
   receive   : Sig → ST σ Unit
-  checkBody : ST σ Bool
+  result    : ST σ (Option Bool)
 
 def cycle (arity : Nat) :=
   runST fun σ => do
@@ -24,12 +24,12 @@ def cycle (arity : Nat) :=
     let b ← start "odd" "even" arity
     a.receive b.published
     b.receive a.published
-    let okA ← a.checkBody
-    let okB ← b.checkBody
+    let okA ← a.result
+    let okB ← b.result
     return (okA, okB)
 ```
 
-In this sketch each body passes one argument. `cycle 1` gives `(true, true)`. With `cycle 2`, only the call inside `even` fails. Returning to a world uses its saved references and [continues the work](CompilerState.md#never-restart-a-pass-from-entry).
+In this sketch each body passes one argument. A pending judgment reads as `none`. After both signatures arrive, `cycle 1` gives `(some true, some true)`. With `cycle 2`, only the call inside `even` fails. Returning to a world uses its saved references and [continues the work](CompilerState.md#never-restart-a-pass-from-entry).
 
 In this example the local scope takes a callback of type `∀ {X : Type}, Build σ X → ST σ R`, with `R` fixed outside the scope to `Pending σ`. Keep the representation private. Even if both declarations occupy row zero, a view accepting `X` must reject a read or comparison using another scope's `Y`. Exposing a raw row number or a common type such as `ST.Ref σ Row` as the local reference loses that distinction.
 
@@ -40,6 +40,8 @@ Only [formation](ModuleWorlds.md#end-the-distinction-at-world-formation) receive
 Use recursive descent with small parser combinators in Lean. Compose repeated grammar patterns and use a Pratt loop for expression precedence. Read a leading form, then extend it with trailing forms according to their binding powers. Use the fixity of the operator family selected in the [caller’s module world](ModuleWorlds.md#end-the-distinction-at-world-formation).
 
 For [`2 ⊗ 3 + 4`](Parsing.md#group-with-the-selected-vocabulary), `⊗` multiplies. A lower rank than `+` gives 14. A higher rank gives 10. A fixed table keyed only by spelling loses one result. The production frontend uses [pcl](Parsing.md).
+
+Keep the body parser and its saved position private. A consumer holding `finish : Vocabulary → Except String (List Declaration)` can parse the same pending body again with a different rank for `⊗`. Hiding the cursor alone leaves that route open. Neither `runST` nor a function type limits calls to one. Let dependency resolution see the selections and let publication read the declared fixities and completed items it needs. Only the producer [resumes parsing](CompilerState.md#never-restart-a-pass-from-entry).
 
 ## Preserve evaluation order in typed operations
 

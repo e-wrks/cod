@@ -11,6 +11,15 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 - Do not extract the booter or depend on `cod-seed` to build either implementation. Use `cod-seed/design/` only to spot missing questions. Historical results cannot authorize production decisions.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
+## Enforce invariants at the operation that needs them
+
+For both compilers, [make the invalid operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed coverage.
+
+1. Remove an unnecessary representation and reuse the ordinary operation.
+2. Limit each consumer to the facts and operations it needs. Keep producer state private.
+3. Use distinct types or opaque identities where confusing two roles would change the result.
+4. If a meaningful obligation remains, consider a local proof about the actual implementation. State what the proof assumes and which mistake it rules out.
+
 ## Prohibitions
 
 **Reject the “external module” mental model in both compilers.** “Which source module's implementation should this use pick?” assumes the wrong operation. Ask where the contributions merge. In one module world [all aliases of a type see one effective definition](design/ModuleWorlds.md#one-world-two-aliases). Even a checker with no origin flag can get this wrong if its caller picks a method by import path.
@@ -24,6 +33,7 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Production source input](design/Native.md#reading-compiler-source-files) | Both compiler commands must use the bundled file API. Forbid compiler-specific native readers, line splitters and line-index providers. Keep the revision and [line index](design/Parsing.md#locate-a-span-in-the-read-revision) in CoD. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
+| [Representations and proofs](design/CompilerState.md#enforce-invariants-at-the-use) | Reject wrappers that enforce no distinction, parallel proof models that can drift from execution, and proofs that assume the disputed fact. Never require information before its producer can legitimately establish it. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 
 ## Before handing off
