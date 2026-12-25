@@ -8,6 +8,7 @@ structure Link where
   deriving BEq, Inhabited
 
 inductive ValueType where
+  | product (id : Link) (labels : List String)
   | brand (id : Link)
   | enumeration (id : Link)
   | byte | word | boolean | rune | u32 | sum (id : Link)
@@ -65,6 +66,11 @@ mutual
     alignment : Measure
     deriving Inhabited
 end
+
+def RecordShape.wordProduct? (shape : RecordShape) : Option ValueType :=
+  if !shape.fields.isEmpty && shape.fields.all (·.kind matches .bits .word) then
+    some (.product shape.link (shape.fields.map (·.name)))
+  else none
 
 def ArrayElement.stride : ArrayElement → Measure
   | .scalar kind => .fixed kind.width
@@ -150,6 +156,7 @@ structure LexicalRecord where
   components : List Component
 
 inductive Single where
+  | bottom
   | lexical (record : LexicalRecord)
   | pointer (layout : Layout) (owner : String) (writable : Bool)
   | region (roots : RecordShape)
@@ -203,9 +210,18 @@ structure TypeView where
   methods : Members := []
   contracts : List Link := []
 
-structure Writer where
+structure SymbolRef where
   link : Link
   name : String
+
+inductive CapValue where
+  | lexical (shape : LexicalRecord) (grants : List String)
+  | exit
+
+structure CapSlot extends SymbolRef where
+  contract : CapValue
+
+structure Writer extends SymbolRef where
   contract : Link
   methods : Members
 
@@ -215,12 +231,13 @@ inductive HereSource where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
-  | read (site : Token) (writer : Writer)
+  | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
   | call (site : Token) (family supplied : List Link)
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 inductive Fact where
+  | cap (link : Link) (members : List (String × CapSlot))
   | lexical (roles : List String) (record : LexicalRecord)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
@@ -246,10 +263,17 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
+  | restricted (actual : Owner)
+  | incoming (depth : Nat) (symbol : Link) (role : String) (canAllocate : Bool)
   | scope (index : Nat)
   | region (index : Nat)
   | image | frame | parameter (binder : String)
   deriving BEq, Inhabited
+
+-- A const owner role preserves identity but cannot authorize a reservation.
+def Owner.identity : Owner → Owner
+  | .restricted actual => actual.identity
+  | owner => owner
 
 structure Loan where
   layout : Layout
@@ -346,6 +370,10 @@ inductive TextPiece where
   deriving Inhabited
 
 inductive Step where
+  | installRecord (symbol : Link) (components : List Loan)
+  | installExit (symbol : Link) (value : Bool)
+  | exit (symbol : Link)
+  | readComponent (id : Nat) (symbol : Link) (index : Nat)
   | returnView (fields : List Loan)
   | builder (id : Nat) (site : Site) (storage : Backing)
   | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
@@ -364,6 +392,8 @@ inductive Step where
   | receiveRegion (id region : Nat)
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
+  | product (id : Nat) (link : Link) (fields : List (Nat × Value))
+  | project (id : Nat) (base : Value) (index : Nat)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
   | cases (subject : Value) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
   | negate (id : Nat) (arg : Value)
@@ -416,7 +446,9 @@ structure Definition where
   drain : Option (Array Step)
 
 structure Program where
+  slots : List CapSlot
   writers : List Writer
+  products : List (Link × Nat)
   sums : List SumShape
   definitions : List Definition
   entry : Array Step

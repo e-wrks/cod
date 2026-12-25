@@ -58,14 +58,20 @@ private def cType : ValueType → String
   | .byte | .enumeration _ => "uint8_t"
   | .boolean => "bool"
   | .rune | .u32 => "uint32_t"
+  | .product link _ => s!"product{link.index}"
   | .sum link => s!"sum{link.index}"
 
 private def location (site : Site) : String :=
   -- C11 replaces trigraphs before it recognizes string literals.
   ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
 
-private def failed (pending : Bool) : String :=
-  if pending then "{ status = EXIT_FAILURE; goto drain; }" else "return finish(&frame, EXIT_FAILURE);"
+private def leave (pending : Bool) (status : String) : String :=
+  if pending then s!"\{ status = {status}; goto drain; }" else s!"return finish(&frame, {status});"
+
+private def failed (pending : Bool) := leave pending "(Departure){.failed = true}"
+
+private def checked (pending : Bool) (call : String) : String :=
+  s!"\{ Departure d = {call}; if (d.failed || d.target) {leave pending "d"} }\n"
 
 private def failure (pending : Bool) (test : String) (site : Site) (msg : String) : String :=
   s!"if ({test}) \{\n    fputs(\"{location site}: {msg}\\n\", stderr);\n" ++
@@ -103,6 +109,7 @@ private def image (i : Nat) (bytes : List UInt8) : String :=
 
 private def resultType (sig : Signature) : Option String :=
   match sig.single with
+  | some .bottom => none
   | some (.bits k) => some (cType k)
   | some (.borrow ..) | some (.pointer ..) => some "Ref"
   | some (.region ..) => some "Frame"
@@ -162,7 +169,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     -- Only a successful call delivers the initialized result to CoD.
     | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
-  decl ++ s!"if ({call}) {failed pending}\n"
+  decl ++ checked pending call
 
 private def pointer (source : Option StoredRef) : String :=
   (source.map fun r => operand r.operand).getD "(Ref){0}"
@@ -176,12 +183,18 @@ private def controller : Backing → String
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
 
+private def success := "return finish(&frame, (Departure){0});\n"
+
 private partial def steps (ops : Array Step) (pending := false) : String := Id.run do
   let mut code := ""
   for op in ops do
     code := code ++ match op with
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
+      | .product i link fields =>
+        let data := fields.map fun (index, v) => s!".f{index} = {scalar v}"
+        s!"product{link.index} v{i} = \{ " ++ String.intercalate ", " data ++ " };\n"
+      | .project i base index => s!"uint64_t v{i} = {scalar base}.f{index};\n"
       | .construct i shape tag values =>
         let payload := if values.isEmpty then "" else
           s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
@@ -192,22 +205,22 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         s!"Frame v{i} = \{.wide = {w} == 64};\nattach(&frame, &v{i});\n"
       | .returnView fields =>
         let slots := fields.zipIdx.map fun (l, j) => s!"out->f{j} = {operand l.operand};\n"
-        String.join slots ++ "return finish(&frame, EXIT_SUCCESS);\n"
+        String.join slots ++ success
       | .returnRegion i roots =>
         s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
         s!".root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
-        "return finish(&frame, EXIT_SUCCESS);\n"
+        success
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
       | .registerDrain => "registered = true;\n"
-      | .finish => if pending then "goto drain;\n" else "return finish(&frame, EXIT_SUCCESS);\n"
-      | .deliverPointer src => s!"*out = {pointer src};\nreturn finish(&frame, EXIT_SUCCESS);\n"
-      | .deliverRef ref => s!"*out = {operand ref.operand};\nreturn finish(&frame, EXIT_SUCCESS);\n"
-      | .deliver v => s!"*out = {scalar v};\nreturn finish(&frame, EXIT_SUCCESS);\n"
+      | .finish => if pending then "goto drain;\n" else success
+      | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
+      | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
+      | .deliver v => s!"*out = {scalar v};\n" ++ success
       | .payload i v tag field k =>
         s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n"
       | .apply i f v =>
-        s!"bool v{i} = false;\nif ({predicate f}({scalar v}, &v{i})) {failed pending}\n"
+        s!"bool v{i} = false;\n" ++ checked pending s!"{predicate f}({scalar v}, &v{i})"
       | .negate i v => s!"bool v{i} = !{scalar v};\n"
       | .decide i cond left right a b =>
         s!"{cType a.kind} v{i};\nif ({scalar cond}) \{\n" ++ indent (steps left pending ++ s!"v{i} = {scalar a};\n") ++
@@ -294,12 +307,20 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no pending) ++ "}") ++ "\n"
       | .scope body =>
         let code := steps body pending
-        if body.any (· matches .install ..) then
+        if body.any (· matches .install .. | .installRecord .. | .installExit ..) then
           -- A nested scope works on its own binding values. Even a jump
           -- to the enclosing drain sees the enclosing scope's bindings.
           "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n" ++
           indent (indent code) ++ "    }\n}\n"
         else "{\n" ++ indent code ++ "}\n"
+      | .readComponent i sym index => s!"Ref v{i} = active.s{sym.index}[{index}];\n"
+      | .installRecord sym fields =>
+        String.join (fields.zipIdx.map fun (l, i) => s!"active.s{sym.index}[{i}] = {operand l.operand};\n")
+      | .installExit sym v =>
+        s!"frame.delivery = out;\nactive.s{sym.index} = (ReturnSite)\{&frame, {v}};\n"
+      | .exit sym =>
+        let target := s!"active.s{sym.index}"
+        leave pending s!"(Departure)\{.target = {target}.frame, .value = {target}.value}" ++ "\n"
       | .install writer loan targets =>
         let dest := s!"active.s{writer.link.index}"
         let methods := targets.map fun (required, target) =>
@@ -309,7 +330,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .write writer method input =>
         let dest := s!"active.s{writer.link.index}"
         let args := s!"active, {dest}.receiver, {operand input.operand}"
-        s!"if ({dest}.m{method.link.index}({args})) {failed pending}\n"
+        checked pending s!"{dest}.m{method.link.index}({args})"
       | .range i lo hi body =>
         s!"for (uint64_t v{i} = {scalar lo}, stop{i} = {scalar hi}; v{i} < stop{i}; ++v{i}) \{\n" ++
           indent (steps body pending) ++ "}\n"
@@ -317,10 +338,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
       | .observeWord cb v =>
         let f := callback cb
-        s!"if ({f}.call(&{f}, NULL, {scalar v}, active)) {failed pending}\n"
+        checked pending s!"{f}.call(&{f}, NULL, {scalar v}, active)"
       | .observe cb inputs =>
         let f := callback cb
-        s!"if ({f}.call(&{f}, {references inputs}, 0, active)) {failed pending}\n"
+        checked pending s!"{f}.call(&{f}, {references inputs}, 0, active)"
       | .invoke i sig args => invoke pending i sig args
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
@@ -333,14 +354,14 @@ private def header (sig : Signature) : String :=
     | .bits k => s!"{cType k} p{i}"
     | .wordSlot _ => s!"WordSlot p{i}"
     | .borrow .. => s!"Ref p{i}"
-    | .predicate input => s!"int (*p{i})({cType input}, bool *)"
+    | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
   let params := if carriesBindings sig then "Bindings active" :: params else params
   let params := match resultType sig with
     | some ty => params ++ [s!"{ty} *out"]
     | none => params
   let args := if params.isEmpty then "void" else String.intercalate ", " params
-  s!"static inline int call{n}({args})"
+  s!"static inline Departure call{n}({args})"
 
 private def prototype (sig : Signature) : String :=
   let fields := match sig.single with
@@ -349,7 +370,7 @@ private def prototype (sig : Signature) : String :=
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
   let adapter := if sig.kind == .function && sig.pieceType.isSome then
-      s!"static inline int adapt{sig.link.index}(Bindings b, Ref dest, Ref piece) \{\n" ++
+      s!"static inline Departure adapt{sig.link.index}(Bindings b, Ref dest, Ref piece) \{\n" ++
       s!"    (void)b;\n    return call{sig.link.index}(dest, piece);\n" ++ "}\n"
     else ""
   decl ++ header sig ++ ";\n" ++ adapter
@@ -362,16 +383,16 @@ private def definition (fn : Definition) : String :=
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
       | .word => s!"uint64_t p{j} = word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}];\n(void)p{j};\n"
-    s!"static int observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, uint64_t word, Bindings active) \{\n" ++
+    s!"static Departure observe{fn.signature.link.index}_{i}(const Observer *self, const Ref *inputs, uint64_t word, Bindings active) \{\n" ++
     "    Frame frame = {0};\n    (void)self; (void)inputs; (void)word; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
-    "    return finish(&frame, EXIT_SUCCESS);\n}\n\n"
+    indent success ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
   let run := match fn.drain with
     | none =>
       indent (steps fn.steps) ++ result ++
-      (if fn.signature.single.isSome then "" else "    return finish(&frame, EXIT_SUCCESS);\n")
+      (if fn.signature.single.isSome then "" else indent success)
     | some drain =>
-      "    bool registered = false;\n    int status = EXIT_SUCCESS;\n" ++
+      "    bool registered = false;\n    Departure status = {0};\n" ++
       indent (steps fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
       indent (indent (steps drain)) ++ "    }\n    return finish(&frame, status);\n"
   let context := if carriesBindings fn.signature then "    (void)active;\n"
@@ -381,11 +402,16 @@ private def definition (fn : Definition) : String :=
   String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
   context ++ String.join params ++ run ++ "}\n\n"
 
-private def bindingType (writers : List Writer) : String :=
+private def bindingType (writers : List Writer) (slots : List CapSlot) : String :=
   let fields := writers.map fun writer =>
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
-  "typedef struct Bindings Bindings;\ntypedef int (*Write)(Bindings, Ref, Ref);\n" ++
+  let fixed := slots.map fun slot => match slot.contract with
+    | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
+    | .exit => s!"    ReturnSite s{slot.link.index};\n"
+  let fields := fields ++ fixed
+  "typedef struct { Frame *frame; bool value; } ReturnSite;\n" ++
+  "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings, Ref, Ref);\n" ++
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def observerTypes := r#"
@@ -404,7 +430,7 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
 typedef struct Observer Observer;
 struct Observer {
-    int (*call)(const Observer *, const Ref *, uint64_t, Bindings);
+    Departure (*call)(const Observer *, const Ref *, uint64_t, Bindings);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
@@ -412,11 +438,18 @@ struct Observer {
 };
 "#
 
+private def productType (shape : Link × Nat) : String :=
+  let fields := (List.range shape.2).map fun i => s!"uint64_t f{i}; "
+  "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
+
 def program (p : Program) : String :=
-  runtime ++ bindingType p.writers ++ observerTypes ++
-  String.join (p.sums.map sumType) ++ String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
+  runtime ++ bindingType p.writers p.slots ++ observerTypes ++
+  String.join (p.products.map productType) ++ String.join (p.sums.map sumType) ++
+  String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (p.definitions.map definition) ++
-  "int main(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++
-  "    return finish(&frame, fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);\n}\n"
+  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++
+  indent success ++ "}\n\n" ++
+  "int main(void) {\n    Departure d = start();\n" ++
+  "    return d.failed || d.target || fflush(stdout) != 0 ? EXIT_FAILURE : EXIT_SUCCESS;\n}\n"
 
 end Seed.Emit

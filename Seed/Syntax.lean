@@ -18,10 +18,11 @@ structure Pattern where
 
 mutual
 inductive Expr where
+  | active (cap member : Token)
   | atom (token : Token)
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
-  | method (receiver name : Token) (args : List Expr)
+  | method (receiver : Expr) (name : Token) (args : List Expr)
   | callbackCall (callee : Token) (args : List Actual)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
@@ -54,6 +55,10 @@ inductive Actual where
   | callback (inputs : List Token) (body : List Command)
 
 inductive Command where
+  | alias (name : Token) (target : Expr)
+  | installRecord (cap member source : Token)
+  | installExit (cap member value : Token)
+  | exit (cap member : Token)
   | receiveView (name callee : Token) (args : List Expr)
   | returnView (site : Token) (items : List (Expr × Token))
   | install (symbol : Token) (source : Expr)
@@ -65,7 +70,7 @@ inductive Command where
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
-  | invoke (receiver : Option Token) (callee : Token) (args : List Actual)
+  | invoke (receiver : Option Expr) (callee : Token) (args : List Actual)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeText (name ty : Token) (input : Option Expr) (owner : Option Token)
@@ -116,9 +121,10 @@ inductive ParamType where
   | borrow (ty owner : Token) (writable : Bool)
 
 inductive ResultType where
+  | bottom
   | lexical (ty : Token) (roles : List Token)
   | pointer (ty owner : Token) (writable : Bool)
-  | scalar (ty : Token)
+  | scalar (ty : Token) (byValue : Bool)
   | borrow (ty owner : Token) (writable : Bool)
   | region (schema : Token)
 
@@ -134,7 +140,12 @@ structure Function where
   results : List (Expr × Token)
   requirement : Bool
 
+inductive CapContract where
+  | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
+  | exit
+
 inductive Item where
+  | cap (name : Token) (members : List (Token × Bool × CapContract))
   | lexical (name : Token) (roles : List Token) (components : List Pattern)
   | writer (symbol ty : Token)
   | conformance (name parent : Token)

@@ -1,0 +1,99 @@
+"""Parse a name, an operator and a counted payload under one installed input."""
+default {}
+
+using "cod/operators" (==)
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+using "pcl" {
+    SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession, ParseOutcome,
+    Diagnostic, Parsing, during, cut,
+}
+using "pcl/Parsing.cod" {
+    item, combine, token, lexeme, optional_token, initial, following, symbol, offset, space,
+    identifier, keyword, byte_count, bytes, end_line,
+}
+
+proc accepted(here rule() -> void) -> bool {
+    effect Parsing::@reject = () => { return false }
+    rule()
+    return true
+}
+
+proc missing(issue:Diagnostic in P) -> void ∀[owner P] {
+    defer { issue.custom_failure(offset(), "missing operator") }
+    behave Parsing::@reject()
+}
+
+proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P] {
+    const ref span = make ByteSpan { first <- 0; past <- 0 }
+    item() {{
+        val name <- token(initial, following, "identifier")
+        assert name.first == 0 && name.past == 4 && offset() == 4
+        space()
+        val op <- lexeme(symbol, "operator")
+        assert op.first == 5 && op.past == 7 && offset() == 8
+        assert !optional_token("3!") && offset() == 8
+        val count <- byte_count(3, "size")
+        assert optional_token(":")
+        assert bytes(count, span, "payload") == 3
+        end_line()
+    }}
+    assert run.outcome == (ConsumedSuccess:ParseOutcome)
+    assert span.first == 10 && span.past == 13 && offset() == 14
+    run.move_cursor(0)
+    assert accepted(() => {{
+        identifier(span, "name")
+        assert span.first == 0 && span.past == 4
+        assert !accepted(() => { missing(issue) })
+        assert issue.offset == 5 && offset() == 5
+        val op <- token(symbol, "operator")
+        assert op.first == 5 && op.past == 7 && offset() == 7
+        lexeme(" ")
+        assert offset() == 8
+    }})
+    run.move_cursor(0)
+    item() {{
+        keyword("a界")
+        lexeme("++")
+        assert offset() == 8
+    }}
+    assert run.outcome == (ConsumedSuccess:ParseOutcome)
+    # The uncommitted choice can retry at the same byte.
+    item() {{
+        combine(() => { token("4") }, () => { token("3") })
+    }}
+    assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9
+    item() {{
+        combine(() => {{ cut(); token("!") }}, () => { assert false })
+        assert false
+    }}
+    assert run.outcome == (EmptyFailure:ParseOutcome)
+    assert run.cuts == 1 && issue.offset == 9 && offset() == 9
+    return offset()
+}
+
+proc nested(source:const SourceBytes in S, lines:const SourceLines in S,
+    outer:ParseSession in P, first:Diagnostic in P, inner:ParseSession in Q, second:Diagnostic in Q)
+    -> UInt64 ∀[const owner S, owner P, owner Q] {
+    val mark <- 0:UInt64
+    during(source, lines, outer, first) {{
+        cut()
+        during(source, lines, inner, second) {{
+            mark <- grammar(inner, second)
+        }}
+        assert inner.cuts == 0 && inner.state.offset == mark
+        assert offset() == 0 && outer.cuts == 1
+    }}
+    assert outer.cuts == 0
+    return mark
+}
+
+export proc parse(input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> UInt64 ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region outer:ParseRun <- fresh_run(64)
+    own region inner:ParseRun <- fresh_run(width)
+    return nested(source, lines, outer.session, outer.issue, inner.session, inner.issue)
+}

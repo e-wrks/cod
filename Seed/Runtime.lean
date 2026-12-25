@@ -14,6 +14,7 @@ typedef struct Frame {
     bool wide;
     uint64_t root;
     struct Frame *owned, *next;
+    bool *delivery;
 } Frame;
 
 typedef struct {
@@ -28,10 +29,22 @@ static inline void attach(Frame *frame, Frame *region) {
     frame->owned = region;
 }
 
-static inline int finish(Frame *frame, int status) {
+/* A pending return names the live supplier even for false. Each
+   intervening activation drains before finish releases its backing.
+   Only the destination converts the departure to normal delivery. */
+typedef struct {
+    Frame *target;
+    bool value, failed;
+} Departure;
+
+static inline Departure finish(Frame *frame, Departure status) {
     for (Frame *region = frame->owned; region; region = region->next)
         free(region->data);
     free(frame->data);
+    if (status.target == frame) {
+        *frame->delivery = status.value;
+        return (Departure){0};
+    }
     return status;
 }
 

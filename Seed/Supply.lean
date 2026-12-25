@@ -20,7 +20,7 @@ private inductive Need where
 /-- Each missing symbol can reach a call directly or through invocation of
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
-def checkSupply (definitions : List Definition) (writers : List Writer)
+def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
     (entry : List Demand) : Except String Unit := do
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
@@ -31,11 +31,11 @@ def checkSupply (definitions : List Definition) (writers : List Writer)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
-        | .read _ writer => pending := (site, writer.link, .read) :: pending
+        | .read _ sym => pending := (site, sym.link, .read) :: pending
         | .invoke _ i supplied =>
-          for writer in writers do
-            unless supplied.contains writer.link do
-              pending := (site, writer.link, .invoke i) :: pending
+          for sym in symbols do
+            unless supplied.contains sym.link do
+              pending := (site, sym.link, .invoke i) :: pending
         | .call _ family supplied callbacks =>
           for target in family do
             let mappings := match callbacks with
@@ -73,13 +73,13 @@ def checkSupply (definitions : List Definition) (writers : List Writer)
 
   for use in entry.reverse do
     match use with
-    | .read site writer => throw (site.error s!"no active binding for {writer.name}")
+    | .read site sym => throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
     | .call site family supplied _ =>
       for target in family do
-        for writer in writers do
-          unless supplied.contains writer.link do
-            if (known.getD (⟨target.index, none⟩, writer.link.index) []).contains .read then
-              throw (site.error s!"call needs an active binding for {writer.name}")
+        for sym in symbols do
+          unless supplied.contains sym.link do
+            if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
+              throw (site.error s!"call needs an active binding for {sym.name}")
 
 end Seed

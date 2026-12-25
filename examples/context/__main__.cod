@@ -1,0 +1,6 @@
+using "./Grammar.cod" parse
+symbol from "std:io" @print
+
+# a界 ++ 3:界 LF
+val mark <- parse(UInt8[97,231,149,140,32,43,43,32,51,58,231,149,140,10], 32:UInt64)
+behave @print(mark)

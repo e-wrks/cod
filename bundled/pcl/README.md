@@ -31,6 +31,8 @@ client locates both ends of a diagnostic span.
 | `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
 | `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../examples/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
 | `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../examples/display/README.md) on overflow. The [manifest header](../../examples/choice/README.md) checks both. |
+| `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -65,15 +67,12 @@ below still need translation and native client checks before the entry can
 publish the remaining contracts. Keep direct child selections available to
 their callers.
 
-- **Grammar selections.** Exercise the Rune predicates through [Parsing.cod](Parsing.cod).
-- **Run and results.** The [writer client](../../examples/output/README.md)
-  checks invocation through a forwarding callee that supplies a binding.
-  Exercise `during`, `Parsing`, typed result slots and
+- **Grammar selections.** The seed translates every [Parsing.cod](Parsing.cod)
+  body. Exercise `advance`, `described`, `read_lines` and the three-argument
+  `byte_count` in clients. Check `begin_result`, `combine_result` and
+  `continue_result` with actual outward delivery, typed result slots and
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
-- **Consuming rules.** Exercise [token, optional_token, lexeme, space, identifier and keyword](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
-  in `pcl/Parsing.cod`.
-- **Composition and recovery.** Exercise `cut()` in the actual `Parsing`
-  context and the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
+- **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types. The [focused client](../../examples/choice/README.md)
   checks the [four failed-recovery hint cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
   on the first lines. Replay the complete manifests with the actual byte

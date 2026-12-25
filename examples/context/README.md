@@ -1,0 +1,31 @@
+# Run a grammar under a borrowed parser context
+
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+
+[Grammar.cod](Grammar.cod) reads [`a界 ++ 3:界` followed by LF](__main__.cod).
+The name occupies bytes [0, 4), the operator [5, 7) and the payload
+[10, 13). The predicate token stops before the space. The operator
+lexeme returns its span by value and advances to byte 8. The optional
+literal `3!` misses there, leaving the digit for the count. The first
+item consumes the complete line.
+
+Two live calls to `accepted` install [the same rejection symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#bottom-returning-here-symbols).
+The inner rejection runs deferred diagnostic construction at byte 5
+before returning false. The outer call continues and returns true.
+A later alternative retries at byte 8. At the colon, [cut](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#committing-to-a-production)
+commits the failing arm. The grammar prints the retained position `9`
+after both sessions have restored their enclosing cut counts.
+
+[Parsing.cod](../../bundled/pcl/Parsing.cod) alone can select the
+[private cap member](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members).
+Each `during` borrows the input, line index, session and diagnostic
+[as one lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#borrowing-a-lexical-record).
+The binding retains the actual owners. A [const owner role](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#root-access-and-owner-roles)
+cannot authorize allocation even if another role can allocate in that owner.
+
+The seed handles fixed reference components, value records of UInt64
+fields and zero-input bottom handlers returning a Boolean literal to
+their supplying activation. It treats incoming roles in a callback or
+deferred action independently of earlier loans. This can reject a use
+whose owner equality would require further evidence. General outward
+results, exception aggregation and handler replay remain outside this slice.
