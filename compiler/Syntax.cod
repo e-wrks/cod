@@ -3,14 +3,14 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, PlacedNull, Integer, Text, Conditional, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, BareMake, Positional, Discard }
+export enum ExpressionKind:UInt8 { Name, PlacedNull, Integer, Text, Conditional, CaseValue, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, BareMake, Positional, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.
     ptr label:const ByteSpan, ptr placement:const ByteSpan,
     ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
-    ptr operation:const Operation, ptr alternatives:const Alternatives,
+    ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseArm,
 }
 
 export data CallClause {
@@ -45,10 +45,10 @@ export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
 export data CaseArm {
     head:ByteSpan, ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
-    const ref body:const Block, ptr next:CaseArm,
+    ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, PointerBinding }
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,

@@ -270,7 +270,6 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
                 assert past <= arm.head.first && arm.head.past <= arm.arrow.first
-                assert arm.arrow.past <= arm.body.first && arm.body.past <= item.past
                 out.append(utf8_slice(text, arm.head.first, arm.head.past))
                 out.append(" ")
                 case arm.binding of {
@@ -296,8 +295,15 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                     }
                 }
                 out.append("\n")
-                statements(out, text, arm.body)
-                past <- arm.body.past
+                case arm.body of {
+                    null -> { assert false };
+                    ref block:const Block in N -> {
+                        assert arm.arrow.past <= block.first && block.past <= item.past
+                        case arm.value of { null -> {}; _ -> { assert false } }
+                        statements(out, text, block)
+                        past <- block.past
+                    }
+                }
                 cursor = arm.next
             }
         }
@@ -325,6 +331,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> {};
         ref variable:const ByteSpan in N -> {
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
+            if (item.kind == (ReferenceBinding:StatementKind)) { out.append("ref ") }
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }

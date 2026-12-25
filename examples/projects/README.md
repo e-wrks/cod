@@ -226,11 +226,11 @@ adjacent operator from 99 to 101 changes which operation is outermost
 in the [grouping client](../syntax/__main__.cod).
 
 The last routine keeps its receiver `const InfixTable in G` and its
-member name `infix_at`. Formation requires a local nominal head here.
+member name `infix_at`. Here the file declares its own nominal receiver.
 [Free.cod](types/Free.cod) cannot select that method as a free routine.
 Its finding covers the name at line 1, byte column 26. General
 [method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-method-families)
-and extensions remain pending.
+and checking remain pending.
 
 ## Parse the compiler's syntax declarations
 
@@ -478,6 +478,29 @@ field reads of `fits`. These are syntax observations under the selected
 operators. The [worlds client](../worlds/README.md) exercises the
 grouping operations themselves.
 
+## Read working diagnostics
+
+The [project](prepare.sh) reads [WorkingDiagnostics.cod](../../bundled/pcl/WorkingDiagnostics.cod)
+and its actual [byte comparator](../../bundled/pcl/DiagnosticByteOrder.cod).
+The [observer](__main__.cod) compares all 31 routine names and inspects
+the return from `contains_token_span` and the condition in
+`expect_token_span`. Each `case` retains its subject once. Closed arms
+carry the written block or the direct expression, in order, with the
+head, binding and arrow spans. Ordinary `ref bytes` and `const ref`
+remain distinct. See CoD v0.8.5 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control).
+
+[Formation](../../compiler/Formation.cod) checks the receiver once
+selections are complete. `import` grants permission on the written
+name. Another binding for that same type can still lack the grant.
+Repeated selections of one binding accumulate permission in either
+order. A transparent synonym keeps a local nominal declaration's
+permission through any number of aliases. A synonym of a selected
+type cannot copy the import grant from its original spelling. The declaration of `expect_token_span` stays with its receiver.
+Selecting it as a free routine fails. See CoD v0.8.5
+[Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
+This stage handles simple nominal receiver names. It does not resolve
+a method at a use site.
+
 ## Keep each clause on its call
 
 The formation code calls `text_bytes` and `bindings` with labeled
@@ -512,15 +535,17 @@ ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, bundled discovery
-beyond the separate operator catalog, module cycles, imported receivers, family extensions,
+beyond the separate operator catalog, module cycles, applied receiver types, general family extensions,
 overload checking, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
 One semicolon can end that return before an `else`. The alternative and
 [while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
 require braces.
-Construction covers named field writes and positional arguments on a
-simple type. Optional owner placement precedes a braced initializer or
+Construction covers named field writes, one unlabeled
+[braced item](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
+with an optional trailing comma, and positional constructor arguments
+on a simple type. Optional owner placement precedes a braced initializer or
 follows a positional one. Standalone expressions cover calls and explicit
 discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one

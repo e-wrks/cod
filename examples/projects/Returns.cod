@@ -46,7 +46,10 @@ proc arms(out:StringBuilder in D, stmt:const Statement in N) -> void ∀[owner D
         case cursor of {
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
-                sites(out, arm.body)
+                case arm.body of {
+                    null -> { assert false };
+                    ref block:const Block in N -> { sites(out, block) }
+                }
                 cursor = arm.next
             }
         }
