@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { reader_source, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -369,3 +369,5 @@ reports("types", "ReadOnlyName.cod", false,
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
 routines("Placements.cod",
     "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nconst ref placed outer(inner() where [here->W]) where [N->D]\ncall where(placed)\nwhere[i]<-first\ncall build()\ncall where[i](placed)\nreturn f() where [X->A](second) where [Y->B]\n}\n")
+
+reader_source()

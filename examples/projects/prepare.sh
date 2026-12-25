@@ -90,3 +90,14 @@ for name in std:text-storage std:text-storag; do
     mkdir -p "$work/types/$name"
     echo 'export func utf8_byte(n:UInt64) -> UInt64 { return n }' > "$work/types/$name/__modu__.cod"
 done
+
+# The same logical entry in three independent projects. Only the pcl
+# entry is local. Its ordinary child selections reach the installed tree.
+for project in original-reader damaged-reader repaired-reader; do
+    mkdir -p "$work/$project/compiler" "$work/$project/pcl"
+    cp compiler/Lexer.cod compiler/Syntax.cod compiler/Formation.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
+    cp examples/projects/reader/pcl/__modu__.cod "$work/$project/pcl/"
+done
+cp compiler/Parser.cod "$work/original-reader/compiler/"
+sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::@reject/not::@reject/g' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
+sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"

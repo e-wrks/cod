@@ -624,6 +624,35 @@ See CoD v0.8.5 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
 and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#borrowing-a-lexical-record).
 
+## Read the compiler's parser
+
+[Prepare three projects](prepare.sh) with the same logical entry
+[compiler/Parser.cod](../../compiler/Parser.cod). Its five compiler
+dependencies are Lexer, Syntax, Formation, Vocabulary and Grouping.
+Each of these six files selects `pcl`. The [limited project entry](reader/pcl/__modu__.cod)
+selects the real installed children by their logical names. Each file
+therefore reports the same project-over-bundled entry shadow once.
+The installed children keep their original package and relative
+dependencies. This exercises the production reader on its own source
+without requiring the rest of the installed pcl entry to parse yet.
+
+[Read.reader_source](Read.cod) retains three independent trees. It starts
+with the unchanged source. The edit selects `Parsing as not`, qualifies
+all five uses with `not` and changes the three rejection calls in
+`fail_at` and `reject` to use the private `@active`. Formation reports
+those three names in source order and the project fails. Repairing only
+the member names succeeds with the alias intact. A complete
+`not::@reject` denotes the qualified symbol even though `not` can also
+introduce a prefix expression. See CoD v0.8.5
+[Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members)
+and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module).
+
+After all three requests finish, the observer checks the routines in
+written order through `parse_unit`, their extents, the leading callback
+signatures and the grouped body of `fail_at` in each tree, newest first.
+This is a syntax and formation check. The native reader is still built
+with the Lean seed.
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of
