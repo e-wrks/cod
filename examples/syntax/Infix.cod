@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -102,11 +102,46 @@ export func show_guard(out:StringBuilder in D, text:const String in T, arm:const
     }
 }
 
+func supplier(out:StringBuilder in D, text:const String in T, literal:const CallbackLiteral in N,
+    first:UInt64, past:UInt64, inline:bool) -> void ∀[owner D, const owner T, const owner N] {
+    assert first <= literal.body.first && literal.body.past == past
+    case literal.head of {
+        null -> { assert !inline };
+        ref head:const CallbackHead in N -> {
+            assert first <= head.parameters.first && head.parameters.past <= head.arrow.first
+            if (inline) { assert head.parameters.first == first }
+            else { out.append(" ") }
+            assert utf8_byte(text, head.parameters.first) == 40 && utf8_byte(text, head.parameters.past - 1) == 41
+            out.append("(")
+            case head.name of {
+                null -> {};
+                ref label:const ByteSpan in N -> {
+                    assert head.parameters.first < label.first && label.past < head.parameters.past
+                    out.append(utf8_slice(text, label.first, label.past))
+                }
+            }
+            out.append(")")
+            assert head.arrow.past <= literal.body.first
+            out.append(utf8_slice(text, head.arrow.first, head.arrow.past))
+        }
+    }
+    if (literal.body.form == (Group:BlockForm)) { out.append(" group ") }
+    else { assert literal.body.form == (FullScope:BlockForm) out.append(" full ") }
+    out.append(utf8_slice(text, literal.body.first, literal.body.past))
+}
+
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
+    if (kind == (Callback:ExpressionKind)) {
+        case value.literal of {
+            null -> { assert false };
+            ref literal:const CallbackLiteral in N -> { supplier(out, text, literal, value.first, value.past, true) }
+        }
+        return
+    }
     if (kind == (PlacedNull:ExpressionKind)) {
         out.append(utf8_slice(text, value.first, value.first + 4))
         out.append(" in ")
@@ -372,11 +407,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     case value.literal of {
                         null -> { assert suffix == child.past || suffix == value.past };
                         ref supplied:const CallbackLiteral in N -> {
-                            case supplied.head of { null -> {}; _ -> { assert false } }
-                            assert suffix <= supplied.body.first && supplied.body.past == value.past
-                            if (supplied.body.form == (Group:BlockForm)) { out.append(" group ") }
-                            else { assert supplied.body.form == (FullScope:BlockForm) out.append(" full ") }
-                            out.append(utf8_slice(text, supplied.body.first, supplied.body.past))
+                            supplier(out, text, supplied, suffix, value.past, false)
                         }
                     }
                 }

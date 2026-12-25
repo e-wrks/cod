@@ -702,6 +702,36 @@ Other native functions, public constructors and constructors with
 arguments remain unsupported. Checking loan, cleanup and exception
 obligations and preparing native calls are separate from this read.
 
+## Read the project driver
+
+Using [Project.cod](../../compiler/Project.cod) as the entry now reaches
+all ten compiler files. The [limited pcl entry](reader/pcl/__modu__.cod)
+also selects the installed diagnostic renderer. The client checks one
+shadow advisory for each compiler file in dependency order. Reading
+through the unmodified installed pcl entry still needs the generic
+declarations in ExpressionSlots and Expressions.
+
+After reading the other file clients, the [observer](Read.cod) checks
+all nine project routines and the body of `analyze`. The local
+`own region run:ParseRun` retains its binding and initializer. The
+`(query) =>` argument is inside the `read_module` list. The
+`(error) =>` supplier belongs to the completed `reports.visit()` call.
+Both keep their own parameter and arrow spans and their written block.
+The following case remains a separate statement.
+
+In a second copy, remove the initializers for `run` and `rendered` and
+leave the two semicolons in place. The read fails at 92:32 and 96:21.
+The retained tree keeps both zero-width initializer sites, the region
+type, the two suppliers and the following case after the clean read.
+
+The reader recognizes empty or one-name supplier lists with an arrow.
+A single name can take the [optional trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+Without it, another pair of parentheses remains a postfix call.
+See CoD v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
+and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#region-construction-options).
+This observation covers grouping and written ownership. It leaves
+invocation and lifetime checking to later consumers.
+
 ## Read the diagnostic renderer
 
 The [file-backed observer](__main__.cod) reads all 13 routines of

@@ -435,13 +435,16 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
             if (item.kind == (OwnedHandle:StatementKind)) { out.append("own handle ") }
+            if (item.kind == (OwnedRegion:StatementKind)) { out.append("own region ") }
+            val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind) ||
+                item.kind == (OwnedRegion:StatementKind)
             out.append(utf8_slice(text, variable.first, variable.past))
             if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             case item.target of {
-                null -> { assert item.kind != (PointerBinding:StatementKind) && item.kind != (OwnedHandle:StatementKind) };
+                null -> { assert !typed };
                 ref ty:const TypeUse in N -> {
-                    assert (item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind)) && ty.past <= expr.first
+                    assert typed && ty.past <= expr.first
                     binding_type(out, text, variable, ty)
                 }
             }
@@ -474,6 +477,12 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             out.append(utf8_slice(text, list.marker.first, list.marker.past))
             out.append(" ")
         }
+    }
+    if (expr.kind == (MissingInitializer:ExpressionKind)) {
+        assert expr.first == expr.past && item.past == expr.first + 1 && utf8_byte(text, expr.first) == 59
+        out.append("?")
+        out.append("\n")
+        return
     }
     if (expr.kind == (MissingSource:ExpressionKind)) {
         val at <- if (item.kind == (ReferenceAssignment:StatementKind)) { 2209:UInt64 } else { 1332:UInt64 }
