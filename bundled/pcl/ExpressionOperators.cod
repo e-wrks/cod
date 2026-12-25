@@ -1,0 +1,30 @@
+"""Classify a complete operator spelling and reserve expression exit diagnostics."""
+default {}
+
+using "cod/operators" (<)
+using "./IndexedSource.cod" SourceBytes
+using "./Fixities.cod" { Associativity, InfixTable }
+using "./Diagnostics.cod" { Diagnostic, diagnostic_scratch }
+
+# The scanner receives the entry byte in first and fills past and next.
+# The span covers the whole token. next also accounts for trailing space.
+export data OperatorSpan {
+    first:UInt64, past:UInt64, next:UInt64, row:UInt64,
+    available:bool, rank:UInt64, associativity:Associativity, limit:UInt64,
+}
+
+export proc classify_operator(ref source:const SourceBytes in S, ref table:const InfixTable in G,
+    ref token:OperatorSpan in P) -> void ∀[const owner S, const owner G, owner P] {
+    token.row <- table.infix_at(source, token.first, token.past);
+    token.available <- token.row < table.count;
+    if (token.available) {
+        token.rank <- table.rows[token.row].rank;
+        (token.associativity <- table.rows[token.row].associativity):void
+    }
+}
+
+# Each expression and parenthesized expression gets its own exit scratch.
+# Recursive RHS calls contribute to the same expression's scratch.
+export func expression_exit(ref issue:const Diagnostic in P) -> ref Diagnostic in P ∀[owner P] {
+    return diagnostic_scratch(issue)
+}

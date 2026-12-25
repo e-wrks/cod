@@ -1,0 +1,88 @@
+"""Scan complete operator tokens against the active vocabulary."""
+default {}
+
+using "cod/operators" { (-), (==) }
+using "pcl" {
+    SourceBytes, Fixity, Fixities, InfixTable, Associativity, infix_table, line_trivia_end,
+    ParseRun, ParseSession, fresh_run, Diagnostic, Expectation, OperatorSpan, expression_exit, classify_operator,
+}
+using "pcl/ExpressionOperators.cod" { OperatorSpan, classify_operator, expression_exit }
+using "pcl/Parsing.cod" { initial, following, symbol }
+using "pcl/RuneInput.cod" rune_end
+using "compiler/SourcePosition.cod" copy_source
+
+func horizontal(byte:UInt8) -> bool { return byte == 32 || byte == 9 }
+
+# A scanner borrows the token and the table. Only the parser advances.
+export proc scan(source:const SourceBytes in S, token:OperatorSpan in P, table:const InfixTable in G)
+    -> void ∀[const owner S, owner P, const owner G] {
+    token.past <- rune_end(symbol, symbol, source, token.first, token.limit)
+    token.next <- line_trivia_end(horizontal, source, token.past, token.limit, "")
+    classify_operator(source, table, token)
+}
+
+proc after_name(session:ParseSession in P, source:const SourceBytes in S,
+    token:OperatorSpan in P, table:const InfixTable in G) -> void ∀[owner P, const owner S, const owner G] {
+    val past <- rune_end(initial, following, source, session.state.offset, token.limit)
+    assert past != session.state.offset
+    session.move_cursor(line_trivia_end(horizontal, source, past, token.limit, ""))
+    token.first <- session.state.offset
+    scan(source, token, table)
+    assert session.state.offset == token.first
+}
+
+proc read(session:ParseSession in P, issue:Diagnostic in P,
+    table:const InfixTable in G, source:const SourceBytes in S)
+    -> UInt64 ∀[owner P, const owner G, const owner S] {
+    const ref token = make OperatorSpan in P {
+        first <- 0; past <- 0; next <- 0; row <- 0; available <- false
+        rank <- 0; associativity <- Nonassociative:Associativity; limit <- source.size
+    }
+    const ref exit = expression_exit(issue)
+    after_name(session, source, token, table)
+    assert token.first == 2 && token.past == 3 && token.next == 5
+    assert token.available && token.row == 0 && token.rank == 20
+    assert token.associativity == (Leftward:Associativity)
+    exit.expect_token_span(source, token.first, token.past)
+    session.move_cursor(token.next)
+
+    after_name(session, source, token, table)
+    assert token.first == 7 && token.past == 10 && token.next == 11
+    assert token.available && token.row == 1 && token.rank == 40
+    assert token.associativity == (Rightward:Associativity)
+    const ref inner = expression_exit(issue)
+    inner.expect_token_span(source, token.first, token.past)
+    session.move_cursor(token.next)
+
+    after_name(session, source, token, table)
+    assert token.first == 13 && token.past == 15 && token.next == 16
+    assert !token.available && token.row == table.count
+    issue.unexpected_failure(source, token.first, token.past - token.first)
+    assert exit.expects_only(Token:Expectation, "+")
+    assert inner.expects_only(Token:Expectation, "⊕")
+    assert issue.unexpected_past == 15
+    return session.state.offset
+}
+
+proc with_source(table:const InfixTable in G, input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> UInt64 ∀[const owner G, const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    {} := copy_source(input, source)
+    own region run:ParseRun <- fresh_run(width)
+    return read(run.session, run.issue, table, source)
+}
+
+export proc operators(vocabulary:const array[UInt8, UInt64] in V, input:const array[UInt8, UInt64] in B,
+    width:UInt64) -> UInt64 ∀[const owner V, const owner B] {
+    const ref names = make SourceBytes(vocabulary.size, 0)
+    {} := copy_source(vocabulary, names)
+    const ref rows = make Fixities(2:UInt64, make Fixity {
+        first <- 0; past <- 1; rank <- 20; associativity <- Leftward:Associativity
+    })
+    rows[1].first <- 1
+    rows[1].past <- names.size
+    rows[1].rank <- 40
+    rows[1].associativity <- Rightward:Associativity
+    const ref table = infix_table(names, rows, rows.size)
+    return with_source(table, input, width)
+}

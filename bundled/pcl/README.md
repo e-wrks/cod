@@ -34,6 +34,7 @@ client locates both ends of a diagnostic span.
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
+| `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
 | `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
@@ -61,6 +62,11 @@ Moving those unreleased definitions changes their [defining keys](https://github
 The helpers for chunk comparison, byte runs and comment boundaries remain
 private. The entry selects the operations through ByteStream.
 
+[Expressions.cod](Expressions.cod) re-exports the three definitions from
+[ExpressionOperators.cod](ExpressionOperators.cod). Moving them to that
+child changes their unreleased [defining keys](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
+The entry selects the same declarations directly from the new child.
+
 ## Sources awaiting seed support
 
 The table lists the verified selections. The [bundled sources](../README.md)
@@ -74,7 +80,10 @@ their callers.
   [transactional GrammarMark](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
 - **Composition and recovery.** Exercise the [Rules.cod](Rules.cod) implementations through the [monad operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing)
   with real result types.
-- **Expressions.** Exercise `expression_exit` and the [expression algorithms](Expressions.cod) with typed grammar callbacks.
+- **Expressions.** Exercise the [expression algorithms](Expressions.cod)
+  with typed grammar callbacks, including the three re-exports. Cover
+  `ResultSlot`, grouping, argument lists, expression boundaries, infix
+  and line parsing, `ExpressionStep` and the generic draft builders.
   Check their diagnostics through the shared renderer.
 
 ## Unicode data
