@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage, position_results, routines }
+using "./Read.cod" { check, reports, check_io, storage, position_results, routines, character_data }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -139,9 +139,18 @@ reports("types", "compiler/BadSyntax.cod", false,
     "compiler/BadSyntax.cod:4:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
 
 routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
+routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nnext<- := read()\nreturn saved\n}\n")
 reports("types", "ByteTypo.cod", false,
     "ByteTypo.cod:1:26: error\n  using \\\"std:text-storage\\\" utf8_bytes\n  unexpected \"utf8_bytes\"\n  expected label \"published name\"\n")
 reports("types", "ResourceTypo.cod", false,
     "ResourceTypo.cod:1:8: error\n  using \\\"std:text-storag\\\" utf8_byte\n  unexpected \"std:text-storag\"\n  expected label \"supported catalog resource\"\n")
 reports("types", "ByteConflict.cod", false,
     "ByteConflict.cod:2:41: error\n  using \\\"./std:text-storage\\\" utf8_byte as read\n  conflicting family read from std:text-storage utf8_byte and std:text-storage/__modu__.cod utf8_byte\n")
+
+character_data()
+const ref predicates = make StringBuilder()
+predicates.append("initial r:Rune -> bool\n{\nreturn (character_class([r:UInt32]:UInt64)==2:UInt64)\n}\n")
+predicates.append("following r:Rune -> bool\n{\nval kind character_class([r:UInt32]:UInt64)\nreturn ((kind==1:UInt64)||(kind==2:UInt64))\n}\n")
+predicates.append("symbol r:Rune -> bool\n{\nreturn (character_class([r:UInt32]:UInt64)==3:UInt64)\n}\n")
+const ref characters = make String(predicates)
+routines("pcl/Characters.cod", characters)

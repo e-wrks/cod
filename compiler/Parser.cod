@@ -8,11 +8,11 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Syntax.cod" { Unit, Routine, Parameter, TypeUse, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, Argument, InfixDeclaration, Selection, Request }
+using "./Syntax.cod" { Unit, Routine, Parameter, TypeUse, Statement, StatementKind, Receipt, Receiver, ResultField, OwnerBinder, Block, BlockForm, Transfer, Expression, ExpressionKind, Alternatives, Argument, InfixDeclaration, Selection, Request }
 using "./Syntax.cod" { DefaultGroup, ExportName, TypeDeclaration, TypeForm, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, form }
-using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, append_postfix, group_chain }
+using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
@@ -328,7 +328,7 @@ proc type_argument(args:Arguments in N, source:const SourceBytes in I,
     val ty <- name(source, run, issue, token)
     const ref item = make Expression in N {
         kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
-        label = null; placement = null; child = null; arguments = null; operation = null
+        label = null; placement = null; child = null; arguments = null; operation = null; alternatives = null
     }
     argument(args, item)
 }
@@ -351,6 +351,63 @@ proc value_argument(args:Arguments in N, draft:Draft in N, source:const SourceBy
     argument(args, value)
 }
 
+proc branches(first:UInt64, test:const Expression in N, draft:Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    val then_first <- token.first
+    advance(source, run, token)
+    const ref yes = expression(draft, source, run, issue, token, Free:Edge)
+    val then_past <- token.past
+    expect("}", source, run, issue, token)
+    expect("else", source, run, issue, token)
+    val else_first <- token.first
+    expect("{", source, run, issue, token)
+    const ref no = expression(draft, source, run, issue, token, Free:Edge)
+    val past <- token.past
+    expect("}", source, run, issue, token)
+    const ref arms = make Alternatives in N {
+        then_span <- make ByteSpan { first <- then_first; past <- then_past }
+        else_span <- make ByteSpan { first <- else_first; past <- past }
+        yes = yes; no = no
+    }
+    const ref node = make Expression in N {
+        kind <- Conditional:ExpressionKind; first <- first; past <- past
+        child = test; alternatives = arms; label = null; placement = null
+        arguments = null; operation = null
+    }
+    return node
+}
+
+# The parenthesized input has already been read once. A braced result
+# after a bare if distinguishes the expression from a call to a name.
+proc conditional(chain:Chain in N, args:const Arguments in N, trailing:bool,
+    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> bool ∀[owner N, const owner I, owner P, const owner L] {
+    ptr atom:const Expression in N = last_operand(chain)
+    case atom of {
+        null -> {};
+        ref head:const Expression in N -> {
+            if (head.kind != (Name:ExpressionKind)) return false
+            const ref word = make Lexeme { first <- head.first; past <- head.past; kind <- Word:TokenKind }
+            if (!spells(source, word, "if") || starts_receipt(source, token)) return false
+            case args.first of {
+                null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
+                ref test:const Argument in N -> {
+                    if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
+                    case test.next of {
+                        null -> {};
+                        _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+                    }
+                    const ref node = branches(head.first, test.value, draft, source, run, issue, token)
+                    set_operand(chain, node)
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
+
 proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -358,11 +415,15 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     const ref args = make Arguments in N { label = null; first = null; last = null }
     if (spells(source, token, "(")) {
         advance(source, run, token)
+        val trailing <- false
         comma_list(")", source, run, issue, token) {{
             value_argument(args, draft, source, run, issue, token)
+            trailing <- spells(source, token, ",")
         }}
-        append_postfix(chain, Call:ExpressionKind, first, token.past, args)
+        val past <- token.past
         expect(")", source, run, issue, token)
+        if (spells(source, token, "{") && conditional(chain, args, trailing, draft, source, run, issue, token)) { return }
+        append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
     }
     val kind <- Brackets:ExpressionKind
@@ -443,7 +504,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     }
     const ref node = make Expression in N {
         kind <- kind; first <- first; past <- past
-        label = head; arguments = args.first; placement = placement; child = null; operation = null
+        label = head; arguments = args.first; placement = placement; child = null; operation = null; alternatives = null
     }
     return node
 }
@@ -459,7 +520,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         past <- token.past
         expect(")", source, run, issue, token)
         const ref group = make Expression in N {
-            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; child = inner; arguments = null; operation = null
+            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; child = inner; arguments = null; operation = null; alternatives = null
         }
         return group
     }
@@ -467,8 +528,11 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     if (identifier(source, token)) {
         form <- Name:ExpressionKind
     } else {
-        if (token.kind != (Decimal:TokenKind)) {
-            reject(source, run, issue, token, Label:Expectation, "expression")
+        if (token.kind == (Quoted:TokenKind)) { form <- Text:ExpressionKind }
+        else {
+            if (token.kind != (Decimal:TokenKind)) {
+                reject(source, run, issue, token, Label:Expectation, "expression")
+            }
         }
     }
     val maybe_make <- spells(source, token, "make")
@@ -480,7 +544,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
             return construction(first, draft, source, run, issue, token)
         }
     }
-    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; placement = null; child = null; arguments = null; operation = null }
+    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; placement = null; child = null; arguments = null; operation = null; alternatives = null }
     return leaf
 }
 
@@ -545,7 +609,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     }
     const ref result = make Expression in N {
         kind <- Ungrouped:ExpressionKind; first <- first; past <- first
-        label = null; placement = null; child = null; arguments = null; operation = null
+        label = null; placement = null; child = null; arguments = null; operation = null; alternatives = null
     }
     const ref chain = make Chain in N {
         edge <- edge; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
@@ -597,7 +661,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
         run.register_diagnostic(issue)
         const ref missing = make Expression in N {
             kind <- form; first <- first; past <- first
-            label = null; placement = null; child = null; arguments = null; operation = null
+            label = null; placement = null; child = null; arguments = null; operation = null; alternatives = null
         }
         return missing
     }
@@ -614,7 +678,7 @@ proc payload(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     }}
     const ref result = make Expression in N {
         kind <- NamedReturn:ExpressionKind; first <- first; past <- token.past
-        label = null; placement = null; child = null; arguments = args.first; operation = null
+        label = null; placement = null; child = null; arguments = args.first; operation = null; alternatives = null
     }
     expect("}", source, run, issue, token)
     return result

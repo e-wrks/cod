@@ -1,11 +1,11 @@
 default {}
 
 using "cod/operators" { (==), (-) }
-using "std:text-storage" { utf8_size, utf8_byte }
+using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
 using "compiler/Project.cod" read_project
-using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
+using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" check_declarations
 using "./Results.cod" results
@@ -115,4 +115,34 @@ export proc position_results(original:const String in O, damaged:const String in
     results(tree.root, expected)
     results(broken.root, damaged)
     results(source.root, original)
+}
+
+# Keep the packed text in its original revision. These independent byte
+# ranges include the opening and closing quotes of both generated literals.
+export proc character_data() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { read("types", "pcl/CharacterData.cod", tree.root) } catch (failure:const IOException) { assert false }
+    packed(tree.root)
+}
+
+proc packed(doc:const Document in N) -> void ∀[const owner N] {
+    const ref out = make StringBuilder()
+    out.append("digit bytes:const String in S at:UInt64 -> UInt64 const owner S\n{\nreturn (utf8_byte(bytes,at):UInt64-65:UInt64)\n}\n")
+    out.append("page_index bytes:const String in S at:UInt64 -> UInt64 const owner S\n{\nreturn ((digit(bytes,at)*16:UInt64)+digit(bytes,(at+1:UInt64)))\n}\n")
+    out.append("character_class point:UInt64 -> UInt64\n{\nif (point>=261248:UInt64)\nsingle return 0:UInt64\nval page page_index(")
+    case doc.revision of {
+        null -> { assert false };
+        ref revision:const Revision in N -> {
+            assert revision.source.size == 20498
+            val first <- try_append_utf8_span(out, revision.source, 597, 4681)
+            assert first
+            out.append(",((point/128:UInt64)*2:UInt64))\nval pair digit(")
+            val second <- try_append_utf8_span(out, revision.source, 4736, 20354)
+            assert second
+        }
+    }
+    out.append(",((page*64:UInt64)+((point%128:UInt64)/2:UInt64)))\n")
+    out.append("return if(((point%2:UInt64)==0:UInt64)){(pair/4:UInt64)}else{(pair%4:UInt64)}\n}\n")
+    const ref expected = make String(out)
+    results(doc, expected)
 }

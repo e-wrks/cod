@@ -3,14 +3,19 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, Integer, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, Positional, Discard }
+export enum ExpressionKind:UInt8 { Name, Integer, Text, Conditional, Group, Call, MissingInitializer, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, Construction, Positional, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.
     ptr label:const ByteSpan, ptr placement:const ByteSpan,
     ptr child:const Expression, ptr arguments:const Argument,
-    ptr operation:const Operation,
+    ptr operation:const Operation, ptr alternatives:const Alternatives,
+}
+
+export data Alternatives {
+    then_span:ByteSpan, else_span:ByteSpan,
+    const ref yes:const Expression, const ref no:const Expression,
 }
 
 export data Operation {

@@ -143,3 +143,10 @@ mixed("1500", "make Table in G { rows = data; count <- n }", "make Table in G{ro
 mixed("101", "(a <- b ⊗ c):void", "[(a<-(b⊗c))]:void")
 mixed("99", "(a <- b ⊗ c):void", "[((a<-b)⊗c)]:void")
 mixed("1500", "(a <- b <- c):void", "[(a<-(b<-c))]:void")
+
+mixed("1900", "if(p)", "if(p)")
+mixed("1900", "if (p) { \"甲\" } else { if (q) { y } else { z } }", "if(p){\"甲\"}else{if(q){y}else{z}}")
+mixed("1900", "a ⊗ if(p) { f(b) } else { b ⊗ c }(d)", "(a⊗if(p){f(b)}else{(b⊗c)})(d)")
+rejected_at("func f()->T { return if(p){x}else{} }", 34, 35)
+# The byte after a inside the quoted return operand is malformed.
+suffix(UInt8[102,117,110,99,32,102,40,41,45,62,84,32,123,32,114,101,116,117,114,110,32,34,97,255,98,34,32,125], 23, false)
