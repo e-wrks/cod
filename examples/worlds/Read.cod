@@ -34,7 +34,7 @@ proc read_text(sources:Sources in D, path:const String in T, role:SourceRole, te
         bytes[i] <- utf8_byte(text, i)
     }
     const ref lines = source_lines(bytes) where [N -> B]
-    const ref reports = read_module(doc, bytes, lines, run, issue, sources, path, role)
+    const ref reports = read_module((requested) => {}, doc, bytes, lines, run, issue, sources, path, role)
     return reports
 }
 

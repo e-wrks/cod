@@ -93,7 +93,9 @@ prints `437 426 437` for the source sizes before, during and after a missing fie
 The [file reader](examples/files/README.md) links a POSIX provider and
 checks presence, exact bytes and checked failures in a temporary directory.
 The [file-backed compiler client](examples/sources/README.md) reads revisions
-of the checkpoint definitions and the actual compiler syntax declarations. Run
+of the checkpoint definitions and the actual compiler syntax declarations.
+The [project reader](examples/projects/README.md) follows operator selections
+from disk and prints `10` after a dependency edit. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Engineering decisions

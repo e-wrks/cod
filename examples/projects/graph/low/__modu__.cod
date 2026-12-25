@@ -1,0 +1,6 @@
+export import "./Math.cod" { (⊗) as (⊙) }
+using "cod/operators" (+)
+
+func helper(a:UInt64, b:UInt64, c:UInt64) -> UInt64 {
+    return a ⊙ b + c
+}

@@ -22,7 +22,7 @@ proc parse(doc:Document in N, text:const String in T, removed:UInt64, run:ParseS
     }
     const ref lines = source_lines(source) where [N -> B]
     const ref project = make Sources { first = null }
-    const ref reports = read_module(doc, source, lines, run, issue, project, "pcl/State.cod", ProjectFile:SourceRole)
+    const ref reports = read_module((requested) => {}, doc, source, lines, run, issue, project, "pcl/State.cod", ProjectFile:SourceRole)
     assert run.state.offset == source.size && run.state.published == 6
     assert reports.size == (if (removed == 0) { 0:UInt64 } else { 1:UInt64 })
     reports.visit() (error) => {

@@ -538,7 +538,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   unless ← accept "make" do
     let first ← name
     let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
-    let args ← commaList "(" ")" (expression ops)
+    let args ← inlineArguments ops (block ops)
     return .receiveRef n base callee args (← placementClause)
   let ty ← name
   if ty.text == "bool" || ty.text == "UInt64" then
@@ -559,17 +559,22 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   let fields ← recordFields ops
   return .makeRecord n ty args owner fields
 
+private partial def callbackArgument (block : Scope → Parser (List Command)) : Parser Actual := do
+  let inputs ← commaList "(" ")" name
+  expect "=>"
+  return .callback inputs (← block .observer)
+
+private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
+    Parser (List Actual) :=
+  commaList "(" ")" do
+    if ← callbackAhead then callbackArgument block
+    else pure (.expression (← expression ops))
+
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
     (statementCall := false) :
     Parser (List Actual) := do
-  let callback := do
-    let inputs ← commaList "(" ")" name
-    expect "=>"
-    pure (Actual.callback inputs (← block .observer))
-  let args ← commaList "(" ")" do
-    if ← callbackAhead then callback
-    else pure (.expression (← expression ops))
-  if ← callbackAhead then return (← callback) :: args
+  let args ← inlineArguments ops block
+  if ← callbackAhead then return (← callbackArgument block) :: args
   if ← receiptAhead then return args
   let cursor ← get
   if (← peek).text == "{" && (statementCall || cursor.tokens[cursor.next + 1]?.any (·.text == "{")) then

@@ -129,6 +129,6 @@ operand stops at the missing expression. Indexing, field selection and
 postfix type annotations are still outside this slice.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
-reads regular files through the shared POSIX provider. Automatic project
-lookup, general literal syntax, labeled arguments, wider recovery and
+reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)
+follows explicit operator selections. General literal syntax, labeled arguments, wider recovery and
 delivery through `cod` and `cfe` remain ahead.

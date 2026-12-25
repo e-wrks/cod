@@ -1,0 +1,6 @@
+using "high/Math.cod" (⊗)
+using "cod/operators" (+)
+
+func score(a:UInt64, b:UInt64, c:UInt64) -> UInt64 {
+    return a ⊗ b + c
+}

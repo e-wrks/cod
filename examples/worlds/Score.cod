@@ -47,7 +47,7 @@ func score(unit:const Unit in N, bytes:const SourceBytes in N) -> UInt64 ∀[con
     return 0:UInt64
 }
 
-func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
+export func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {

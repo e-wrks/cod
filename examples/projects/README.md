@@ -1,0 +1,62 @@
+# Discover operator definitions on disk
+
+[Project reader](../../compiler/Project.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
+
+Run the [observer](Read.cod) from the repository root on a POSIX host.
+
+```sh
+lake build
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    .lake/build/bin/cod-lean . examples/projects/__main__.cod > "$d/project.c"
+    cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+        -include "$d/project.c" bundled/os/file/InputPosix.c -o "$d/project"
+    ln -s "$PWD/bundled" "$PWD/examples" "$d"
+    examples/projects/prepare.sh "$d"
+    cd "$d"
+    ./project
+)
+```
+
+The program prints `10` for the edited project and exits successfully.
+[Main.cod](graph/Main.cod) selects the same family from [Math.cod](graph/low/Math.cod)
+directly and through [the renamed re-export](graph/low/__modu__.cod).
+The driver supplies the installed operator catalog separately. Formation
+asks for a project file by its normalized logical spelling. An absent
+project candidate permits bundled lookup for a logical selection only.
+Each new file has its own syntax tree and parse run. While a dependency
+is being read, the requesting file retains its collected declarations
+and ungrouped expressions. The supplier receives only the spelling.
+The caller groups once using the completed vocabulary.
+
+For inputs 2, 3 and 4, rank 1450 gives `2 * (3 + 4) = 14`.
+[High.cod](graph/High.cod) selects rank 1550 and gives `(2 * 3) + 4 = 10`.
+The [edit](prepare.sh) changes only the rank in the first project's
+`low/Math.cod`. Reading the same logical entry in a fresh project now
+gives 10. Its original tree still gives 14.
+
+[The entry](__main__.cod) also compares the exact report bytes.
+
+* Two missing initializers in the shared dependency give byte columns
+  14 and 25 on line 5. They appear once. Its two consumers retain their
+  own failed selections and ungrouped expressions. No tentative fixity
+  escapes a failed file.
+* An active cycle gives a located limitation at the back edge. Relative
+  lookup cannot reuse the catalog even after a logical lookup of the same
+  file. A grouped selection of two project operators shadowing the catalog
+  gives one advisory identifying both files.
+* A directory in the project slot raises a checked I/O error. A single-brace
+  supplier passes it through three intervening calls with local handlers.
+  All three deferred appends run before the supplier's caller catches it.
+
+This is synchronous discovery of explicit operator selections under one
+project root. Supply a normalized entry filename and a fresh document.
+Each request reads the trusted installed catalog up front. Completed and
+missing files are remembered for that request only. Errors are rendered
+per file in dependency completion order, then shadow advisories for that
+file. The driver retains only the entry tree, copied publications during
+formation and the rendered messages. General packages, supported cycles,
+ordinary name formation, structured reporting for tools and delivery
+through the commands remain open.
