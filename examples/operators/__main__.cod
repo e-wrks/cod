@@ -1,0 +1,7 @@
+using "./Scan.cod" operators
+symbol from "std:io" @print
+
+# Vocabulary + and ⊕. Input "x +  y ⊕ z ++ t".
+val first <- operators(UInt8[43,226,138,149],
+    UInt8[120,32,43,32,32,121,32,226,138,149,32,122,32,43,43,32,116], 32:UInt64)
+behave @print(first)

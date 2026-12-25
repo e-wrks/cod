@@ -9,6 +9,7 @@ using "./Choice.cod" {
 }
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind, render_diagnostic }
+using "./ExpressionOperators.cod" { OperatorSpan, classify_operator, expression_exit }
 using "./Fixities.cod" { Associativity, Fixity, Fixities, InfixTable, infix_table }
 using "./Run.cod" { ParseRun, fresh_run, run_in }
 using "./DiagnosticBundles.cod" { ParseSession, DiagnosticBundle }
@@ -43,6 +44,9 @@ export repeat_to_end
 export repeat_until
 export GrammarMark
 export ParseState
+export OperatorSpan
+export classify_operator
+export expression_exit
 export Associativity
 export Fixity
 export Fixities

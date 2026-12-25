@@ -2,19 +2,17 @@ using "./IndexedSource.cod" { SourceBytes, ByteSpan };
 using "./Session.cod" { ParseOutcome, ParseSession };
 using "./ByteStream.cod" match_chunk;
 using "./Diagnostics.cod" {
-    Diagnostic, Expectation, ExpectedItem, UnexpectedKind, diagnostic_scratch,
+    Diagnostic, Expectation, ExpectedItem, UnexpectedKind,
 };
 using "./Fixities.cod" { Associativity, InfixTable };
+using "./ExpressionOperators.cod" { OperatorSpan, classify_operator, expression_exit }
+
+export OperatorSpan
+export classify_operator
+export expression_exit
 
 # The draft and its completed node belong to the caller's result owner.
 export data ResultSlot[T] { ptr node:const T }
-
-# The scanner receives the entry byte in first and fills past and next.
-# The span covers the whole token. next also accounts for trailing space.
-export data OperatorSpan {
-    first:UInt64, past:UInt64, next:UInt64, row:UInt64,
-    available:bool, rank:UInt64, associativity:Associativity, limit:UInt64,
-}
 
 proc expression_rejected(ref session:ParseSession in P) -> bool ∀[owner P] {
     return session.outcome == (ConsumedFailure:ParseOutcome) || session.outcome == (EmptyFailure:ParseOutcome)
@@ -42,16 +40,6 @@ proc start_scan(ref session:const ParseSession in P, ref token:OperatorSpan in P
     token.past <- token.first;
     token.next <- token.first;
     token.available <- false
-}
-
-export proc classify_operator(ref source:const SourceBytes in S, ref table:const InfixTable in G,
-    ref token:OperatorSpan in P) -> void ∀[const owner S, const owner G, owner P] {
-    token.row <- table.infix_at(source, token.first, token.past);
-    token.available <- token.row < table.count;
-    if (token.available) {
-        token.rank <- table.rows[token.row].rank;
-        (token.associativity <- table.rows[token.row].associativity):void
-    }
 }
 
 # Mode zero admits all ranks. Left and nonassociative operators use a strict
@@ -95,12 +83,6 @@ proc restore_operator(ref token:OperatorSpan in P, first:UInt64, past:UInt64, ne
     (token.associativity <- if (mode == 1:UInt64) { Leftward:Associativity } else {
         if (mode == 2:UInt64) { Rightward:Associativity } else { Nonassociative:Associativity }
     }):void
-}
-
-# Each expression and parenthesized expression gets its own exit scratch.
-# Recursive RHS calls contribute to the same expression's scratch.
-export func expression_exit(ref issue:const Diagnostic in P) -> ref Diagnostic in P ∀[owner P] {
-    return diagnostic_scratch(issue)
 }
 
 proc reset_exit(ref exit:Diagnostic in P, offset:UInt64) -> void ∀[owner P] {
