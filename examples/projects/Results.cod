@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    Unit, ExportName, Routine, Block, BlockForm, Transfer, Parameter, TypeUse, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, TypeUse, FunctionType, OwnerBinder, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" show
 
@@ -94,7 +94,6 @@ func receivers(out:StringBuilder in D, text:const String in S, list:const Receip
         }
     }
     out.append(utf8_slice(text, list.marker.first, list.marker.past))
-    out.append(" ")
 }
 
 func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in N)
@@ -107,6 +106,18 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
         }
     }
     out.append(utf8_slice(text, ty.type_name.first, ty.type_name.past))
+    case ty.function of {
+        null -> {};
+        ref fn:const FunctionType in N -> {
+            assert ty.type_name.past <= fn.input.first && fn.input.past <= fn.arrow.first
+            assert fn.arrow.past <= fn.output.first && fn.output.past == ty.past
+            out.append("(")
+            out.append(utf8_slice(text, fn.input.first, fn.input.past))
+            out.append(")")
+            out.append(utf8_slice(text, fn.arrow.first, fn.arrow.past))
+            out.append(utf8_slice(text, fn.output.first, fn.output.past))
+        }
+    }
     ptr args:const Argument in N = ty.arguments
     case args of { null -> {}; _ -> { out.append("[") } }
     val more <- true
@@ -205,8 +216,44 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     out.append("\n")
 }
 
+func arms(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    out.append("case ")
+    show(out, text, item.value)
+    out.append("\n")
+    val past <- item.value.past
+    ptr cursor:const CaseArm in N = item.arms
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arm:const CaseArm in N -> {
+                assert past <= arm.head.first && arm.head.past <= arm.arrow.first
+                assert arm.arrow.past <= arm.body.first && arm.body.past <= item.past
+                out.append(utf8_slice(text, arm.head.first, arm.head.past))
+                out.append(" ")
+                case arm.receipt of {
+                    null -> { out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past)) };
+                    ref received:const Receipt in N -> {
+                        assert received.marker.first == arm.arrow.first && received.marker.past == arm.arrow.past
+                        receivers(out, text, received)
+                    }
+                }
+                out.append("\n")
+                statements(out, text, arm.body)
+                past <- arm.body.past
+                cursor = arm.next
+            }
+        }
+    }
+}
+
 func inspect(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    if (item.kind == (Match:StatementKind)) {
+        arms(out, text, item)
+        return
+    }
     if (item.kind == (Return:StatementKind)) {
         returns(out, text, item.value)
         return
@@ -249,6 +296,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         ref list:const Receipt in N -> {
             assert item.kind == (Reception:StatementKind) && item.value.kind == (Call:ExpressionKind)
             receivers(out, text, list)
+            out.append(" ")
         }
     }
     if (item.value.kind == (MissingSource:ExpressionKind)) {

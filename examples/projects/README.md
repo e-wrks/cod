@@ -347,6 +347,26 @@ closing brace. This stage supports
 named sum alternatives. Wildcards, member aliases, general member
 selection and checking a constructor use remain open.
 
+## Read the rune predicate loop
+
+The [unchanged RuneInput child](../../bundled/pcl/RuneInput.cod)
+selects the decoder and publishes its type and reader separately.
+The [routine observer](Results.cod) checks both written
+`func(Rune) -> bool` parameters of `rune_end`, the loop and the
+single subject call. The first arm receives `value` and `past`
+with omitted source labels and a trailing comma. The second arm
+matches `_`. The retained tree keeps the head, receiving list when
+present, arrow and block in source order. It also preserves the
+conditional choosing the predicate and the grouped cursor update.
+
+See CoD v0.8.5 [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control)
+and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+The supported case statement starts its subject with a name and uses
+direct named or wildcard heads. This path handles labeled `val`
+receipts. Guards, more general patterns, exhaustiveness checking and
+value-producing cases remain open. Function types here have one
+simple named input and a named result.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one

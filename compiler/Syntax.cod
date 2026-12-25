@@ -39,17 +39,23 @@ export enum BlockForm:UInt8 { SingleReturn, Group, FullScope }
 export data Block { form:BlockForm, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
 export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
-export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, ValueTransfer, ExpressionStatement, FixedReference }
+export data CaseArm {
+    head:ByteSpan, arrow:ByteSpan, ptr receipt:const Receipt,
+    const ref body:const Block, ptr next:CaseArm,
+}
+
+export enum StatementKind:UInt8 { ValueBinding, Return, Reception, Assertion, Loop, Iteration, Branch, Match, ValueTransfer, ExpressionStatement, FixedReference }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr binding:const ByteSpan, const ref value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer,
-    ptr group:const Block, ptr alternative:const Block, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr next:Statement,
 }
 
+export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan }
 export data TypeUse {
     type_name:ByteSpan, past:UInt64, ptr arguments:const Argument,
-    ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan,
+    ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
 export data Parameter {
