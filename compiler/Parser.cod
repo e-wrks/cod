@@ -10,6 +10,14 @@ using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./Syntax.cod" { Unit, Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind, Argument }
 
+proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
+    -> ⊥ ∀[owner P, const owner T] {
+    issue.custom_failure(at, message)
+    run.error.offset <- at
+    run.outcome <- EmptyFailure:ParseOutcome
+    behave Parsing::@reject()
+}
+
 # Keep the session on the first significant byte. This scratch spelling
 # belongs only to this invocation and contains no vocabulary decisions.
 proc look(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -17,10 +25,7 @@ proc look(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
     scan(source, run.state.offset, source.size, token)
     if (token.first != run.state.offset) { run.move_cursor(token.first) }
     if (token.kind == (Malformed:TokenKind)) {
-        issue.custom_failure(token.first, "malformed UTF-8")
-        run.error.offset <- token.first
-        run.outcome <- EmptyFailure:ParseOutcome
-        behave Parsing::@reject()
+        fail_at(run, issue, token.first, "malformed UTF-8")
     }
     if (token.kind == (Unexpected:TokenKind)) {
         reject_token(run, source, issue, token.past - token.first, Label:Expectation, "CoD token")
@@ -98,7 +103,9 @@ proc comma_list(here element() -> void, source:const SourceBytes in I,
         more <- spells(source, token, ",")
         if (more) {
             advance(source, run, issue, token)
-            more <- !spells(source, token, ")")
+            if (spells(source, token, ")")) {
+                fail_at(run, issue, token.first, "trailing comma in routine or call not yet supported")
+            }
         }
     }
 }

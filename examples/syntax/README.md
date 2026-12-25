@@ -69,6 +69,7 @@ and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#use
 This first path accepts a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, decimal
 digits, explicit groups and positional calls.
+A trailing comma in either list currently gets a located unsupported finding.
 Only an explicitly terminated missing initializer recovers. Other unsupported
 forms stop with a located finding. General literals, labeled arguments, grouping
 under a module vocabulary, file input and command delivery remain ahead.
