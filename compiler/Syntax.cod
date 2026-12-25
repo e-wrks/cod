@@ -61,12 +61,16 @@ export data CaseArm {
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion }
+export data CatchClause {
+    keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
+    const ref target:const TypeUse, const ref body:const Block,
+}
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 
 export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan }
