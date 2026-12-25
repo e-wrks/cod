@@ -37,7 +37,7 @@ The program prints `437` and the byte count of [Syntax.cod](../../compiler/Synta
   the final empty line shift back by eleven bytes and return on repair. Only
   the original and repaired revisions pass the clean parse check.
 * A separate outline request reads [compiler/Syntax.cod](../../compiler/Syntax.cod).
-  Its saved spans reconstruct the dependency request, 17 declarations
+  Its saved spans reconstruct the dependency request, all declarations
   and their members in [written order](__main__.cod), including binding
   and target qualifiers. The observer runs after file completion and
   parser cleanup. The outline carries no publication or parser state.

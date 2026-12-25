@@ -1,0 +1,145 @@
+"""Read the result fields, the named return and each reception in their own order."""
+default {}
+
+using "cod/operators" { (+), (-), (==), (<=) }
+using "std:text-storage" { utf8_slice, try_append_utf8_span, utf8_size, utf8_byte }
+using "pcl" { SourceBytes, ByteSpan }
+using "string/Builder.cod" StringBuilder
+using "compiler/Revision.cod" { Document, Revision }
+using "compiler/Syntax.cod" {
+    Unit, Routine, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+}
+using "examples/syntax/Infix.cod" show
+
+func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    out.append(utf8_slice(text, routine.name.first, routine.name.past))
+    assert utf8_byte(text, routine.result.first) == 123 && utf8_byte(text, routine.result.past - 1) == 125
+    ptr cursor:const ResultField in N = routine.fields
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const ResultField in N -> {
+                out.append(" ")
+                out.append(utf8_slice(text, item.label.first, item.label.past))
+                out.append(":")
+                out.append(utf8_slice(text, item.type_name.first, item.type_name.past))
+                cursor = item.next
+            }
+        }
+    }
+    out.append("\n")
+}
+
+func returns(out:StringBuilder in D, text:const String in S, value:const Expression in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert value.kind == (NamedReturn:ExpressionKind)
+    assert utf8_byte(text, value.first) == 123 && utf8_byte(text, value.past - 1) == 125
+    ptr cursor:const Argument in N = value.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Argument in N -> {
+                show(out, text, item.value)
+                case item.label of {
+                    null -> { assert false };
+                    ref label:const ByteSpan in N -> {
+                        out.append(" -> ")
+                        out.append(utf8_slice(text, label.first, label.past))
+                    }
+                }
+                out.append("\n")
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func receivers(out:StringBuilder in D, text:const String in S, list:const Receipt in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert utf8_byte(text, list.first) == 123 && utf8_byte(text, list.past - 1) == 125
+    ptr cursor:const Receiver in N = list.items
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Receiver in N -> {
+                assert list.first <= item.first && item.past <= list.past
+                out.append(utf8_slice(text, item.name.first, item.name.past))
+                out.append(utf8_slice(text, item.marker.first, item.marker.past))
+                case item.label of {
+                    null -> { assert item.past == item.marker.past };
+                    ref label:const ByteSpan in N -> {
+                        assert item.past == label.past
+                        out.append(utf8_slice(text, label.first, label.past))
+                    }
+                }
+                out.append(" ")
+                cursor = item.next
+            }
+        }
+    }
+    out.append(utf8_slice(text, list.marker.first, list.marker.past))
+    out.append(" ")
+}
+
+func statements(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    ptr cursor:const Statement in N = routine.body
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Statement in N -> {
+                case item.receipt of {
+                    null -> {
+                        assert item.kind == (Return:StatementKind)
+                        returns(out, text, item.value)
+                    };
+                    ref list:const Receipt in N -> {
+                        assert item.kind == (Reception:StatementKind) && item.value.kind == (Call:ExpressionKind)
+                        receivers(out, text, list)
+                        show(out, text, item.value)
+                        out.append("\n")
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner D, const owner N] {
+    const ref copy = make StringBuilder()
+    val valid <- try_append_utf8_span(copy, rev.source, 0, rev.source.size)
+    assert valid
+    const ref text = make String(copy)
+    ptr cursor:const Routine in N = rev.syntax.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref routine:const Routine in N -> {
+                fields(out, text, routine)
+                statements(out, text, routine)
+                cursor = routine.next
+            }
+        }
+    }
+}
+
+export func results(doc:const Document in N, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    const ref out = make StringBuilder()
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> { describe(out, rev) }
+    }
+    const ref actual = make String(out)
+    assert utf8_size(actual) == utf8_size(expected)
+    for (i in 0:UInt64 .. utf8_size(actual)) {
+        assert utf8_byte(actual, i) == utf8_byte(expected, i)
+    }
+}

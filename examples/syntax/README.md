@@ -144,6 +144,10 @@ operand stops at the missing expression. Postfixes include calls, fields,
 nonempty bracket lists and annotations with a simple name and optional
 list of named type arguments. Empty or trailing-comma bracket lists,
 nested type arguments and other type forms are outside this slice.
+The [file-backed result caller](../projects/README.md#keep-each-result-list-in-source-order)
+also checks structural fields, named returns and fresh `val` receptions.
+An empty reception is valid. A doubled final comma in each of the three
+lists stops at the second comma.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)

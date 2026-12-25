@@ -8,6 +8,7 @@ using "compiler/Project.cod" read_project
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" check_declaration
+using "./Results.cod" results
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -88,4 +89,10 @@ export proc storage(path:const String in T, expected:const String in E)
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", path, tree.root) } catch (failure:const IOException) { assert false }
     check_declaration(tree.root, expected)
+}
+
+export proc position_results(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { read("types", "pcl/Position.cod", tree.root) } catch (failure:const IOException) { assert false }
+    results(tree.root, expected)
 }

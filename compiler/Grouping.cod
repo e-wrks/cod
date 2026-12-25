@@ -5,13 +5,13 @@ using "cod/operators" { (-), (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 
-export data Postfix { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument }
+export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument }
 
 # Visit the written sites on next. Only pending prefixes and infixes
 # use below. A pending infix also retains its completed left operand.
 data Step {
     kind:ExpressionKind, first:UInt64, past:UInt64, ptr next:Step,
-    ptr operand:const Expression, ptr suffix:const Postfix,
+    ptr operand:const Expression, ptr suffix:const Arguments,
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
@@ -50,7 +50,7 @@ export func set_operand(chain:Chain in N, atom:const Expression in N) -> void �
     chain.result.past <- atom.past
 }
 
-export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64, suffix:const Postfix in N)
+export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64, suffix:const Arguments in N)
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
     step.suffix = suffix
@@ -148,7 +148,7 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
-func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Postfix in N, table:const InfixTable in G, postfix_rank:UInt64)
+func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N, table:const InfixTable in G, postfix_rank:UInt64)
     -> void ∀[owner N, const owner G] {
     # A pending prefix still needs its operand. Never reduce through it.
     val ready <- false
@@ -203,7 +203,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, prefix_ra
                             chain.top = step
                             chain.value = step.operand
                         };
-                        ref suffix:const Postfix in N -> {
+                        ref suffix:const Arguments in N -> {
                             apply_postfix(chain, step, suffix, table, postfix_rank)
                         }
                     }

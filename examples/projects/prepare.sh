@@ -31,3 +31,7 @@ for file in bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/St
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
 done
+
+# Keep source_position unchanged, then put its consumer in the same world.
+sed '/^export func locate_source_position/,$d' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Position.cod"
+cat examples/projects/Receive.cod >> "$work/types/pcl/Position.cod"

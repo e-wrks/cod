@@ -1,4 +1,4 @@
-using "./Read.cod" { check, reports, check_io, storage }
+using "./Read.cod" { check, reports, check_io, storage, position_results }
 using "string/Builder.cod" StringBuilder
 symbol from "std:io" @print
 
@@ -35,3 +35,13 @@ reports("types", "Other.cod", false,
     "Other.cod:2:32: error\n  using \\\"./Expose.cod\\\" Octets as Content\n  conflicting type Content from os/path/PathStorage.cod PathBytes and bytes/Storage.cod Bytes\n")
 reports("types", "Unresolved.cod", false,
     "Unresolved.cod:1:23: error\n  export type Content = Unknown\n  unexpected \"Unknown\"\n  expected label \"declared or selected nominal type\"\n")
+
+const ref order = make StringBuilder()
+order.append("source_position line:UInt64 byte_column:UInt64\n")
+order.append("(line_index+1) -> line\n((offset-line_start)+1) -> byte_column\n")
+order.append("format_mark number:UInt64 column:UInt64\n")
+order.append("row<-line byte_column<- := source_position(1,6,13)\n")
+order.append(":= source_position(0,0,4)\n")
+order.append("byte_column -> column\nrow -> number\n")
+const ref written = make String(order)
+position_results(written)

@@ -99,3 +99,8 @@ mixed("1800", "-1.field", "-{1.field}")
 mixed("1800", "-1:T ⊗ b", "-{(1:T⊗b)}")
 mixed("1799", "-1:T ⊗ b", "(-1:T⊗b)")
 mixed("1800", "Int8[-128:Int8,-1,0]", "Int8[-128:Int8,-1,0]")
+
+# A trailing comma must not hide a missing field, delivery or receiving item.
+rejected_at("func f() -> { line:T,, } { return x }", 21, 22)
+rejected_at("func f() -> T { return { x -> line,, } }", 35, 36)
+rejected_at("func f() -> T { { val row <- line,, } := g() return row }", 34, 35)
