@@ -154,3 +154,8 @@ mixed("1500", "f(make AtEnd, make AtEnd {}, make AtEnd())", "f(make AtEnd,make A
 mixed("1500", "make AtEnd in N", "make AtEnd in N")
 rejected_at("data R = Empty {} | Read { value:}", 33, 34)
 rejected_at("data R = Empty {} | Read { value:Rune,, }", 38, 39)
+
+# A clause belongs to its call, even when a rank tie changes the callee.
+mixed("1900", "a ⊗ b(1) where [N -> W]", "(a⊗b)(1) where [N->W]")
+rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40, 45)
+rejected_at("func f()->T { return f() where [N](x) }", 25, 30)

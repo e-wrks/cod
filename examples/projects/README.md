@@ -448,6 +448,27 @@ This slice accepts a named `ptr` local with an explicit target and
 initializer, a named `ptr` result and a typed direct `ref` case head.
 Type checking, refinements and access checks remain open.
 
+## Keep each clause on its call
+
+The formation code calls `text_bytes` and `bindings` with labeled
+actuals. The [placement input](types/Placements.cod) exercises this
+spelling on an inner argument call, its enclosing call and successive
+invocations. Each call retains its own `where` extent and the actual,
+arrow and label spans. Grouping consumes the clause with its call
+postfix. The reader does not decide the kind of the named binder.
+See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses).
+
+This step supports one named actual with an explicit label. A second
+clause on the same call is an error. A following call to `where` or
+write to `where[i]` remains a separate statement. After an invocation,
+`where [N] (input)` would supply a positional argument to that invocation.
+This subset reports it at `where`. An explicit semicolon before `where`
+allows the independent indexed call. Likewise a positional
+construction and a bare `null` take a placement only when `in` is
+followed by an owner name. This leaves `in(1)` and `in[1] <- 42`
+available to the next statement. General argument lists, omitted
+labels and binder checks remain open.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one

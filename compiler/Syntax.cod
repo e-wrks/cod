@@ -9,8 +9,12 @@ export data Expression {
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.
     ptr label:const ByteSpan, ptr placement:const ByteSpan,
-    ptr child:const Expression, ptr arguments:const Argument,
+    ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
     ptr operation:const Operation, ptr alternatives:const Alternatives,
+}
+
+export data CallClause {
+    first:UInt64, past:UInt64, actual:ByteSpan, arrow:ByteSpan, label:ByteSpan,
 }
 
 export data Alternatives {

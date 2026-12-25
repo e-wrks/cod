@@ -228,3 +228,5 @@ lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I fi
 const ref lookup_text = make String(lookup)
 routines("compiler/Lookup.cod", lookup_text)
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
+routines("Placements.cod",
+    "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nconst ref placed outer(inner() where [here->W]) where [N->D]\ncall where(placed)\nwhere[i]<-first\ncall build()\ncall where[i](placed)\nreturn f() where [X->A](second) where [Y->B]\n}\n")
