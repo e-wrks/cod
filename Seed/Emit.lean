@@ -55,7 +55,7 @@ private def displacement (base : Loan) : Displacement → String
   | .element id => s!"v{id}"
 
 private def cType : ValueType → String
-  | .word | .brand _ => "uint64_t"
+  | .word | .brand _ | .variable _ => "uint64_t"
   | .byte | .enumeration _ => "uint8_t"
   | .boolean => "bool"
   | .rune | .u32 => "uint32_t"
@@ -427,7 +427,7 @@ private def definition (fn : Definition) : String :=
   let receipt := if (resultType fn.signature).isSome then "    (void)out;\n" else ""
   let destination := if fn.observers.isEmpty then "" else match fn.signature.single with
     | some (.bits .boolean) => "    frame.delivery = out;\n"
-    | some (.bits .word) => "    frame.word_delivery = out;\n"
+    | some (.bits .word) | some (.bits (.variable _)) => "    frame.word_delivery = out;\n"
     | _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
     -- With no incoming here parameter a function can only supply its own

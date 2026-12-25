@@ -15,6 +15,7 @@ structure Target where
   deriving BEq, Inhabited
 
 inductive ValueType where
+  | variable (parameter : Link)
   | product (id : Link) (labels : List String)
   | brand (id : Link)
   | enumeration (id : Link)
@@ -278,7 +279,30 @@ inductive Demand where
   | call (site : Token) (family supplied : List Link)
       (callbacks : Option (Link × List (Nat × HereSource)))
 
+/-- Operation-local equations supported for binary action constructors.
+    A continuation keeps its own formal. The caller must establish A → P. -/
+inductive ActionEquation where
+  | sameResult
+  | continuation
+  deriving BEq
+
+structure ActionBuild where
+  cap : Capability
+  target : Link
+  receiver : RecordShape
+  /-- Constructor field initializations in source order, indexing the prepared operands. -/
+  writes : List (Measure × Nat)
+
+structure ActionFamily where
+  head : Link
+  operation : Link
+  name : String
+  equation : ActionEquation
+  implementations : List ActionBuild := []
+
 inductive Fact where
+  | knowhow (family : ActionFamily)
+  | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
   | cap (contract : Capability) (members : List (String × CapSlot))
   | lexical (roles : List String) (record : LexicalRecord)

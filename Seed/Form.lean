@@ -223,6 +223,126 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
     return { part with owner := role.text }
   return { shape with components }
 
+private def equation (cap : Token) (op : Operation) : Except String ActionEquation := do
+  let [(_, x), (_, y)] := op.inputs | throw (op.name.error "expected two operands")
+  unique (op.inputs.map Prod.fst)
+  unique (op.parameters.map Prod.fst)
+  let z := op.output
+  for a in [x,y,z] do
+    unless a.cap.text == cap.text && a.owner.text == z.owner.text && !a.spread do
+      throw (a.cap.error "expected one cap and owner")
+  let [u] := x.errors | throw (op.name.error "expected a checked ceiling")
+  let [v] := y.errors | throw (op.name.error "expected a checked ceiling")
+  unless x.input.isNone && z.input.isNone && y.result.text == z.result.text &&
+      z.errors.map (·.text) == [u.text,v.text] do
+    throw (op.name.error "unsupported action result contract")
+  let common := [(u.text, GenericMode.plain), (v.text, .plain), (z.owner.text, .owner)]
+  let binders := op.parameters.map (fun (t,m) => (t.text,m))
+  if let some (p, src, dest) := op.pass then
+    unless src.text == x.result.text && dest.text == p.text && y.input.any (·.text == p.text) &&
+        !binders.any (·.1 == p.text) &&
+        binders == [(x.result.text,.view), (y.result.text,.view)] ++ common do
+      throw (p.error "expected a private formal accepting the first result")
+    return .continuation
+  unless y.input.isNone && x.result.text == y.result.text &&
+      binders == (x.result.text,.plain) :: common do
+    throw (op.name.error "expected a common result contract")
+  return .sameResult
+
+private def combineFamily (site : Token) (family : ActionFamily) (rows : Bindings) :
+    Except String Bindings := do
+  let mut builds := family.implementations
+  for (_, row) in rows do
+    let prior ← match row with
+      | .knowhow f | .operation f => pure f
+      | _ => continue
+    if prior.head != family.head then continue
+    for build in prior.implementations do
+      if let some other := builds.find? (·.cap.link == build.cap.link) then
+        if other.target != build.target then throw (site.error "conflicting implementations for this cap")
+      else builds := build :: builds
+  let effective := { family with implementations := builds }
+  return rows.map fun (name, row) => (name, match row with
+    | .knowhow f => if f.head == family.head then .knowhow effective else row
+    | .operation f => if f.head == family.head then .operation effective else row
+    | _ => row)
+
+private structure ReceiverDecl where
+  name : Token
+  parameters : List (Token × GenericMode)
+  fields : List (Token × ActionSpec)
+
+/-- The admitted constructor is a sequence of same-owner action initializers.
+    Check each source against the corresponding field, retaining order. -/
+private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Token)
+    (op : Operation) (eq : ActionEquation) (args : List Token)
+    (decl : ReceiverDecl) (ctor : Factory) (app : Application) :
+    Build σ (ActionBuild × Function × Signature) := do
+  let ty := decl.name
+  let [(_, left), (_, right)] := ctor.inputs | throw (ty.error "expected two action inputs")
+  let [x] := left.errors | throw (ty.error "expected one checked parameter")
+  let [y] := right.errors | throw (ty.error "expected one checked parameter")
+  let g := ctor.owner
+  let a := left.result
+  let b := right.result
+  let mut expected := [(a.text, GenericMode.plain)]
+  let mut typeArgs := [(a.text, GenericMode.plain)]
+  if eq == .continuation then
+    let some pack := right.input | throw (ty.error "expected a continuation pack")
+    unless right.spread do throw (pack.error "expected a continuation pack")
+    expected := [(a.text,.view), (pack.text,.pack), (b.text,.view)]
+    typeArgs := [(a.text,.plain), (pack.text,.pack), (b.text,.plain)]
+  else if right.input.isSome || right.spread || b.text != a.text then
+    throw (ty.error "expected a common result type")
+  let suffix := [(x.text,GenericMode.plain), (y.text,.plain), (g.text,.owner)]
+  let actual := fun (xs : List (Token × GenericMode)) => xs.map fun (t,m) => (t.text,m)
+  ofExcept (unique (ctor.parameters.map Prod.fst))
+  ofExcept (unique (ctor.inputs.map Prod.fst))
+  let names := (typeArgs ++ suffix.take 2).map Prod.fst
+  unless left.input.isNone && !left.spread && actual decl.parameters == typeArgs ++ suffix &&
+      actual ctor.parameters == expected ++ suffix && ctor.arguments.map (·.text) == names &&
+      app.args.map (·.text) == names && app.result.text == b.text &&
+      app.errors.map (·.text) == [x.text,y.text] do
+    throw (ty.error "unsupported receiver contract")
+  for input in [left,right] do
+    unless input.cap.text == site.text && input.owner.text == g.text do
+      throw (input.cap.error "wrong receiver cap or owner")
+  let ids := op.inputs.map (·.1.text)
+  unless args.map (·.text) == ids do throw (op.name.error "unsupported constructor argument mapping")
+  let first := ValueType.variable (← fresh next)
+  let last ← if eq == .continuation then do pure (ValueType.variable (← fresh next)) else pure first
+  let shapes : Array ActionType := #[⟨cap, none, first⟩,
+    ⟨cap, if eq == .continuation then some first else none, last⟩]
+  let mut kinds := []
+  let mut labels := []
+  let mut indices := []
+  for (label, arg) in ctor.fields do
+    let some (_, field) := decl.fields.find? (·.1.text == label.text) | throw (label.error "unknown action field")
+    let some i := ctor.inputs.findIdx? (·.1.text == arg.text) | throw (arg.error "unknown constructor input")
+    let some (_, input) := ctor.inputs[i]? | throw (arg.error "missing input")
+    unless field.cap.text == input.cap.text && field.owner.text == input.owner.text &&
+        field.result.text == input.result.text && field.input.map (·.text) == input.input.map (·.text) &&
+        field.spread == input.spread && field.errors.map (·.text) == input.errors.map (·.text) do
+      throw (label.error "incompatible stored action")
+    kinds := (label.text, FieldKind.action shapes[i]!) :: kinds
+    labels := label :: labels
+    indices := (label.text, i) :: indices
+  ofExcept (unique labels)
+  let fields ← decl.fields.mapM fun (label, _) => do
+    let some kind := kinds.lookup label.text | throw (label.error "missing initializer")
+    return (label, kind)
+  let row ← ofExcept (placeFields (← fresh next) ty fields)
+  let writes ← indices.reverse.mapM fun (label,i) => do
+    let some f := row.fields.find? (·.name == label) | throw (ty.error "missing field")
+    return (f.offset, i)
+  let target ← fresh next
+  let self : Token := ⟨ty.site, "self"⟩
+  let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty g false [])], some ty,
+    [], [(g,false)], [], some (.scalar app.result false), app.body, [], false⟩
+  let sig : Signature := ⟨.procedure, target, [.borrow (.record row) g.text false], [],
+    some (.bits last), [], [], []⟩
+  return (⟨cap, target, row, writes⟩, fn, sig)
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
   let mut types := selected.visible
@@ -242,9 +362,37 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut ceilings := types.filterMap fun (key, fact) => match fact with
     | .cap cap _ => some (key, cap)
     | _ => none
+  let mut receivers : List ReceiverDecl := []
+  let mut factories := []
+  let mut calls := []
+  let mut implementations := []
   let mut caps := []
   for d in items do
     let (n, ty) ← match d.item with
+      | .receiver name params fields =>
+        if d.published then throw (name.error "unsupported public generic receiver")
+        receivers := ⟨name,params,fields⟩ :: receivers
+        continue
+      | .application app =>
+        if d.published then throw (app.receiver.error "unsupported public generic method")
+        calls := app :: calls
+        continue
+      | .factory factory =>
+        if d.published then throw (factory.receiver.error "unsupported public constructor")
+        factories := factory :: factories
+        continue
+      | .requirement head param op =>
+        unless d.published do throw (head.error "expected a published requirement")
+        if (types.lookup head.text).isSome || (types.lookup op.name.text).isSome then
+          throw (head.error "duplicate operation")
+        let family := ActionFamily.mk (← fresh next) (← fresh next) op.name.text (← ofExcept (equation param op)) []
+        types := (head.text, .knowhow family) :: (op.name.text, .operation family) :: types
+        publish := head :: op.name :: publish
+        continue
+      | .implementation head cap op ty args owner =>
+        unless d.published do throw (head.error "expected a published implementation")
+        implementations := (head,cap,op,ty,args,owner) :: implementations
+        continue
       | .cap name members =>
         if d.published then publish := name :: publish
         if (ceilings.lookup name.text).isSome then throw (name.error "duplicate cap")
@@ -457,6 +605,30 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
+  ofExcept (unique (receivers.map (·.name)))
+  ofExcept (unique (factories.map (·.receiver)))
+  ofExcept (unique (calls.map (·.receiver)))
+  for (head, cap, op, ty, args, owner) in implementations.reverse do
+    let some (.knowhow f) := bindings.lookup head.text | throw (head.error "expected a knowhow")
+    unless selected.imports.contains head.text do throw (head.error "implementing a selected head requires import")
+    let some (.cap contract _) := bindings.lookup cap.text | throw (cap.error "expected a cap")
+    unless op.name.text == f.name && (← ofExcept (equation cap op)) == f.equation &&
+        op.output.owner.text == owner.text do throw (op.name.error "incompatible implementation")
+    let some decl := receivers.find? (·.name.text == ty.text) | throw (ty.error "unknown receiver")
+    let some ctor := factories.find? (·.receiver.text == ty.text) | throw (ty.error "missing constructor")
+    let some app := calls.find? (·.receiver.text == ty.text) | throw (ty.error "missing call method")
+    let (build, fn, sig) ← buildReceiver next contract cap op f.equation args decl ctor app
+    definitions := (fn, sig) :: definitions
+    if let some prior := bindings.lookup op.name.text then
+      let .operation g := prior | throw (op.name.error "conflicting operation")
+      unless g.operation == f.operation do
+        throw (op.name.error "conflicting operation")
+    else bindings := (op.name.text, .operation f) :: bindings
+    bindings ← ofExcept (combineFamily head { f with implementations := [build] } bindings)
+    publish := head :: op.name :: publish
+  for name in receivers.map (·.name) ++ factories.map (·.receiver) ++ calls.map (·.receiver) do
+    unless implementations.any (fun (_,_,_,ty,_,_) => ty.text == name.text) do
+      throw (name.error "unsupported independent generic receiver")
   let mut families : List (String × Bool × List Signature) := []
   for (fn, publicHead) in functions do
     let owners := fn.owners.map Prod.fst
@@ -560,6 +732,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
+  | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x, .lexical _ y => x.link == y.link
@@ -578,6 +751,9 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
       unless sameDeclaration old fact do throw (t.error "conflicting selections")
       pure visible
     | none => pure ((t.text, fact) :: visible)
+  match fact with
+  | .operation f | .knowhow f => return ← combineFamily t f rows
+  | _ => pure ()
   let .type ty additions := fact | return rows
   -- Combine with the existing view once, then share it through every spelling.
   let some prior := visible.findSome? (fun (_, row) => match row with

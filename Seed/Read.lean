@@ -180,7 +180,7 @@ private def vocabulary : Parser Vocabulary := do
       | "==" => pure Operator.eq
       | _ => throw (op.error "unsupported intrinsic operator")
     if ops.lookup op.text |>.isSome then throw (op.error "duplicate fixity")
-    ops := (op.text, Infix.mk family n) :: ops
+    ops := (op.text, Infix.mk op (some family) n false) :: ops
   return ops
 
 private def symbolName : Parser Token := do
@@ -189,7 +189,7 @@ private def symbolName : Parser Token := do
   return { site with text := "@" ++ (← name).text }
 
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
-private def header : Parser (List Selection) := do
+private def header : Parser (Vocabulary × List Selection) := do
   let mut uses := []
   let documented ← accept "\"\"\""
   if documented || (← peek).text == "default" then
@@ -197,8 +197,21 @@ private def header : Parser (List Selection) := do
     expect "{"
     expect "}"
     discard (accept ";")
-  while ["using", "import", "symbol"].contains (← peek).text do
+  let mut declared := []
+  while ← accept "infix" do
+    let right ← accept "right"
+    unless right do expect "left"
+    let rank ← pop
+    let some n := rank.text.toNat? | throw (rank.error "expected a decimal rank")
+    let op ← operatorName
+    if (declared.lookup op.text).isSome then throw (op.error "duplicate fixity")
+    declared := (op.text, Infix.mk op none n right) :: declared
+  repeat
     let cursor ← get
+    let published := (← peek).text == "export" &&
+      cursor.tokens[cursor.next+1]?.any (fun t => ["using", "import"].contains t.text)
+    unless published || ["using", "import", "symbol"].contains (← peek).text do break
+    if published then discard pop
     -- The entry command reader handles the builtin printing selection.
     if (← peek).text == "symbol" &&
         cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"") then break
@@ -207,12 +220,12 @@ private def header : Parser (List Selection) := do
     if verb.text == "symbol" then expect "from"
     let p ← path
     if verb.text == "symbol" then
-      uses := ⟨p, false, [{ name := ← symbolName }]⟩ :: uses
+      uses := ⟨p, false, [{ name := ← symbolName }], false⟩ :: uses
       discard (accept ";")
       continue
     let item : Parser Selector := do
       if ← accept "var" then return { name := ← symbolName }
-      let t ← if p.text == "cod/operators" then operatorName else name
+      let t ← if (← peek).text == "(" then operatorName else name
       if p.text != "std:text-storage" && (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support selection aliases")
       let members ← if (← peek).text == "{" then commaList "{" "}" name else pure []
@@ -225,9 +238,9 @@ private def header : Parser (List Selection) := do
         throw (p.error "seed requires an explicit selection")
       pure [← item]
     if names.isEmpty then throw (p.error "expected a named selection")
-    uses := ⟨p, importing, names⟩ :: uses
+    uses := ⟨p, importing, names, published⟩ :: uses
     discard (accept ";")
-  return uses.reverse
+  return (declared.reverse, uses.reverse)
 
 private def initializerFields (read : Parser α) : Parser (List (Token × α)) := do
   expect "{"
@@ -373,7 +386,9 @@ private partial def iterationStatement : Command → Bool
   | _ => false
 
 mutual
-private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser Expr := do
+private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
+    (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
+  let mut prior := adjacent
   let mut lhs ← if ← accept "(" then do
       let inner ← expression ops 0
       expect ")"
@@ -465,18 +480,19 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0) : Parser 
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
-    if t.text == "&&" || t.text == "||" then
-      let rank := if t.text == "&&" then 1100 else 1000
-      if rank < minRank then break
-      discard pop
-      lhs := .logical t lhs (← expression ops (rank + 1))
-      continue
+    let logical := t.text == "&&" || t.text == "||"
     let family := if t.text == "!=" then "==" else t.text
-    let some op := ops.lookup family | break
+    let some op := if logical then some (Infix.mk t none (if t.text == "&&" then 1100 else 1000) false)
+                   else ops.lookup family | break
     if op.rank < minRank then break
+    if prior.any (fun (n,r) => n == op.rank && r != op.right) then
+      throw (t.error "opposite associativity at equal precedence needs parentheses")
+    prior := some (op.rank, op.right)
     discard pop
-    let rhs ← expression ops (op.rank + 1)
-    lhs := .binary t op.family lhs rhs
+    let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior
+    lhs := if logical then .logical t lhs rhs else match op.family with
+      | some builtin => .binary t builtin lhs rhs
+      | none => .call t [lhs, rhs]
     if t.text == "!=" then lhs := .negate t lhs
   return lhs
 
@@ -561,6 +577,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let ty ← name
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
     return .makeAction cap n ty owner (← recordFields ops)
+  if t.text == "action" && start.tokens[start.next+1]?.any (·.isName) then
+    checkDeclaration scope t
+    discard pop
+    let n ← name
+    expect "="
+    return .bindAction n (← expression ops)
   if ← accept "var" then
     checkDeclaration scope t
     let n ← name
@@ -619,8 +641,9 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     checkDeclaration scope t
     let n ← name
     expect ":="
-    let fn ← name
-    return .receiveView n fn (← commaList "(" ")" (expression ops))
+    let source ← expression ops
+    if let .call fn args := source then return .receiveView n fn args
+    return .bindView n source
   if ← accept "own" then
     unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
     expect "region"
@@ -662,7 +685,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         if (← peek).isName && here.tokens[here.next + 1]?.any (·.text == "}") then break
         let atSite ← peek
         let cmd ← statement ops block .group
-        unless cmd matches .localVal .. | .store .. | .check .. do
+        unless cmd matches .localVal .. | .bindView .. | .store .. | .check .. do
           throw (atSite.error "unsupported result block statement")
         setup := cmd :: setup
         discard (accept ";")
@@ -772,7 +795,8 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         expect ")"
         expect ":"
         expect "void"
-      return .store dest (.binary op add.family dest rhs)
+      let some family := add.family | throw (op.error "expected builtin addition")
+      return .store dest (.binary op family dest rhs)
   if grouped then expect ")"
   if let .call n args := dest then return .invoke none n (args.map .expression)
   if let .method receiver method args := dest then return .invoke (some receiver) method (args.map .expression)
@@ -892,9 +916,129 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   expect "}"
   return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false⟩
 
+private def genericParameter : Parser (Token × GenericMode) := do
+  if ← accept "view" then return (← name, .view)
+  if ← accept "owner" then return (← name, .owner)
+  let t ← name
+  return (t, if ← accept "..." then .pack else .plain)
+
+private def effects : Parser (List Token) := do
+  expect "throwing"
+  let mut xs := [← name]
+  while ← accept "|" do xs := (← name) :: xs
+  return xs.reverse
+
+private def actionSpec : Parser ActionSpec := do
+  expect "["
+  let input ← if (← peek).text == "->" then pure none else pure (some (← name))
+  let spread ← accept "..."
+  expect "->"
+  let result ← name
+  expect "]"
+  expect "with"
+  let cap ← name
+  let errors ← effects
+  expect "in"
+  return ⟨input, spread, result, cap, errors, ← name⟩
+
+private def actionField : Parser (Token × ActionSpec) := do
+  expect "action"
+  let n ← name
+  expect ":"
+  return (n, ← actionSpec)
+
+private def knowhow : Parser Item := do
+  let head ← name
+  expect "["
+  let abstractCap ← accept "cap"
+  let cap ← name
+  expect "]"
+  expect "{"
+  expect "export"
+  expect "proc"
+  let op ← operatorName
+  expect "("
+  let x ← actionField
+  expect ","
+  let pass ← if ← accept "∃" then do
+      expect "["
+      expect "arg"
+      let p ← name
+      expect ","
+      let a ← name
+      expect "->"
+      let dest ← name
+      expect "]"
+      pure (some (p, a, dest))
+    else pure none
+  let y ← actionField
+  expect ")"
+  expect "->"
+  expect "action"
+  let output ← actionSpec
+  expect "∀"
+  let params ← commaList "[" "]" genericParameter
+  let operation := Operation.mk op [x, y] pass output params
+  if abstractCap then
+    expect "}"
+    return .requirement head cap operation
+  expect "{"
+  expect "return"
+  expect "make"
+  let ty ← name
+  let args ← commaList "(" ")" name
+  expect "in"
+  let owner ← name
+  discard (accept ";")
+  expect "}"
+  expect "}"
+  return .implementation head cap operation ty args owner
+
+private def factory : Parser Item := do
+  let ty ← name
+  let inputs ← commaList "(" ")" actionField
+  expect "->"
+  expect "ref"
+  expect ty.text
+  let args ← commaList "[" "]" name
+  expect "in"
+  let owner ← name
+  expect "∀"
+  let params ← commaList "[" "]" genericParameter
+  expect "{"
+  let mut fields := []
+  while !(← accept "}") do
+    let label ← name
+    expect "="
+    fields := (label, ← name) :: fields
+    discard (accept ";")
+  return .factory ⟨ty, inputs, args, owner, params, fields.reverse⟩
+
+private def application (ops : Vocabulary) : Parser Item := do
+  let receiver ← name
+  let args ← commaList "[" "]" name
+  expect "."
+  expect "("
+  expect "("
+  expect ")"
+  expect ")"
+  expect "("
+  expect ")"
+  expect "->"
+  let result ← name
+  let errors ← effects
+  expect "{"
+  let mut body := []
+  while !(← accept "}") do
+    body := (← statement ops (block ops)) :: body
+    discard (accept ";")
+  return .application ⟨receiver, args, result, errors, body.reverse⟩
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
+  if ← accept "knowhow" then return ← knowhow
   if ← accept "cap" then
     let n ← name
+    if (← peek).text == ";" then return .cap n []
     let members ← commaList "{" "}" do
       let visible ← accept "export"
       if ← accept "view" then
@@ -929,9 +1073,19 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .writer symbol ty
   if ← accept "const" then
     expect "proc"
+    let c ← get
+    if c.tokens[c.next+1]?.any (·.text == "[") then return ← application ops
     return .function (← function ops .procedure true)
   if ← accept "func" then return .function (← function ops .function)
-  if ← accept "proc" then return .function (← function ops .procedure)
+  if ← accept "proc" then
+    let c ← get
+    if c.tokens[c.next+2]?.any (·.text == "action") &&
+        c.tokens[c.next+3]?.any (·.isName) && c.tokens[c.next+4]?.any (·.text == ":") then
+      let mut i := c.next + 5
+      while c.tokens[i]?.any (fun tok => !["", ",", ")", "throwing"].contains tok.text) do
+        i := i + 1
+      if c.tokens[i]?.any (·.text == "throwing") then return ← factory
+    return .function (← function ops .procedure)
   if ← accept "view" then
     let n ← name
     let roles ← commaList "[" "]" (expect "owner" *> name)
@@ -979,21 +1133,19 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse
-    let start ← get
-    let role ← if (← peek).text == "[" && start.tokens[start.next+1]?.any (·.text == "owner") then do
-        expect "["
-        expect "owner"
-        let role ← name
-        expect "]"
-        pure (some role)
-      else pure none
-    let parameters ← if role.isNone && (← peek).text == "[" then do
-        let params ← commaList "[" "]" do
-          let param ← name
-          return (param, ← if ← accept "=" then pure (some (← name)) else pure none)
-        if params.isEmpty then throw (n.error "expected a type parameter")
-        pure params
-      else pure []
+    let mut parameters := []
+    let mut role := none
+    if (← peek).text == "[" then
+      let entries ← commaList "[" "]" do
+        let (t, mode) ← genericParameter
+        let prior ← if ← accept "=" then pure (some (← name)) else pure none
+        return (t, mode, prior)
+      if entries.isEmpty then throw (n.error "expected a type parameter")
+      if let [(o, .owner, none)] := entries then role := some o
+      else if entries.any (·.2.1 != .plain) then
+        if entries.any (·.2.2.isSome) then throw (n.error "unsupported receiver defaults")
+        return .receiver n (entries.map fun (t,m,_) => (t,m)) (← commaList "{" "}" actionField)
+      else parameters := entries.map fun (t,_,prior) => (t,prior)
     let parent ← if ← accept "<:" then pure (some (← name)) else pure none
     if let some contract := parent then
       unless parameters.isEmpty do throw (n.error "unsupported generic conformance")
@@ -1058,12 +1210,16 @@ private def commands (ops : Vocabulary) : Parser (List Command) := do
     after the header stay together inside the continuation. -/
 structure Pending (α : Type) where
   selections : List Selection
+  declared : Vocabulary
   finish : Vocabulary → Except String (List α)
 
 private def afterHeader (body : Vocabulary → Parser (List α)) (file : String)
     (bytes : ByteArray) : Except String (Pending α) := do
-  let (selections, rest) ← header.run (← start file bytes)
-  return ⟨selections, fun ops => (body ops).run' rest⟩
+  let ((declared, selections), rest) ← header.run (← start file bytes)
+  return ⟨selections, declared, fun ops => do
+    for (key, op) in declared do
+      if (ops.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
+    (body (declared ++ ops)).run' rest⟩
 
 def entry := afterHeader commands
 

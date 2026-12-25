@@ -11,8 +11,15 @@ private structure Source where
 
 private def Source.file (s : Source) := s.root / s.logical
 
+-- The fixity available through a head is carried for its implementation.
+-- Only an explicit operation selection enters the expression vocabulary.
+private structure Fixities where
+  bare : Vocabulary := []
+  heads : List (String × String × Infix) := []
+
 private structure Plan where
   catalog : Option Vocabulary := none
+  fixities : Array Fixities := #[]
   completed : List (Source × Nat) := []
   libraries : Array Form.Library := #[]
   shadows : Array (Source × String) := #[]
@@ -65,12 +72,38 @@ private def operators (root : System.FilePath) : Load Vocabulary := do
   modify fun s => { s with catalog := some ops }
   return ops
 
+private def publication (pending : Read.Pending Declaration) (selected : Fixities)
+    (items : List Declaration) : Except String Fixities := do
+  for (key, op) in pending.declared do
+    unless items.any (fun d => match d.item with
+      | .requirement _ _ method => method.name.text == key
+      | _ => false) do throw (op.token.error "fixity needs a locally defined family")
+  let mut surface : Fixities := {}
+  for d in items do
+    if !d.published then continue
+    match d.item with
+    | .requirement name _ method =>
+      let some op := pending.declared.lookup method.name.text | throw (method.name.error "missing defining fixity")
+      surface := ⟨(method.name.text,op) :: surface.bare, (name.text,method.name.text,op) :: surface.heads⟩
+    | .implementation name _ method .. =>
+      let some (key, op) := selected.heads.lookup name.text | throw (name.error "missing head fixity")
+      if key != method.name.text then throw (method.name.error "different operation")
+      surface := ⟨(key,op) :: surface.bare, (name.text,key,op) :: surface.heads⟩
+    | .publication name =>
+      if let some op := selected.bare.lookup name.text then
+        surface := { surface with bare := (name.text,op) :: surface.bare }
+      if let some head := selected.heads.lookup name.text then
+        surface := { surface with heads := (name.text,head) :: surface.heads }
+    | _ => pure ()
+  return surface
+
 /-- Schedule each selected source once. Only completed publication steps can be
     dependencies. The source lookup table stays here, outside world formation. -/
 private partial def dependencies (root : System.FilePath) (caller : Source)
     (active : List Source) (selections : List Selection) :
-    Load (Vocabulary × List Form.Use) := do
+    Load (Fixities × List Form.Use) := do
   let mut ops := []
+  let mut heads := []
   let mut uses := []
   for s in selections do
     if s.path.text == "cod/operators" then
@@ -90,12 +123,25 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
       | none => do
         let pending ← readSource Read.library src
         let (vocab, inputs) ← dependencies root src (src :: active) pending.selections
-        let lib := Form.Library.mk inputs (← ofExcept (pending.finish vocab))
+        let items ← ofExcept (pending.finish vocab.bare)
+        let mut names := []
+        for selection in pending.selections do
+          if selection.published then
+            for item in selection.names do
+              names := Declaration.mk true (.publication item.name) :: names
+        let lib := Form.Library.mk inputs (names.reverse ++ items)
+        let published ← ofExcept (publication pending vocab lib.declarations)
         let i := (← get).libraries.size
-        modify fun p => { p with libraries := p.libraries.push lib, completed := (src, i) :: p.completed }
+        modify fun p => { p with
+          libraries := p.libraries.push lib, fixities := p.fixities.push published,
+          completed := (src, i) :: p.completed }
         pure i
+    let some exported := (← get).fixities[step]? | throw (s.path.error "missing operator surface")
+    for item in s.names do
+      if let some op := exported.bare.lookup item.name.text then ops := (item.name.text,op) :: ops
+      if let some head := exported.heads.lookup item.name.text then heads := (item.name.text,head) :: heads
     uses := Form.Use.earlier step s.names s.importing :: uses
-  return (ops, uses.reverse)
+  return (⟨ops, heads⟩, uses.reverse)
 
 private def translate (root : System.FilePath) (entry : String) : Load Program := do
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
@@ -103,7 +149,8 @@ private def translate (root : System.FilePath) (entry : String) : Load Program :
   let src : Source := ⟨root, entry⟩
   let pending ← readSource Read.entry src
   let (ops, uses) ← dependencies root src [] pending.selections
-  let commands ← ofExcept (pending.finish ops)
+  if let (_, op) :: _ := pending.declared then throw (op.token.error "entry cannot declare fixities")
+  let commands ← ofExcept (pending.finish ops.bare)
   ofExcept (Form.translate (← get).libraries uses commands)
 
 private def prepare (args : List String) : IO (Array String × Except String Program) := do

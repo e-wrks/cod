@@ -1,0 +1,14 @@
+using "./Fields.cod" quota
+symbol from "std:io" @print
+
+# off=, on=, the old on? spelling with and without commitment, and a miss.
+val empty <- quota(UInt8[111,102,102,61,10], 0, false, true, 32)
+val full <- quota(UInt8[111,110,61,10], 42, false, true, 64)
+val old <- quota(UInt8[111,110,63,10], 17, false, true, 32)
+val committed <- quota(UInt8[111,110,63,10], 0, true, true, 64)
+val miss <- quota(UInt8[120,10], 0, false, false, 32)
+behave @print(empty)
+behave @print(full)
+behave @print(old)
+behave @print(committed)
+behave @print(miss)
