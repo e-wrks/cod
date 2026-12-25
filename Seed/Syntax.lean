@@ -36,6 +36,7 @@ structure Selector where
 
 structure Selection where
   path : Token
+  importing : Bool
   names : List Selector
 
 inductive Initializer where

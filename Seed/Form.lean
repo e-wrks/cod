@@ -3,7 +3,7 @@ import Seed.Select
 namespace Seed.Form
 
 inductive Use where
-  | earlier (step : Nat) (names : List Selector)
+  | earlier (step : Nat) (names : List Selector) (importing : Bool)
   | textStorage (names : List Selector)
   deriving Inhabited
 
@@ -107,9 +107,14 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     inputs := (o.text, i) :: inputs
   return inputs
 
-private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List Declaration) :
+private structure Selections where
+  visible : Bindings
+  -- Permission belongs to the imported spelling. It never reaches a checking view.
+  imports : List String
+
+private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bindings × Bindings × List (Function × Signature) × List SumShape) := do
-  let mut types := selected
+  let mut types := selected.visible
   let mut publish : List Token := []
   let mut sums := []
   let mut functions := []
@@ -193,9 +198,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Bindings) (items : List D
     definitions := (fn, sig) :: definitions
     if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)
-      if selected.any (fun row => match row.2 with
+      if !selected.imports.contains receiver.text && selected.visible.any (fun row => match row.2 with
           | .type other _ => other.sameType ty
-          | _ => false) then throw (receiver.error "seed does not yet extend selected types")
+          | _ => false) then throw (receiver.error "extending a selected type requires import")
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .type other methods := fact then
           if other.sameType ty then
@@ -221,30 +226,46 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | _, _ => false
 
 private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except String Bindings := do
-  if let some old := visible.lookup t.text then
-    unless sameDeclaration old fact do throw (t.error "conflicting selections")
-    return visible
-  return (t.text, fact) :: visible
+  let rows ← match visible.lookup t.text with
+    | some old => do
+      unless sameDeclaration old fact do throw (t.error "conflicting selections")
+      pure visible
+    | none => pure ((t.text, fact) :: visible)
+  let .type ty additions := fact | return rows
+  -- Combine with the existing view once, then share it through every spelling.
+  let some methods := visible.findSome? (fun (_, row) => match row with
+      | .type other members => if other.sameType ty then some members else none
+      | _ => none) | return rows
+  let mut merged := methods
+  for (name, sig) in additions do
+    if let some prior := merged.lookup name then
+      if prior.link != sig.link then throw (t.error s!"unsupported competing methods '{name}'")
+    else merged := (name, sig) :: merged
+  return rows.map fun (key, row) => match row with
+    | .type other _ => (key, if other.sameType ty then .type ty merged else row)
+    | _ => (key, row)
 
-private def merge (earlier : Array Bindings) (uses : List Use) : Except String Bindings := do
+private def merge (earlier : Array Bindings) (uses : List Use) : Except String Selections := do
   let mut visible : Bindings := []
+  let mut imports := []
   for use in uses do
-    let (published, selectors) ← match use with
-      | .earlier step names => do
+    let (published, selectors, importing) ← match use with
+      | .earlier step names importing => do
         let some facts := earlier[step]? | throw "missing preceding publication"
-        pure (facts, names)
+        pure (facts, names, importing)
       | .textStorage names =>
-        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte)], names)
+        pure ([("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte)], names, false)
     for item in selectors do
       let t := item.name
       let some fact := published.lookup t.text | throw (t.error "no such exported name")
+      if importing then imports := t.text :: imports
       visible ← incorporate visible t fact
       for member in item.members do
         let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
         let some tag := shape.variants.findIdx? (·.name == member.text)
           | throw (member.error "unknown constructor")
         visible ← incorporate visible member (.constructor shape tag)
-  return visible
+  return ⟨visible, imports⟩
 
 private def assemble (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Build σ Program := do
@@ -259,8 +280,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     publications := publications.push published
     let bodies ← withWorld bindings fun view => functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
-  let visible ← ofExcept (merge publications uses)
-  let entry ← withWorld visible fun view => Select.entry view cmds
+  let entryScope ← ofExcept (merge publications uses)
+  let entry ← withWorld entryScope.visible fun view => Select.entry view cmds
   return ⟨sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :

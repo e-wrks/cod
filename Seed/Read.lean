@@ -169,7 +169,8 @@ private def header : Parser (List Selection) := do
     expect "{"
     expect "}"
     discard (accept ";")
-  while ← accept "using" do
+  while ["using", "import"].contains (← peek).text do
+    let importing := (← pop).text == "import"
     let p ← path
     let item : Parser Selector := do
       let t ← if p.text == "cod/operators" then operatorName else name
@@ -184,7 +185,7 @@ private def header : Parser (List Selection) := do
         throw (p.error "seed requires an explicit selection")
       pure [← item]
     if names.isEmpty then throw (p.error "expected a named selection")
-    uses := ⟨p, names⟩ :: uses
+    uses := ⟨p, importing, names⟩ :: uses
     discard (accept ";")
   return uses.reverse
 
