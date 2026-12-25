@@ -89,5 +89,6 @@ These are supplied bytes. The shared file path, package discovery, cycles
 and persistent declaration identifiers remain open. This stage covers
 explicit operator selectors, grouping, renaming and `export import`.
 A damaged operator group can resume at a closing brace, explicit terminator
-or recognized following declaration. Defaults, wildcard and ordinary named
-selections, broader grammar recovery and command reporting remain ahead.
+or recognized following declaration. An [outline](../declarations/README.md#discover-requests-before-dependency-lookup)
+can retain unresolved ordinary names. Defaults, wildcard and named selection
+in formation, broader grammar recovery and command reporting remain ahead.

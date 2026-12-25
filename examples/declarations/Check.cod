@@ -5,6 +5,8 @@ using "cod/operators" { (+), (-), (<), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
+using "compiler/Parser.cod" { Outline, read_outline }
+using "compiler/Syntax.cod" { FieldMode, Selection, Request }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member }
@@ -62,12 +64,17 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             null -> { more <- false };
             ref entry:const Member in N -> {
                 out.append(" ")
+                if (entry.fixed) { out.append("const ") }
+                if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
+                if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") }
+                if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 append(out, source, entry.name.first, entry.name.past)
                 case entry.field_type of {
                     null -> { assert decl.form == (Enumeration:TypeForm) };
                     ref field:const ByteSpan in N -> {
                         assert decl.form == (Product:TypeForm)
                         out.append(":")
+                        if (entry.readonly) { out.append("const ") }
                         if (field.first == field.past) {
                             assert field.first == 136
                             out.append("?")
@@ -117,12 +124,16 @@ func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner 
     expected.append("data ParseError recovery:UInt64 offset:UInt64 expected:UInt8\n")
     expected.append("enum ParseOutcome:UInt8 ConsumedSuccess ConsumedFailure EmptySuccess EmptyFailure\n")
     const ref want = make String(expected)
+    compare(out, want)
+    return at
+}
+
+func compare(out:const StringBuilder in D, want:const String in E) -> void ∀[const owner D, const owner E] {
     const ref actual = make String(out)
     assert utf8_size(actual) == utf8_size(want)
     for (i in 0:UInt64 .. utf8_size(want)) {
         assert utf8_byte(actual, i) == utf8_byte(want, i)
     }
-    return at
 }
 
 func size(doc:const Document in N, removed:UInt64) -> UInt64 ∀[const owner N] {
@@ -141,4 +152,85 @@ export proc verify(text:const String in T) -> { original:UInt64, damaged:UInt64,
     read(damaged.root, text, 11)
     read(repaired.root, text, 0)
     return { size(original.root, 0) -> original, size(damaged.root, 11) -> damaged, size(repaired.root, 0) -> repaired }
+}
+
+func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:UInt64) -> void ∀[owner P] {
+    const ref reports = session.finish_diagnostics(issue)
+    assert reports.size == 0 && session.state.offset == limit
+}
+
+proc discover(source:const SourceBytes in N, lines:const SourceLines in N)
+    -> ref const Outline in N ∀[owner N] {
+    own region run:ParseRun <- fresh_run(64)
+    const ref outline = read_outline(source, lines, run.session, run.issue)
+    check_reports(run.session, run.issue, source.size)
+    return outline
+}
+
+func requests(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
+    -> void ∀[owner D, const owner N] {
+    if (request.published) { out.append("export ") }
+    if (request.extend) { out.append("import ") } else { out.append("using ") }
+    append(out, source, request.path.first, request.path.past)
+    ptr cursor:const Selection in N = request.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:const Selection in N -> {
+                out.append(" ")
+                if (entry.symbolic) { out.append("(") }
+                append(out, source, entry.original.first, entry.original.past)
+                if (entry.symbolic) { out.append(")") }
+                if (entry.local.first != entry.original.first) {
+                    out.append(" as ")
+                    append(out, source, entry.local.first, entry.local.past)
+                }
+                cursor = entry.next
+            }
+        }
+    }
+    out.append("\n")
+}
+
+func describe(out:StringBuilder in D, outline:const Outline in N)
+    -> void ∀[owner D, const owner N] {
+    ptr cursor:const Request in N = outline.requests
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref request:const Request in N -> {
+                requests(out, outline.source, request)
+                cursor = request.next
+            }
+        }
+    }
+    ptr next:const TypeDeclaration in N = outline.types
+    more <- true
+    while (more) {
+        case next of {
+            null -> { more <- false };
+            ref decl:const TypeDeclaration in N -> {
+                show(out, outline.source, decl)
+                next = decl.next
+            }
+        }
+    }
+}
+
+export proc outline_of(text:const String in T, expected:const String in E)
+    -> void ∀[const owner T, const owner E] {
+    const ref source = make SourceBytes(utf8_size(text), 0)
+    val count <- 1:UInt64
+    for (i in 0:UInt64 .. source.size) {
+        source[i] <- utf8_byte(text, i)
+        if (source[i] == 10) { count <- count + 1 }
+    }
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    const ref outline = discover(source, lines)
+    const ref out = make StringBuilder()
+    describe(out, outline)
+    compare(out, expected)
 }
