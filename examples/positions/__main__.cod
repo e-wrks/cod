@@ -1,0 +1,11 @@
+using "compiler/SourcePosition.cod" { source_position }
+symbol from "std:io" @print
+
+# The two marks in a界!\n界🚀! start at byte offsets 4 and 13.
+{ val first_line <- line, val first_column <- byte_column } := source_position(0, 0, 4)
+behave @print(first_line)
+behave @print(first_column);
+
+{ val second_column <- byte_column, val second_line <- line } := source_position(1, 6, 13)
+behave @print(second_line)
+behave @print(second_column)

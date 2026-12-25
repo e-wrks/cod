@@ -1,0 +1,3 @@
+# Fixities of the intrinsic families supplied by the bootstrap catalog.
+infix left 1500 (+)
+infix left 1500 (-)
