@@ -183,6 +183,33 @@ Short-circuit evaluation and [negated equality](https://github.com/e-wrks/cod-la
 remain later responsibilities. See also [doclet attachment](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets)
 and [executable initialization](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
 
+## Parse the compiler's span reader
+
+The [project setup](prepare.sh) copies the complete
+[compiler/SourcePosition.cod](../../compiler/SourcePosition.cod) into
+`types/compiler/`. The project has its own [pcl entry](pcl/__modu__.cod).
+It explicitly re-exports the four source declarations from the unchanged
+[storage child](../../bundled/pcl/SourceStorage.cod). The compiler file
+also selects `source_position` directly from that child. Both requests
+share one completed publication. This exercises ordinary project
+selection while discovery of the full bundled pcl entry remains open.
+
+[The client](__main__.cod) compares the syntax of all six routines in
+written order after the parser session ends. The input to `copy_source`
+has the two arguments `UInt8`, `UInt64` under owner `B`. Its output
+target has owner `S`. The [index builder](../../compiler/SourcePosition.cod)
+assigns to `lines[next]` before advancing `next` with `<-:+`. In
+`source_lines` the range runs from `0:UInt64` to `source.size`. Both
+the positional construction and the readonly result name owner `B`.
+The final routine uses named field writes for two position records.
+
+Replacing `0:UInt64 .. source.size` with `0:UInt64 .. 1 .. source.size`
+introduces a second range operator. The edit fails at line 50, byte
+column 29, on the entire second `..`. See CoD v0.8.5 [ranges](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#range-and-slice-values)
+and [standard ranks](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
+The range is nonassociative at 1400. The augmented transfer retains its
+own marker and follows the same rank-100 boundary as `<-`.
+
 ## Limits
 
 This is synchronous discovery of explicit operator, type and free family selections under one
@@ -203,5 +230,9 @@ admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/de
 One semicolon can end that return before an `else`. The alternative and
 [while body](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#conditional-loops)
 require braces. Bare returns remain unsupported in this slice.
-Construction covers named value writes on a simple type. Definition
-doclets are supported on routines.
+Construction covers named value writes and positional arguments on a
+simple type, with optional owner placement on the positional form.
+Type arguments in signatures are simple names. Iteration covers one
+named variable, a source expression and a braced body. The optional
+range step and inclusive ranges remain open. Definition doclets are
+supported on routines.

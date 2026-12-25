@@ -1,0 +1,6 @@
+enum ref:UInt8 { Ready }
+enum const:UInt8 { Done }
+
+func status(x:T in A) -> ref forall[const owner A] { return Ready:ref }
+func finish(x:T in A) -> const # the result type
+    forall [const owner A] { return Done:const }
