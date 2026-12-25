@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, RequiredOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -52,7 +52,7 @@ data Requirement {
 data LocalHandle { ptr constructor:const Routine }
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
-enum ProductShape:UInt8 { Other, Plain, Unary }
+enum ProductShape:UInt8 { Other, Plain, Unary, General }
 data AppliedTo {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
@@ -932,23 +932,35 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
 }
 
-# Keep one family per declaring head and original operation name.
-func collect_operation(scope:Bindings in N, head:Binding in N, source:const SourceBytes in I,
-    requirement:const RequiredOperation in N) -> void ∀[owner N, const owner I] {
-    val first <- requirement.name.first
-    val past <- requirement.name.past
-    ptr current:Binding in N = head.operations
+func operation_slot(head:Binding in N, op:const KnowhowOperation in N, source:const SourceBytes in I)
+    -> ptr Binding in N ∀[const owner N, const owner I] {
+    ptr cursor:Binding in N = head.operations
     val more <- true
     while (more) {
-        case current of {
+        case cursor of {
             null -> { more <- false };
-            ref item:Binding in N -> {
-                if (matches(item.original, source, first, past)) {
-                    item.published <- item.published || requirement.published
-                    return
+            ref slot:Binding in N -> {
+                if (matches(slot.original, source, op.name.first, op.name.past)) {
+                    return slot
                 }
-                current = item.next
+                cursor = slot.next
             }
+        }
+    }
+    return null in N
+}
+
+# Keep one family per declaring head and original operation name.
+func collect_operation(scope:Bindings in N, head:Binding in N, source:const SourceBytes in I,
+    requirement:const KnowhowOperation in N) -> void ∀[owner N, const owner I] {
+    val first <- requirement.name.first
+    val past <- requirement.name.past
+    ptr current:Binding in N = operation_slot(head, requirement, source)
+    case current of {
+        null -> {};
+        ref item:Binding in N -> {
+            item.published <- item.published || requirement.published
+            return
         }
     }
     const ref op = new_head(scope, head.filename, head.package, source, first, past, Family:Head, requirement.published)
@@ -974,12 +986,12 @@ func collect_knowhow(scope:Bindings in N, file:const SourceBytes in N, package:P
         }
     }
     const ref head = define_head(scope, file, package, source, first, past, Constraint:Head, decl.published)
-    ptr current:const RequiredOperation in N = decl.operations
+    ptr current:const KnowhowOperation in N = decl.operations
     val more <- true
     while (more) {
         case current of {
             null -> { more <- false };
-            ref requirement:const RequiredOperation in N -> {
+            ref requirement:const KnowhowOperation in N -> {
                 collect_operation(scope, head, source, requirement)
                 current = requirement.next
             }
@@ -1002,8 +1014,10 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
                     case found of {
                         null -> { found = entry.family };
                         ref other:Binding in N -> {
-                            conflict(other, entry.family, source, first, past, run, issue)
-                            return null in N
+                            if (!same_head(other, entry.family)) {
+                                conflict(other, entry.family, source, first, past, run, issue)
+                                return null in N
+                            }
                         }
                     }
                 }
@@ -1042,6 +1056,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             Nominal:Head, decl.published)
         parent.abstract <- decl.form == (Abstract:TypeForm)
         if (decl.form == (Product:TypeForm)) {
+            parent.shape <- General:ProductShape
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
@@ -1293,9 +1308,11 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
     case head of {
         null -> {};
         ref item:const Binding in N -> {
-            case receiver.arguments of {
-                null -> { if (item.kind == (Nominal:Head) && item.extend) { return } };
-                _ -> {}
+            if (item.kind == (Nominal:Head) && item.extend) {
+                case receiver.arguments of {
+                    null -> { return };
+                    _ -> { if (item.shape == (General:ProductShape) || item.shape == (Unary:ProductShape)) return }
+                }
             }
         }
     }
@@ -1651,6 +1668,119 @@ func native_constructor(scope:Bindings in N, source:const SourceBytes in I, rout
     run.register_diagnostic(issue)
 }
 
+# Only the local product and the explicit ref result can establish
+# the association in this subset. Product heads precede free families.
+func product_constructor(scope:const Bindings in N, source:const SourceBytes in I, routine:const Routine in N)
+    -> bool ∀[const owner N, const owner I] {
+    if (!routine.procedure) return false
+    case routine.result_mode of {
+        null -> { return false };
+        ref mode:const ByteSpan in N -> {
+            if (!named(source, mode.first, mode.past, "ref")) return false
+        }
+    }
+    val first <- routine.name.first
+    val past <- routine.name.past
+    case routine.result_type of {
+        null -> { return false };
+        ref result:const TypeUse in N -> {
+            if (!same_word(source, first, past, result.type_name.first, result.type_name.past)) return false
+        }
+    }
+    ptr found:const Binding in N = lookup(scope, source, first, past)
+    case found of {
+        null -> {};
+        ref item:const Binding in N -> { return item.shape != (Other:ProductShape) }
+    }
+    return false
+}
+
+func qualifications(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
+    first:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr uses:const Qualification in N = first
+    val more <- true
+    while (more) {
+        case uses of {
+            null -> { more <- false };
+            ref use:const Qualification in N -> {
+                qualify(scope, file, package, use, source, run, issue)
+                uses = use.next
+            }
+        }
+    }
+}
+
+# An implementation can offer the original family for selection.
+# Its publication mark is independent of the requirement's mark.
+func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    ptr selected:const Binding in N = operation_slot(head, op, source)
+    case selected of {
+        null -> {};
+        ref slot:const Binding in N -> {
+            const ref family = copy_binding(false, scope, slot.original, slot, op.published, false)
+            const ref entry = make LocalOperation in N { family = family; next = scope.fresh }
+            scope.fresh = entry
+            return
+        }
+    }
+    issue.expected_failure(source, op.name.first, op.name.past - op.name.first,
+        Label:Expectation, "operation of this knowhow")
+    run.register_diagnostic(issue)
+}
+
+func implement(scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
+    file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    ptr target:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
+    val allowed <- false
+    case target of {
+        null -> {};
+        ref head:Binding in N -> {
+            allowed <- head.kind == (Constraint:Head) && head.extend
+            if (allowed && decl.published) { head.published <- true }
+        }
+    }
+    if (!allowed) {
+        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
+            Label:Expectation, "extendible knowhow binding")
+        run.register_diagnostic(issue)
+    }
+    ptr actual:const Binding in N = lookup(scope, source, decl.parameter.first, decl.parameter.past)
+    val resolved <- false
+    case actual of {
+        null -> {};
+        ref cap:const Binding in N -> { resolved <- cap.kind == (Capability:Head) }
+    }
+    if (!resolved) {
+        issue.expected_failure(source, decl.parameter.first, decl.parameter.past - decl.parameter.first,
+            Label:Expectation, "cap argument")
+        run.register_diagnostic(issue)
+    }
+    ptr cursor:const KnowhowOperation in N = decl.operations
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref op:const KnowhowOperation in N -> {
+                case target of {
+                    null -> {};
+                    ref head:Binding in N -> {
+                        if (allowed) { offer(scope, head, op, source, run, issue) }
+                    }
+                }
+                case op.uses of {
+                    null -> {};
+                    ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
+                }
+                cursor = op.next
+            }
+        }
+    }
+}
+
 export func form(here request_file(ref query:const FileRequest in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -1664,7 +1794,10 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         case heads of {
             null -> { more <- false };
             ref head:const Knowhow in N -> {
-                collect_knowhow(scope, file, package, source, head, run, issue)
+                case head.cap_mode of {
+                    null -> {};
+                    _ -> { collect_knowhow(scope, file, package, source, head, run, issue) }
+                }
                 heads = head.next
             }
         }
@@ -1729,7 +1862,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 if (constructor) { native_constructor(scope, source, routine, run, issue) }
                 case routine.receiver of {
                     null -> {
-                        if (!routine.operator_name && !constructor) {
+                        if (!routine.operator_name && !constructor && !product_constructor(scope, source, routine)) {
                             declare_name(scope, file, package, source,
                                 routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
                         }
@@ -1771,49 +1904,56 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         }
     }
     synonyms(aliases, scope, file, package, source, run, issue)
-    # Free families participate in selection conflicts. Member declarations
-    # instead need the complete set of grants on their receiver spelling.
-    ptr uses:const Qualification in N = null
-    val remaining <- false
+    # Implementations and receiver members need the complete set of
+    # grants on their written head, after all selections have merged.
+    val executable <- false
+    heads = unit.heads
+    more <- true
+    while (more) {
+        case heads of {
+            null -> { more <- false };
+            ref head:const Knowhow in N -> {
+                case head.cap_mode of {
+                    null -> {
+                        executable <- true
+                        implement(scope, head, source, file, package, run, issue)
+                    };
+                    _ -> {}
+                }
+                heads = head.next
+            }
+        }
+    }
     ptr members:const Routine in N = unit.first
     more <- true
     while (more) {
         case members of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
+                executable <- true
                 case routine.receiver of {
                     null -> {};
                     ref receiver:const TypeUse in N -> {
                         check_receiver(scope, receiver, source, run, issue)
                     }
                 }
-                uses = routine.uses
-                remaining <- true
-                while (remaining) {
-                    case uses of {
-                        null -> { remaining <- false };
-                        ref use:const Qualification in N -> {
-                            qualify(scope, file, package, use, source, run, issue)
-                            uses = use.next
-                        }
-                    }
+                case routine.uses of {
+                    null -> {};
+                    ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
                 }
                 members = routine.next
             }
         }
     }
     mark_exports(unit, scope, source, run, issue)
-    case unit.first of {
-        null -> {};
-        _ -> {
-            fixed(scope, "=", "100", Rightward:Associativity)
-            fixed(scope, "<-", "100", Rightward:Associativity)
-            fixed(scope, "<-:+", "100", Rightward:Associativity)
-            fixed(scope, "||", "1000", Leftward:Associativity)
-            fixed(scope, "&&", "1100", Leftward:Associativity)
-            fixed(scope, "!=", "1200", Leftward:Associativity)
-            fixed(scope, "..", "1400", Nonassociative:Associativity)
-        }
+    if (executable) {
+        fixed(scope, "=", "100", Rightward:Associativity)
+        fixed(scope, "<-", "100", Rightward:Associativity)
+        fixed(scope, "<-:+", "100", Rightward:Associativity)
+        fixed(scope, "||", "1000", Leftward:Associativity)
+        fixed(scope, "&&", "1100", Leftward:Associativity)
+        fixed(scope, "!=", "1200", Leftward:Associativity)
+        fixed(scope, "..", "1400", Nonassociative:Associativity)
     }
     return scope
 }

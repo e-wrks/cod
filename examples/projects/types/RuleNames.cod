@@ -1,0 +1,7 @@
+"""Two paths to the same operators, with the heads selected separately."""
+default {}
+
+using "pcl/Rules.cod" { Monad, Alternative, (>>=) as (⊞), (<|>) }
+using "monad/Operations.cod" { (>>=) as (⊞), (<|>) }
+
+proc compose() -> T { return on <|> off ⊞ amount }

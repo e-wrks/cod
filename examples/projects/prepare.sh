@@ -65,7 +65,7 @@ for file in string/Builder.cod bytes/Storage.cod os/file/Storage.cod os/path/Pat
     cp "bundled/$file" "$work/types/$file"
 done
 
-# Retain ByteStream or Parsing as the entry with its package-relative children.
+# Retain a pcl child such as Rules as the entry with its package-relative children.
 # Logical string selections still reach the installed library.
 mkdir -p "$work/streams/pcl" "$work/streams/os/file"
 cp bundled/os/file/Input.cod bundled/os/file/Storage.cod "$work/streams/os/file/"

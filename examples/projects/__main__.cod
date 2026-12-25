@@ -1,4 +1,4 @@
-using "./Read.cod" { operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -335,11 +335,11 @@ lookup.append("copy_row\nadd_constructor\nadd_parent\ncopy_parent\nsame_head\nco
 lookup.append("has_constructor\nmissing_constructor\nselect_entry\nfind\nfile_suffix\npath_text\nselect_group\nresource_head\nselect_resource\nstarts_with\n")
 lookup.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 lookup.append("select_source here request_file(ref query:const FileRequest in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N package:Package source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
-lookup.append("declare\nnew_head\ndefine_head\ndeclare_name\ncollect_operation\ncollect_knowhow\nfresh_family\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
-lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\nnative_constructor\n")
+lookup.append("declare\nnew_head\ndefine_head\ndeclare_name\noperation_slot\ncollect_operation\ncollect_knowhow\nfresh_family\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\npublic_capability\ncontribute\ncheck_receiver\nmark_exports\n")
+lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\nnative_constructor\nproduct_constructor\nqualifications\noffer\nimplement\n")
 lookup.append("form here request_file(ref query:const FileRequest in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
-source_routines("compiler/Formation.cod", 75, 0, 8, formation_text)
+source_routines("compiler/Formation.cod", 80, 0, 8, formation_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
     "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
 const ref grouping = make StringBuilder()
@@ -377,6 +377,8 @@ regional_sources()
 input_sources()
 expression_sources()
 frame_source()
+rule_source()
+installed_client(".", "examples/projects/types/RuleNames.cod", 1, 0, 1, "compose -> T\n{\nreturn ((on<|>off)⊞amount)\n}\n")
 operation_contracts(
     "export Monad cap M\nexport >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
 installed_client("types", "Compose.cod", 2, 0, 2,
