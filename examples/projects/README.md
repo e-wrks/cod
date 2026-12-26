@@ -448,6 +448,28 @@ family application checks and layout remain open. See CoD v0.8.6
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
+## Group the extent manager in its own vocabulary
+
+[ExtentClient.cod](types/ExtentClient.cod) selects the installed
+[extent manager](../../bundled/containers/Reuse.cod). The project
+reader follows its logical requests for `cod/lang` and `cod/operators`
+and its relative request for `./Backing.cod`. The extent manager
+selects `==`, `+`, `>=` and `<` for its own use. A downstream caller
+still needs its own selection.
+
+A separate [observer](Read.cod) reads the four installed sources in
+dependency order and checks the retained bodies through `select_class`.
+Across six expressions it checks nine selected operator occurrences.
+The equalities and comparisons group inside the short-circuit operands.
+Both range expressions retain `..`. The two `raw ptr present` arms in
+`classify_release` and `stage_retirement` retain their statement blocks.
+
+See CoD v0.8.6
+[Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+This checks selection and grouping. Storage management and callable
+behavior still require later consumers.
+
 ## Read the ASCII member table
 
 The [client](Read.cod) reads the unchanged [ASCII entry](../../bundled/ASCII/__modu__.cod).

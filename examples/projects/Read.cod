@@ -222,6 +222,21 @@ export proc maybe_family() -> void {
     check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
 }
 
+export proc reuse_source(expected:const String in E) -> void ∀[const owner E] {
+    const ref sources = make Sources { first = null }
+    own region operators:SyntaxTree <- new_tree(32)
+    own region policy:SyntaxTree <- new_tree(64)
+    own region storage:SyntaxTree <- new_tree(32)
+    own region tree:SyntaxTree <- new_tree(64)
+    try {
+        supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, policy.root)
+        supplied(sources, "containers/Backing.cod", BundledFile:SourceRole, storage.root)
+        supplied(sources, "containers/Reuse.cod", BundledFile:SourceRole, tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 10, 0, 8, expected)
+}
+
 export proc reuse_policy() -> void {
     const ref sources = make Sources { first = null }
     own region original:SyntaxTree <- new_tree(32)

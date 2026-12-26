@@ -1,5 +1,6 @@
 using "cod/lang" Reuse;
 using "./Backing.cod" SavedExtent;
+using "cod/operators" { (==), (+), (>=), (<) };
 
 export data FreeExtent {
     ptr size_class:ExtentClass,

@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, maybe_family, reuse_policy, enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -216,6 +216,27 @@ input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
 backing_source()
+in_roots("types", "ExtentClient.cod", "bundled", true, "")
+const ref extents = make StringBuilder()
+extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")
+extents.append("ptr current:ExtentClass in O manager.classes\nfor index (0:UInt64..manager.class_count)\n{\ncase current\nnull ->\n{\n}\nref candidate:ExtentClass in O ->\n{\n")
+extents.append("if ((candidate.nbytes==nbytes)&&(candidate.alignment==alignment))\nsingle return candidate\ndiscard [(current=candidate.next)]:void\n}\n}\n")
+extents.append("ref created make ExtentClass in O{nbytes<-nbytes;alignment<-alignment;first=null;next=manager.classes}\nmanager.classes=created\nmanager.class_count<-(manager.class_count+1:UInt64)\nreturn created\n}\n")
+extents.append("reserve_release manager:SizeClassReuse in O -> ptr FreeExtent in O owner O\n{\ncase manager.recycled\nnull ->\n{\n}\nref recycled:FreeExtent in O ->\n{\nmanager.recycled=recycled.next\ndiscard [(recycled.next=null)]:void\nreturn recycled\n}\n")
+extents.append("ref created make FreeExtent in O{size_class=null;span=null;next=null}\nreturn created\n}\n")
+extents.append("classify_release manager:SizeClassReuse in O prepared:FreeExtent in O -> void owner O\n{\nptr selected:ExtentClass in O null\ncase prepared.span\nnull ->\n{\n}\nraw ptr present ->\n{\n")
+extents.append("selected=prepare_class(manager,present.nbytes,present.alignment)\ndiscard [(prepared.size_class=selected)]:void\n}\n}\n")
+extents.append("publish_release ready:FreeExtent in O -> void const owner O\n{\nptr selected:ExtentClass in O ready.size_class\ncase selected\nnull ->\n{\n}\nref size_class:ExtentClass in O ->\n{\nready.next=size_class.first\ndiscard [(size_class.first=ready)]:void\n}\n}\n")
+extents.append("stage_retirement manager:SizeClassReuse in O extent:SavedExtent in O -> ptr FreeExtent in O owner O\n{\nptr prepared:FreeExtent in O null\ncase extent.span\nnull ->\n{\nreturn null in O\n}\n")
+extents.append("raw ptr present ->\n{\nif (present.nbytes==0:UInt64)\nsingle return null in O\nprepared=reserve_release(manager)\ncase prepared\nnull ->\n{\nreturn null in O\n}\nref released:FreeExtent in O ->\n{\nreleased.span=present\ncall classify_release(manager,released)\nreturn released\n}\n}\n}\n")
+extents.append("spare_array manager:SizeClassReuse in O raw ptr extent:void in O -> void owner O\n{\nref selected make SavedExtent in O{span=extent}\nptr staged:FreeExtent in O stage_retirement(manager,selected)\ncase staged\nnull ->\n{\n}\nref prepared:FreeExtent in O ->\n{\ncall publish_release(prepared)\n}\n}\n")
+extents.append("offer_extent manager:SizeClassReuse in O extent:SavedExtent in O -> void owner O\n{\nptr staged:FreeExtent in O stage_retirement(manager,extent)\ncase staged\nnull ->\n{\n}\nref prepared:FreeExtent in O ->\n{\ncall publish_release(prepared)\n}\ndiscard [(extent.span=null in O)]:void\n}\n")
+extents.append("select_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ptr ExtentClass in O const owner O\n{\nptr current:ExtentClass in O manager.classes\nptr stronger:ExtentClass in O null\nval selected_alignment 0:UInt64\n")
+extents.append("for index (0:UInt64..manager.class_count)\n{\ncase current\nnull ->\n{\n}\nref candidate:ExtentClass in O ->\n{\nif ((candidate.nbytes==nbytes)&&(candidate.alignment>=alignment))\n{\ncase candidate.first\nnull ->\n{\n}\n_ ->\n{\n")
+extents.append("if (candidate.alignment==alignment)\nsingle return candidate\nif ((selected_alignment==0:UInt64)||(candidate.alignment<selected_alignment))\n{\nstronger=candidate\ndiscard [(selected_alignment<-candidate.alignment)]:void\n}\n}\n}\ndiscard [(current=candidate.next)]:void\n}\n}\nreturn stronger\n}\n")
+extents.append("discard_release\nwithdraw_extent\n")
+const ref extent_text = make String(extents)
+reuse_source(extent_text)
 in_roots("types", "BackingClient.cod", "bundled", true, "")
 maybe_family()
 in_roots("types", "ChooseMaybe.cod", "bundled", true, "")
