@@ -11,8 +11,8 @@ sed -n '/^using "\.\/Backing.cod"/p; /^using "\.\/Reuse.cod"/,/^};/p; /^export d
     sed -n '/^using "cod\/operators"/p; /^using "cod\/operators\/Vocabulary.cod"/p; /^using "\.\/Backing.cod"/p; /^export data Entry\[/,/^}/p; /^func find_slot(/,/^}/p; /^func empty_slot(/,/^}/p; /^func index_entry(/,/^}/p' bundled/containers/HashIndex.cod
 } > "$work/claims/Slots.cod"
 {
-    echo 'using "cod/operators" { (%), (>=), (/) }'
-    sed -n '/^using "cod\/lang"/p; /^using "\.\/Backing.cod"/p; /^export data Entry\[/,/^}/p; /^export data HashIndex\[/,/^}/p; /^func install_first_entry(/,/^}/p; /^func insert_entry(/,/^}/p' bundled/containers/HashIndex.cod
+    echo 'using "cod/operators" { (%), (>=), (/), (*) }'
+    sed -n '/^using "cod\/lang"/p; /^using "\.\/Backing.cod"/p; /^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^export data HashIndex\[/,/^}/p; /^func install_first_entry(/,/^}/p; /^func grow_index(/,/^}/p; /^func insert_entry(/,/^}/p' bundled/containers/HashIndex.cod
 } > "$work/claims/Allocations.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \

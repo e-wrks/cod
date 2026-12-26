@@ -577,9 +577,9 @@ argument resolution and dispatch remain open.
 
 ## Keep the manager with its construction
 
-The prepared Allocations.cod takes `install_first_entry` and `insert_entry`
+The prepared Allocations.cod takes `install_first_entry`, `grow_index` and `insert_entry`
 from [HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
-selects `(%)`, `(>=)` and `(/)`, one use each. The same observer checks
+selects `(%)`, `(*)`, `(>=)` and `(/)`, one use each. The same observer checks
 `insert_node` in the complete [tree index](#read-the-installed-tree-index).
 
 The positional `make VectorCells` keeps `capacity` and `null in O`
@@ -590,8 +590,21 @@ writes. The observer checks the owner's span and the separate
 is outside this slice. Registration, allocation and manager checking
 remain open. See CoD v0.8.6 [Manager selection and field policy](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#manager-selection-and-field-policy).
 
-The installed hash index first reports an unavailable `(%)` at 96:22.
-Its next syntax stop is the raw pointer annotation at 182:50.
+## Read the raw pointer annotation
+
+In `grow_index`, the right operand of `ready.span = previous : raw ptr void in O`
+is the erasure of `previous`. The assignment is grouped and the outer
+`:void` discards its result. The [observer](../syntax/Infix.cod)
+reads the colon, `raw`, `ptr`, `void`, `in` and owner from six distinct spans.
+The suffix takes the ordinary postfix rank of 1900. The reader looks
+through `in` to distinguish this suffix from an ordinary annotation
+`:raw` followed by a new `ptr name:T` binding.
+
+See CoD v0.8.6 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
+and the design example in [Fitting and reusing storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#fitting-and-reusing-storage).
+This step covers only the written void target with an owner. It checks
+no access or storage properties. The installed hash index reaches the
+end with 16 unavailable operator uses across seven families.
 
 ## Group the path writes
 
