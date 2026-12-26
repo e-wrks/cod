@@ -73,6 +73,16 @@ selectors, aliases and nested members stay on one private request until
 that rule succeeds. A damaged group leaves no link for discovery to
 follow, even when its earlier selectors were complete.
 
+A nested selector such as [`Result { Decoded }`](../projects/types/FirstRune.cod)
+has its own member list. Its supplier
+checks for a following declaration before calling `name`. The returned
+`ByteSpan` is a value. `append_member` stores it in the new node without
+borrowing the current token. For [`Ordering {..}`](../projects/types/OrderClient.cod)
+the parser saves the dots'
+span before advancing and uses the same builder. The inner list
+consumes its own brace and returns to the outer selection.
+See [CoD v0.8.6 argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults).
+
 The last step appends the request to the unit in source order. The
 session mark counts completed requests independently of the cursor
 and the count of published items. A later failure leaves this prefix

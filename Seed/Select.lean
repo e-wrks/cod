@@ -984,7 +984,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
       if let .atom name := n then
-        if let some (.slot (.product _ labels) _) ← localBinding env name then
+        let product := match ← localBinding env name with
+          | some (.slot (.product _ labels) _) | some (.bits ⟨.product _ labels, _⟩) => some labels
+          | _ => none
+        if let some labels := product then
           let some index := labels.idxOf? f.text | throw (f.error "unknown value field")
           let base ← value view env n
           let id ← fresh fun i => .project i base index
@@ -1111,6 +1114,14 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       checkRecord view name child
       let part ← embedded l child f.offset
       initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
+    | .embedded child, .transfer arg =>
+      let some kind := child.wordProduct? | throw (label.error "expected a record of words")
+      -- Prepare the value once, before projecting its words into the destination.
+      let saved ← value view env arg (some kind)
+      let part ← embedded l child f.offset
+      for (field, i) in child.fields.zipIdx do
+        let id ← fresh fun j => .project j saved i
+        emit (.store ⟨.word, part, .field field.offset⟩ ⟨.word, .temporary id⟩)
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
