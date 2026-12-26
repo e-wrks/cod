@@ -165,8 +165,9 @@ cannot replace the caller's choice. The source and cursor come from the
 current invocation. See CoD v0.8.6 [Knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-constraints-and-operation-families).
 
 This slice covers one borrowed view input, one type parameter and one
-demand on it in a nonthrowing void helper. The concrete view has no
-owner parameters. The seed requires an explicit head selection across
+demand on it in a nonthrowing void helper. The concrete view can have
+no owner parameters or [one borrowed owner](#read-a-query-that-borrows-its-spelling).
+The seed requires an explicit head selection across
 files and refuses a short operation selector, even if a free function
 has that name in the same publication. Ordinary head aliases, separately
 publishing the body and general evidence selection remain open. No query
@@ -200,7 +201,22 @@ See also [Storage § Lexical records](https://github.com/e-wrks/cod-lang/blob/v0
 This is a single applied type with flat arguments, a written owner
 clause and operation bodies. It does not extend declarations, cap
 arguments or relations. Arity, substitution, implementation coverage
-and owner matching remain open. The seed still stops at the inner `[`.
+and general owner matching remain open.
+
+For translation the seed admits one uniform pattern. In
+`Spelling[T]`, the argument must be the implementation's single
+`const owner T`. The operation borrows the same application.
+A declaration such as `view Spelling[owner Text]` relates `Text`
+to `T` by slot. A fixed reference to readonly text uses that role.
+The operation binds its source owner `S` independently, so one
+implementation works whether the source and spelling share backing
+or have different owners. Neither binder grants allocation.
+
+These checks let the seed select by the head and nominal view.
+A pattern tied to one particular owner could not use that lookup.
+The selected body receives the caller's record through forwarding,
+so writes to `token` and `matches` remain visible. See
+[CoD v0.8.6 Storage § Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction).
 
 ## Publish a selection without importing it
 

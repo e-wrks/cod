@@ -260,7 +260,7 @@ inductive Item where
   | receiver (name : Token) (parameters : List (Token × GenericMode)) (fields : List (Token × ActionSpec))
   | factory (decl : Factory)
   | application (decl : Application)
-  | viewOperation (head argument : Token) (visible : Bool) (fn : Function)
+  | viewOperation (head argument : Token) (borrowed : Option Token) (visible : Bool) (fn : Function)
   | requirement (head param : Token) (operation : Operation)
   | implementation (head cap : Token) (operation : Operation)
       (receiver : Token) (operands : List Token) (owner : Token)
