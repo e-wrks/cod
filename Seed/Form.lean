@@ -155,15 +155,19 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     return .observer (← inputs.mapM fun input => do
       let .inr p := input | return .word
       return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
-  | .wordSlot o => return .wordSlot (← owner o)
   | .bytes o => return .borrow .bytes (← owner o) false
-  | .borrow t o w args =>
+  | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
+    if explicitRef && w && t.text == "UInt64" then return .wordSlot (← owner o) none
     if t.text == "bool" then return .borrow .boolean (← owner o) w
     if t.text == "String" then
       if w then throw (t.error "expected a readonly String")
       return .borrow .text (← owner o) false
-    else return .borrow (← layout types t) (← owner o) w
+    let target ← layout types t
+    if let .brand id := target then
+      unless explicitRef && w do throw (t.error "seed expects a writable ref to a branded word")
+      return .wordSlot (← owner o) (some id)
+    return .borrow target (← owner o) w
 
 private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
   let n ← next.get
@@ -226,7 +230,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     unless canAllocate do continue
     if o.text == "there" then throw (o.error "seed does not support forwarded lexical placement")
     let writable := params.any fun
-      | .borrow _ binder true | .wordSlot binder => binder == o.text
+      | .borrow _ binder true | .wordSlot binder _ => binder == o.text
       | _ => false
     let returns := match fn.single with
       | some (.borrow _ role _) | some (.pointer _ role _) => role.text == o.text
@@ -234,7 +238,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
     let i := params.findIdx? (fun p => match p with
-      | .borrow _ binder _ | .wordSlot binder => binder == o.text
+      | .borrow _ binder _ | .wordSlot binder _ => binder == o.text
       | _ => false)
     inputs := (o.text, i) :: inputs
   return inputs
@@ -337,7 +341,7 @@ private def viewContract (types : Bindings) (arg : Token) (fn : Function) (roles
     throw (fn.name.error "expected a nonthrowing void operation")
   unique (fn.params.map Prod.fst)
   let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
-  let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [])), (_, .number)] := fn.params
+  let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [] _)), (_, .number)] := fn.params
     | throw (fn.name.error "expected a view, a named borrowed input and a UInt64")
   unless q.text == arg.text && args.map Token.text == roles.map Token.text do
     throw (q.error "expected the head argument")
@@ -473,7 +477,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let target ← fresh next
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
-  let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
+  let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [] false)], some ty,
     [], [(owner,false)], [], some (.named app.result []), app.body, [], false, false, none, none, []⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
     some (.bits last), [], [], [], false, none, none⟩

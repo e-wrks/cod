@@ -771,12 +771,13 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         pure (.action action)
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
-      | .wordSlot binder => do
-        let .atom name := e | throw ((exprSite e).error "expected a lexical UInt64 slot")
-        let some (.slot .word target) ← localBinding env name
-          | throw (name.error "expected a writable UInt64 slot")
+      | .wordSlot binder brand => do
+        let .atom name := e | throw ((exprSite e).error "expected a lexical word slot")
+        let some (.slot kind target) ← localBinding env name
+          | throw (name.error "expected a writable word slot")
+        unless kind == .wordOf brand do throw (name.error "incompatible word slot type")
         owners ← bindOwner owners binder target.owner e
-        pure (.slot .word (← lendWord target))
+        pure (.slot kind (← lendWord target))
       | .borrow layout binder writable => do
         let l ← match ← slotArgument? env e layout binder sig.single writable with
           | some slot => pure slot
@@ -1931,11 +1932,12 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .action v => (key, Binding.outerAction v)
     | .outerAction .. | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
-    | .slot .word target => (key, Binding.outer .word target)
+    | .slot .word target => (key, Binding.outer (.word none) target)
+    | .slot (.brand id) target => (key, Binding.outer (.word (some id)) target)
     | .slot .boolean target => (key, Binding.outer .boolean target)
     | .observer cb inputs => (key, Binding.outerCallback cb inputs)
     | .bits v => match v.kind with
-      | .word | .boolean | .enumeration _ | .variable _ => (key, Binding.outerBits v)
+      | .word | .brand _ | .boolean | .enumeration _ | .variable _ => (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
     | _ => (key, Binding.unsupportedCapture)
@@ -1965,7 +1967,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   modify fun s => { s with next := state.next, observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
-    return (kind, ← if kind matches .word then lendWord target else pure target)
+    return (kind, ← if kind matches .word _ then lendWord target else pure target)
   let loans ← state.capturedLoans.toList.mapM fun key => do
     let some (.loan l) ← localBinding env key | throw (key.error "expected an enclosing loan")
     return l
@@ -1993,7 +1995,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
       | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
-      | .wordSlot owner => pure (.slot .word (.forwarded i owner))
+      | .wordSlot owner brand => pure (.slot (.wordOf brand) (.forwarded i owner))
       | .observer inputs => pure (.observer (.parameter i) inputs)
       | .predicate input => pure (Binding.predicate input (.parameter i))
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
@@ -2038,7 +2040,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let allocators := sig.allocators.map fun (role, i) =>
     let source := match i with
       | none => Backing.destination
-      | some index => .borrowed (if sig.params[index]? matches some (.wordSlot _) then
+      | some index => .borrowed (if sig.params[index]? matches some (.wordSlot ..) then
           .wordOwner index else .parameter index)
     (role, source)
   let outward := match sig.single with

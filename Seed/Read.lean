@@ -405,9 +405,6 @@ private def parameter : Parser (Token × ParamType) := do
       expect "->"
       expect "bool"
       return (n, .predicate input)
-  else if ← accept "UInt64" then
-    expect "in"
-    return (n, .wordSlot (← name))
   let readonly ← accept "const"
   if ← accept "array" then
     unless readonly do throw (n.error "seed needs readonly input bytes")
@@ -422,7 +419,7 @@ private def parameter : Parser (Token × ParamType) := do
   let args ← typeArguments
   if !byRef && !readonly && args.isEmpty && (← peek).text != "in" then return (n, .named ty)
   expect "in"
-  return (n, .borrow ty (← name) (!readonly) args)
+  return (n, .borrow ty (← name) (!readonly) args byRef)
 
 private def callbackAhead : Parser Bool := do
   let s ← get
@@ -1012,7 +1009,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     else name
   let mut params ← commaList "(" ")" parameter
   if let some (ty, owner, readonly) := receiver then
-    params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) []) :: params
+    params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) [] false) :: params
   let subject := short <|> receiver.map (·.1)
   expect "->"
   let single ← if ← accept "⊥" then pure (some ResultType.bottom)
@@ -1051,7 +1048,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     if fn.text == "()" then
       let role : Token := ⟨ty.site, "(self)"⟩
       owners := (role, false) :: owners
-      params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false []) :: params
+      params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
     else
       if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
       params := (⟨ty.site, "self"⟩, ParamType.number) :: params

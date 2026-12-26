@@ -24,9 +24,15 @@ On a miss the client retains its initial empty span and zero coordinates.
 The [checks](../positions/check.sh) also move just the second lookup past
 EOF. It fails and leaves the already selected end at 4.
 
-The seed keeps a writable lexical UInt64 slot distinct from a computed
-value. A forwarded loan still names the caller's slot. A value argument
-retains the bits read at its turn in [argument preparation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults).
+This client currently lends a UInt64 slot. The seed also accepts a
+writable `ref` to a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands)
+backed by UInt64. A forwarded loan still names the caller's slot and
+retains the defining brand through a nested `here` body. For the
+[v0.8.8 byte roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision),
+passing a length slot for the line end would overwrite a count with a
+position even when both numbers fit.
+
+A value argument retains the bits read at its turn in [argument preparation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults).
 Managed targets retain their [relative positions](../../design/Ownership.md#no-early-managed-address).
 The index check uses [same-type equality](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Ordering.md#same-type-equality)
 for `!=` and negates its successful result.

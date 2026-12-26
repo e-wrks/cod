@@ -171,9 +171,8 @@ inductive ParamType where
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
   | observer (inputs : List (Token ⊕ Pattern))
-  | wordSlot (owner : Token)
   | bytes (owner : Token)
-  | borrow (ty owner : Token) (writable : Bool) (args : List Token)
+  | borrow (ty owner : Token) (writable : Bool) (args : List Token) (explicitRef : Bool)
 
 inductive ResultType where
   | bottom

@@ -147,10 +147,12 @@ def RecordShape.flatStorage? (shape : RecordShape) :
 def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType :=
   shape.flatStorage?.map Prod.fst
 
-def ArrayShape.indexType (shape : ArrayShape) : ValueType :=
-  match shape.indexBrand with
+def ValueType.wordOf : Option Link → ValueType
   | none => .word
   | some id => .brand id
+
+def ArrayShape.indexType (shape : ArrayShape) : ValueType :=
+  .wordOf shape.indexBrand
 
 def ArrayElement.stride : ArrayElement → Measure
   | .scalar kind => .fixed kind.width
@@ -280,7 +282,7 @@ inductive Formal where
   | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
   | observer (inputs : List HereInput)
-  | wordSlot (owner : String)
+  | wordSlot (owner : String) (brand : Option Link)
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
@@ -551,12 +553,12 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | word | boolean | enumeration (link : Link)
+  | word (brand : Option Link) | boolean | enumeration (link : Link)
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
   | .enumeration link => .enumeration link
-  | .word => .word
+  | .word brand => .wordOf brand
   | .boolean => .boolean
 
 inductive Backing where

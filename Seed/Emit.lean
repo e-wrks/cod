@@ -33,7 +33,7 @@ private def slot : Slot → Access
   | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
   | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
   | .forwarded i _ => .receipt s!"p{i}"
-  | .captured i .word _ => .receipt s!"self->slots[{i}].word"
+  | .captured i (.word _) _ => .receipt s!"self->slots[{i}].word"
 
 private def readSlot (target : Slot) : String :=
   match slot target with
@@ -209,7 +209,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         | .enclosing => "self->supplier"
         | .unavailable => "NULL"
       let slotArgs := slots.map fun (k, t) => match k with
-        | .word => s!"\{ .word = {wordTarget t} }"
+        | .word _ => s!"\{ .word = {wordTarget t} }"
         | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
         | .boolean => s!"\{ .boolean = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
@@ -506,7 +506,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
     | .action .. => s!"Action p{i}"
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
-    | .wordSlot _ => s!"WordSlot p{i}"
+    | .wordSlot .. => s!"WordSlot p{i}"
     | .constrained query =>
       s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
     | .lexical shape writable =>
