@@ -133,14 +133,14 @@ def RecordShape.valueType? (shape : RecordShape) : Option ValueType := do
   guard shape.arguments.isEmpty
   return .product shape.link (← shape.product)
 
-/-- Graph reads, lexical slot loans and ordinary input parameters still
-    require the original flat layout of words and enum tags. -/
+/-- Graph reads, lexical slot loans and ordinary input parameters require
+    a flat layout. Keep the brand of each word through the load. -/
 def RecordShape.flatStorage? (shape : RecordShape) :
     Option (ValueType × List (Element × Measure)) := do
   let kind ← shape.valueType?
   let slots ← shape.fields.mapM fun field => do
     let .bits k := field.kind | none
-    guard (k matches .word | .enumeration _)
+    guard (k matches .word | .brand _ | .enumeration _)
     return (k, field.offset)
   return (kind, slots)
 
@@ -182,7 +182,7 @@ def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordS
   -- with this field, including when the caller cannot name that type.
   let product := placed.mapM fun field => do
     let kind ← match field.kind with
-      | .bits k => if k matches .word | .boolean | .enumeration _ then some k.valueType else none
+      | .bits k => if k matches .word | .brand _ | .boolean | .enumeration _ then some k.valueType else none
       | .embedded child => child.valueType?
       | _ => none
     return ProductField.mk field.name kind field.offset

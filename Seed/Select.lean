@@ -246,7 +246,7 @@ private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Bu
 -- containing record or grow its region before the callee starts.
 private def readProduct (base : Loan) (shape : RecordShape) (name : Token) : Build Value := do
   let some (kind, slots) := shape.flatStorage?
-    | throw (name.error "expected a flat product of words or enum tags")
+    | throw (name.error "expected a flat product of UInt64, branded words or enum tags")
   let parts ← slots.zipIdx.mapM fun ((element, offset), i) => do
     return (i, ← load ⟨element, base, .field offset⟩)
   return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
@@ -1472,7 +1472,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
     | .embedded child, .transfer arg =>
       let some (kind, slots) := child.flatStorage?
-        | throw (label.error "expected a flat product of words or enum tags")
+        | throw (label.error "expected a flat product of UInt64, branded words or enum tags")
       -- Prepare the value once, before projecting its fields into the destination.
       let saved ← value view env arg (some kind)
       let part ← embedded l child f.offset
