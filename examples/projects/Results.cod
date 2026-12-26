@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -545,6 +545,34 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     out.append("\n")
 }
 
+func routine_modes(out:StringBuilder in D, text:const String in S, role:const Binder in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case role.modes of {
+        null -> { assert role.kind != (ModeParameter:BinderKind) };
+        ref choices:const ModeChoices in N -> {
+            assert role.kind == (ModeParameter:BinderKind) && role.past == role.name.past
+            val opening <- choices.parentheses.first
+            val closing <- choices.parentheses.past - 1:ByteLength
+            assert role.first == opening && opening < choices.first.first
+            assert choices.first.past <= closing && closing < role.name.first
+            assert byte_at(text, opening) == 40 && byte_at(text, closing) == 41
+            out.append("(")
+            append_written(out, text, choices.first.first, choices.first.past)
+            case choices.rest of {
+                null -> {};
+                ref rest:const ModeTail in N -> {
+                    assert choices.first.past <= rest.bar.first && rest.bar.past <= rest.name.first
+                    assert rest.name.past <= closing
+                    append_written(out, text, rest.bar.first, rest.bar.past)
+                    append_written(out, text, rest.name.first, rest.name.past)
+                    case rest.last of { null -> {}; _ -> { assert false } }
+                }
+            }
+            out.append(") ")
+        }
+    }
+}
+
 func binders(out:StringBuilder in D, text:const String in S, first:const Binder in N)
     -> void ∀[owner D, const owner S, const owner N] {
     ptr cursor:const Binder in N = first
@@ -555,6 +583,7 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
             ref role:const Binder in N -> {
                 out.append(" ")
                 if (role.kind == (ConstOwner:BinderKind)) { out.append("const ") }
+                routine_modes(out, text, role)
                 case role.prefix of {
                     null -> {};
                     ref mode:const ByteSpan in N -> {
