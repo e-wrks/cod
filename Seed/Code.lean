@@ -222,6 +222,8 @@ structure Signature where
   family : List Link := []
   parameters : List (String × Link) := []
   throwsIO : Bool := false
+  /-- A direct call needs the declared ceiling even if the body reads less. -/
+  rule : Option (Token × Capability) := none
 
 def Signature.needsBacking (sig : Signature) : Bool :=
   sig.allocators.any (·.2.isNone)
@@ -321,6 +323,13 @@ inductive Fact where
   | utf8Slice | appendSpan
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
+  | owned (entry : Signature)
+
+/-- The stateless type has exactly one direct entry. It cannot acquire overloads. -/
+def Fact.direct? : Fact → Option (List Signature)
+  | .family heads => some heads
+  | .owned entry => some [entry]
+  | _ => none
 
 /-- Each admitted default names an earlier parameter of this declaration. -/
 def completeArguments (name : Token) (params : List Link) (defaults : List (Option Link))

@@ -162,7 +162,7 @@ private def applicable (name : Token) (heads : List Signature) (arity : Nat) : B
 
 private def signature (view : View X) (env : Env) (name : Token) (arity : Nat) : Build Signature := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
-  let .family heads ← ofExcept (resolve view name) | throw (name.error "expected a declared callable")
+  let some heads := (← ofExcept (resolve view name)).direct? | throw (name.error "expected a declared callable")
   applicable name heads arity
 
 private def loan (env : Env) (name : Token) : Build Loan := do
@@ -535,10 +535,10 @@ private partial def reference (view : View X) (env : Env) (read : Expr → Value
       let storage ← backing name .frame
       let id ← fresh fun i => .slice i name.site storage text start stop
       return ⟨.text, .frame, false, .temporary id⟩
-    | .family heads =>
+    | fact =>
+      let some heads := fact.direct? | throw (name.error "expected a reference result")
       let sig ← applicable name heads args.length
       returned name sig (← invoke view env read name sig args)
-    | _ => throw (name.error "expected a reference result")
   | .index .. => object view env e read
   | _ => directLoan view env e expected
 
@@ -556,6 +556,8 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
   let ctx ← get
+  if let some (_, cap) := sig.rule then
+    for sym in cap.ceiling do requireSymbol callee sym
   let handler ← if !sig.throwsIO then pure IOExit.propagate
     else if let some label := ctx.handler then pure (.caught label)
     else if !ctx.throwsIO then throw (callee.error "IOException requires a handler or a throws clause")
@@ -673,11 +675,11 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
       if (← localBinding env t).isSome then throw (t.error "expected a declared callable")
       match ← ofExcept (resolve view t) with
       | .utf8Slice => pure Layout.text
-      | .family heads =>
+      | fact =>
+        let some heads := fact.direct? | throw (t.error "expected a reference result")
         let some (.borrow ty ..) := (← applicable t heads actuals.length).single
           | throw (t.error "expected a reference result")
         pure ty
-      | _ => throw (t.error "expected a reference result")
     | _ => throw ((exprSite arg).error "unsupported method input")
 
 private def selectMember (view : View X) (env : Env) (name : Token) (methods : Members)
@@ -920,11 +922,6 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | _ => throw (t.error "expected a callable value")
       else
         match ← ofExcept (resolve view t) with
-        | .family heads =>
-          let sig ← applicable t heads args.length
-          let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-          let (id, _) ← invoke view env read t sig args
-          pure ⟨kind, .temporary id⟩
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")
           let text ← directLoan view env source .text
@@ -962,7 +959,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           unless bytes.layout matches .array _ (.scalar .byte) do throw (source.error "expected a named byte array")
           let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
           pure ⟨.word, .temporary id⟩
-        | _ => throw (t.error "expected a function")
+        | fact =>
+          let some heads := fact.direct? | throw (t.error "expected a function")
+          let sig ← applicable t heads args.length
+          let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
+          let (id, _) ← invoke view env read t sig args
+          pure ⟨kind, .temporary id⟩
     | .atom t => do
       if t.text.toNat?.isSome then
         let some kind := expected | throw (t.error "seed needs a typed integer context")
@@ -1307,7 +1309,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           requireAllocator dest out.owner
           emit (.append callee.site out (← textPiece view env input))
           continue
-        let .family heads := fact | throw (callee.error "expected a declared callable")
+        let some heads := fact.direct? | throw (callee.error "expected a declared callable")
         pure (← freeCall view env callee heads args, args)
       unless (sig.single matches none | some .bottom) && sig.fields.isEmpty do
         throw (callee.error "expected a void or bottom call")

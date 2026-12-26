@@ -78,8 +78,9 @@ has its own member list. Its supplier
 checks for a following declaration before calling `name`. The returned
 `ByteSpan` is a value. `append_member` stores it in the new node without
 borrowing the current token. For [`Ordering {..}`](../projects/types/OrderClient.cod)
-the parser saves the dots'
-span before advancing and uses the same builder. The inner list
+the lexer first verifies the entire spelling. The [stateless rule](../../compiler/Inventory.md#call-a-stateless-rule)
+records the two offsets around the match. The parser refreshes its
+lookahead and passes the span to the same builder. The inner list
 consumes its own brace and returns to the outer selection.
 See [CoD v0.8.6 argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults).
 

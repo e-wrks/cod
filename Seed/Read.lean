@@ -974,7 +974,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let (parameters, owners) ← if (← peek).text == "∀" then binders else pure ([], [])
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" then
-    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises⟩
+    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none⟩
   let mut owners := owners
   if let some ty := short then
     if fn.text == "()" then
@@ -995,7 +995,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises⟩
+  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises, none⟩
 
 private def genericParameter : Parser (Token × GenericMode) := do
   if ← accept "view" then return (← name, .view)
@@ -1272,6 +1272,17 @@ private def templateData (ty : Token) : Parser Item := do
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
+  if (← peek).isName && cursor.tokens[cursor.next+1]?.any (·.text == "::") &&
+      cursor.tokens[cursor.next+2]?.any (·.text == "functor") &&
+      cursor.tokens[cursor.next+3]?.any Token.isName &&
+      cursor.tokens[cursor.next+4]?.any (·.text == "(") then
+    let cap ← name
+    expect "::"
+    expect "functor"
+    let fn ← function ops .procedure
+    if fn.requirement || !fn.params.isEmpty then
+      throw (fn.name.error "seed expects a stateless rule with a body and no inputs")
+    return .function { fn with rule := some cap }
   if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.text == "type") then
     discard pop
     expect "type"

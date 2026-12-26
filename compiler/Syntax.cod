@@ -140,7 +140,11 @@ export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultFie
 export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
 export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
+# A stateless procedure binds a type. Its cap is not a receiver.
+export data OwnedHead { cap_name:ByteSpan, separator:ByteSpan, keyword:ByteSpan }
+
 export data Routine {
+    ptr owned:const OwnedHead,
     # The symbol keyword marks a bodyless procedure family.
     ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr yields:const ByteSpan, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,

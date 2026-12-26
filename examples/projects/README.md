@@ -1415,7 +1415,7 @@ three project roots supplies a local pcl file.
 
 [Read.reader_source](Read.cod) retains three independent trees. It starts
 with the unchanged source. The edit selects `Parsing as not`, qualifies
-all five uses with `not` and changes the three rejection calls in
+all five symbol uses and the owned rule with `not` and changes the three rejection calls in
 `fail_at` and `reject` to use the private `@active`. Formation reports
 those three names in source order and the project fails. Repairing only
 the member names succeeds with the alias intact. A complete
@@ -1427,13 +1427,14 @@ and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Mod
 After all three requests finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
-`func ` or `proc `, optionally preceded by `export `. The name abuts
+`func `, `proc ` or `Cap::functor `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
 brace. These conventions apply to the Parser, Formation, Discovery and Spelling fixtures in this client.
 
 The observer checks each header start including any `export`, both name
-endpoints, result and body bounds, and the end of the chain. Intervening
+endpoints, the cap, separator and keyword of [the stateless rule](../../compiler/Inventory.md#call-a-stateless-rule),
+result and body bounds, and the end of the chain. Intervening
 declarations such as `Outline` have separate extents. Inserting or renaming
 a private helper needs no matching name list. The explicit expectations
 cover the `comma_list` supplier signature and the grouped body and changed

@@ -191,6 +191,7 @@ structure Function where
   requirement : Bool
   native : Bool
   raises : Option Token
+  rule : Option Token := none
 
 inductive CapContract where
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))

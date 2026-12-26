@@ -65,6 +65,32 @@ inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
 type when capturing these immutable values. The grammar still passes the
 source, session and lookahead explicitly.
 
+## Call a stateless rule
+
+In [Parser](Parser.cod), `member_list` recognizes the whole `..` token
+before calling `Parsing::functor read_dots`. A byte matcher on its own
+would also take the prefix of `..=`. The direct call uses `token` and
+`offset` from [pcl/Parsing.cod](../bundled/pcl/Parsing.cod) under the
+existing `during` and `item`. It needs no receiver or grammar allocation.
+Refresh the cached lexeme after matching. On re-entry, compare the cache
+with the session cursor because a restored checkpoint leaves ordinary
+writes to the lexeme intact.
+
+The [source fixture](../examples/projects/README.md#read-the-compilers-parser)
+checks the cap name, `::` and `functor` at their own sites, including
+after renaming the cap. [Formation](Formation.cod) binds the nominal
+type, resolves its cap after selections, and copies both defining keys
+through publication. The declaration adds no free overload.
+
+[CoD v0.8.6 Calls § Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
+requires admission even for an unused rule. For the direct zero-input
+procedure used here, [the seed](../Seed/Supply.lean) checks transitive
+body requirements against the declared cap. At a call it requires the
+full ceiling, including private and unused symbols. These checks do not
+establish production checking, owned receiver construction, cap inheritance
+or the plain function form. Qualified calls such as `T::functor()` and
+`T::other()` still stop at `::`.
+
 ## Change a local binding head
 
 After `using "./Names.cod"`, the line `const ptr current:Node in O = start`

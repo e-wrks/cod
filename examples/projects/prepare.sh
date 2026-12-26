@@ -143,7 +143,7 @@ for project in original-reader damaged-reader repaired-reader; do
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
 done
 cp compiler/Parser.cod "$work/original-reader/compiler/"
-sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::@reject/not::@reject/g' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
+sed 's/^    Parsing, during/    Parsing as not, during/; s/Parsing::/not::/g' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp examples/projects/reader/TakeNode.cod "$work/original-reader/"

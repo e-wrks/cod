@@ -76,15 +76,20 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
 
   -- Presentation is checked even if the action is never invoked. Installed
   -- symbols at the construction site cannot discharge a receiver requirement.
+  let admit := fun (source : Token) (cap : Capability) (target : Link) => do
+    for sym in symbols do
+      if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read &&
+          !cap.ceiling.any (·.link == sym.link) then
+        throw (source.error s!"action cap does not cover {sym.name}")
+  -- Check even unused declarations against the body's transitive requirements.
+  for fn in definitions do
+    if let some (site, cap) := fn.signature.rule then admit site cap fn.signature.link
   let mut actions := []
   for use in entry do
     if let .present source shape target := use then
       presentations := (source, shape, target) :: presentations
   for (source, shape, target) in presentations.reverse do
-    for sym in symbols do
-      if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read &&
-          !shape.cap.ceiling.any (·.link == sym.link) then
-        throw (source.error s!"action cap does not cover {sym.name}")
+    admit source shape.cap target
     if (actions.lookup target).isNone then
       -- A single generic receiver can serve different scalar presentations.
       -- Dispatch writes through the method's own delivery slot.

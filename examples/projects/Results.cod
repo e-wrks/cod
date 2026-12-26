@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, OwnedHead,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
@@ -1299,11 +1299,18 @@ export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt6
     selected_routines(doc, count, bodies, expected)
 }
 
-# Only these four compiler fixtures. At column one, [export ]func or
-# [export ]proc introduces a routine whose name ends at the opening "(".
-func fixture_head(source:const SourceBytes in N, start:UInt64) -> bool ∀[const owner N] {
-    return starts_with(source, start, source.size, "func ") || starts_with(source, start, source.size, "proc ") ||
-        starts_with(source, start, source.size, "export func ") || starts_with(source, start, source.size, "export proc ")
+# Only these four compiler fixtures. At column one, the optional export
+# and the introducer each end in one space. A qualified head has no gaps.
+func fixture_name(source:const SourceBytes in N, start:UInt64) -> UInt64 ∀[const owner N] {
+    val head <- start
+    if (starts_with(source, head, source.size, "export ")) { head <- head + utf8_size("export ") }
+    if (starts_with(source, head, source.size, "func ") || starts_with(source, head, source.size, "proc ")) {
+        return head + utf8_size("func ")
+    }
+    val mark <- head
+    while (mark < source.size && source[mark] != 58 && source[mark] != 32 && source[mark] != 10) { mark <-:+ 1 }
+    if (starts_with(source, mark, source.size, "::functor ")) return mark + utf8_size("::functor ")
+    return start
 }
 
 # Only the bodies with independent grouping and signature expectations.
@@ -1335,11 +1342,23 @@ func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String 
     routine:const Routine in N) -> void ∀[owner D, const owner S, const owner N] {
     val published <- starts_with(source, routine.first, source.size, "export ")
     val head <- if (published) { routine.first + utf8_size("export ") } else { routine.first }
-    val first <- head + utf8_size("func ")
+    val first <- fixture_name(source, routine.first)
     val past <- first
     while (past < source.size && !starts_with(source, past, source.size, "(")) { past <-:+ 1 }
     assert first < past && past < source.size
-    assert routine.published == published && routine.procedure == starts_with(source, head, source.size, "proc ")
+    assert routine.published == published
+    case routine.owned of {
+        null -> {
+            assert first == head + utf8_size("func ")
+            assert routine.procedure == starts_with(source, head, source.size, "proc ")
+        };
+        ref rule:const OwnedHead in N -> {
+            assert routine.procedure && rule.cap_name.first == head && rule.cap_name.first < rule.cap_name.past
+            assert rule.cap_name.past == rule.separator.first && rule.separator.past == rule.keyword.first
+            assert named(source, rule.separator.first, rule.separator.past, "::")
+            assert named(source, rule.keyword.first, rule.keyword.past, "functor") && rule.keyword.past + 1 == first
+        }
+    }
     assert routine.name.first == first && routine.name.past == past
     assert past <= routine.result.first && routine.result.first <= routine.result.past
     val check_body <- inspect_body(fixture, source, first, past)
@@ -1373,7 +1392,7 @@ export func fixture_routines(fixture:Fixture, rev:const Revision in N, expected:
         if (rev.lines[line] < past && starts_with(rev.source, rev.lines[line], past, "}")) {
             assert rev.lines[line] + 1 == past
         }
-        if (fixture_head(rev.source, rev.lines[line])) {
+        if (fixture_name(rev.source, rev.lines[line]) != rev.lines[line]) {
             case cursor of {
                 null -> { assert false };
                 ref routine:const Routine in N -> {

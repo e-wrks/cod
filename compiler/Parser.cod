@@ -6,9 +6,9 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
-using "pcl/Parsing.cod" { item, separated, FirstItem }
+using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -126,7 +126,7 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "=")
 }
 
-enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, LocalAction }
+enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, LocalAction, OwnedRule }
 
 func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> QualifiedHead ∀[const owner I, const owner L] {
@@ -138,6 +138,13 @@ func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     if (next.kind == (SymbolName:TokenKind)) return SymbolUse:QualifiedHead
     if (action_head(source, next)) return LocalAction:QualifiedHead
+    # T::functor() has no declared type name between functor and (.
+    if (spells(source, next, "functor")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return Neither:QualifiedHead
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "(")) return OwnedRule:QualifiedHead
+    }
     return Neither:QualifiedHead
 }
 
@@ -3045,6 +3052,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
     if (variable_symbol(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
+    if (qualified_head(source, token) == (OwnedRule:QualifiedHead)) return true
     if (!declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
     if (spells(source, token, "cap")) return true
@@ -3053,6 +3061,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     if (spells(source, token, "using") || spells(source, token, "import")) {
         return next.kind == (Quoted:TokenKind)
     }
+    if (qualified_head(source, next) == (OwnedRule:QualifiedHead)) return spells(source, token, "export")
     if (spells(source, token, "export") && spells(source, next, "knowhow")) return true
     if (spells(source, token, "symbol")) return spells(source, next, "from")
     if (spells(source, token, "ref")) return spells(source, next, "symbol")
@@ -3069,6 +3078,14 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     return identifier(source, next) || spells(source, next, "(")
 }
 
+# The caller has established the entire token. A byte match alone
+# would also accept the beginning of ..=.
+Parsing::functor read_dots() -> val ByteSpan {
+    val first <- offset()
+    token("..")
+    return make ByteSpan { first <- first; past <- offset() }
+}
+
 func append_member(list:SelectedMembers in N, label:ByteSpan, all:bool) -> void ∀[owner N] {
     const ref item = make SelectedMember in N { all <- all; name <- label; next = null }
     case list.last of {
@@ -3081,11 +3098,12 @@ func append_member(list:SelectedMembers in N, label:ByteSpan, all:bool) -> void 
 proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref SelectedMembers in N
     ∀[owner N, const owner I, owner P, const owner L] {
+    if (token.first != offset()) { look(source, run, token) }
     expect("{", source, run, issue, token)
     const ref members = make SelectedMembers in N { first = null; last = null }
     if (spells(source, token, "..")) {
-        val dots <- make ByteSpan { first <- token.first; past <- token.past }
-        advance(source, run, token)
+        val dots <- read_dots()
+        look(source, run, token)
         append_member(members, dots, true)
     } else {
         comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
@@ -3130,12 +3148,12 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     val original <- selected_name(kind, source, run, issue, token)
     val first <- original.first
     val past <- original.past
-    if (spells(source, token, "as")) {
+    if (spells(source, token, "as") && qualified_head(source, token) != (OwnedRule:QualifiedHead)) {
         advance(source, run, token)
         # "as val" can finish before a bare symbol declaration or a
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
-            throw_head(source, token) ||
+            throw_head(source, token) || qualified_head(source, token) == (OwnedRule:QualifiedHead) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -4142,6 +4160,19 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     advance(source, run, token)
 }
 
+proc owned_head(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> ref const OwnedHead in N ∀[owner N, const owner I, owner P, const owner L] {
+    val cap_name <- name(source, run, issue, token)
+    val first <- token.first
+    val past <- token.past
+    expect("::", source, run, issue, token)
+    const ref head = make OwnedHead in N {
+        cap_name <- cap_name; separator <- make ByteSpan { first <- first; past <- past }
+        keyword <- make ByteSpan { first <- token.first; past <- token.past }
+    }
+    return head
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = null
@@ -4161,8 +4192,17 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         advance(source, run, token)
         default_past <- token.past
     }
-    val published <- spells(source, token, "export")
-    if (published) { advance(source, run, token) }
+    val owned <- qualified_head(source, token) == (OwnedRule:QualifiedHead)
+    val published <- !owned && spells(source, token, "export")
+    if (published) {
+        advance(source, run, token)
+        owned <- qualified_head(source, token) == (OwnedRule:QualifiedHead)
+    }
+    ptr rule:const OwnedHead in N = null
+    if (owned) {
+        const ref head = owned_head(source, run, issue, token) where [N -> N]
+        rule = head
+    }
     val variable <- variable_symbol(source, token)
     val dotted <- const_method(source, token)
     ptr qualifier:const ByteSpan in N = null
@@ -4171,11 +4211,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = mode
         advance(source, run, token)
     }
-    val mark <- published && !variable && !dotted && standalone(source, token)
+    val mark <- published && !owned && !variable && !dotted && standalone(source, token)
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
+            if (mark || (!owned && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -4254,7 +4294,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         run.state.published <- run.state.published + 1
         return
     }
-    val procedure <- spells(source, token, "proc")
+    val procedure <- owned || spells(source, token, "proc")
     if (!procedure && !spells(source, token, "func")) {
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
     }
@@ -4297,6 +4337,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val spelling_site <- if (method) { MethodName:NameSite } else { FreeFamily:NameSite }
     val label <- if (family) { symbol_name(source, run, issue, token) }
         else { family_name(spelling_site, source, run, issue, token) }
+    if (owned) { check_type_name(source, label.first, label.past, run, issue) }
     val opening <- token.first
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
@@ -4327,7 +4368,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         if (published) { reject(source, run, issue, token, Label:Expectation, "private native handle constructor") }
     } else {
-        if (!native && !family && !method && !operator_name && spells(source, token, "yields")) {
+        if (!owned && !native && !family && !method && !operator_name && spells(source, token, "yields")) {
             const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
             yields = word
             advance(source, run, token)
@@ -4387,7 +4428,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         past <- written.past
     }
     const ref routine = make Routine in N {
-        symbol = symbol_mark; native = external; yields = yields; failure = failure; exits = exits; incoming = incoming
+        owned = rule; symbol = symbol_mark; native = external; yields = yields; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
@@ -4411,8 +4452,9 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (token.kind != (Word:TokenKind)) {
         return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") || spells(source, token, "(")
     }
-    if (!declaration_start(source, token)) return true
-    if (qualified_head(source, token) != (Neither:QualifiedHead)) return true
+    val form <- qualified_head(source, token)
+    if (form == (OwnedRule:QualifiedHead)) return false
+    if (form != (Neither:QualifiedHead) || !declaration_start(source, token)) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (spells(source, token, "ref")) return !variable_symbol(source, token)
