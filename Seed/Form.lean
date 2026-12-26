@@ -147,7 +147,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     | .brand id => return .bits (.brand id)
     | .enumeration id _ => return .bits (.enumeration id)
     | .record row =>
-      let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
+      let some kind := row.flatProduct? | throw (t.error "expected a flat product of UInt64, branded words or enum tags")
       return .bits kind
     | _ => throw (t.error "seed expects a UInt64, numeric brand, enum or flat product value parameter")
   | .observer inputs =>
