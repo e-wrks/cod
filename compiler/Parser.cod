@@ -9,7 +9,7 @@ using "pcl" {
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawPointer, FieldMode }
+using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
@@ -995,6 +995,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         advance(source, run, token)
     }
     val family <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite) || site == (ArrayHead:BinderSite)
+    val more_slots <- site == (ArrayHead:BinderSite)
     if (family && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "(") || (element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
@@ -1006,6 +1007,9 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             val callable <- site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))
             const ref choices = alternatives_of(callable, source, run, issue, token) where [N -> N]
             modes = choices
+            if (site == (DataHead:BinderSite)) {
+                case choices.last of { null -> {}; _ -> { more_slots <- true } }
+            }
             kind <- if (callable) { CallableParameter:BinderKind } else { ModeParameter:BinderKind }
         } else {
             const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -1020,7 +1024,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         name <- make ByteSpan { first <- label.first; past <- label.past }
         prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; schema = null; demand = null; next = null
     }
-    if ((kind == (ModeParameter:BinderKind) && site != (ArrayHead:BinderSite)) || kind == (NarrowMode:BinderKind)) {
+    if ((kind == (ModeParameter:BinderKind) && !more_slots) || kind == (NarrowMode:BinderKind)) {
         if (spells(source, token, ",")) { advance(source, run, token) }
         require("]", source, run, issue, token)
     }
@@ -1596,7 +1600,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         val marker_past <- token.past
         advance(source, run, token)
         if (kind == (Annotation:ExpressionKind) && erasure_head(source, token)) {
-            const ref words = raw_pointer(source, run, issue, token) where [N -> N]
+            const ref words = raw_mode(source, run, issue, token) where [N -> N]
             advance(source, run, token)
             val target <- name(source, run, issue, token)
             val keyword <- name(source, run, issue, token)
@@ -2594,10 +2598,10 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
 
 # A field or local with a complete raw ptr head still reads ptr as
 # its ordinary pointer marker. Consume only the qualifier here.
-proc raw_pointer(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const RawPointer in N ∀[owner N, const owner I, owner P, const owner L] {
+proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const RawMode in N ∀[owner N, const owner I, owner P, const owner L] {
     val word <- name(source, run, issue, token)
-    const ref words = make RawPointer in N {
+    const ref words = make RawMode in N {
         qualifier <- make ByteSpan { first <- word.first; past <- word.past }
         marker <- make ByteSpan { first <- token.first; past <- token.past }
     }
@@ -2792,10 +2796,10 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     val bits <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
     val owned <- kind == (OwnedHandle:StatementKind) || kind == (OwnedRegion:StatementKind)
     ptr qualification:const Qualification in N = null
-    ptr raw:const RawPointer in N = null
+    ptr raw:const RawMode in N = null
     if (initialized_binding(kind) || kind == (PlaceAlias:StatementKind)) {
         if (kind == (PointerBinding:StatementKind) && spells(source, token, "raw")) {
-            const ref written = raw_pointer(source, run, issue, token) where [N -> N]
+            const ref written = raw_mode(source, run, issue, token) where [N -> N]
             raw = written
         }
         if (kind == (ActionBinding:StatementKind) && !action_head(source, token)) {
@@ -3367,9 +3371,10 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
-    ptr raw:const RawPointer in N = null
-    if (list.form == (Product:TypeForm) && named_head(source, token, "raw", "ptr")) {
-        const ref written = raw_pointer(source, run, issue, token) where [N -> N]
+    ptr raw:const RawMode in N = null
+    if (list.form == (Product:TypeForm) &&
+        (named_head(source, token, "raw", "ptr") || named_head(source, token, "raw", "ref"))) {
+        const ref written = raw_mode(source, run, issue, token) where [N -> N]
         raw = written
     }
     val mode <- Plain:FieldMode
@@ -3535,8 +3540,8 @@ proc type_declaration(source:const SourceBytes in I,
         const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]
         decl.binders = parameters.first
         if (product) {
-            # This reader admits a three-mode element family on a sum.
-            # The two-mode products retain their own specialization path.
+            # A lone three-mode binder heads the supported sum. With
+            # further slots the product still owes its field list.
             val sum <- false
             case parameters.first of {
                 null -> {};
@@ -3545,7 +3550,10 @@ proc type_declaration(source:const SourceBytes in I,
                     case first_slot.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
-                            case choices.last of { null -> {}; _ -> { sum <- true } }
+                            case choices.last of {
+                                null -> {};
+                                _ -> { case first_slot.next of { null -> { sum <- true }; _ -> {} } }
+                            }
                         }
                     }
                 }

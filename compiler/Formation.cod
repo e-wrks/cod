@@ -958,6 +958,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         resource_head(entries, exceptions, "Exception", Nominal:Head)
         resource_head(entries, exceptions, "Error", Nominal:Head)
         resource_head(entries, exceptions, "IOException", Nominal:Head)
+        resource_head(entries, exceptions, "IndexOutOfBoundsError", Nominal:Head)
         select_group(entries, scope, source, request, run, issue)
         return
     }
@@ -1535,10 +1536,19 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
-                    if (parameter.kind == (ModeParameter:BinderKind) || parameter.kind == (CallableParameter:BinderKind)) {
-                        parent.shape <- ByMode:ProductShape
-                        const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
-                        parent.local_modes = modes
+                    case parameter.modes of {
+                        null -> {};
+                        ref choices:const ModeChoices in N -> {
+                            parent.shape <- ByMode:ProductShape
+                            # Only two-choice families have narrower heads here.
+                            case choices.last of {
+                                null -> {
+                                    const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
+                                    parent.local_modes = modes
+                                };
+                                _ -> {}
+                            }
+                        }
                     }
                     case parameter.next of {
                         null -> {
