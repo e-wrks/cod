@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ErasureSite, RawPointer }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -577,6 +577,31 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 out.append("[")
                 show(out, text, child)
                 out.append("]")
+                return
+            }
+            if (kind == (Erasure:ExpressionKind)) {
+                case value.erasure of {
+                    null -> { assert false };
+                    ref site:const ErasureSite in N -> {
+                        assert value.first == child.first && child.past <= site.colon.first
+                        assert site.colon.past <= site.words.qualifier.first && site.words.qualifier.past < site.words.marker.first
+                        assert site.words.marker.past < site.target.first && site.target.past < site.keyword.first
+                        assert site.keyword.past < site.owner.first && site.owner.past == value.past
+                        out.append("erase{")
+                        show(out, text, child)
+                        out.append("}")
+                        out.append(utf8_slice(text, site.colon.first, site.colon.past))
+                        out.append(utf8_slice(text, site.words.qualifier.first, site.words.qualifier.past))
+                        out.append(" ")
+                        out.append(utf8_slice(text, site.words.marker.first, site.words.marker.past))
+                        out.append(" ")
+                        out.append(utf8_slice(text, site.target.first, site.target.past))
+                        out.append(" ")
+                        out.append(utf8_slice(text, site.keyword.first, site.keyword.past))
+                        out.append(" ")
+                        out.append(utf8_slice(text, site.owner.first, site.owner.past))
+                    }
+                }
                 return
             }
             if (kind == (Call:ExpressionKind) || kind == (Brackets:ExpressionKind) ||
