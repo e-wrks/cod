@@ -20,7 +20,7 @@ private def lookup (view : View X) (key : String) : Option Fact :=
 
 private def resolve (view : View X) (name : Token) : Except String Fact := do
   let some fact := lookup view name.text | throw (name.error "no selected declaration")
-  if fact matches .template _ then throw (name.error "unsupported generic instantiation")
+  if fact matches .template .. then throw (name.error "unsupported generic instantiation")
   return fact
 
 private structure ViewLoan where
@@ -926,7 +926,7 @@ private def combineActions (op : Token) (family : ActionFamily) (a b : Action) :
   requireAllocator op b.owner
   let receiver ← reserveRecord op build.receiver a.owner
   for (offset, i) in build.writes do
-    emit (.writeAction receiver offset [a, b][i]!)
+    emit (.writeAction receiver offset (.action [a, b][i]!))
   -- Check the body against its defining cap. The stored actions keep
   -- their selections and invoking the result still needs the actual cap.
   modify fun s => { s with demands := .present op build.cap build.target b.shape.result :: s.demands }
@@ -959,6 +959,60 @@ private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
     let id ← fresh fun i => .ruleAction i name.site storage sig.link
     return ⟨shape, owner, .temporary id⟩⟩
 
+-- The factory supplies a ready source and a stateless unary function.
+-- No mapper lookup is left to the call site of the resulting action.
+private def mappedAction (op : Token) (factory : MapFactory) (source : Action)
+    (mapper : Signature) (target : Operand) : Build Action := do
+  let [.bits input] := mapper.params | throw (op.error "expected a unary bits mapper")
+  let some (.bits result) := mapper.single | throw (op.error "expected a bits result")
+  unless source.shape.input.isNone && source.shape.result == input do
+    throw (op.error "ready action result must supply the mapper input")
+  unless result matches .boolean | .word | .product .. do throw (op.error "unsupported mapped result")
+  requireAllocator op source.owner
+  let fields := factory.fields.map fun (label, role) =>
+    (label, if role == .source then FieldKind.action source.shape else .mapper input result)
+  let row := RecordShape.place factory.receiver fields
+  let some src := row.fields.find? (·.kind matches .action _) | throw (op.error "missing source")
+  let some fn := row.fields.find? (·.kind matches .mapper ..) | throw (op.error "missing mapper")
+  let receiver ← reserveRecord op row source.owner
+  for role in factory.writes do
+    match role with
+    | .source => emit (.writeAction receiver src.offset (.action source))
+    | .mapper => emit (.writeAction receiver fn.offset (.mapper mapper target))
+  -- Lower the checked self.mapper(self.source()) to ordinary calls. The
+  -- stored function link selects this body before the first invocation.
+  let self : Loan := ⟨.record row, source.owner, false, .parameter 0⟩
+  let steps : Array Step := #[
+    .readAction 0 self src.offset,
+    .runAction 1 { source with operand := .temporary 0 } none,
+    .invoke 2 mapper [.bits ⟨input, .temporary 1⟩] none .propagate,
+    .deliver ⟨result, .temporary 2⟩]
+  let call : MappedCall := ⟨factory.factory, factory.method, mapper.link, fn.offset, source.shape, result, steps⟩
+  modify fun s => { s with demands := .mapped op call :: s.demands }
+  let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
+  return ⟨⟨source.shape.cap, none, result⟩, source.owner, .temporary id⟩
+
+private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : MapFactory)
+    (source : ActionPlan) (mapper : Expr) : Build ActionPlan := do
+  let .atom name := mapper | throw ((exprSite mapper).error "expected a named mapper")
+  if (← localBinding env name).isSome then throw (name.error "expected a named mapper")
+  let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned function")
+  unless (sig.rule matches some .plain) && sig.kind == .function && !sig.throwsIO &&
+      sig.parameters.isEmpty && sig.allocators.isEmpty do
+    throw (name.error "expected a nonthrowing monomorphic function mapper")
+  let prepare := fun owner => do
+    let storage ← backing name owner
+    let id ← fresh fun i => .ruleAction i name.site storage sig.link
+    pure (Operand.temporary id)
+  return ⟨source.owner, fun owner => do
+    match factory.first with
+    | .source =>
+      let action ← source.prepare owner
+      mappedAction op factory action sig (← prepare owner)
+    | .mapper =>
+      let target ← prepare owner
+      mappedAction op factory (← source.prepare owner) sig target⟩
+
 -- Every admitted operation relates both operands and its result to one
 -- owner. A right operand may establish it for the entire left subtree.
 private partial def planAction (view : View X) (env : Env) (e : Expr) : Build ActionPlan := do
@@ -980,6 +1034,10 @@ private partial def planAction (view : View X) (env : Env) (e : Expr) : Build Ac
   | .call op [x, y] =>
     if (← get).caller != .procedure then throw (op.error "procedure operation in a function")
     if (← localBinding env op).isSome then throw (op.error "expected a selected operation")
+    if let some (.template _ checked) := lookup view op.text then
+      let factory ← ofExcept (checked.mapError op.error)
+      let (source, mapper) := if factory.first == .source then (x, y) else (y, x)
+      return ← mappingPlan view env op factory (← planAction view env source) mapper
     let .operation family ← ofExcept (resolve view op) | throw (op.error "expected an action operation")
     let left ← planAction view env x
     let right ← planAction view env y
@@ -1294,7 +1352,7 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
     unless base.writable do throw (label.error "readonly binding")
     let source ← actionSource view env e shape
     unless source.owner.shares base.owner do throw (label.error "expected the same action owner")
-    emit (.writeAction base f.offset source)
+    emit (.writeAction base f.offset (.action source))
     return
   let .edge target nullable writable _ := f.kind | throw (label.error "expected a stored reference")
   unless base.writable && (initializing || nullable) do throw (label.error "readonly binding")

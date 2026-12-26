@@ -106,8 +106,10 @@ and bodies together in their defining environment. These are 13 data
 declarations and 29 callable bodies for `pure`, `join`, `both`, `either`,
 mapping, composition and partial application. Their published spellings
 also include `(<$>)`, `(<&>)`, `(·)`, `($)`, `(\)`, `BoundValue`,
-`BoundReference` and `BoundAction`. The seed does not type or emit these
-uninstantiated bodies. A demand for such an instance stops at the use.
+`BoundReference` and `BoundAction`. [Names](../../examples/rules/README.md#keep-the-spans-of-two-names)
+uses the shared mapping receiver with a ready parser and a named unary
+function. Both factory orders support that nonthrowing case. The other
+templates remain uninstantiated. Unsupported demands stop at the use.
 See [capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#capabilities-for-composition).
 
 ## Inherit parser operations
