@@ -1,0 +1,6 @@
+data Index {
+    ptr buckets:VectorCells[ptr Entry[K,,V,] # inner 界
+        ,,UInt64,] # outer
+    , count:UInt64
+}
+proc later() -> T { val x <- ; return 42 }

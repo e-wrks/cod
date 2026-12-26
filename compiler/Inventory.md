@@ -40,15 +40,17 @@ production owns both delimiters, its draft and any missing node.
   It still stages gaps until the suffix distinguishes a call, a header and
   a condition. A nested callback reads its block before control returns to
   the enclosing list.
-* `binder_list` requires the first binder. An immediate `]` fails there.
-* `type_arguments` also requires a first item. Here `name_argument`
+* [`square_list`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
+  reads both brackets and returns their span through the written `]`.
+  It requires a first item. The element rule decides how to handle a gap.
+  An immediate `]` fails in `binder`. In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
-  `T[K,,V,]`. The final comma adds no item. The surrounding application
-  records the closing bracket.
-* For a value bracket, `postfix` uses the same required policy with
-  `bracket_argument`. An index and a static element both need the operand
-  in `a[i + ]`. That finding belongs to the bracket even inside a rejected
-  callback header. The closing bracket stays with `postfix`.
+  `T[K,,V,]`. The final comma adds no item.
+* For a value bracket, `postfix` supplies `bracket_argument` to `square_list`.
+  An index and a static element both need the operand in `a[i + ]`. That
+  finding belongs to the bracket even inside a rejected callback header.
+  For both value and annotation brackets, `postfix` attaches the suffix
+  only after a successful close.
 * `fields` chooses `RequireFirst` for an enum and `AllowEmpty` for a product.
   Only the required path delivers an immediate close to the item, where
   the reader reports “enum member”. The same decision preserves the
