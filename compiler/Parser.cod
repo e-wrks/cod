@@ -3895,6 +3895,9 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
         spells(source, next, ";")) return true
+    # A complete functor Name( starts the next item. In export func
+    # functor(...) the word functor instead names the current routine.
+    if (owned_rule(name_form(source, next))) return true
     if (spells(source, token, "proc")) {
         if (next.kind == (SymbolName:TokenKind)) return true
         if (symbol_after(source, next, "symbol")) return false
