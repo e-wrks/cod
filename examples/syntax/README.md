@@ -84,6 +84,29 @@ and defaults to a signature belongs to checking. See CoD v0.8.6
 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults)
 and [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#generator-and-loop-body).
 
+## Keep construction arguments in caller order
+
+In `make UUID(7 -> low, 3 -> high)` the first argument is still 7.
+The [caller](__main__.cod) also supplies both labels in declaration
+order and only the first label in `make UUID(3 -> high, 7)`.
+The observer reads each value, arrow and label from its own span. The
+[constructor declaration](../projects/README.md#keep-constructor-labels-separate-from-arm-names)
+names the public slots. Its arm locals have no part in this parse.
+Matching belongs to checking under CoD v0.8.8
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults).
+
+The existing `Positional` expression kind denotes a parenthesized
+construction. Both calls and ordinary construction use `supplied`
+for a value with an optional label. Braced field writes put the name
+before the value. Handle acquisition still needs `()`.
+
+The reader treats a labeled first argument after `make region(` as
+the start of [region options](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#region-construction-options)
+and requires a root block. Consequently it cannot yet read a labeled
+first argument on a product named `region` without roots. This is a
+reader limitation. Both `make region(3)` and `make region()` without
+a root block keep their ordinary constructor reading.
+
 ## Group after reading the declarations
 
 The [infix observer](Infix.cod) supplies a routine containing `a ⊗ b ⊕ c`
