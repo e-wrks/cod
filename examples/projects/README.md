@@ -493,9 +493,8 @@ site for an interior gap. See CoD v0.8.6
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
 
 These syntax observations decide no layout, fitness or allocation.
-Nested applications here are limited to field types. Value brackets
-remain distinct, and formation still accepts only flat applied synonyms.
-The nested formal of `find_slot` still limits the full hash index.
+Value brackets remain distinct, and formation still accepts only flat
+applied synonyms.
 
 The prepared Links.cod takes the same two tree products and the original
 `attach_child` and `replace_node` routines. Their `ptr child` and
@@ -504,6 +503,25 @@ A colon immediately after `ptr` makes it the parameter name. These inputs
 are distinct from the typed `ref` receivers in the case arms and from
 `raw ptr` requests. The complete tree index still needs the manager
 clause on `insert_node` and explicit operator selections.
+
+## Read nested bucket inputs
+
+The prepared Slots.cod takes the original Backing request, Entry
+declaration, `empty_slot` and `index_entry` from
+[HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
+adds a private selection of `(%)` and `(+)` for the two remainders
+and the sum. The installed file still has its original selections.
+
+The formal and typed case receiver use the same nested argument reader
+as the field. Their TypeUse keeps the bracket extent through `]`
+separate from the following `in O`. The two formals differ in target
+access. [Results.cod](Results.cod) checks both forms and the value
+brackets in the case subject `buckets[slot]` and in the assignment
+`(buckets[slot] = entry):void`. See CoD v0.8.6
+[Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+The complete file next stops at the separate `Eq[K]` constraint
+in `find_slot`. Constructor arguments and reuse managers need separate work.
 
 ## Group the path writes
 
