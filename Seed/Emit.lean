@@ -584,7 +584,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
-      | .word => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
+      | .word _ => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
     s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
     "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps spec body.steps) ++

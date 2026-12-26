@@ -318,13 +318,6 @@ private def pointerPattern : Parser Pattern := do
   expect "in"
   return ⟨n, ty, ← name, !readonly, args⟩
 
-private def scalar : Parser Token := do
-  let t ← name
-  expect ":"
-  unless ← accept "UInt64" do
-    throw ((← peek).error "seed supports only UInt64 here")
-  return t
-
 private inductive Scope where
   | ordinary | group | loop | observer
 
@@ -387,7 +380,9 @@ private def parameter : Parser (Token × ParamType) := do
     let n ← name
     let inputs ← commaList "(" ")" do
       if ← accept "ref" then return Sum.inr (← pointerPattern)
-      return Sum.inl (← scalar)
+      let input ← name
+      expect ":"
+      return Sum.inl (input, ← name)
     expect "->"
     expect "void"
     return (n, .observer inputs)

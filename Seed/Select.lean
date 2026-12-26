@@ -612,7 +612,8 @@ private def forwardHere (name : Token) (source : Callback) (actual : List HereIn
   if actual.length != expected.length then throw (name.error "wrong here input count")
   for input in expected, received in actual do
     match input, received with
-    | .word, .word => pure ()
+    | .word a, .word b =>
+      unless a == b do throw (name.error "incompatible forwarded here input")
     | .loan ty binder writable, .loan arg role access =>
       unless ty.sameType arg && (owners.lookup binder).any (·.shares (.parameter role)) && writable == access do
         throw (name.error "incompatible forwarded here input")
@@ -1731,7 +1732,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           for actual in args, input in inputs do
             let .expression e := actual | throw (callee.error "expected a here input")
             let arg ← match input with
-              | .word => do pure (HereArgument.word (← read e .word))
+              | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
               | .loan layout binder writable => do
                 let l ← reference view env read e layout
                 unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
@@ -1998,8 +1999,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | _ => (key, Binding.unsupportedCapture)
   let mut scope := []
   for name in names, input in inputs, i in [:names.length] do
-    if input matches .word then
-      scope ← bind scope name (.bits ⟨.word, .parameter i⟩)
+    if let .word brand := input then
+      scope ← bind scope name (.bits ⟨.wordOf brand, .parameter i⟩)
       continue
     let .loan layout binder writable := input | throw (name.error "expected a loan")
     let some owner := owners.lookup binder | throw (name.error "unbound here owner")

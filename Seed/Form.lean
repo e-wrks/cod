@@ -152,10 +152,15 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
       return .bits kind
     | _ => throw (t.error "seed expects a UInt64, numeric brand, enum or flat product value parameter")
   | .observer inputs =>
-    unique (inputs.map (Sum.elim id (·.name)))
+    unique (inputs.map (Sum.elim Prod.fst (·.name)))
     return .observer (← inputs.mapM fun input => do
-      let .inr p := input | return .word
-      return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
+      match input with
+      | .inl (_, ty) =>
+        if ty.text == "UInt64" then return .word none
+        let .brand id ← layout types ty | throw (ty.error "expected UInt64 or a numeric brand on UInt64")
+        return .word (some id)
+      | .inr p =>
+        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
