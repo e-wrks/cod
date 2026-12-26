@@ -1316,15 +1316,19 @@ func parser_routine(out:StringBuilder in D, text:const String in S, source:const
     assert first < past && past < source.size
     assert routine.published == published && routine.procedure == starts_with(source, head, source.size, "proc ")
     assert routine.name.first == first && routine.name.past == past
-    assert past <= routine.result.first && routine.result.past <= routine.past
+    assert past <= routine.result.first && routine.result.first <= routine.result.past
     val check_body <- named(source, first, past, "fail_at")
     if (check_body || named(source, first, past, "comma_list")) { signature(out, text, routine) }
     case routine.block of {
         null -> { assert false };
         ref body:const Block in N -> {
-            assert routine.result.past <= body.first && body.first < body.past
+            assert routine.result.past <= body.first && body.first + 1 < body.past
             assert body.past == routine.past && body.past <= source.size
             assert starts_with(source, body.first, body.past, "{") && named(source, body.past - 1, body.past, "}")
+            # A close away from column one is valid only for a one-line body.
+            if (source[body.past - 2] != 10) {
+                for (at in body.first .. body.past) { assert source[at] != 10 }
+            }
             if (check_body) { statements(out, text, body) }
         }
     }

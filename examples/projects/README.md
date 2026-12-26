@@ -1403,8 +1403,9 @@ After all three requests finish, [parser_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
 `func ` or `proc `, optionally preceded by `export `. The name abuts
-the opening parenthesis. A closing brace in column one inside a routine
-ends that routine. These are conventions of Parser.cod alone.
+the opening parenthesis. A multiline body ends at its first column-one
+closing brace. A one-line body can close on the same line as its opening
+brace. These are conventions of Parser.cod alone.
 
 The observer checks each header start including any `export`, both name
 endpoints, result and body bounds, and the end of the chain. Intervening
