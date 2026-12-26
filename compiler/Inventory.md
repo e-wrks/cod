@@ -191,7 +191,9 @@ knowhow InputQuery[Spelling[T]] ∀[const owner T] {
 `Spelling`. The optional `KnowhowApplication` retains the inner `[T]`
 and the implementation clause. The operation binds `S` separately.
 Formation uses the selected type's slot roles, including through a
-rename. A view's owner slot permits `val` as a name. A known type slot
+rename. For `data Pair[owner O, A]`, both implementation and receiver
+positions check the second argument in `Pair[T,ptr]`. The first slot
+in `Pair[ptr,UInt64]` and a view's owner slot allow `ptr`. A known type slot
 rejects it under [CoD v0.8.6 Source § Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
 See also [Storage § Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records).
 

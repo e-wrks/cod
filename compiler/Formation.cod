@@ -38,7 +38,7 @@ data Parent {
 array Roles[UInt64]:UInt64
 array Restrictions[UInt64]:UInt8
 
-# The type positions of a multi-slot element family survive selection.
+# The type positions of a product family survive selection.
 # Each world owns its copy, with no links to the declaring binders.
 array TypeSlots[UInt64]:UInt8
 data ViewContract {
@@ -1501,6 +1501,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
+                    parent.type_slots = product_slots(parameter)
                     case parameter.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
@@ -1511,7 +1512,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                                     const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
                                     parent.local_modes = modes
                                 };
-                                _ -> { parent.type_slots = product_slots(parameter) }
+                                _ -> {}
                             }
                         }
                     }
@@ -2014,27 +2015,16 @@ func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:co
 # an implementation pattern. Only the receiver needs an extension grant.
 func known_application(item:const Binding in N, arg:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
-    if (item.shape == (General:ProductShape)) return true
     val owners <- item.nominal_form == (OwnerView:NominalForm)
     if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
         family_arguments(owners, arg, source, run, issue)
         return true
     }
     case item.type_slots of {
-        null -> {};
-        ref slots:const TypeSlots in N -> {
-            slot_types(slots, arg, source, run, issue)
-            return true
-        }
+        null -> { return false };
+        ref slots:const TypeSlots in N -> { slot_types(slots, arg, source, run, issue) }
     }
-    if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
-        case arg.mode of {
-            null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
-            _ -> {}
-        }
-        return true
-    }
-    return false
+    return true
 }
 
 # A grant belongs to the written binding. A second name for the same
