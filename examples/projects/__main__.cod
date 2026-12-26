@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, hash_claim, claim_body, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -247,11 +247,10 @@ join.append("val prefix write_path_prefix(output,base,first,past)\ncall write_pa
 const ref writes = make String(join)
 path_source(writes)
 
-claim_source("TreeIndex.cod", "TreeNode",
-    "data TreeNode type K type V const ref key:const K value:V ptr left:TreeNode[K,V] ptr right:TreeNode[K,V] ptr parent:TreeNode[K,V] height:UInt64 right_child:bool\ndata TreeIndex type K type V ptr root:TreeNode[K,V] length:UInt64\n")
-claim_source("HashIndex.cod", "Entry",
-    "data Entry type K type V const ref key:const K value:V hash:UInt64 linked:bool ptr previous:Entry[K,V] ptr next:Entry[K,V]\ndata HashIndex type K type V ptr buckets:VectorCells[ptr Entry[K,V],UInt64] ptr first:Entry[K,V] ptr last:Entry[K,V] length:UInt64\n")
+hash_claim("data Entry type K type V const ref key:const K value:V hash:UInt64 linked:bool ptr previous:Entry[K,V] ptr next:Entry[K,V]\ndata HashIndex type K type V ptr buckets:VectorCells[ptr Entry[K,V],UInt64] ptr first:Entry[K,V] ptr last:Entry[K,V] length:UInt64\n")
 const ref links = make StringBuilder()
+claim_body(links, "TreeNode")
+links.append("spelling_order\n")
 links.append("attach_child parent:TreeNode[K,V] in O ptr child:TreeNode[K,V] in O right:bool -> void K V const owner O\n{\n")
 links.append("if right\n{\ndiscard [(parent.right=child)]:void\n}\nelse\n{\ndiscard [(parent.left=child)]:void\n}\n")
 links.append("case child\nnull ->\n{\n}\nref node:TreeNode[K,V] in O ->\n{\ndiscard [(node.parent=parent)]:void\ndiscard [(node.right_child<-right)]:void\n}\n}\n")
@@ -259,14 +258,27 @@ links.append("replace_node tree:TreeIndex[K,V] in O previous:TreeNode[K,V] in O 
 links.append("case previous.parent\nnull ->\n{\ndiscard [(tree.root=replacement)]:void\ncase replacement\nnull ->\n{\n}\n")
 links.append("ref root:TreeNode[K,V] in O ->\n{\ndiscard [(root.parent=null)]:void\ndiscard [(root.right_child<-false)]:void\n}\n}\n")
 links.append("ref parent:TreeNode[K,V] in O ->\n{\ncall attach_child(parent,replacement,previous.right_child)\n}\n}\n")
+links.append("child_height\nupdate_height\nrotate\nrepair_node\nrepair_to_root\nsearch_parent\nlookup_tree\nwritable_tree\n")
+links.append("insert_node tree:TreeIndex[String,V] in O manager:Reuse in O ptr parent:TreeNode[String,V] in O right:bool key:const String in S value:V -> void V owner O const owner S\n{\n")
+links.append("val grown_length (tree.length+1:UInt64)\nconst ref stored make String(key) in O\nref added make TreeNode[String,V] in O by manager{key=stored;value<-value;left=null;right=null;parent=parent;height<-1:UInt64;right_child<-right}\n")
+links.append("case parent\nnull ->\n{\ndiscard [(tree.root=added)]:void\n}\nref selected:TreeNode[String,V] in O ->\n{\n")
+links.append("call attach_child(selected,added,right)\ncall repair_to_root(tree,selected)\n}\ndiscard [(tree.length<-grown_length)]:void\n}\n")
+links.append("update_tree\n")
 links.append("leftmost start:TreeNode[K,V] in O limit:UInt64 -> ref TreeNode[K,V] in O K V const owner O\n{\n")
 links.append("ref current:TreeNode[K,V] in O start\nfor step (0:UInt64..limit)\n{\ncase current.left\nnull ->\n{\nreturn current\n}\n")
 links.append("ref child:TreeNode[K,V] in O ->\n{\ndiscard [(current=child)]:void\n}\n}\nreturn current\n}\n")
 links.append("readonly_leftmost start:const TreeNode[K,V] in O limit:UInt64 -> ref const TreeNode[K,V] in O K V const owner O\n{\n")
 links.append("ref current:const TreeNode[K,V] in O start\nfor step (0:UInt64..limit)\n{\ncase current.left\nnull ->\n{\nreturn current\n}\n")
 links.append("ref child:const TreeNode[K,V] in O ->\n{\ndiscard [(current=child)]:void\n}\n}\nreturn current\n}\n")
+links.append("replace_with_child tree:TreeIndex[K,V] in O removed:TreeNode[K,V] in O ptr child:TreeNode[K,V] in O -> void K V const owner O\n{\n")
+links.append("ptr repair_from:TreeNode[K,V] in O removed.parent\ncall replace_node(tree,removed,child)\ncall repair_to_root(tree,repair_from)\n}\n")
+links.append("transplant_successor tree:TreeIndex[K,V] in O removed:TreeNode[K,V] in O left:TreeNode[K,V] in O right:TreeNode[K,V] in O -> void K V const owner O\n{\n")
+links.append("const ref successor:TreeNode[K,V] in O leftmost(right,tree.length)\nptr repair_from:TreeNode[K,V] in O successor\n")
+links.append("if !{successor.right_child}\n{\ndiscard [(repair_from=successor.parent)]:void\ncall replace_node(tree,successor,successor.right)\ncall attach_child(successor,right,true)\n}\n")
+links.append("call attach_child(successor,left,false)\ncall replace_node(tree,removed,successor)\ncall repair_to_root(tree,repair_from)\n}\n")
+links.append("remove_node\nremove_tree\nfirst_tree_node\nfirst_readonly_tree_node\n")
+links.append("next_tree_node\nnext_readonly_tree_node\ntree_length\n")
 const ref changes = make String(links)
-installed_client("claims", "Links.cod", 4, 0, 4, changes)
 const ref slots = make StringBuilder()
 slots.append("find_slot buckets:const VectorCells[ptr Entry[K,V],UInt64] in O key:const K in S hash:UInt64 -> UInt64 K V const owner O const owner S Eq[K]\n{\n")
 slots.append("val capacity buckets.size\nval slot (hash%capacity)\nval vacant capacity\nfor probe (0:UInt64..capacity)\n{\n")
@@ -288,12 +300,8 @@ builds.append("insert_entry table:HashIndex[K,V] in O manager:Reuse in O key:con
 builds.append("const ref stored make String(key:String) in O\nref added make Entry[K,V] in O by manager{key=stored:K;value<-value;hash<-hash;linked<-true;previous=table.last;next=null}\n")
 builds.append("case table.buckets\nnull ->\n{\ncall install_first_entry(table,manager,added,hash)\n}\nref previous:VectorCells[ptr Entry[K,V],UInt64] in O ->\n{\n")
 builds.append("if (table.length>=(previous.size/2:UInt64))\n{\ncall grow_index(table,manager,previous,added,hash)\n}\nelse\n{\ncall publish_entry(table,previous,added,slot)\n}\n}\n}\n")
-builds.append("insert_node tree:TreeIndex[String,V] in O manager:Reuse in O ptr parent:TreeNode[String,V] in O right:bool key:const String in S value:V -> void V owner O const owner S\n{\n")
-builds.append("val grown_length (tree.length+1:UInt64)\nconst ref stored make String(key) in O\nref added make TreeNode[String,V] in O by manager{key=stored;value<-value;left=null;right=null;parent=parent;height<-1:UInt64;right_child<-right}\n")
-builds.append("case parent\nnull ->\n{\ndiscard [(tree.root=added)]:void\n}\nref selected:TreeNode[String,V] in O ->\n{\n")
-builds.append("call attach_child(selected,added,right)\ncall repair_to_root(tree,selected)\n}\ndiscard [(tree.length<-grown_length)]:void\n}\n")
 const ref allocations = make String(builds)
-installed_client("claims", "Allocations.cod", 3, 0, 3, allocations)
+installed_client("claims", "Allocations.cod", 2, 0, 2, allocations)
 in_roots("types", "ExtentClient.cod", "bundled", true, "")
 const ref extents = make StringBuilder()
 extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")
@@ -314,7 +322,8 @@ extents.append("for index (0:UInt64..manager.class_count)\n{\ncase current\nnull
 extents.append("if (candidate.alignment==alignment)\nsingle return candidate\nif ((selected_alignment==0:UInt64)||(candidate.alignment<selected_alignment))\n{\nstronger=candidate\ndiscard [(selected_alignment<-candidate.alignment)]:void\n}\n}\n}\ndiscard [(current=candidate.next)]:void\n}\n}\nreturn stronger\n}\n")
 extents.append("discard_release\nwithdraw_extent\n")
 const ref extent_text = make String(extents)
-reuse_source(extent_text)
+reuse_source(extent_text,
+    "data TreeNode type K type V const ref key:const K value:V ptr left:TreeNode[K,V] ptr right:TreeNode[K,V] ptr parent:TreeNode[K,V] height:UInt64 right_child:bool\ndata TreeIndex type K type V ptr root:TreeNode[K,V] length:UInt64\nprivate enum KeyOrder:UInt8 BeforeKey SameKey AfterKey\n", changes)
 in_roots("types", "BackingClient.cod", "bundled", true, "")
 maybe_family()
 in_roots("types", "ChooseMaybe.cod", "bundled", true, "")

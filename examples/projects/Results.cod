@@ -1090,8 +1090,11 @@ func starts_with_supplier(routine:const Routine in N) -> bool ∀[const owner N]
 
 # Compare every name and extent, the requested bodies and signatures
 # beginning with a here input. All come from the same retained read.
+# Check every routine in order, including the full body for selected ranges.
+export data BodyRange { first:UInt64, past:UInt64, ptr next:const BodyRange }
+
 func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
-    count:UInt64, first:UInt64, past_body:UInt64) -> void ∀[owner D, const owner N] {
+    count:UInt64, bodies:const BodyRange in B) -> void ∀[owner D, const owner N, const owner B] {
     const ref copy = make StringBuilder()
     assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
     const ref text = make String(copy)
@@ -1175,7 +1178,17 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             past <- symbol.past
         }
     }
+    ptr remaining:const BodyRange in B = bodies
+    val full <- false
     for (index in 0:UInt64 .. count) {
+        full <- false
+        case remaining of {
+            null -> {};
+            ref span:const BodyRange in B -> {
+                full <- span.first <= index && index < span.past
+                if (index + 1 == span.past) { remaining = span.next }
+            }
+        }
         case cursor of {
             null -> { assert false };
             ref routine:const Routine in N -> {
@@ -1186,7 +1199,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 case routine.symbol of { null -> {}; _ -> { annotated <- true } }
                 case routine.native of { null -> {}; _ -> { annotated <- true } }
                 case routine.failure of { null -> {}; _ -> { annotated <- true } }
-                if ((first <= index && index < past_body) || starts_with_supplier(routine) || annotated) {
+                if (full || starts_with_supplier(routine) || annotated) {
                     signature(out, text, routine)
                 } else {
                     out.append(utf8_slice(text, routine.name.first, routine.name.past))
@@ -1200,7 +1213,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     };
                     ref block:const Block in N -> {
                         assert block.past == routine.past
-                        if (first <= index && index < past_body) { statements(out, text, block) }
+                        if (full) { statements(out, text, block) }
                     }
                 }
                 past <- routine.past
@@ -1231,14 +1244,20 @@ export func module_doclet(doc:const Document in N, expected:const String in E)
     }
 }
 
-export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt64, past:UInt64,
-    expected:const String in E) -> void ∀[const owner N, const owner E] {
+export func selected_routines(doc:const Document in N, count:UInt64, bodies:const BodyRange in B,
+    expected:const String in E) -> void ∀[const owner N, const owner B, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
         null -> { assert false };
-        ref rev:const Revision in N -> { inspect_routines(out, rev, count, first, past) }
+        ref rev:const Revision in N -> { inspect_routines(out, rev, count, bodies) }
     }
     compare(out, expected)
+}
+
+export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt64, past:UInt64,
+    expected:const String in E) -> void ∀[const owner N, const owner E] {
+    const ref bodies = make BodyRange { first <- first; past <- past; next = null }
+    selected_routines(doc, count, bodies, expected)
 }
 
 # Inspect written module statements without manufacturing a routine or braces.

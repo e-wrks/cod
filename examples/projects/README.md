@@ -466,11 +466,12 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 ## Read the two fixed extent requests
 
-[prepare.sh](prepare.sh) takes the [tree prefix](../../bundled/containers/TreeIndex.cod)
-through `claim_fixed`. It also takes the relative Backing and Reuse requests,
-Entry and HashIndex declarations and `claim_fixed` from [HashIndex.cod](../../bundled/containers/HashIndex.cod).
-These project excerpts use copies of the original Reuse and Backing
-siblings. They cover neither complete index nor a new installed entry.
+The [installed tree index](#read-the-installed-tree-index) and a
+[prepared hash index excerpt](prepare.sh) both define `claim_fixed`.
+The excerpt keeps the relative Backing and Reuse requests, Entry and
+HashIndex declarations and that routine from
+[HashIndex.cod](../../bundled/containers/HashIndex.cod). Its Reuse and
+Backing siblings are copies of the original sources.
 
 [Read.cod](Read.cod) checks both returns and the local request. Each
 `raw ptr` retains the two words independently. The local target adds
@@ -496,8 +497,27 @@ These syntax observations decide no layout, fitness or allocation.
 Value brackets remain distinct, and formation still accepts only flat
 applied synonyms.
 
-The prepared Links.cod takes the same two tree products and the original
-`attach_child` and `replace_node` routines. Their `ptr child` and
+## Read the installed tree index
+
+[ExtentClient.cod](types/ExtentClient.cod) selects public types and
+routines from [TreeIndex.cod](../../bundled/containers/TreeIndex.cod).
+The index also reaches the client's Reuse dependency by a relative
+request. Its private operator selection supplies five uses of `+`,
+one of `-`, three of `<`, eight of `>` and eight of `==`. A client
+that selects only tree declarations must select its own infix names.
+See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+
+[Read.cod](Read.cod) keeps both documents live across the direct
+installed reads. It checks both products, the private KeyOrder enum,
+all 25 routine names and the bodies of eight routines. The [observer](Results.cod)
+walks the declarations once, taking the indicated ranges in source order.
+They include `claim_fixed`, `attach_child`, `replace_node`, `insert_node`,
+both leftmost routines, `replace_with_child` and `transplant_successor`.
+The last fixes its binding of `successor` while `current` in the two
+leftmost routines can be rebound.
+
+The checks for `attach_child` and `replace_node` cover both branches.
+Their `ptr child` and
 `ptr replacement` inputs keep the marker, name, target and owner.
 A colon immediately after `ptr` makes it the parameter name. These inputs
 are distinct from the typed `ref` receivers in the case arms and from
@@ -506,7 +526,7 @@ also use these products.
 
 ## Read a typed local reference
 
-Links.cod also takes `leftmost` and `readonly_leftmost`. Both start
+In the installed index, `leftmost` and `readonly_leftmost` both start
 with a mutable binding named `current`. Only the second target carries
 `const`. The observation checks the two type arguments and the owner
 before `= start`, the typed child receiver, the assignment in its arm
@@ -557,12 +577,10 @@ argument resolution and dispatch remain open.
 
 ## Keep the manager with its construction
 
-The prepared Allocations.cod takes `install_first_entry`, `insert_entry`
-and `insert_node` from [HashIndex.cod](../../bundled/containers/HashIndex.cod)
-and [TreeIndex.cod](../../bundled/containers/TreeIndex.cod). These are
-source excerpts. Only the excerpt selects `(%)`, `(>=)`, `(/)` and `(+)`,
-one use each. The caller reads all three routines through the same
-project entry and checks their statements in source order.
+The prepared Allocations.cod takes `install_first_entry` and `insert_entry`
+from [HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
+selects `(%)`, `(>=)` and `(/)`, one use each. The same observer checks
+`insert_node` in the complete [tree index](#read-the-installed-tree-index).
 
 The positional `make VectorCells` keeps `capacity` and `null in O`
 inside its argument list. Placement follows the close. The two
@@ -574,8 +592,6 @@ remain open. See CoD v0.8.6 [Manager selection and field policy](https://github.
 
 The installed hash index first reports an unavailable `(%)` at 96:22.
 Its next syntax stop is the raw pointer annotation at 182:50.
-The tree index reaches the end with 25 unavailable operator uses
-across five families.
 
 ## Group the path writes
 
