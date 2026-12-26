@@ -1415,9 +1415,19 @@ diagnostic names the alias and the defining cap in
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
 that original package and filename and the record's own name, so the
-client's `Context` has no bearing on it. Each view argument refers to
-a position in the member's owner list. The other supported member is
-a zero-input `here` returning `⊥`. The reader also admits one super-cap.
+client's `Context` has no bearing on it.
+
+Each view argument refers to a position in the member's owner list.
+For `Context[P, S, P] ∀[const owner S, owner P]`, the three parameter
+positions map to owner positions `[1, 0, 1]`. The two readonly flags are
+`[1, 0]`. Storing the parameter position itself would let an unknown
+`Z` in `Context[S, Z]` pass as owner 1. The lookup returns the owner
+count on a miss and formation rejects it before copying the contract.
+`Roles[ParameterIndex]:OwnerIndex` keeps that distinction on both sides
+of the copy. See CoD v0.8.8 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands).
+
+The other supported member is a zero-input `here` returning `⊥`.
+The reader also admits one super-cap.
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to
 the ceiling even if the child publishes a different member of the same
