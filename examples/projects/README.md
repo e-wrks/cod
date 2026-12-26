@@ -1195,8 +1195,10 @@ Under [CoD v0.8.6 Source, Type names](https://github.com/e-wrks/cod-lang/blob/v0
 [FieldNames.cod](types/FieldNames.cod) uses all five as fields.
 [ResultNames.cod](types/ResultNames.cod) keeps an owner named `val`,
 a function named `forall` and a result supplied by an action.
-In that last signature, the [view binder](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders)
+In the signature of `relay`, the [view binder](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders)
 identifies the two bare occurrences of `val` as a result contract.
+The same rule applies to the output of `func(UInt64)->val` in both the
+parameter and result of `forward`. Its input still names a type.
 An argument binder on one action parameter applies only to that parameter.
 
 [BadNames.cod](types/BadNames.cod) follows a valid signature with

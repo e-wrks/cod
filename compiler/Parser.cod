@@ -324,7 +324,8 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     val first <- token.first
     val past <- token.past
     expect("->", source, run, issue, token)
-    val output <- type_name(source, run, issue, token)
+    val output <- name(source, run, issue, token)
+    if (site == (FunctionField:ClauseSite)) { check_type_name(source, output.first, output.past, run, issue) }
     const ref fn = make FunctionType in N {
         input <- make ByteSpan { first <- input.first; past <- input.past }
         arrow <- make ByteSpan { first <- first; past <- past }
@@ -373,7 +374,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         const ref fn = function_type(position, source, run, issue, token) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
-        if (!formal) return current
+        if (site == (PlainType:TypeSite)) { check_type_name(source, fn.output.first, fn.output.past, run, issue) }
         case fn.exits of {
             null -> {};
             ref ceiling:const ContractSet in N -> {
@@ -433,23 +434,35 @@ func check_result_name(names:const ContractNames in N, source:const SourceBytes 
     check_type_name(source, first, past, run, issue)
 }
 
-func check_input_name(names:const ContractNames in N, ty:const TypeUse in N, expanded:bool,
+enum NameUse:UInt8 { TargetType, ArgumentName, PackName, ResultName }
+
+func check_signature_type(names:const ContractNames in N, ty:const TypeUse in N, use:NameUse,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
+    # The input of func(I)->A is a type. The output can refer to a
+    # result contract even when the function itself is an input.
+    case ty.function of {
+        null -> {};
+        ref fn:const FunctionType in N -> {
+            check_result_name(names, source, fn.output.first, fn.output.past, run, issue)
+            return
+        }
+    }
     val first <- ty.type_name.first
     val past <- ty.type_name.past
     if (!forbidden_type(source, first, past)) return;
-    val plain <- ty.past == past
-    case ty.readonly of { null -> {}; _ -> { plain <- false } }
-    if (plain) {
+    val bare <- ty.past == past
+    case ty.readonly of { null -> {}; _ -> { bare <- false } }
+    if (bare && use == (ArgumentName:NameUse)) {
         case names.demand of {
             null -> {};
             ref local:const ArgumentDemand in N -> {
                 if (same_word(source, first, past, local.argument.first, local.argument.past)) return;
             }
         }
-        if (expanded && bound_contract(names, Pack:BinderKind, source, first, past)) return;
     }
+    if (bare && use == (PackName:NameUse) && bound_contract(names, Pack:BinderKind, source, first, past)) return;
+    if (bare && use == (ResultName:NameUse) && bound_contract(names, ViewParameter:BinderKind, source, first, past)) return;
     check_type_name(source, first, past, run, issue)
 }
 
@@ -457,7 +470,7 @@ func check_action(names:const ContractNames in N, signature:const ActionContract
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const ActionInput in N = signature.inputs
-    val expanded <- false
+    val use <- TargetType:NameUse
     val more <- true
     while (more) {
         case cursor of {
@@ -466,12 +479,10 @@ func check_action(names:const ContractNames in N, signature:const ActionContract
                 case item.target of {
                     null -> {};
                     ref ty:const TypeUse in N -> {
-                        expanded <- false
-                        case item.ellipsis of { null -> {}; _ -> { expanded <- true } }
-                        case item.mode of {
-                            null -> { check_input_name(names, ty, expanded, source, run, issue) };
-                            _ -> { check_type_name(source, ty.type_name.first, ty.type_name.past, run, issue) }
-                        }
+                        use <- ArgumentName:NameUse
+                        case item.ellipsis of { null -> {}; _ -> { use <- PackName:NameUse } }
+                        case item.mode of { null -> {}; _ -> { use <- TargetType:NameUse } }
+                        check_signature_type(names, ty, use, source, run, issue)
                     }
                 }
                 case item.contract of {
@@ -492,7 +503,7 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:const Parameter in N = param
-    val expanded <- false
+    val use <- TargetType:NameUse
     val more <- true
     while (more) {
         case cursor of {
@@ -512,9 +523,9 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
                 case item.target of {
                     null -> {};
                     ref ty:const TypeUse in N -> {
-                        expanded <- false
-                        case item.ellipsis of { null -> {}; _ -> { expanded <- true } }
-                        check_input_name(names, ty, expanded, source, run, issue)
+                        use <- TargetType:NameUse
+                        case item.ellipsis of { null -> {}; _ -> { use <- PackName:NameUse } }
+                        check_signature_type(names, ty, use, source, run, issue)
                     }
                 }
                 case item.callback of {
@@ -3546,12 +3557,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         case draft.result_type of {
             null -> {};
             ref ty:const TypeUse in N -> {
-                val bare <- ty.type_name.first == result.first && ty.type_name.past == result.past
-                if (bare) {
-                    check_result_name(names, source, result.first, result.past, run, issue)
-                } else {
-                    check_type_name(source, ty.type_name.first, ty.type_name.past, run, issue)
-                }
+                val use <- if (ty.type_name.first == result.first) { ResultName:NameUse } else { TargetType:NameUse }
+                check_signature_type(names, ty, use, source, run, issue)
             }
         }
     }
