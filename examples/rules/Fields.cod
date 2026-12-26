@@ -2,13 +2,12 @@
 default {}
 
 using "cod/operators" { (==), (>) }
-using "monad" { Monad, Alternative, Ordinary, (>>=), (<|>) }
+using "monad" { Monad, Alternative, Ordinary, ($), (>>=), (<|>) }
 using "pcl/Rules.cod" { Monad, Alternative }
 using "pcl" { Parsing, during, cut, SourceBytes, SourceLines, ParseSession, ParseOutcome, Diagnostic, ParseRun, fresh_run }
 using "pcl/Parsing.cod" { item, offset, token, end_line }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
-data Enabled { commit:bool }
 data Quota { maximum:UInt64, permitted:bool }
 data Legacy { amount:UInt64, permitted:bool }
 data Check { expected:UInt64 }
@@ -22,10 +21,10 @@ const proc Ceiling.(())(requested:UInt64) -> UInt64 {
     return requested
 }
 
-const proc Enabled.(())() -> bool {
+Parsing::functor on(commit:bool) -> bool {
     token("o")
     token("n")
-    if (self.commit) { cut() }
+    if (commit) { cut() }
     return true
 }
 
@@ -95,11 +94,10 @@ export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit
     action bounded = initial >>= cap_value
     val maximum <- bounded()
 
-    Parsing::action on = make Enabled { commit <- commit }
     Parsing::action amount = make Quota { maximum <- maximum; permitted <- recognized }
     Parsing::action legacy = make Legacy { amount <- 17; permitted <- !commit }
     Parsing::action check = make Check { expected <- expected }
-    action modern in here = on <|> off >>= amount
+    action modern in here = on $ commit <|> off >>= amount
     action rule = modern <|> legacy >>= check
     return read(run.session, run.issue, source, lines, rule, expected, commit, recognized)
 }

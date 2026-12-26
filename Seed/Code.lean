@@ -64,6 +64,7 @@ structure SymbolRef where
 
 structure Capability where
   link : Link
+  name : String
   ceiling : List SymbolRef
   /-- The single admitted extends chain, starting at the immediate parent. -/
   ancestors : List Link
@@ -390,19 +391,26 @@ inductive MapRole where
   | source | mapper
   deriving BEq
 
-structure MapFactory where
+inductive BoundRole where
+  | target | saved
+  deriving BEq
+
+structure ReceiverFactory (Role : Type) where
   factory : Link
   receiver : Link
   method : Link
-  first : MapRole
-  fields : List (Token × MapRole)
-  writes : List MapRole
+  fields : List (Token × Role)
+  writes : List Role
+
+inductive ActionFactory where
+  | mapping (plan : ReceiverFactory MapRole) (first : MapRole)
+  | binding (plan : ReceiverFactory BoundRole)
 
 inductive Fact where
   | viewHead (family : ViewFamily)
   | ioException
   | handle (identity : Link)
-  | template (heads : List (Link × TemplateHead)) (mapping : Except String MapFactory)
+  | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
@@ -707,20 +715,20 @@ inductive Step where
   | print (value : Value)
   deriving Inhabited
 
-/-- A monomorphic function link determines both sides of this application.
+/-- A monomorphic stored target determines one specialization of the method.
     Each use keeps the actual source cap even if emission shares the body. -/
-structure MappedCall where
+structure ReceiverCall where
   factory : Link
   method : Link
-  mapper : Link
-  mapperOffset : Measure
+  target : Link
+  targetOffset : Measure
   source : ActionType
   result : ValueType
   steps : Array Step
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
-  | mapped (site : Token) (body : MappedCall)
+  | receiver (site : Token) (body : ReceiverCall)
   | dispatch (product : Link)
   | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
   | read (site : Token) (symbol : SymbolRef)
@@ -756,7 +764,7 @@ structure ActionEntry where
 structure ActionDispatch where
   targets : List (Link × ActionEntry)
   invoked : List Link
-  maps : List MappedCall
+  receivers : List ReceiverCall
 
 structure Program where
   actions : ActionDispatch

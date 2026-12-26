@@ -104,14 +104,23 @@ Outside any parse session, `initial >>= cap_value` binds under
 modern grammar's maximum.
 
 ```cod
-action modern in here = on <|> off >>= amount
+action modern in here = on $ commit <|> off >>= amount
 action rule = modern <|> legacy >>= check
 ```
 
-The `on` action carries a cut policy. The other spelling needs no
-configuration, so the first choice can use the name of the rule directly.
+[Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Monad.md#binding-one-argument)
+prepares `on` and saves the current Boolean policy once. The resulting
+rule needs no arguments. Reading input and committing the choice both
+wait until invocation. The other spelling needs no configuration.
 
 ```cod
+Parsing::functor on(commit:bool) -> bool {
+    token("o")
+    token("n")
+    if (commit) { cut() }
+    return true
+}
+
 Parsing::functor off() -> bool {
     assert offset() == 0
     token("off")
@@ -125,13 +134,15 @@ owner of its operands. With two bare names and no other source of
 placement, write the owner on the binding.
 
 Preparing the choice obtains the [read-only receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#read-only-singleton-results)
-for `off` in that owner. Each preparation checks allocation authority,
+for each of `on` and `off` in that owner. Each preparation checks allocation authority,
 including reuse. Each composition has its own operands. Only invocation
 reads the current input. A direct `off()` call skips receiver construction.
 See CoD v0.8.6 [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables).
 
-The [defining fixities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity)
-group each choice before its bind. The first bind supplies a Boolean to
+The [defining fixities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#user-defined-infix-fixity)
+give `$` rank 800, `<|>` rank 600 and `>>=` rank 500. The prepared
+`on $ commit` is the first alternative. Each choice groups before its
+bind. The first bind supplies a Boolean to
 the quota reader. The second supplies a UInt64 to a check that returns a
 Boolean. The caller checks the result before consuming the final LF.
 
@@ -191,6 +202,16 @@ bool while one receives a span and the other receives bool. Dispatch
 therefore uses the stored mapper link within the selected method. Sharing
 this code leaves each source's full cap on the resulting action.
 A polymorphic or configured mapper would need a fresh review of that key.
+
+For `$` and `\`, the seed supports binding one Boolean to a named
+procedure rule. It selects the value overload and checks the two
+initializers against that factory's receiver. Each binding has fresh
+storage even when it reuses a stateless target. Before dispatch, all
+presentations of a receiver method must agree where to read the stored
+target tag. The selected target then determines the saved value's type
+and position. Revisit that key for larger layouts or a target with
+multiple signatures. Nonempty remaining parameter lists, reference or
+action arguments and configured binding targets are outside this slice.
 
 A mapper can take a flat bits product by value. Nested ordinary product
 inputs and general product arguments to actions remain outside this subset. The supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)

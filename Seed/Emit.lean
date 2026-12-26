@@ -664,18 +664,20 @@ private def dispatcher (product : Option Link) : String :=
     | some id => (s!"run_p{id.index}", s!"product{id.index}")
   s!"static inline Departure {name}(Bindings active, Action action, uint64_t input, {output} *out)"
 
--- Dispatch on the retained function identity. The checked method steps
--- use ordinary typed locals and the same departure routing as direct calls.
-private def mappedCases (maps : List MappedCall) (product : Option Link) : String :=
-  let bodies := maps.filter fun m => productOf none m.result == product
-  String.join ((bodies.map (·.method)).eraseDups.map fun method =>
-    let alternatives := bodies.filterMap fun m =>
+-- Select by the common target tag. Each case has its own typed loads,
+-- calls and departure routing, established at the original selection.
+private def receiverCases (calls : List ReceiverCall) (product : Option Link) : String :=
+  let bodies := calls.filter fun m => productOf none m.result == product
+  let methods := bodies.map fun m => (m.method, m.targetOffset)
+  String.join (methods.eraseDups.map fun (method, position) =>
+    let offset := measure "action.receiver.frame" position
+    let cases := bodies.filterMap fun m =>
       if m.method != method then none else
-      let offset := measure "action.receiver.frame" m.mapperOffset
-      some (s!"if (read64(action.receiver, {offset}) == {m.mapper.index}) \{\n" ++
+      some (s!"case {m.target.index}: \{\n" ++
         indent ("Frame frame = {0};\nRef p0 = action.receiver;\n" ++ steps none m.steps) ++ "}\n")
-    s!"    case {method.index}:\n" ++ indent (indent (String.join alternatives ++
-      "return (Departure){.failed = true};\n")))
+    s!"    case {method.index}:\n" ++ indent (indent (
+      s!"switch (read64(action.receiver, {offset})) \{\n" ++
+      indent (String.join cases ++ "default: return (Departure){.failed = true};\n") ++ "}\n")))
 
 -- The dispatcher's result lives through completion of the selected body
 -- and its intervening drains. An abnormal exit never updates the caller.
@@ -690,7 +692,7 @@ private def dispatchActions (actions : ActionDispatch) (product : Option Link) :
       "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n")
   dispatcher product ++ " {\n" ++
   "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
-  String.join cases ++ mappedCases actions.maps product ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
+  String.join cases ++ receiverCases actions.receivers product ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
 
 def program (p : Program) : String :=
   -- Supply has checked every use and coalesced equal (target, product)
@@ -710,7 +712,7 @@ def program (p : Program) : String :=
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
-  (if p.actions.maps.isEmpty then "" else
+  (if p.actions.receivers.isEmpty then "" else
     String.join ((none :: dispatch.map some).map fun result => dispatcher result ++ ";\n")) ++
   dispatchActions p.actions none ++ String.join (dispatch.map fun id => dispatchActions p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++

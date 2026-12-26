@@ -1,4 +1,4 @@
-import Seed.Mapping
+import Seed.Template
 import Seed.Select
 import Seed.Supply
 
@@ -30,11 +30,12 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
     | _ => false
+  let recordName := fun id => (record id).map fun i => rows[i].1
   let evidence := fun (contract : ViewContract) => rows.findFinIdx? fun row =>
     match row.2 with
     | .viewHead family => family.sameOperation contract
     | _ => false
-  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, evidence, (fun i => rows[i].2), []⟩)
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, recordName, evidence, (fun i => rows[i].2), []⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
@@ -611,7 +612,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (unique (members.map Prod.fst))
         let symbols ← members.mapM fun (sym, _, _) => do
           return SymbolRef.mk (← fresh next) (name.text ++ "::" ++ sym.text)
-        let cap := Capability.mk (← fresh next) symbols []
+        let cap := Capability.mk (← fresh next) name.text symbols []
         caps := ⟨name, parent, cap, members⟩ :: caps
         continue
       | .lexical name roles fields =>
@@ -707,11 +708,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if (types.lookup key).isSome then throw (t.name.error "conflicting generic declaration")
     let family := templates.reverse.filter (·.name.text == key)
     let contract := fun (member : SourceTemplate) => (member.link, member.head)
-    let localFamily := Fact.template (family.map contract) (mappingFactory templates family)
+    let localFamily := Fact.template (family.map contract) (actionFactory templates family)
     types := (key, localFamily) :: types
     let visible := family.filter (·.published)
     let exported := if visible.length == family.length then localFamily else
-      Fact.template (visible.map contract) (mappingFactory templates visible)
+      Fact.template (visible.map contract) (actionFactory templates visible)
     publicTemplates := (key, exported) :: publicTemplates
     unless visible.isEmpty do publish := t.name :: publish
 
