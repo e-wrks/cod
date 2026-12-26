@@ -644,11 +644,11 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
         case cursor of {
             null -> { more <- false };
             ref op:const KnowhowOperation in N -> {
-                assert previous < op.first && op.past < head.past
+                assert previous <= op.first && op.past < head.past
                 case op.doclet of {
                     null -> {};
                     ref doc:const ByteSpan in N -> {
-                        assert previous < doc.first && doc.past <= op.first
+                        assert previous <= doc.first && doc.past <= op.first
                         out.append(utf8_slice(text, doc.first, doc.past))
                         out.append("\n")
                     }
