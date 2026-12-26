@@ -982,7 +982,13 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
-        val ty <- type_name(source, run, issue, token)
+        # The written <: commits this binder to a bound. Leave the
+        # following delimiter for binder_list, even with no target.
+        val ty <- make ByteSpan { first <- token.first; past <- token.first }
+        if (bounded && (spells(source, token, ",") || spells(source, token, "]"))) {
+            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "bound type")
+            run.register_diagnostic(issue)
+        } else { ty <- type_name(source, run, issue, token) }
         if (bounded) {
             const ref bound = make TypeBound in N {
                 marker <- make ByteSpan { first <- left; past <- right }

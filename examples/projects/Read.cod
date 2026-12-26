@@ -270,6 +270,22 @@ export proc string_source() -> void {
     results(tree.root, expected)
 }
 
+export proc format_bounds() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
+    const ref out = make StringBuilder()
+    out.append("MissingBounds.cod:6:14: error\n      ∀[L <: , const owner A, const owner B, owner D, R <: ] {\n  unexpected \",\"\n  expected label \"bound type\"\n")
+    out.append("MissingBounds.cod:6:60: error\n      ∀[L <: , const owner A, const owner B, owner D, R <: ] {\n  unexpected \"]\"\n  expected label \"bound type\"\n")
+    out.append("MissingBounds.cod:7:20: error\n      val missing <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref messages = make String(out)
+    try {
+        observe("writers", "MissingBounds.cod", "bundled", false, messages, damaged.root)
+        observe("writers", "Format.cod", "bundled", true, "", repaired.root)
+    } catch (failure:const IOException) { assert false }
+    results(repaired.root, "export [str]\nexport [repr]\npair a:const L in A b:const R in B -> ref StringBuilder in D L<:DisplayRenderable R<:DiagnosticRenderable const owner A const owner B owner D\n{\nreturn (str(a)++repr(b))\n}\n")
+    results(damaged.root, "export [str]\nexport [repr]\npair a:const L in A b:const R in B -> ref StringBuilder in D L<:? const owner A const owner B owner D R<:?\n{\nval missing ?\nreturn (str(a)++repr(b))\n}\n")
+}
+
 export proc interfaces() -> void {
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(64)
