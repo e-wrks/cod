@@ -195,7 +195,7 @@ structure Function where
   receiver : Option Token
   parameters : List Token
   owners : List (Token × Bool)
-  fields : List Token
+  fields : List (Token × Token)
   single : Option ResultType
   body : List Command
   results : List (Expr × Token)

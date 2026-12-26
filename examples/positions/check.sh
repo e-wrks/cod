@@ -560,6 +560,13 @@ printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
 run_case writable_view "$revisions"
 cp "$client" "$work/$client"
 
+# A result label chooses the type, even after the first receipt.
+sed 's/first_line -> first_line, first_column -> first_column/first_column -> first_line, first_line -> first_column/' "$client" > "$work/$client"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "incompatible value type, found 'first_column'" "$work/actual"
+cp "$client" "$work/$client"
+
 # The scalar helper belongs to the child. The namespace publishes only the selected API.
 printf 'using "pcl" { source_position }\n' > "$work/$revisions"
 expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"

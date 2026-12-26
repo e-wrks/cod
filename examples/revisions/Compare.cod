@@ -2,7 +2,7 @@
 default {}
 
 using "pcl" { SourceBytes, SourceLines, SourcePosition }
-using "compiler/SourcePosition.cod" { copy_source, index_lines, locate_span, diagnostic_span }
+using "compiler/SourcePosition.cod" { copy_source, index_lines, locate_span, diagnostic_span, LineNumber, ByteColumn }
 
 view Revision[owner Storage] {
     const ref bytes:const SourceBytes in Storage,
@@ -23,7 +23,7 @@ func locate(view revision:const Revision[S], first:UInt64, past:UInt64,
 export func compare_revisions(original:const array[UInt8, UInt64] in A,
     edited:const array[UInt8, UInt64] in B, start:SourcePosition in R, finish:SourcePosition in R,
     later_start:SourcePosition in R, later_finish:SourcePosition in R)
-    -> { first_line:UInt64, first_column:UInt64, past_line:UInt64, past_column:UInt64 }
+    -> { first_line:LineNumber, first_column:ByteColumn, past_line:LineNumber, past_column:ByteColumn }
     ∀[const owner A, const owner B, const owner R] {
     const ref source = make SourceBytes(original.size, 0)
     { val count <- } := copy_source(original, source)

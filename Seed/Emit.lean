@@ -548,7 +548,7 @@ private def viewType (shape : LexicalRecord) : String :=
   "typedef struct { " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks
 
 private def prototype (sig : Signature) : String :=
-  let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
+  let fields := sig.fields.zipIdx.map fun ((_, kind), i) => s!"{cType kind} f{i}; "
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
   let adapter := if sig.kind == .function && sig.pieceType.isSome then

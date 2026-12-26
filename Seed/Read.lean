@@ -1015,7 +1015,10 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       else pure (some (.named ty (← typeArguments)))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
-    let fields ← commaList "{" "}" scalar
+    let fields ← commaList "{" "}" do
+      let label ← name
+      expect ":"
+      return (label, ← name)
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
