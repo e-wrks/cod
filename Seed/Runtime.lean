@@ -42,7 +42,7 @@ static inline void release_to(Frame *frame, Frame *prior) {
 }
 
 /* A pending return names the live supplier even for false. Each
-   intervening activation drains before finish releases its backing.
+   intervening activation drains before releasing its backing.
    Only the destination converts the departure to normal delivery. */
 typedef struct {
     Frame *target;
@@ -51,10 +51,14 @@ typedef struct {
     int io_error;
 } Departure;
 
-static inline Departure finish(Frame *frame, Departure status) {
+static inline void cleanup(Frame *frame) {
     if (frame->dispose) frame->dispose(frame->handle);
     release_to(frame, NULL);
     free(frame->data);
+}
+
+static inline Departure finish(Frame *frame, Departure status) {
+    cleanup(frame);
     if (status.io_error && status.target == frame) status.target = NULL;
     if (!status.failed && status.target == frame) {
         /* Products have already been copied into the invocation's private
@@ -65,6 +69,13 @@ static inline Departure finish(Frame *frame, Departure status) {
         return (Departure){0};
     }
     return status;
+}
+
+/* An ordinary return has no target. Pending exits after a drain still
+   go through finish, even when the original return was ordinary. */
+static inline Departure success(Frame *frame) {
+    cleanup(frame);
+    return (Departure){0};
 }
 
 static inline uint64_t available(Frame *frame, uint64_t *start) {
