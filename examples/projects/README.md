@@ -1933,7 +1933,7 @@ and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 
 ## Read the field rules
 
-[Inside.cod](reader/Inside.cod) declares a plain `functor` that takes a
+[Inside.cod](../rules/Inside.cod) declares a plain `functor` that takes a
 checked quoted token by value. The [observer](Results.cod) checks the
 exported name, keyword, function kind, absent cap prefix and both byte
 offsets in its returned span. This reads the body without executing it.

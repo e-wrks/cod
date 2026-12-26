@@ -1337,16 +1337,20 @@ private def templateData (ty : Token) : Parser Item := do
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
-  if (← peek).isName && cursor.tokens[cursor.next+1]?.any (·.text == "::") &&
-      cursor.tokens[cursor.next+2]?.any (·.text == "functor") &&
-      cursor.tokens[cursor.next+3]?.any Token.isName &&
-      cursor.tokens[cursor.next+4]?.any (·.text == "(") then
-    let cap ← name
-    expect "::"
+  let qualified := (← peek).isName && cursor.tokens[cursor.next+1]?.any (·.text == "::")
+  let keyword := cursor.next + (if qualified then 2 else 0)
+  if cursor.tokens[keyword]?.any (·.text == "functor") &&
+      cursor.tokens[keyword+1]?.any Token.isName &&
+      cursor.tokens[keyword+2]?.any (·.text == "(") then
+    let head ← if qualified then do
+        let cap ← name
+        expect "::"
+        pure (FunctorHead.qualified cap)
+      else pure .plain
     expect "functor"
-    let fn ← function ops .procedure
+    let fn ← function ops (if qualified then .procedure else .function)
     if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
-    return .function { fn with rule := some cap }
+    return .function { fn with rule := some head }
   if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.text == "type") then
     discard pop
     expect "type"

@@ -973,11 +973,17 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if !args.isEmpty || (localTypes.lookup t.text matches some (.lexical ..)) then
           return .lexical (← applyView localTypes owners t args)
         bitsResult localTypes t false)
-    let rule ← fn.rule.mapM fun name => do
-      let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
-      unless params matches [] | [.bits .boolean] do
-        throw (fn.name.error "seed supports a stateless rule with no inputs or one bool input")
-      pure (fn.name, cap)
+    let rule ← fn.rule.mapM fun
+      | .plain => do
+        unless parameters.isEmpty && owners.isEmpty && (params matches [] | [.bits _]) &&
+            (single matches some (.bits _)) do
+          throw (fn.name.error "seed expects a bits function with zero or one bits input")
+        pure FunctorHead.plain
+      | .qualified name => do
+        let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
+        unless params matches [] | [.bits .boolean] do
+          throw (fn.name.error "seed supports a stateless rule with no inputs or one bool input")
+        pure (.qualified (fn.name, cap))
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
       allocators [] parameters fn.raises.isSome rule none
     if fn.requirement then

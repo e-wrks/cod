@@ -696,7 +696,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
   let ctx ← get
-  if let some (_, cap) := sig.rule then
+  if let some (.qualified (_, cap)) := sig.rule then
     for sym in cap.ceiling do requireSymbol callee sym
   let handler ← if !sig.throwsIO then pure IOExit.propagate
     else if let some label := ctx.handler then pure (.caught label)
@@ -942,7 +942,8 @@ private structure ActionPlan where
 -- A bare rule needs a receiver in the owner chosen for this expression.
 -- Preparation uses the declared cap but does not invoke the rule.
 private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
-  let some (_, cap) := sig.rule | throw (name.error "expected an owned rule")
+  let some (.qualified (_, cap)) := sig.rule
+    | throw (name.error "seed presents only cap-qualified procedure rules")
   let some (.bits result) := sig.single | throw (name.error "expected a bits result")
   unless (result matches .word | .boolean | .product ..) && sig.parameters.isEmpty &&
       sig.allocators.isEmpty && !sig.throwsIO do

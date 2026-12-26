@@ -85,7 +85,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
         throw (source.error s!"action cap does not cover {sym.name}")
   -- Check even unused declarations against the body's transitive requirements.
   for fn in definitions do
-    if let some (site, cap) := fn.signature.rule then admit site cap fn.signature.link
+    if let some (.qualified (site, cap)) := fn.signature.rule then admit site cap fn.signature.link
   let mut actions : List (Link × ActionEntry) := []
   for use in entry do
     if let .present source cap target kind := use then

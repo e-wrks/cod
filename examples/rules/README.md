@@ -2,6 +2,28 @@
 
 [Build and run](../../README.md#run-the-first-caller) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
 
+## Call a function on the checked token
+
+[Paths.cod](Paths.cod) uses the compiler's [lexer](../../compiler/Lexer.cod)
+twice with the same Lexeme. Once the caller has checked for an ordinary
+quoted token, [inside_quotes](Inside.cod) needs just the two byte offsets.
+A triple-quoted token would have different delimiters.
+
+```cod
+return inside_quotes(make ByteSpan { first <- token.first; past <- token.past })
+```
+
+The first result still covers [2,10) after the second scan and call.
+Those bytes include 界, an escaped quote, a hash and an escaped backslash.
+The second pair of quotes gives [13,13). The helper neither consults
+parser state nor decodes escapes.
+
+A plain `functor` binds a nominal type. This direct call uses its function
+body without preparing a receiver. A qualified `Parsing::functor` instead
+calls a procedure under the full cap. See CoD v0.8.6
+[Owned callable declarations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#owned-callable-declarations)
+and [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables).
+
 ## Prepare a request once
 
 [Requests.cod](Requests.cod) uses three [owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
