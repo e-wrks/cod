@@ -1168,6 +1168,20 @@ proc receiver_arguments() -> void {
     compiler_routines(broken.root, 2, 0, 2, "(V[O,<argument>,P]).step -> void\n;\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
 }
 
+proc nested_arguments() -> void {
+    own region damaged:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("NestedGaps.cod:2:41: error\n      ptr buckets:VectorCells[ptr Entry[K,,V,] # inner 界\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("NestedGaps.cod:3:10: error\n          ,,UInt64,] # outer\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("NestedGaps.cod:6:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "NestedGaps.cod", "installed", false, expected, damaged.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(damaged.root,
+        "private data Index ptr buckets:VectorCells[ptr Entry[K,<argument>,V],<argument>,UInt64] count:UInt64\n", 3)
+    compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc parameter_types(later:const String in S) -> void ∀[const owner S] {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -1225,6 +1239,7 @@ export proc missing_signature_parts() -> void {
     const ref two = make String(later)
     parameter_types(two)
     receiver_arguments()
+    nested_arguments()
     const ref all = make StringBuilder()
     all.append("Main.cod:1:28: error\n  proc first() -> A from X | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
     all.append(two)

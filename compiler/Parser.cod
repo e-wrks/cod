@@ -1087,13 +1087,24 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
-    expect("[", source, run, issue, token)
-    comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
+    val extent <- square_list(source, run, issue, token) {{
         binder(site, list, source, run, issue, token)
     }}
-    list.past <- token.past
-    expect("]", source, run, issue, token)
+    list.past <- extent.past
     return list
+}
+
+# The element owns any gap. Return the end of the written close, before
+# expect advances through comments and whitespace to the next token.
+proc square_list(here element() -> void, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val first <- token.first
+    expect("[", source, run, issue, token)
+    comma_list(element, RequireFirst:FirstItem, "]":Rune, source, run, token)
+    val past <- token.past
+    expect("]", source, run, issue, token)
+    return make ByteSpan { first <- first; past <- past }
 }
 
 # The lexer gives each comma and closing bracket its own token. After
@@ -1217,13 +1228,11 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
     if (applied) {
         const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
         const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
-        advance(source, run, token)
-        type_arguments(site, inner, source, run, issue, token)
+        val extent <- type_arguments(site, inner, source, run, issue, token)
         item.kind <- AppliedType:ExpressionKind
         item.label = head
         item.type_arguments = inner.first
-        item.past <- token.past
-        expect("]", source, run, issue, token)
+        item.past <- extent.past
     }
     const ref written = make Argument in N { ellipsis = null; mode = mode; value = item; label = null; marker = null; next = null }
     if (expand) {
@@ -1238,18 +1247,15 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
 proc application(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ByteSpan in N ∀[owner N, const owner I, owner P, const owner L] {
-    val opening <- token.first
-    advance(source, run, token)
-    type_arguments(site, args, source, run, issue, token)
-    const ref extent = make ByteSpan in N { first <- opening; past <- token.past }
-    expect("]", source, run, issue, token)
+    val span <- type_arguments(site, args, source, run, issue, token)
+    const ref extent = make ByteSpan in N { first <- span.first; past <- span.past }
     return extent
 }
 
 proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    return square_list(source, run, issue, token) {{
         name_argument(site, args, source, run, issue, token)
     }}
 }
@@ -1594,16 +1600,15 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
             return
         }
     }
-    advance(source, run, token)
     if (kind == (Annotation:ExpressionKind)) {
-        type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
-    } else {
-        comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
-            bracket_argument(args, draft, source, run, issue, token)
-        }}
+        val span <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+        append_postfix(chain, kind, first, span.past, args)
+        return
     }
-    append_postfix(chain, kind, first, token.past, args)
-    expect("]", source, run, issue, token)
+    val span <- square_list(source, run, issue, token) {{
+        bracket_argument(args, draft, source, run, issue, token)
+    }}
+    append_postfix(chain, kind, first, span.past, args)
 }
 
 func field_write(source:const SourceBytes in I, token:const Lexeme in L)
@@ -1659,13 +1664,11 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     val past <- ty.past
     ptr types:const Argument in N = null
     if (spells(source, token, "[")) {
-        advance(source, run, token)
-        type_arguments(NestedArgument:ArgumentSite, args, source, run, issue, token)
+        val span <- type_arguments(NestedArgument:ArgumentSite, args, source, run, issue, token)
         types = args.first
         args.first = null
         args.last = null
-        past <- token.past
-        expect("]", source, run, issue, token)
+        past <- span.past
     }
     val positional <- spells(source, token, "(")
     val kind <- Construction:ExpressionKind
@@ -3432,13 +3435,9 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             } else {
                 if (spells(source, token, "[")) {
                     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
-                    val opening <- token.first
-                    advance(source, run, token)
-                    type_arguments(NestedArgument:ArgumentSite, args, source, run, issue, token)
-                    const ref extent = make ByteSpan in N { first <- opening; past <- token.past }
+                    const ref extent = application(NestedArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
                     entry.brackets = extent
                     entry.type_arguments = args.first
-                    expect("]", source, run, issue, token)
                 }
             }
         }
@@ -3623,11 +3622,9 @@ proc type_declaration(source:const SourceBytes in I,
         val applied_parent <- parent_clause && spells(source, token, "[")
         if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
-            advance(source, run, token)
-            type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+            val span <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
             decl.arguments = args.first
-            decl.past <- token.past
-            expect("]", source, run, issue, token)
+            decl.past <- span.past
         }
         # Only one parent is read here. Its list and any application
         # within that list have independent trailing commas.

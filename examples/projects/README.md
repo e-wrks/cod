@@ -2070,6 +2070,35 @@ before a real payload does not imply an omission. See CoD v0.8.6
 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#installing-a-declared-symbol)
 and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#delimiters-and-literals).
 
+## Keep a list's close before trivia
+
+The [grammar](../../compiler/Parser.cod) shares one `square_list` rule
+across binders, nested type arguments, type applications, expression
+suffixes, construction, fields and applied parents or synonyms. For
+example, the type argument reader supplies just the element rule after
+passing the existing lexical context.
+
+```cod
+return square_list(source, run, issue, token) {{
+    name_argument(site, args, source, run, issue, token)
+}}
+```
+
+The rule reads both brackets. It passes `RequireFirst` to the existing
+comma rule. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+consumes a comma and leaves the close for the grammar. A trailing comma
+adds no item. The element decides how to handle a gap. The list makes
+no cut. Its returned `ByteSpan` ends just after the written `]`, even
+when the next token is several lines away. A binder needs only the end.
+A field retains the full span in the tree. A value bracket still uses
+the expression reader, and a suffix joins its chain after the close.
+
+[NestedGaps.cod](types/NestedGaps.cod) puts a gap, a trailing comma
+and a comment at each depth. The [client](Read.cod) checks both comma
+diagnostics and the later initializer finding. The retained declaration
+keeps both missing nodes, the following arguments and the next field.
+The routine still ends in `return 42`.
+
 ## Keep a missing argument on an applied type
 
 Once a name is known to introduce a type application, a missing
