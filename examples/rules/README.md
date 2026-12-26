@@ -44,8 +44,9 @@ action name in here = symbolic <|> identifier
 
 The first call returns the three bytes of `⊗` at [0,3) and leaves the
 cursor at 4. After `as`, the same action returns [7,10) and leaves the
-cursor at 11. The caller checks **both** spans after the second call.
-Neither cursor alone gives the end of a lexeme.
+cursor at 11. The direct rule `rename()` returns a `Rename` containing
+both spans. The caller checks `pair.original.past` and `pair.alias.past`
+after the rule exits. Neither cursor alone gives the end of a lexeme.
 
 ## Read a quota
 
@@ -118,9 +119,14 @@ delivers it to the caller. This trades additional code for keeping a
 large product out of unrelated scalar frames.
 
 The example uses nonthrowing Boolean, UInt64 and ByteSpan actions.
-Named rules can deliver flat products of words and enum tags.
-Product inputs, nested products and explicit product action fields
-remain outside this seed subset. The
+A bits result can contain words, enum tags, Booleans and other
+admitted bits products. The seed emits each contained type before
+its container, then evaluates the written initializers in source
+order. Delivery requires no backing allocation. Lending lexical slots
+and reading whole products from graph storage still require flat
+layouts of words and enum tags. Nested ordinary product inputs,
+product arguments to actions and explicit product action fields remain
+outside this subset. The
 supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
 passes one matching scalar to a private formal. The declared pack and
 independent result remain part of the receiver contract. Other modes,

@@ -25,19 +25,21 @@ structure Measure where
   wide : Nat
   deriving BEq, Inhabited
 
-structure ProductField where
-  name : String
-  kind : Element
-  offset : Measure
-  deriving BEq, Inhabited
+mutual
+  inductive ValueType where
+    | variable (parameter : Link)
+    | product (id : Link) (fields : List ProductField)
+    | brand (id : Link)
+    | enumeration (id : Link)
+    | byte | word | boolean | rune | u32 | sum (id : Link)
+    deriving BEq, Inhabited
 
-inductive ValueType where
-  | variable (parameter : Link)
-  | product (id : Link) (fields : List ProductField)
-  | brand (id : Link)
-  | enumeration (id : Link)
-  | byte | word | boolean | rune | u32 | sum (id : Link)
-  deriving BEq, Inhabited
+  structure ProductField where
+    name : String
+    kind : ValueType
+    offset : Measure
+    deriving BEq, Inhabited
+end
 
 def Element.valueType : Element → ValueType
   | .boolean => .boolean
@@ -101,6 +103,9 @@ mutual
     size : Measure
     alignment : Measure
     arguments : List Link := []
+    /-- Completed bits fields, in declaration order. Absent for stored edges
+        and unsupported layouts. This says nothing about lending a slot. -/
+    product : Option (List ProductField) := none
     deriving Inhabited
 end
 
@@ -115,15 +120,23 @@ def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : 
     | _ => field
   { r with fields, arguments := r.arguments.map subst }
 
-/-- Flat products retain both the product's identity and each tag's
-    declaring enum. No stored edge, embedded product or type argument. -/
-def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType := do
-  guard (!shape.fields.isEmpty && shape.arguments.isEmpty)
-  let fields ← shape.fields.mapM fun field => do
-    let .bits kind := field.kind | none
-    guard (kind matches .word | .enumeration _)
-    return ProductField.mk field.name kind field.offset
-  return .product shape.link fields
+def RecordShape.valueType? (shape : RecordShape) : Option ValueType := do
+  guard shape.arguments.isEmpty
+  return .product shape.link (← shape.product)
+
+/-- Graph reads, lexical slot loans and ordinary input parameters still
+    require the original flat layout of words and enum tags. -/
+def RecordShape.flatStorage? (shape : RecordShape) :
+    Option (ValueType × List (Element × Measure)) := do
+  let kind ← shape.valueType?
+  let slots ← shape.fields.mapM fun field => do
+    let .bits k := field.kind | none
+    guard (k matches .word | .enumeration _)
+    return (k, field.offset)
+  return (kind, slots)
+
+def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType :=
+  shape.flatStorage?.map Prod.fst
 
 def ArrayElement.stride : ArrayElement → Measure
   | .scalar kind => .fixed kind.width
@@ -621,7 +634,7 @@ inductive Step where
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
   | product (id : Nat) (link : Link) (fields : List (Nat × Value))
-  | project (id : Nat) (base : Value) (index : Nat) (kind : Element)
+  | project (id : Nat) (base : Value) (index : Nat) (kind : ValueType)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
   | cases (subject : Value) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
   | negate (id : Nat) (arg : Value)

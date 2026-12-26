@@ -102,7 +102,7 @@ private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except 
   if t.text == "bool" then return .bits .boolean
   match ← layout types t with
   | .record row =>
-    let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
+    let some kind := row.valueType? | throw (t.error "expected a bits product result")
     unless byValue do throw (t.error "expected val for a record result")
     return .bits kind
   | .sum shape => return .bits (.sum shape.link)
@@ -173,7 +173,16 @@ private def placeFields (id : Link) (name : Token)
     alignment := alignment.zip kind.alignment max
     placed := Field.mk label.text kind offset :: placed
     offset := offset.zip kind.width (· + ·)
-  return ⟨id, placed.reverse, offset.zip alignment align, alignment, []⟩
+  placed := placed.reverse
+  -- An embedded type is already complete. Keep its nominal description
+  -- with this field, including when the caller cannot name that type.
+  let product := placed.mapM fun field => do
+    let kind ← match field.kind with
+      | .bits k => if k matches .word | .boolean | .enumeration _ then some k.valueType else none
+      | .embedded child => child.valueType?
+      | _ => none
+    return ProductField.mk field.name kind field.offset
+  return ⟨id, placed, offset.zip alignment align, alignment, [], product⟩
 
 private def recordLayout (types : Bindings) (ceilings : List (String × Capability))
     (direct : Token → Token) (heads : List (String × Link)) (id : Link) (name : Token)
@@ -482,6 +491,7 @@ private structure Bodies where
   bindings : Bindings
   functions : List (Function × Signature)
   templates : List SourceTemplate
+  products : List (Link × List ProductField)
 
 private structure CapHead where
   name : Token
@@ -755,14 +765,20 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let elements := arrays.reverse.map fun (name, element) => (name, direct element)
   let (rows, containers) := records.reverse.partition fun (name, _, _, region) =>
     !region && elements.any (fun (_, element) => element.text == name.text)
+  -- Only definitions contribute C types. Layout order puts every embedded
+  -- product before its containers, independently of imports and synonyms.
+  let mut products := []
   for (name, id, fields, _) in rows do
     let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
+    if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (.record shape))
   for (name, element) in elements do
     let kind ← ofExcept (arrayElement types element)
     types ← ofExcept (addType types name (.array (← fresh next) kind))
   for (name, id, fields, region) in containers do
     let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
+    unless region do
+      if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
 
   for (name, parent, fields) in builders do
@@ -1025,7 +1041,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
       | _ => exposed
     exports := (name.text, exposed) :: exports
-  return (⟨bindings, definitions, templates.reverse⟩, ⟨exports, qualifiedOnly⟩, sums.reverse)
+  return (⟨bindings, definitions, templates.reverse, products.reverse⟩, ⟨exports, qualifiedOnly⟩, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
@@ -1126,12 +1142,10 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     let (selected, forwarded) ← ofExcept (merge publications lib.uses)
     let (localBodies, published, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
+    products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
       if let .lexical _ shape := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
-      if let .type (.record row) _ := fact then
-        if let some (.product id fields) := row.flatProduct? then
-          if (products.lookup id).isNone then products := (id, fields) :: products
       if let .cap _ members := fact then
         for (_, slot) in members do
           unless slots.any (·.link == slot.link) do slots := slot :: slots
