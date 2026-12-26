@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -289,6 +289,31 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
     out.append(utf8_slice(text, literal.body.first, literal.body.past))
 }
 
+func show_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N, final:bool)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case value.placement of {
+        null -> { case value.manager of { null -> {}; _ -> { assert false } } };
+        ref role:const ByteSpan in N -> {
+            out.append(" in ")
+            out.append(utf8_slice(text, role.first, role.past))
+            val past <- role.past
+            case value.manager of {
+                null -> {};
+                ref clause:const ManagerClause in N -> {
+                    assert past < clause.keyword.first && clause.keyword.past < clause.name.first
+                    out.append(" ")
+                    out.append(utf8_slice(text, clause.keyword.first, clause.keyword.past))
+                    out.append(" ")
+                    out.append(utf8_slice(text, clause.name.first, clause.name.past))
+                    past <- clause.name.past
+                }
+            }
+            assert past <= value.past
+            if (final) { assert past == value.past }
+        }
+    }
+}
+
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
@@ -419,16 +444,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 out.append(")")
             }
         }
-        if (!positional) {
-            case value.placement of {
-                null -> {};
-                ref role:const ByteSpan in N -> {
-                    assert role.past <= value.past
-                    out.append(" in ")
-                    out.append(utf8_slice(text, role.first, role.past))
-                }
-            }
-        }
+        if (!positional) { show_placement(out, text, value, kind == (BareMake:ExpressionKind)) }
         if (kind == (BareMake:ExpressionKind)) { return }
         if (positional) { out.append("(") } else { out.append("{") }
         ptr fields:const Argument in N = value.arguments
@@ -455,14 +471,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             }
         }
         if (positional) { out.append(")") } else { out.append("}") return }
-        case value.placement of {
-            null -> {};
-            ref role:const ByteSpan in N -> {
-                assert role.past == value.past
-                out.append(" in ")
-                out.append(utf8_slice(text, role.first, role.past))
-            }
-        }
+        show_placement(out, text, value, true)
         return
     }
     case value.operation of {
