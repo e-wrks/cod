@@ -883,8 +883,8 @@ trees available without exposing a dependency's private world.
 The Input tree keeps the handle type, its zero-input constructor, four
 bodyless C procedures and both CoD wrappers. The observer checks the
 written linkage and parameter lists, handle loans, acquisitions and
-simple `throws IOException` clauses. The [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#standard-exceptions-and-output)
-catalog currently supplies just that nominal head.
+simple `throws IOException` clauses. The [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#standard-exceptions-and-output)
+catalog supplies separate nominal heads for Exception and IOException.
 
 Formation attaches the private constructor only to the matching local
 handle after collecting type heads. Its name is scoped under that type.
@@ -895,6 +895,22 @@ and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 Other native functions, public constructors and constructors with
 arguments remain unsupported. Checking loan, cleanup and exception
 obligations and preparing native calls are separate from this read.
+
+### Read a native handle constructor with a checked departure
+
+[PathProbe.cod](types/PathProbe.cod) selects the installed
+[PathPrimitives.cod](../../bundled/os/path/PathPrimitives.cod) and
+renames the exception root. A separate read keeps all eleven native
+procedure signatures and the private HostPathLookup constructor.
+The observer checks the written `<: Exception` on HostPathLookupFailure,
+the empty input list, the empty result span and the two sites in
+`throws HostPathLookupFailure`. Constructors with and without the
+clause occupy the same slot on a local handle.
+
+This path covers the single written throws name. Classification,
+propagation and execution remain open. See CoD v0.8.6
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/NativeInterop.md#native-handles)
+and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#exception-construction-and-propagation).
 
 ## Read the project driver
 

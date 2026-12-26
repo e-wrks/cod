@@ -352,6 +352,20 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     }
 }
 
+func throws_clause(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case routine.failure of {
+        null -> {};
+        ref clause:const ThrowsClause in N -> {
+            assert routine.result.past <= clause.keyword.first && clause.keyword.past < clause.name.first
+            out.append(" ")
+            out.append(utf8_slice(text, clause.keyword.first, clause.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, clause.name.first, clause.name.past))
+        }
+    }
+}
+
 func signature(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case routine.doclet of {
@@ -413,6 +427,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
                 assert routine.result.first == routine.result.past && !routine.procedure
                 out.append(utf8_slice(text, routine.name.first, routine.name.past))
                 out.append(utf8_slice(text, native.inputs.first, native.inputs.past))
+                throws_clause(out, text, routine)
                 out.append("\n")
                 return
             }
@@ -447,16 +462,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             target(out, text, ty)
         }
     }
-    case routine.failure of {
-        null -> {};
-        ref clause:const ThrowsClause in N -> {
-            assert routine.result.past < clause.keyword.first && clause.keyword.past < clause.name.first
-            out.append(" ")
-            out.append(utf8_slice(text, clause.keyword.first, clause.keyword.past))
-            out.append(" ")
-            out.append(utf8_slice(text, clause.name.first, clause.name.past))
-        }
-    }
+    throws_clause(out, text, routine)
     val past <- routine.result.past
     case routine.exits of {
         null -> {};

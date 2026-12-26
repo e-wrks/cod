@@ -300,8 +300,15 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     case decl.base of {
         null -> { assert decl.form == (Handle:TypeForm) || decl.form == (LexicalRecord:TypeForm) || decl.form == (RegionSchema:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
-            if (decl.form == (Product:TypeForm)) { out.append("<") }
-            out.append(":")
+            if (decl.form == (Product:TypeForm)) {
+                case decl.relation of {
+                    null -> { assert false };
+                    ref marker:const ByteSpan in N -> {
+                        assert decl.name.past <= marker.first && marker.past <= base.first
+                        append(out, source, marker.first, marker.past)
+                    }
+                }
+            } else { out.append(":") }
             append(out, source, base.first, base.past)
             case decl.arguments of {
                 null -> {};

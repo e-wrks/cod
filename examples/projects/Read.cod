@@ -222,6 +222,32 @@ export proc maybe_family() -> void {
     check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
 }
 
+export proc path_primitives() -> void {
+    const ref sources = make Sources { first = null }
+    own region storage:SyntaxTree <- new_tree(32)
+    own region tree:SyntaxTree <- new_tree(64)
+    try {
+        supplied(sources, "os/path/PathStorage.cod", BundledFile:SourceRole, storage.root)
+        supplied(sources, "os/path/PathPrimitives.cod", BundledFile:SourceRole, tree.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "handle type HostPathLookup\ndata HostPathLookupFailure<:Exception os_error:UInt64\n")
+    const ref out = make StringBuilder()
+    out.append("func \"C\" HostPathLookup() throws HostPathLookupFailure\n;\n")
+    out.append("proc \"C\" host_path_realpath handle lookup:HostPathLookup in H path:const PathBytes in P -> UInt8 owner H const owner P\n;\n")
+    out.append("proc \"C\" host_path_size handle lookup:HostPathLookup in H -> UInt64 const owner H\n;\n")
+    out.append("proc \"C\" host_path_copy handle lookup:HostPathLookup in H output:PathBytes in D -> UInt8 const owner H const owner D\n;\n")
+    out.append("proc \"C\" host_path_begin handle lookup:HostPathLookup in H root:const PathBytes in P -> UInt8 owner H const owner P\n;\n")
+    out.append("proc \"C\" host_path_probe handle lookup:HostPathLookup in H name:const PathBytes in P used:UInt64 -> UInt8 owner H const owner P\n;\n")
+    out.append("proc \"C\" host_path_parent handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
+    out.append("proc \"C\" host_path_enter handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
+    out.append("proc \"C\" host_path_read_link handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
+    out.append("proc \"C\" host_path_namespace_root handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
+    out.append("proc \"C\" host_path_finish handle lookup:HostPathLookup in H directory:UInt8 -> UInt8 owner H\n;\n")
+    out.append("proc \"C\" host_path_read_anchor handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 12, 0, 0, expected)
+}
+
 export proc path_source(expected:const String in E) -> void ∀[const owner E] {
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(32)

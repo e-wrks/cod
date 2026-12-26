@@ -3933,23 +3933,25 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     } else {
         expect("->", source, run, issue, token)
         result <- result_type(draft, source, run, issue, token)
+    }
+    val named_failure <- spells(source, token, "throws")
+    if (named_failure) {
+        val left <- token.first
+        val right <- token.past
+        advance(source, run, token)
+        val error <- type_name(source, run, issue, token)
+        const ref clause = make ThrowsClause in N {
+            keyword <- make ByteSpan { first <- left; past <- right }
+            name <- make ByteSpan { first <- error.first; past <- error.past }
+        }
+        failure = clause
+    }
+    if (!candidate) {
         val site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
         if (native || family) { site <- DeclarationTerms:ClauseSite }
-        if (spells(source, token, "throws")) {
-            val left <- token.first
-            val right <- token.past
-            advance(source, run, token)
-            val error <- type_name(source, run, issue, token)
-            const ref clause = make ThrowsClause in N {
-                keyword <- make ByteSpan { first <- left; past <- right }
-                name <- make ByteSpan { first <- error.first; past <- error.past }
-            }
-            failure = clause
-        } else {
-            if (spells(source, token, "throwing")) {
-                const ref written = contract_set(site, source, run, issue, token) where [N -> N]
-                exits = written
-            }
+        if (!named_failure && spells(source, token, "throwing")) {
+            const ref written = contract_set(site, source, run, issue, token) where [N -> N]
+            exits = written
         }
         if (spells(source, token, "from")) {
             const ref required = contract_set(site, source, run, issue, token) where [N -> N]
