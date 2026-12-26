@@ -1,0 +1,2 @@
+import "./Combine.cod" (<+>)
+export func (<+>)(a:UInt64, b:UInt64) -> UInt64 { return a }

@@ -221,6 +221,8 @@ in_roots("types", "PathProbe.cod", "bundled", true, "")
 in_roots("types", "PathClient.cod", "bundled", true, "")
 in_roots("types", "PathViews.cod", "bundled", true, "")
 in_roots("types", "PathGraph.cod", "bundled", true, "")
+installed_client("types", "CombineValues.cod", 1, 0, 1,
+    "combine a:UInt64 b:UInt64 c:UInt64 -> UInt64\n{\nreturn (a⊕(b*c))\n}\n")
 installed_client("types", "PathJoin.cod", 1, 0, 1,
     "join root:const FsRoot in R a:const SubPath in S b:const SubPath in S -> ref const FullPath in D const owner R const owner S owner D\n{\nreturn ((root⊘a)/b)\n}\n")
 string_source()
