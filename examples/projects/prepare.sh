@@ -86,6 +86,15 @@ cp bundled/pcl/*.cod "$work/streams/pcl/"
 
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
+# Keep the actual policy and its use while the rest of os/path is pending.
+path_source=bundled/os/path/__modu__.cod
+{
+    sed -n '/^using "std:os-storage"/p; /^export enum RootParentMode:/,/^effect @fs_root_parent/p' "$path_source"
+    echo 'func traversal_mode() -> RootParentMode {'
+    sed -n '/^    val mode <- @fs_root_parent;/p' "$path_source"
+    echo '    return mode'
+    echo '}'
+} > "$work/writers/RootPolicy.cod"
 sed 's/L <: DisplayRenderable, R <: DiagnosticRenderable, const owner A, const owner B, owner D/L <: , const owner A, const owner B, owner D, R <: /
     /return str(a)/i\
     val missing <- ;' examples/projects/writers/Format.cod > "$work/writers/MissingBounds.cod"

@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -226,6 +226,8 @@ interfaces()
 in_roots("writers", "Interfaces.cod", "bundled", true, "")
 path_primitives()
 path_components()
+root_policy()
+in_roots("writers", "Traversal.cod", "bundled", true, "")
 in_roots("types", "JoinPaths.cod", "bundled", true, "")
 const ref join = make StringBuilder()
 join.append("separator\ninvalid_path_length\nneeds_separator\npath_prefix_size\nparent_path_past\nmeasure_path_join\n")
@@ -280,11 +282,11 @@ in_roots("writers", "WriterConflict.cod", "bundled", false,
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
 installed_client("writers", "output/Relay.cod", 4, 1, 2,
-    "relay here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout log\ncall relay(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\n")
+    "relay here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout = log\ncall relay(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\n")
 in_roots("writers", "Stream.cod", "bundled", true, "")
 const ref stream = make StringBuilder()
 stream.append("byte_limit issue:Diagnostic in P past:UInt64 subject:const String in T maximum:UInt64 -> void owner P const owner T\n{\n")
-stream.append("const ref text make StringBuilder()\ncall text.append(subject)\ncall text.append(\" exceeds \")\n{{\neffect @sout text\ncall maximum.emitStr()\n}}\n")
+stream.append("const ref text make StringBuilder()\ncall text.append(subject)\ncall text.append(\" exceeds \")\n{{\neffect @sout = text\ncall maximum.emitStr()\n}}\n")
 stream.append("if (maximum==1)\n{\ncall text.append(\" byte\")\n}\nelse\n{\ncall text.append(\" bytes\")\n}\n")
 stream.append("const ref message make String(text)\ncall issue.custom_failure(past,message)\n}\ndecimal\nread_bounded_decimal\nread_bounded_decimal_with_hint\nread_byte_count\n")
 stream.append("decimal_then here next(value:UInt64)->void ref session:ParseSession in P ref source:const SourceBytes in S ref issue:Diagnostic in P maximum:UInt64 label:const String in L overflow:const String in M hint:bool -> bool owner P const owner S const owner L const owner M\nline_bytes_after\n")

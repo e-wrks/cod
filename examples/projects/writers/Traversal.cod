@@ -1,0 +1,3 @@
+using "./PolicyName.cod" var @root as @policy
+using "./RootPolicy.cod" { RootParentMode, var @fs_root_parent as @policy }
+symbol from "./RootPolicy.cod" @fs_root_parent

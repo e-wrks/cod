@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -958,6 +958,14 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         resource_head(entries, exceptions, "Exception", Nominal:Head)
         resource_head(entries, exceptions, "Error", Nominal:Head)
         resource_head(entries, exceptions, "IOException", Nominal:Head)
+        select_group(entries, scope, source, request, run, issue)
+        return
+    }
+    # Private bootstrap linkage used by the path library.
+    if (named(source, first, past, "std:os-storage")) {
+        const ref os = text_bytes("std:os-storage") where [here -> W]
+        resource_head(entries, os, "raise_lookup_io", Family:Head)
+        resource_head(entries, os, "raise_lookup_oom", Family:Head)
         select_group(entries, scope, source, request, run, issue)
         return
     }
@@ -2923,12 +2931,12 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             }
         }
     }
-    ptr symbols:const RefSymbol in N = unit.symbols
+    ptr symbols:const VariableSymbol in N = unit.symbols
     more <- true
     while (more) {
         case symbols of {
             null -> { more <- false };
-            ref symbol:const RefSymbol in N -> {
+            ref symbol:const VariableSymbol in N -> {
                 declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
                     Variable:Head, symbol.published, run, issue)
                 symbols = symbol.next
