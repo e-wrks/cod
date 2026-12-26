@@ -157,9 +157,10 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 # retains a zero-width value at the following delimiter.
 export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
 
+export data RawField { qualifier:ByteSpan, marker:ByteSpan }
+
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
-export data RawField { qualifier:ByteSpan, marker:ByteSpan }
 export data Member {
     first:UInt64, mode:FieldMode, ptr raw:const RawField, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,

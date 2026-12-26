@@ -110,13 +110,14 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "=")
 }
 
-enum QualifiedHead:UInt8 { Neither, SymbolUse, LocalAction }
+enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, LocalAction }
 
 func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> QualifiedHead ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return Neither:QualifiedHead
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
+    if (spells(source, next, ".")) return Dotted:QualifiedHead
     if (!spells(source, next, "::")) return Neither:QualifiedHead
     scan(source, next.past, source.size, next)
     if (next.kind == (SymbolName:TokenKind)) return SymbolUse:QualifiedHead
@@ -2243,9 +2244,9 @@ func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:co
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
-    # Even a contextual word can name the cap of a transfer destination.
+    # A contextual word before a dot or a qualified symbol starts an operand.
     val form <- qualified_head(source, token)
-    if (form == (SymbolUse:QualifiedHead)) return ValueTransfer:StatementKind
+    if (form == (Dotted:QualifiedHead) || form == (SymbolUse:QualifiedHead)) return ValueTransfer:StatementKind
     if (form == (LocalAction:QualifiedHead) || action_head(source, token)) return ActionBinding:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
@@ -2257,7 +2258,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     }
     if (spells(source, token, "ptr") && followed_by_name(source, token)) return PointerBinding:StatementKind
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
-    if (spells(source, token, "val")) return ValueBinding:StatementKind
+    if (spells(source, token, "val") && followed_by_name(source, token)) return ValueBinding:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
