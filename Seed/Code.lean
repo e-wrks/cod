@@ -184,15 +184,20 @@ inductive HereInput where
 
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. -/
-structure Component where
-  name : String
+structure ViewTarget where
   layout : Layout
   owner : String
   writable : Bool
 
+/-- Only a reference selects a target in a borrowed owner. Bits live
+    in the record's own slots for the lifetime of the reception. -/
+inductive ViewPart (α : Type) where
+  | fixed (target : α)
+  | bits (kind : ValueType)
+
 structure LexicalRecord where
   link : Link
-  components : List Component
+  components : List (String × ViewPart ViewTarget)
 
 inductive Formal where
   | lexical (shape : LexicalRecord) (writable : Bool)
@@ -546,7 +551,8 @@ inductive Step where
   | installExit (symbol : Link) (value : Bool)
   | exit (symbol : Link)
   | readComponent (id : Nat) (symbol : Link) (index : Nat)
-  | returnView (fields : List Loan)
+  | writeView (record : ViewPlace) (index : Nat) (value : Value)
+  | returnView (fields : List Operand)
   | builder (id : Nat) (site : Site) (storage : Backing)
   | freeze (id : Nat) (site : Site) (storage : Backing) (piece : TextPiece)
   | append (site : Site) (dest : Loan) (piece : TextPiece)

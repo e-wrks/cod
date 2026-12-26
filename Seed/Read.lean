@@ -1378,7 +1378,14 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if ← accept "view" then
     let n ← name
     let roles ← commaList "[" "]" (expect "owner" *> name)
-    let components ← commaList "{" "}" (expect "const" *> expect "ref" *> pointerPattern)
+    let components ← commaList "{" "}" do
+      if ← accept "val" then
+        let slot ← name
+        expect ":"
+        return ViewField.bits slot (← name)
+      expect "const"
+      expect "ref"
+      return ViewField.fixed (← pointerPattern)
     return .lexical n roles components
   if ← accept "region" then
     let n ← name

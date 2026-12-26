@@ -49,6 +49,31 @@ private def actionType (cap : Capability) (input : Option Token) (result : Token
     | _ => throw (t.error "unsupported action value type")
   return ⟨cap, ← input.mapM scalar, ← scalar result⟩
 
+private def viewComponent (types : Bindings) (roles : List Token) (field : ViewField) :
+    Except String (String × ViewPart ViewTarget) := do
+  match field with
+  | .bits slot ty =>
+    let kind ← match ty.text with
+      | "bool" => pure ValueType.boolean
+      | "UInt64" => pure ValueType.word
+      | _ => throw (ty.error "unsupported view value slot")
+    return (slot.text, .bits kind)
+  | .fixed target =>
+    unless roles.any (·.text == target.owner.text) do throw (target.owner.error "undeclared view owner")
+    let ty ← if target.ty.text == "String" && target.arguments.isEmpty then do
+        if target.writable then throw (target.ty.error "expected a readonly String")
+        pure Layout.text
+      else do
+        let ty ← resolveType (fun key => types.lookup key) target.ty target.arguments
+        unless ty.target?.isSome do throw (target.ty.error "expected a record or array component")
+        pure ty
+    return (target.name.text, .fixed ⟨ty, target.owner.text, target.writable⟩)
+
+private def hasViewTarget (shape : LexicalRecord) (role : String) (writable := false) : Bool :=
+  shape.components.any fun
+    | (_, .fixed t) => t.owner == role && (!writable || t.writable)
+    | _ => false
+
 private def applyView (types : Bindings) (owners : List Token) (t : Token) (args : List Token) :
     Except String LexicalRecord := do
   let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
@@ -56,12 +81,13 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
   for role in args do
     unless owners.any (·.text == role.text) do throw (role.error "undeclared view owner")
   for role in roles do
-    unless shape.components.any (·.owner == role) do
+    unless hasViewTarget shape role do
       throw (t.error "seed needs a fixed reference for each view owner")
   let subst := roles.zip args
-  let components ← shape.components.mapM fun part => do
-    let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
-    return { part with owner := role.text }
+  let components ← shape.components.mapM fun (name, part) => do
+    let .fixed target := part | return (name, part)
+    let some role := subst.lookup target.owner | throw (t.error "unbound component owner")
+    return (name, .fixed { target with owner := role.text })
   return { shape with components }
 
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
@@ -700,16 +726,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     ofExcept (unique roles)
     ofExcept (unique (fields.map (·.name)))
     if fields.isEmpty then throw (name.error "empty lexical record")
-    let components ← ofExcept (fields.mapM fun field => do
-      unless roles.any (·.text == field.owner.text) do throw (field.owner.error "undeclared view owner")
-      let ty ← if field.ty.text == "String" && field.arguments.isEmpty then do
-          if field.writable then throw (field.ty.error "expected a readonly String")
-          pure Layout.text
-        else do
-          let ty ← resolveType (fun key => types.lookup key) field.ty field.arguments
-          unless ty.target?.isSome do throw (field.ty.error "expected a record or array component")
-          pure ty
-      return Component.mk field.name.text ty field.owner.text field.writable)
+    let components ← ofExcept (fields.mapM (viewComponent types roles))
     let shape : LexicalRecord := ⟨← fresh next, components⟩
     types := (name.text, .lexical (roles.map (·.text)) shape) :: types
 
@@ -735,10 +752,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .lexical ty roles owners => do
           ofExcept (unique (owners.map Prod.fst))
           let shape ← ofExcept (applyView types (owners.map Prod.fst) ty roles)
+          -- The symbol table currently stores fixed reference selections only.
+          if shape.components.any (fun (_, part) => part matches .bits _) then
+            throw (ty.error "seed cannot install a view with mutable slots")
           let mut grants := []
           for (role, allocates) in owners do
             if allocates then
-              unless shape.components.any (fun part => part.owner == role.text && part.writable) do
+              unless hasViewTarget shape role.text (writable := true) do
                 throw (role.error "allocating view owner needs a writable target")
               grants := role.text :: grants
           pure (.lexical shape grants)
