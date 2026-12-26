@@ -9,7 +9,7 @@ using "pcl" {
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawField, FieldMode }
+using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawPointer, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
@@ -223,7 +223,7 @@ data Draft {
     ptr uses:Qualification, ptr last_use:Qualification,
     indexed_where:UInt64,
     ptr latest:Chain,
-    ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
+    ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
     ptr binders:Binder,
 }
@@ -1108,6 +1108,12 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         return make ByteSpan { first <- first; past <- past }
     }
     if (!spells(source, token, "{")) {
+        val pointer <- named_head(source, token, "raw", "ptr")
+        if (pointer) {
+            const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
+            draft.result_raw = word
+            advance(source, run, token)
+        }
         val mode_word <- spells(source, token, "ref") || spells(source, token, "ptr") || spells(source, token, "val")
         if (spells(source, token, "own")) {
             const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
@@ -1120,7 +1126,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
                 draft.result_mode = mode
             }
         }
-        if (mode_word && target_follows(source, token)) {
+        if (pointer || (mode_word && target_follows(source, token))) {
             const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
             draft.result_mode = mode
             advance(source, run, token)
@@ -2278,7 +2284,7 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
     const ref body = control_body(context, kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- body.past; value = condition
-        target = null; group = body; qualification = null; alternative = null; arms = null; transfer = null; installation = null
+        target = null; group = body; qualification = null; alternative = null; arms = null; raw = null; transfer = null; installation = null
         binding = binding; receipt = null; handler = null; next = null
     }
     if (kind == (Branch:StatementKind) && spells(source, token, "else") && qualified_head(source, token) == (Neither:QualifiedHead)) {
@@ -2403,7 +2409,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
-        binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null
+        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; group = null; qualification = null; alternative = null
         arms = list.first; handler = null; next = null
     }
     return current
@@ -2418,6 +2424,18 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
     scan(source, next.past, source.size, next)
     if (declaration) return spells(source, next, "[") || spells(source, next, "{")
     return spells(source, next, ":=") || spells(source, next, ":")
+}
+
+# A field or local with a complete raw ptr head still reads ptr as
+# its ordinary pointer marker. Consume only the qualifier here.
+proc raw_pointer(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const RawPointer in N ∀[owner N, const owner I, owner P, const owner L] {
+    val word <- name(source, run, issue, token)
+    const ref words = make RawPointer in N {
+        qualifier <- make ByteSpan { first <- word.first; past <- word.past }
+        marker <- make ByteSpan { first <- token.first; past <- token.past }
+    }
+    return words
 }
 
 func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
@@ -2454,6 +2472,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         if (spells(source, next, "ref")) return FixedReference:StatementKind
         if (spells(source, next, "val")) return FixedValue:StatementKind
     }
+    if (named_head(source, token, "raw", "ptr")) return PointerBinding:StatementKind
     if (spells(source, token, "ptr") && followed_by_name(source, token)) return PointerBinding:StatementKind
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
     if (spells(source, token, "val") && followed_by_name(source, token)) return ValueBinding:StatementKind
@@ -2558,7 +2577,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         const ref body = group(draft, source, run, issue, token)
         const ref nested = make Statement in N {
             kind <- kind; first <- start; past <- body.past; group = body
-            binding = null; target = null; value = null; receipt = null; transfer = null; installation = null
+            binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null
             qualification = null; alternative = null; arms = null; handler = null; next = null
         }
         if (kind == (Try:StatementKind)) {
@@ -2583,7 +2602,12 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     val bits <- kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
     val owned <- kind == (OwnedHandle:StatementKind) || kind == (OwnedRegion:StatementKind)
     ptr qualification:const Qualification in N = null
+    ptr raw:const RawPointer in N = null
     if (initialized_binding(kind) || kind == (PlaceAlias:StatementKind)) {
+        if (kind == (PointerBinding:StatementKind) && spells(source, token, "raw")) {
+            const ref written = raw_pointer(source, run, issue, token) where [N -> N]
+            raw = written
+        }
         if (kind == (ActionBinding:StatementKind) && !action_head(source, token)) {
             qualification = qualify(draft, source, run, issue, token)
         } else { advance(source, run, token) }
@@ -2639,7 +2663,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (kind == (Return:StatementKind) && ((context != (ModulePrefix:StatementSite) && spells(source, token, "}")) || spells(source, token, ";"))) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
-                binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+                binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
             }
             return bare
         }
@@ -2658,7 +2682,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                 ref literal:const CallbackLiteral in N -> {
                     const ref scope = make Statement in N {
                         kind <- Scoped:StatementKind; first <- first; past <- dest.past; group = literal.body
-                        binding = null; target = null; value = null; receipt = null; transfer = null; installation = null
+                        binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null
                         qualification = null; alternative = null; arms = null; handler = null; next = null
                     }
                     return scope
@@ -2671,7 +2695,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             }
             const ref standalone = make Statement in N {
                 kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest
-                binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+                binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
             }
             return standalone
         }
@@ -2689,7 +2713,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     const ref expr = payload(kind, context != (ModulePrefix:StatementSite), draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
-        target = ty; receipt = receivers; transfer = transfer; installation = installation; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
+        target = ty; receipt = receivers; raw = raw; transfer = transfer; installation = installation; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
     }
     return current
 }
@@ -3148,13 +3172,9 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
-    ptr raw:const RawField in N = null
+    ptr raw:const RawPointer in N = null
     if (list.form == (Product:TypeForm) && named_head(source, token, "raw", "ptr")) {
-        val start <- name(source, run, issue, token)
-        const ref written = make RawField in N {
-            qualifier <- make ByteSpan { first <- start.first; past <- start.past }
-            marker <- make ByteSpan { first <- token.first; past <- token.past }
-        }
+        const ref written = raw_pointer(source, run, issue, token) where [N -> N]
         raw = written
     }
     val mode <- Plain:FieldMode
@@ -3784,7 +3804,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
 func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
         uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
-        result_mode = null; result_type = null
+        result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
     return draft
@@ -4192,7 +4212,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
-        qualifier = qualifier; receiver = receiver_type; result_mode = draft.result_mode; result_type = draft.result_type
+        qualifier = qualifier; receiver = receiver_type; result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders
         uses = draft.uses; block = body; next = null
     }

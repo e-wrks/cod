@@ -459,10 +459,34 @@ reads statements. A double-brace block remains a separate invocation.
 
 This covers array families beginning with the existing `val` and
 `ref` choices or all three modes, followed by plain type parameters
-with optional named defaults. Raw pointer results and local declarations,
-family application checks and layout remain open. See CoD v0.8.6
+with optional named defaults. Family application checks and layout
+remain open. See CoD v0.8.6
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
+
+## Read the two fixed extent requests
+
+[prepare.sh](prepare.sh) takes the [tree prefix](../../bundled/containers/TreeIndex.cod)
+through `claim_fixed`. It also takes the relative Reuse selection, Entry
+declaration and `claim_fixed` from [HashIndex.cod](../../bundled/containers/HashIndex.cod).
+These project excerpts use copies of the original Reuse and Backing
+siblings. They cover neither complete index nor a new installed entry.
+
+[Read.cod](Read.cod) checks both returns and the local request. Each
+`raw ptr` retains the two words independently. The local target adds
+`const`. Both targets keep their type arguments and owner. The request
+starts with plain `null` while early returns write `null in O`.
+The subject `available.span:TreeNode[K,V]` annotates the field access.
+Its bracketed names belong to the type. The receiver `raw ptr fitted`
+has no annotation.
+
+See CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+The design record illustrates [typed null requests](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/ConstructionAndAcquisition.md#raw-places-and-explicit-readiness-assertions)
+and [fitting storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#fitting-and-reusing-storage).
+These are syntax observations. They decide no layout, fitness or
+allocation. Nested type arguments and the ordinary nullable pointer
+formal of `attach_child` still limit the full files.
 
 ## Group the path writes
 

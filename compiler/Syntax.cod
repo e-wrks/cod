@@ -71,7 +71,7 @@ export data CatchClause {
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
-    ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
+    ptr qualification:const Qualification, ptr raw:const RawPointer, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const ByteSpan,
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
@@ -132,7 +132,7 @@ export data Routine {
     # The symbol keyword marks a bodyless procedure family.
     ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
+    ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:Routine,
 }
@@ -164,12 +164,12 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 # retains a zero-width value at the following delimiter.
 export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
 
-export data RawField { qualifier:ByteSpan, marker:ByteSpan }
+export data RawPointer { qualifier:ByteSpan, marker:ByteSpan }
 
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
-    first:UInt64, mode:FieldMode, ptr raw:const RawField, fixed:bool, readonly:bool,
+    first:UInt64, mode:FieldMode, ptr raw:const RawPointer, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }

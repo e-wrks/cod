@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawPointer,
 }
 using "examples/syntax/Infix.cod" { show, show_raw, show_arm_suffix, show_receivers, show_types }
 
@@ -436,7 +436,14 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     case routine.result_mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
-            assert routine.result.first == mode.first
+            case routine.result_raw of {
+                null -> { assert routine.result.first == mode.first };
+                ref word:const ByteSpan in N -> {
+                    assert routine.result.first == word.first && word.past < mode.first
+                    out.append(utf8_slice(text, word.first, word.past))
+                    out.append(" ")
+                }
+            }
             out.append(utf8_slice(text, mode.first, mode.past))
             out.append(" ")
         }
@@ -838,7 +845,17 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (FixedValue:StatementKind)) { out.append("const val ") }
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
-            if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") }
+            case item.raw of {
+                null -> { if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") } };
+                ref words:const RawPointer in N -> {
+                    assert item.kind == (PointerBinding:StatementKind) && words.qualifier.first == item.first
+                    assert words.qualifier.past < words.marker.first && words.marker.past < variable.first
+                    out.append(utf8_slice(text, words.qualifier.first, words.qualifier.past))
+                    out.append(" ")
+                    out.append(utf8_slice(text, words.marker.first, words.marker.past))
+                    out.append(" ")
+                }
+            }
             if (item.kind == (OwnedHandle:StatementKind)) { out.append("own handle ") }
             if (item.kind == (OwnedRegion:StatementKind)) { out.append("own region ") }
             val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind) ||

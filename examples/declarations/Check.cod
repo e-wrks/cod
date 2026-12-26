@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, RawField, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawPointer, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Argument, Expression, ExpressionKind }
@@ -87,7 +87,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
                 case entry.raw of {
                     null -> { if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") } };
-                    ref words:const RawField in N -> {
+                    ref words:const RawPointer in N -> {
                         assert entry.mode == (Nullable:FieldMode) && entry.first <= words.qualifier.first
                         assert words.qualifier.past < words.marker.first && words.marker.past < entry.name.first
                         append(out, source, words.qualifier.first, words.qualifier.past)
