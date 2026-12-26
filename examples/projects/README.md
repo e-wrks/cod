@@ -1067,9 +1067,16 @@ and its second retains the selected `+` inside `g`. The two later
 initializer errors and `return 42` survive. The observer compares this
 tree with a live repair containing `-1` and `a + 2`.
 
+In `source[at + ,g(i),token.first + ]` the two missing operands
+leave the first comma and the closing bracket for the list. The middle
+call, a later initializer finding and `return 42` survive. The same
+bracket syntax can denote a static literal or an index. This recovery
+makes no choice between them. An empty slot or a type argument follows
+its own grammar.
+
 Only an operand after an operator gets this recovery, at the separator
-or close of a parenthesized argument list or the close of an explicit
-group. The same role decision applies to directly missing operands.
+or close of a parenthesized argument list or value bracket list, or
+the close of an explicit group. The same role decision applies to directly missing operands.
 A rejected callback header reports its binding name. A conditional
 keeps the operand finding for a single condition. A nested call
 keeps its own findings in either case.
