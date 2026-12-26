@@ -1,7 +1,8 @@
 """Read a compilation unit. Publish each routine only after its closing brace."""
 default {}
 
-using "cod/operators" { (+), (-), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
+using "cod/operators" (==)
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
@@ -14,12 +15,16 @@ using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
-proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
+proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:ByteOffset, message:const String in T)
     -> ⊥ ∀[owner P, const owner T] {
     issue.custom_failure(at, message)
     run.error.offset <- at
     run.outcome <- EmptyFailure:ParseOutcome
     behave Parsing::@reject()
+}
+
+func new_lexeme() -> ref Lexeme in L ∀[owner L] {
+    return make Lexeme in L { first <- 0:ByteOffset; past <- 0:ByteOffset; kind <- End:TokenKind }
 }
 
 # Keep the session on the first significant byte. This scratch spelling
@@ -48,10 +53,10 @@ proc reject(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnost
         fail_at(run, issue, token.first, "unterminated quoted token")
     }
     if (token.kind == (Unexpected:TokenKind)) {
-        reject_token(run, source, issue, token.past - token.first, Label:Expectation, "CoD token")
+        reject_token(run, source, issue, token.byte_length, Label:Expectation, "CoD token")
         behave Parsing::@reject()
     }
-    reject_token(run, source, issue, token.past - token.first, kind, text)
+    reject_token(run, source, issue, token.byte_length, kind, text)
     behave Parsing::@reject()
 }
 
@@ -68,7 +73,7 @@ proc expect(text:const String in T, source:const SourceBytes in I, run:ParseSess
     advance(source, run, token)
 }
 
-func reserved(source:const SourceBytes in I, first:UInt64, past:UInt64) -> bool ∀[const owner I] {
+func reserved(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner I] {
     return named(source, first, past, "while") || named(source, first, past, "knowhow")
 }
 
@@ -98,7 +103,7 @@ proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagn
 func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
     -> bool ∀[const owner I, const owner L, const owner T] {
     if (!spells(source, token, word)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return next.kind == (SymbolName:TokenKind)
 }
@@ -109,7 +114,7 @@ func variable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val bare <- spells(source, token, "symbol")
     if (!bare && !spells(source, token, "val") && !spells(source, token, "ref")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!bare) {
         if (!spells(source, next, "symbol")) return false
@@ -127,7 +132,7 @@ enum ActionHead:UInt8 { NoAction, PlainAction, PlacedAction }
 func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> ActionHead ∀[const owner I, const owner L] {
     if (!spells(source, token, "action")) return NoAction:ActionHead
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return NoAction:ActionHead
     scan(source, next.past, source.size, next)
@@ -151,7 +156,7 @@ func owned_rule(form:NameForm) -> bool {
 func name_form(source:const SourceBytes in I, token:const Lexeme in L)
     -> NameForm ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return Neither:NameForm
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, next, ".")) return Dotted:NameForm
     val qualified <- spells(source, next, "::")
@@ -177,7 +182,7 @@ func name_form(source:const SourceBytes in I, token:const Lexeme in L)
 func symbol_statement(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
     -> bool ∀[const owner I, const owner L, const owner T] {
     if (!spells(source, token, word)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (identifier(source, next)) {
         scan(source, next.past, source.size, next)
@@ -203,14 +208,14 @@ proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
 }
 
 data Pending {
-    ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:UInt64,
+    ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:ByteOffset,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup, ptr last_export:ExportName,
 }
 
 data Draft {
     ptr uses:Qualification, ptr last_use:Qualification,
-    indexed_where:UInt64,
+    indexed_where:ByteOffset,
     ptr latest:Chain,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
@@ -231,7 +236,7 @@ enum NameRun:UInt8 { BareNames, FlatTypes, NestedTypes }
 # On true, after is the token following the last item. A type list
 # may have its closing bracket immediately after a final comma.
 # On false, word holds the token in a name position, possibly a closer.
-func name_run(form:NameRun, source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
+func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
     val modes <- form != (BareNames:NameRun)
     val nested <- form == (NestedTypes:NameRun)
@@ -271,7 +276,7 @@ func term_name(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return false
     if (!spells(source, token, "forall")) return true
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return !spells(source, next, "[")
 }
@@ -280,7 +285,7 @@ func term_name(source:const SourceBytes in I, token:const Lexeme in L)
 # remain ordinary calls when x is a value.
 func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
     -> bool ∀[const owner I, const owner L] {
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     return symbolic_suffix(source, token, constructor, next)
 }
 
@@ -306,7 +311,7 @@ func target_word(source:const SourceBytes in I, token:const Lexeme in L)
     if (!clause_word(source, token)) return true
     # A result contract named ref can precede "throws E". In "ref throws in S"
     # or "ref throws throws E" the first throws names the target.
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!term_name(source, next)) return true
     if (!spells(source, next, "in") && !clause_word(source, next)) return false
@@ -326,12 +331,12 @@ func target_word(source:const SourceBytes in I, token:const Lexeme in L)
 # In particular forall[ introduces that list, never a type named forall.
 func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, next, "forall")) {
         # An owner following the brackets cannot follow declaration
         # binders. Diagnose the bad family at forall and keep the owner.
-        const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref word = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, next)
         if (!spells(source, next, "[")) return true
         val form <- if (list == (NestedArgument:ArgumentSite)) { NestedTypes:NameRun } else { FlatTypes:NameRun }
@@ -398,16 +403,16 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     val head <- make ByteSpan { first <- token.first; past <- token.first }
     if (site == (ViewAnnotation:TypeSite)) {
         if (spells(source, token, ":=")) {
-            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "view contract")
+            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "view contract")
             run.register_diagnostic(issue)
         } else { head <- name(source, run, issue, token) }
     } else {
         if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
-            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
+            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter type")
             run.register_diagnostic(issue)
         } else {
             if (site == (LocalAnnotation:TypeSite) && spells(source, token, "=")) {
-                issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "binding type")
+                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "binding type")
                 run.register_diagnostic(issue)
             } else { head <- family_name(OrdinaryName:NameSite, source, run, issue, token) }
         }
@@ -463,7 +468,7 @@ data Parameters { ptr first:Parameter, ptr last:Parameter }
 data ContractNames { ptr binders:const Binder, ptr demand:const ArgumentDemand }
 
 func bound_contract(names:const ContractNames in N, kind:BinderKind, source:const SourceBytes in I,
-    first:UInt64, past:UInt64) -> bool ∀[const owner N, const owner I] {
+    first:ByteOffset, past:ByteOffset) -> bool ∀[const owner N, const owner I] {
     ptr cursor:const Binder in N = names.binders
     val more <- true
     while (more) {
@@ -479,7 +484,7 @@ func bound_contract(names:const ContractNames in N, kind:BinderKind, source:cons
 }
 
 func check_result_name(names:const ContractNames in N, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     if (!forbidden_type(source, first, past)) return;
     if (bound_contract(names, ViewParameter:BinderKind, source, first, past)) return;
@@ -607,7 +612,7 @@ func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
 func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
@@ -633,7 +638,7 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
     if (!ceiling || !spells(source, token, "from")) return false
     # Prefer a real term in "X | from {", "X | from in O" and
     # "X | from from F". Otherwise leave "from F" for the next clause.
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     # A bar can follow a first term named from. After the second
     # slot it belongs to a new incoming clause with a missing term.
@@ -649,7 +654,7 @@ proc contract_term(site:ClauseSite, ceiling:bool, first:bool, source:const Sourc
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     if ((first && spells(source, token, "|")) || missing_term(site, ceiling, first, source, token)) {
-        issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "identifier")
+        issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "identifier")
         run.register_diagnostic(issue)
         return make ByteSpan { first <- token.first; past <- token.first }
     }
@@ -684,7 +689,7 @@ proc signature_input(list:ActionInputs in N, source:const SourceBytes in I, run:
     val reference <- spells(source, token, "ref") && followed_by_name(source, token)
     val nested <- false
     if (spells(source, token, "action")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         nested <- spells(source, next, "[")
     }
@@ -905,7 +910,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
 }
 
 enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, OperationClause }
-data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
+data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
 
 proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ModeChoices in N ∀[const owner I, owner P, const owner L, owner N] {
@@ -1062,8 +1067,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         if (((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) ||
             (applicable && spells(source, token, "["))) {
             if (schema) {
-                issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "owner schema")
-            } else { issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "bound type") }
+                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "owner schema")
+            } else { issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "bound type") }
             run.register_diagnostic(issue)
         } else { ty <- type_name(source, run, issue, token) }
         current.past <- ty.past
@@ -1175,7 +1180,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         }
         val mode_word <- spells(source, token, "ref") || spells(source, token, "ptr") || spells(source, token, "val")
         if (spells(source, token, "own")) {
-            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref next = new_lexeme() where [here -> L]
             scan(source, token.past, source.size, next)
             if (spells(source, next, "region")) {
                 advance(source, run, token)
@@ -1286,14 +1291,14 @@ proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceB
 func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "...")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, ")") || spells(source, next, ",")
 }
 
-func missing_node(kind:ExpressionKind, at:UInt64) -> ref const Expression in N ∀[owner N] {
+func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {
     const ref gap = make Expression in N {
         kind <- kind; first <- at; past <- at
         label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
@@ -1306,7 +1311,7 @@ func missing_node(kind:ExpressionKind, at:UInt64) -> ref const Expression in N �
 proc missing_expression(kind:ExpressionKind, label:const String in S, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:const Lexeme in L)
     -> ref const Expression in N ∀[const owner S, const owner I, owner P, const owner L, owner N] {
-    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, label)
+    issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, label)
     run.register_diagnostic(issue)
     const ref gap = missing_node(kind, token.first) where [N -> N]
     return gap
@@ -1326,7 +1331,7 @@ func operand_gap(value:const Expression in N) -> bool ∀[const owner N] {
 func report_operand(value:const Expression in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     if (operand_gap(value)) {
-        issue.expected_failure(source, value.past, 1, Label:Expectation, "operand")
+        issue.expected_failure(source, value.past, 1:ByteLength, Label:Expectation, "operand")
         run.register_diagnostic(issue)
     }
 }
@@ -1341,7 +1346,7 @@ proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const Source
     argument(args, value)
 }
 
-proc branches(first:UInt64, test:const Expression in N, draft:Draft in N,
+proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val then_first <- token.first
@@ -1384,7 +1389,7 @@ func condition_head(chain:const Chain in N, source:const SourceBytes in I, token
     return null in N
 }
 
-proc conditional(first:UInt64, chain:Chain in N, args:const Arguments in N, trailing:bool,
+proc conditional(first:ByteOffset, chain:Chain in N, args:const Arguments in N, trailing:bool,
     draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     case args.first of {
@@ -1415,7 +1420,7 @@ proc conditional(first:UInt64, chain:Chain in N, args:const Arguments in N, trai
 func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
     if (!spells(source, token, "where")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
     scan(source, next.past, source.size, next)
@@ -1428,7 +1433,7 @@ func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const L
 }
 
 proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
+    issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
     expect("[", source, run, issue, token)
@@ -1454,8 +1459,8 @@ proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes
 }
 
 proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    first:UInt64, past:UInt64, label:const String in T) -> ⊥ ∀[const owner I, owner P, const owner T] {
-    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+    first:ByteOffset, past:ByteOffset, label:const String in T) -> ⊥ ∀[const owner I, owner P, const owner T] {
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
     run.error.offset <- first
     run.outcome <- EmptyFailure:ParseOutcome
     behave Parsing::@reject()
@@ -1491,7 +1496,7 @@ func report_gaps(args:const Arguments in N, source:const SourceBytes in I,
             null -> { return };
             ref item:const Argument in N -> {
                 if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                    finding.expected_failure(source, item.value.first, 1, Label:Expectation, "expression")
+                    finding.expected_failure(source, item.value.first, 1:ByteLength, Label:Expectation, "expression")
                     run.register_diagnostic(finding)
                 } else { report_operand(item.value, source, run, finding) }
                 cursor = item.next
@@ -1505,7 +1510,7 @@ func report_gaps(args:const Arguments in N, source:const SourceBytes in I,
 func erasure_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "raw")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "ptr")) return false
     scan(source, next.past, source.size, next)
@@ -1542,7 +1547,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                     null -> { reject(source, run, issue, token, Label:Expectation, "call before callback header") };
                     ref item:const Argument in N -> {
                         if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                            reject_span(source, run, issue, item.value.first, item.value.first + 1, "callback binding name")
+                            reject_span(source, run, issue, item.value.first, item.value.first + 1:ByteLength, "callback binding name")
                         }
                         if (item.value.kind != (Name:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
@@ -1635,7 +1640,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
 func field_write(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return spells(source, next, "<-") || spells(source, next, "=")
 }
@@ -1667,7 +1672,7 @@ func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "in") && followed_by_name(source, token)
 }
 
-proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
+proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val acquire <- named_head(source, token, "own", "handle")
@@ -1791,8 +1796,8 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
 func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operand:bool)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "(")) return false
-    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref word = new_lexeme() where [here -> L]
+    const ref next = new_lexeme() where [here -> L]
     if (operand) {
         scan(source, token.past, source.size, next)
         if (spells(source, next, ",")) return true
@@ -1826,7 +1831,7 @@ proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:
     if (spells(source, token, ",")) {
         reject(source, run, issue, token, Label:Expectation, "callback binding name")
     }
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, token) || !(spells(source, next, ",") || spells(source, next, ")"))) {
         const ref value = expression(draft, source, run, issue, token, Free:Edge)
@@ -1997,13 +2002,13 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         return construction(first, draft, source, run, issue, token)
     }
     if (maybe_make && identifier(source, token)) {
-        const ref open = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref open = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, open)
         # In "val x <- make table[i] <- x" the indexed destination
         # begins a new statement. A type list alone cannot claim it.
         if (spells(source, open, "[")) {
-            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            const ref after = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref word = new_lexeme() where [here -> L]
+            const ref after = new_lexeme() where [here -> L]
             if (name_run(NestedTypes:NameRun, source, open.past, word, after) && spells(source, after, "]")) {
                 scan(source, after.past, source.size, open)
             }
@@ -2031,7 +2036,7 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "+")) return Positive:ExpressionKind
     if (spells(source, token, "!")) return Bang:ExpressionKind
     if (spells(source, token, "not")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (!name_suffix(source, next)) return Not:ExpressionKind
     }
@@ -2098,7 +2103,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     }
     if (token.kind == (Word:TokenKind)) {
         if (!spells(source, token, "and") && !spells(source, token, "or")) return false
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         # A guard already owns its arrow. After a direct result a label
         # can start the next arm with an arrow, guard or receipt.
@@ -2115,7 +2120,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
 func final_item(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, ";")) return spells(source, token, "}")
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return spells(source, next, "}")
 }
@@ -2157,7 +2162,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         }
     }
     if (last_range != source.size && spells(source, token, "by")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (!name_suffix(source, next) && !spells(source, next, "->") && !spells(source, next, "|") &&
             (!spells(source, next, "{") || opens_scope(source, next))) {
@@ -2324,7 +2329,7 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
     -> ref Receipt in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Receipt in N {
         first <- token.first; past <- token.past
-        marker <- make ByteSpan { first <- 0; past <- 0 }
+        marker <- make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset }
         items = null; last = null
     }
     advance(source, run, token)
@@ -2339,7 +2344,7 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
 func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "{")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return spells(source, next, "{") && !starts_receipt(source, next)
 }
@@ -2348,7 +2353,7 @@ func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
 # A comma commits to the list. A lone or empty item needs the := marker.
 func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     val fixed <- spells(source, next, "const")
     if (fixed) {
@@ -2564,7 +2569,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
 }
 
 proc read_arms(list:Arms in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
+    issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     expect("of", source, run, issue, token)
     expect("{", source, run, issue, token)
     read_arm(list, draft, source, run, issue, token)
@@ -2593,7 +2598,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
 func view_head(source:const SourceBytes in I, token:const Lexeme in L, declaration:bool)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "view")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
@@ -2616,7 +2621,7 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
 func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
     -> bool ∀[const owner I, const owner L, const owner A, const owner B] {
     if (!spells(source, token, first)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, second)) return false
     scan(source, next.past, source.size, next)
@@ -2637,7 +2642,7 @@ func binding_or_transfer(site:BindingSite, source:const SourceBytes in I, token:
     if (spells(source, token, "ptr")) { kind <- PointerBinding:StatementKind }
     if (spells(source, token, "ref")) { kind <- ReferenceBinding:StatementKind }
     if (!fixed && !raw && kind == (ValueTransfer:StatementKind)) return kind
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (fixed || raw) {
         if (spells(source, next, "ptr")) {
@@ -2675,7 +2680,7 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
 func throw_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "throw")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
@@ -2699,7 +2704,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
     if (spells(source, token, "assert")) return Assertion:StatementKind
     if (spells(source, token, "defer") || spells(source, token, "try")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (spells(source, next, "{")) {
             if (spells(source, token, "try")) return Try:StatementKind
@@ -2710,7 +2715,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "if")) return Branch:StatementKind
     if (spells(source, token, "while")) return Loop:StatementKind
     if (spells(source, token, "for")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (spells(source, next, "(")) {
             scan(source, next.past, source.size, next)
@@ -2729,7 +2734,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
 func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "catch")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "(")) return false
     scan(source, next.past, source.size, next)
@@ -2742,7 +2747,7 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
         if (spells(source, next, "[")) {
-            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref word = new_lexeme() where [here -> L]
             if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
             scan(source, next.past, source.size, next)
         }
@@ -2897,7 +2902,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (ValueTransfer:StatementKind)) {
         # An indexed where following a call cannot begin at byte zero.
         val tail <- context == (TailStatement:StatementSite)
-        val indexed <- first != 0 && first == draft.indexed_where
+        val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- if (tail) { TailItem:Edge } else { Destination:Edge }
         const ref dest = expression(draft, source, run, issue, token, site)
@@ -2964,13 +2969,13 @@ proc statement(site:StatementSite, block:Block in N, draft:Draft in N, source:co
 # infix family, even when a longer spelling sharing the prefix does.
 func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    val length <- token.past - token.first
-    if (length == 1) {
+    val length <- token.byte_length
+    if (length == 1:ByteLength) {
         return spells(source, token, ":") || spells(source, token, "=") ||
             spells(source, token, "!") ||
             spells(source, token, "|")
     }
-    if (length == 2) {
+    if (length == 2:ByteLength) {
         return spells(source, token, "//") || spells(source, token, "::") ||
             spells(source, token, "->") || spells(source, token, "<-") ||
             spells(source, token, "=>") || spells(source, token, ":=") ||
@@ -2981,11 +2986,11 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
             spells(source, token, "$>") || spells(source, token, "<$") ||
             spells(source, token, "|>") || spells(source, token, "<|")
     }
-    if (length == 3) {
+    if (length == 3:ByteLength) {
         return spells(source, token, "<=>") ||
             spells(source, token, "<->")
     }
-    if (length == 4) {
+    if (length == 4:ByteLength) {
         return spells(source, token, "<-:+") || spells(source, token, "<-:-") ||
             spells(source, token, "<-:*") || spells(source, token, "<-:/") ||
             spells(source, token, "<-:%")
@@ -3079,7 +3084,7 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "default")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "export")) return false
     scan(source, next.past, source.size, next)
@@ -3091,7 +3096,7 @@ func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
 func nested_default(after_export:bool, source:const SourceBytes in I, brace:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, brace, "{")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, brace.past, source.size, next)
     if (spells(source, next, "(")) return true
     if (!identifier(source, next)) return false
@@ -3106,7 +3111,7 @@ func rule_or_qualified_call(source:const SourceBytes in I, token:const Lexeme in
     val form <- name_form(source, token)
     if (owned_rule(form) || form == (CallHead:NameForm)) return true
     if (!spells(source, token, "export")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return owned_rule(name_form(source, next))
 }
@@ -3115,7 +3120,7 @@ func rule_or_qualified_call(source:const SourceBytes in I, token:const Lexeme in
 # spelled from. The entire head can also interrupt an unfinished selector.
 func public_selection(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "export")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "from")) return false
     scan(source, next.past, source.size, next)
@@ -3132,7 +3137,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     if (!declaration_start(source, token)) return false
     # declaration_start already checked the contextual cap head.
     if (spells(source, token, "cap")) return true
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "using") || spells(source, token, "import")) {
         return next.kind == (Quoted:TokenKind)
@@ -3214,14 +3219,14 @@ func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val published <- spells(source, token, "export")
     if (!published && !spells(source, token, "const")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (published) {
         if (!spells(source, next, "const")) return false
         scan(source, next.past, source.size, next)
     }
     if (!spells(source, next, "func")) return false
-    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref word = new_lexeme() where [here -> L]
     scan(source, next.past, source.size, word)
     if (!receiver_suffix(source, word, next)) return false
     if (spells(source, next, "[")) {
@@ -3294,7 +3299,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
         token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind)) return true
     if (spells(source, token, "knowhow") || spells(source, token, "while")) return true
     if (!identifier(source, token)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (transfer_marker(source, next)) return true
     if (rule_or_qualified_call(source, token)) return true
@@ -3334,7 +3339,7 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
         reject(source, run, issue, token, Label:Expectation, "quoted module path")
     }
     const ref list = make Request in N {
-        path <- make ByteSpan { first <- token.first + 1; past <- token.past - 1 }
+        path <- make ByteSpan { first <- token.first + 1:ByteLength; past <- token.past - 1:ByteLength }
         extend <- extend; published <- published; first = null; last = null; next = null; shadow = null
     }
     advance(source, run, token)
@@ -3416,7 +3421,7 @@ data Members { form:TypeForm, ptr binders:const Binder, ptr first:Member, ptr la
 # comma or closing brace ends the type, including names like ref and const.
 func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return identifier(source, next)
 }
@@ -3430,7 +3435,7 @@ proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagn
     val past <- first
     val alias <- identifier(source, token)
     if (spells(source, token, ",") || spells(source, token, "}")) {
-        issue.expected_failure(source, first, token.past - first, Label:Expectation, "enum code or alias")
+        issue.expected_failure(source, first, byte_distance(first, token.past), Label:Expectation, "enum code or alias")
         run.register_diagnostic(issue)
     } else {
         if (spells(source, token, "-")) {
@@ -3504,7 +3509,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         }
         const ref field = make ByteSpan in N { first <- token.first; past <- token.first }
         if (spells(source, token, ",") || spells(source, token, "}")) {
-            issue.expected_failure(source, token.first, 1, Label:Expectation, "field type")
+            issue.expected_failure(source, token.first, 1:ByteLength, Label:Expectation, "field type")
             run.register_diagnostic(issue)
         } else {
             val fn <- mode == (Plain:FieldMode) && spells(source, token, "func")
@@ -3543,7 +3548,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
 
 proc fields(list:Members in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
+    -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     expect("{", source, run, issue, token)
     val first <- if (list.form == (Enumeration:TypeForm)) { RequireFirst:FirstItem } else { AllowEmpty:FirstItem }
     comma_list(first, "}":Rune, source, run, token) {{
@@ -3585,7 +3590,7 @@ proc variants(decl:TypeDeclaration in N, source:const SourceBytes in I, run:Pars
 }
 
 proc type_declaration(source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
     -> ref TypeDeclaration in N ∀[owner N, const owner I, owner P, const owner L] {
     val named <- spells(source, token, "type")
     val array_decl <- spells(source, token, "array")
@@ -3653,7 +3658,7 @@ proc type_declaration(source:const SourceBytes in I,
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
             require("[", source, run, issue, token)
-            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref next = new_lexeme() where [here -> L]
             scan(source, token.past, source.size, next)
             if (spells(source, next, "(")) {
                 const ref parameters = binder_list(ArrayHead:BinderSite, source, run, issue, token) where [N -> N]
@@ -3695,7 +3700,7 @@ proc type_declaration(source:const SourceBytes in I,
             advance(source, run, token)
             const ref base = make ByteSpan in N { first <- token.first; past <- token.first }
             if (family_parent && spells(source, token, "[")) {
-                issue.expected_failure(source, token.first, 1, Label:Expectation, "parent type")
+                issue.expected_failure(source, token.first, 1:ByteLength, Label:Expectation, "parent type")
                 run.register_diagnostic(issue)
             } else {
                 val parent <- type_name(source, run, issue, token)
@@ -3733,7 +3738,7 @@ proc type_declaration(source:const SourceBytes in I,
 func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
     -> bool ∀[const owner I, const owner L, const owner T] {
     if (!spells(source, token, word)) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     val alias <- spells(source, next, "as")
@@ -3801,7 +3806,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
 }
 
 proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
@@ -3846,7 +3851,7 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
 func handle_declaration(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "handle")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "type")) return false
     scan(source, next.past, source.size, next)
@@ -3872,7 +3877,7 @@ func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, "func") || spells(source, token, "proc")
 }
 
-func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:UInt64)
+func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:ByteOffset)
     -> void ∀[owner P] {
     const ref finding = diagnostic_scratch(original)
     finding.custom_failure(at, "malformed UTF-8")
@@ -3949,7 +3954,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, "view")
     if (spells(source, token, "handle")) return !handle_declaration(source, token)
     if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
         spells(source, next, ";")) return true
@@ -3988,7 +3993,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         !spells(source, next, "=") && !spells(source, next, "=:") && !spells(source, next, ";")
 }
 
-proc export_name(unit:Unit in N, pending:Pending in N, first:UInt64, source:const SourceBytes in I,
+proc export_name(unit:Unit in N, pending:Pending in N, first:ByteOffset, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- selector_kind(source, token)
@@ -4018,7 +4023,7 @@ proc binder_clause(site:BinderSite, draft:Draft in N, source:const SourceBytes i
 func const_method(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "const")) return false
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "proc") && !spells(source, next, "func")) return false
     scan(source, next.past, source.size, next)
@@ -4027,7 +4032,7 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
 
 func short_receiver(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     return receiver_suffix(source, token, next)
 }
 
@@ -4147,7 +4152,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     if (head.implementation) {
         draft.uses = null
         draft.last_use = null
-        draft.indexed_where <- 0
+        draft.indexed_where <- 0:ByteOffset
         const ref written = group(draft, source, run, issue, token)
         op.block = written
         op.past <- written.past
@@ -4162,7 +4167,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
 
 func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
-        uses = null; last_use = null; indexed_where <- 0; latest = pending.latest
+        uses = null; last_use = null; indexed_where <- 0:ByteOffset; latest = pending.latest
         result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
@@ -4216,13 +4221,13 @@ proc mapping_name(left:bool, source:const SourceBytes in I, run:ParseSession in 
     if (!left) {
         missing <- spells(source, token, "}")
         if (spells(source, token, ",")) {
-            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref next = new_lexeme() where [here -> L]
             scan(source, token.past, source.size, next)
             missing <- spells(source, next, "}")
         }
     }
     if (!missing) return family_name(OrdinaryName:NameSite, source, run, issue, token)
-    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "operation name")
+    issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "operation name")
     run.register_diagnostic(issue)
     return make ByteSpan { first <- token.first; past <- token.first }
 }
@@ -4296,7 +4301,7 @@ proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes i
 }
 
 proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
+    issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
@@ -4348,7 +4353,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
             ref other:const ByteSpan in N -> {
                 if (same_word(source, params.first.first, params.first.past, other.first, other.past) &&
                     !forbidden_type(source, other.first, other.past)) {
-                    issue.expected_failure(source, other.first, other.past - other.first,
+                    issue.expected_failure(source, other.first, other.byte_length,
                         Label:Expectation, "distinct knowhow type parameter")
                     run.register_diagnostic(issue)
                 }
@@ -4533,7 +4538,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         expect(".", source, run, issue, token)
     }
     if (!short && spells(source, token, "(")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (identifier(source, next)) {
             advance(source, run, token)
@@ -4553,7 +4558,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     ptr accessor_mark:const ByteSpan in N = null
     val name_start <- label.first
     if (accessor) {
-        name_start <- label.first + 1
+        name_start <- label.first + 1:ByteLength
         if (reserved(source, name_start, label.past)) {
             reject_span(source, run, issue, name_start, label.past, "identifier")
         }
@@ -4681,7 +4686,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     val form <- name_form(source, token)
     if (owned_rule(form)) return false
     if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
-    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "ref")) return !variable_symbol(source, token)
     if (transfer_marker(source, next) || spells(source, next, ".") || spells(source, next, "[")) return true
@@ -4700,7 +4705,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (qualifier && identifier(source, next)) return false
         if (spells(source, next, "[")) {
-            const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            const ref word = new_lexeme() where [here -> L]
             if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
             scan(source, next.past, source.size, next)
         }
@@ -4741,7 +4746,7 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
 
 proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    const ref token = new_lexeme() where [here -> L]
     look(source, run, token)
     val initial <- true
     while (token.kind != (End:TokenKind)) {
@@ -4759,7 +4764,7 @@ export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const S
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
-        last_statement = null; last_use = null; indexed_where <- 0
+        last_statement = null; last_use = null; indexed_where <- 0:ByteOffset
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null
     }
     during(source, lines, run, issue) {{

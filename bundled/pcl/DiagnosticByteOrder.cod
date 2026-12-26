@@ -1,6 +1,7 @@
 """Compare the spellings shared by diagnostic merging and rendering."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (<), (>), (==) }
 using "./SourceStorage.cod" SourceBytes
 
@@ -13,7 +14,7 @@ export func compare_bytes(left:const SourceBytes in P, right:const SourceBytes i
     val shared <- if (left_size < right_size) { left_size } else { right_size };
     val a <- 0:UInt8;
     val b <- 0:UInt8;
-    for (index in 0:UInt64 .. shared) {
+    for (index in 0:ByteOffset .. shared) {
         a <- left[index];
         b <- right[index];
         if (a != b) { return if (a < b) { Before:ByteOrder } else { After:ByteOrder } }

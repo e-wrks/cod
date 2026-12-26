@@ -1,6 +1,7 @@
 """Supply a project one source at a time and retire each parse session immediately."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" { (+), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "pcl" {
@@ -13,11 +14,11 @@ using "compiler/Revision.cod" { Document, SyntaxTree, new_tree, read_module }
 
 func message(bytes:const SourceBytes in P, expected:const String in E)
     -> void ∀[const owner P, const owner E] {
-    assert bytes.size == utf8_size(expected)
-    for (i in 0:UInt64 .. bytes.size) { assert bytes[i] == utf8_byte(expected, i) }
+    assert bytes.byte_length == utf8_size(expected):ByteLength
+    for (i in 0:ByteOffset .. bytes.size) { assert bytes[i] == utf8_byte(expected, i:UInt64) }
 }
 
-func failure(issue:const Diagnostic in P, expected:const String in E, first:UInt64, past:UInt64)
+func failure(issue:const Diagnostic in P, expected:const String in E, first:ByteOffset, past:ByteOffset)
     -> void ∀[const owner P, const owner E] {
     assert issue.offset == first && issue.unexpected_past == past
     case issue.custom of {
@@ -29,9 +30,9 @@ func failure(issue:const Diagnostic in P, expected:const String in E, first:UInt
 proc read_text(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
     doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner D, const owner T, const owner S, owner N, owner P] {
-    const ref bytes = make SourceBytes(utf8_size(text), 0) in N
-    for (i in 0:UInt64 .. bytes.size) {
-        bytes[i] <- utf8_byte(text, i)
+    const ref bytes = make SourceBytes(utf8_size(text):ByteOffset, 0) in N
+    for (i in 0:ByteOffset .. bytes.size) {
+        bytes[i] <- utf8_byte(text, i:UInt64)
     }
     const ref lines = source_lines(bytes) where [N -> B]
     const ref reports = read_module((requested) => {}, doc, bytes, lines, run, issue, sources, path, role)
@@ -40,7 +41,7 @@ proc read_text(sources:Sources in D, path:const String in T, role:SourceRole, te
 
 proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:const String in S,
     doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
-    errors:UInt64, first:UInt64, past:UInt64, expected:const String in E)
+    errors:UInt64, first:ByteOffset, past:ByteOffset, expected:const String in E)
     -> void ∀[owner D, const owner T, const owner S, owner N, owner P, const owner E] {
     const ref reports = read_text(sources, path, role, text, doc, run, issue)
     assert reports.size == errors
@@ -50,7 +51,7 @@ proc read(sources:Sources in D, path:const String in T, role:SourceRole, text:co
 export proc load(sources:Sources in D, path:const String in T, text:const String in S, doc:Document in N)
     -> void ∀[owner D, const owner T, const owner S, owner N] {
     own region run:ParseRun <- fresh_run(32)
-    read(sources, path, ProjectFile:SourceRole, text, doc, run.session, run.issue, 0, 0, 0, "")
+    read(sources, path, ProjectFile:SourceRole, text, doc, run.session, run.issue, 0, 0:ByteOffset, 0:ByteOffset, "")
 }
 
 export proc supply(sources:Sources in D, path:const String in T, text:const String in S)
@@ -63,11 +64,11 @@ export proc catalog(sources:Sources in D, text:const String in S) -> void ∀[ow
     own region tree:SyntaxTree <- new_tree(32)
     own region run:ParseRun <- fresh_run(64)
     read(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, text, tree.root,
-        run.session, run.issue, 0, 0, 0, "")
+        run.session, run.issue, 0, 0:ByteOffset, 0:ByteOffset, "")
 }
 
 export proc rejected(sources:Sources in D, path:const String in T, text:const String in S,
-    first:UInt64, past:UInt64, expected:const String in E)
+    first:ByteOffset, past:ByteOffset, expected:const String in E)
     -> void ∀[owner D, const owner T, const owner S, const owner E] {
     own region tree:SyntaxTree <- new_tree(32)
     own region run:ParseRun <- fresh_run(64)
@@ -85,10 +86,10 @@ proc damaged(sources:Sources in D, doc:Document in N, run:ParseSession in P, iss
     val seen <- 0:UInt64
     reports.visit() (saved) => {
         if (seen == 0) {
-            failure(saved, "", 72, 73)
+            failure(saved, "", 72:ByteOffset, 73:ByteOffset)
         } else {
-            if (seen == 1) { failure(saved, "", 112, 113) }
-            else { failure(saved, "", 262, 265) }
+            if (seen == 1) { failure(saved, "", 112:ByteOffset, 113:ByteOffset) }
+            else { failure(saved, "", 262:ByteOffset, 265:ByteOffset) }
         }
         seen <- seen + 1
     }

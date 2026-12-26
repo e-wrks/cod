@@ -1,6 +1,6 @@
 # Look up complete operator tokens
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Lookup.cod](Lookup.cod) keeps one grammar alive while each call to
 `lookup` copies a separate UTF-8 revision into its own source storage.
@@ -9,7 +9,7 @@ The client prints `1 0 1 2 3 17 41`.
 
 - The [inline fill](../../design/Construction.md#an-inline-fill) calls
   `default_rank` once. Initially all three rows describe the same spelling.
-  The [child selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
+  The [child selection](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#direct-child-selections)
   `unique_fixities` rejects that table. After two span changes it accepts
   the table. Its [explicit iteration scope](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope)
   supplies fresh bounds for each comparison.
@@ -25,4 +25,6 @@ with a division by zero on the right. The [destination bounds check](https://git
 fails before the division runs.
 
 This client uses a named array of inline records with scalar fields and
-a UInt64 index. Expression parsing and typed grammar callbacks remain ahead.
+a UInt64 row index. Each row's spelling starts and ends at `ByteOffset`
+positions. The [expression callers](../expressions/README.md) use the
+table while parsing calls and groups.

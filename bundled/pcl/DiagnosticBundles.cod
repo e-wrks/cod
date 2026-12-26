@@ -1,3 +1,4 @@
+using "bytes" ByteOffset
 using "cod/operators" { (+), (-), (/), (<=), (==) }
 using "./DiagnosticStorage.cod" Diagnostic;
 import "./Session.cod" ParseSession;
@@ -26,9 +27,9 @@ func collect_issue(ref draft:ViewDraft in P, ref issue:const Diagnostic in P)
     append_entry(draft, entry)
 }
 
-func offset_of(ref entry:const ViewEntry in P) -> UInt64 ∀[const owner P] {
+func offset_of(ref entry:const ViewEntry in P) -> ByteOffset ∀[const owner P] {
     case entry.issue of {
-        null -> { return 0:UInt64 };
+        null -> { return 0:ByteOffset };
         ref issue:const Diagnostic in P -> { return issue.offset }
     }
 }

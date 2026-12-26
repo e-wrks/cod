@@ -1,6 +1,7 @@
 """Observe two diagnostics around a lookup in another live revision."""
 default {}
 
+using "bytes" ByteOffset
 using "pcl" { SourceBytes, SourceLines, SourcePosition }
 using "compiler/SourcePosition.cod" { copy_source, index_lines, locate_span, diagnostic_span, LineNumber, ByteColumn }
 
@@ -14,7 +15,7 @@ func borrow_revision(source:const SourceBytes in S, index:const SourceLines in S
     return { index -> lines, source -> bytes }
 }
 
-func locate(view revision:const Revision[S], first:UInt64, past:UInt64,
+func locate(view revision:const Revision[S], first:ByteOffset, past:ByteOffset,
     start:SourcePosition in R, finish:SourcePosition in R)
     -> void ∀[const owner S, const owner R] {
     locate_span(revision.bytes, revision.lines, first, past, start, finish)
@@ -25,16 +26,16 @@ export func compare_revisions(original:const array[UInt8, UInt64] in A,
     later_start:SourcePosition in R, later_finish:SourcePosition in R)
     -> { first_line:LineNumber, first_column:ByteColumn, past_line:LineNumber, past_column:ByteColumn }
     ∀[const owner A, const owner B, const owner R] {
-    const ref source = make SourceBytes(original.size, 0)
+    const ref source = make SourceBytes(original.size:ByteOffset, 0)
     { val count <- } := copy_source(original, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     view revision := borrow_revision(source, lines)
-    locate(revision, 4, 13, start, finish)
+    locate(revision, 4:ByteOffset, 13:ByteOffset, start, finish)
 
     { val first_line <-, val first_column <-, val past_line <-, val past_column <- } :=
-        diagnostic_span(edited, 4, 13)
-    locate(revision, 6, revision.bytes.size, later_start, later_finish)
+        diagnostic_span(edited, 4:ByteOffset, 13:ByteOffset)
+    locate(revision, 6:ByteOffset, revision.bytes.size, later_start, later_finish)
     return {
         first_line -> first_line, first_column -> first_column,
         past_line -> past_line, past_column -> past_column,

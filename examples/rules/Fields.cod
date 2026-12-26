@@ -1,6 +1,7 @@
 """Read a switch with a default quota and a legacy spelling."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (==), (>) }
 using "monad" { Monad, Alternative, Ordinary, ($), (>>=), (<|>) }
 using "pcl/Rules.cod" { Monad, Alternative }
@@ -29,7 +30,7 @@ Parsing::functor on(commit:bool) -> bool {
 }
 
 Parsing::functor off() -> bool {
-    assert offset() == 0
+    assert offset() == 0:ByteOffset
     token("off")
     return false
 }
@@ -42,7 +43,7 @@ const proc Quota.(())(enabled:bool) -> UInt64 {
 }
 
 const proc Legacy.(())() -> UInt64 {
-    assert self.permitted && offset() == 0
+    assert self.permitted && offset() == 0:ByteOffset
     token("on?")
     return self.amount
 }
@@ -54,7 +55,7 @@ const proc Check.(())(amount:UInt64) -> bool {
 
 proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
     lines:const SourceLines in S, action rule:[-> bool] with Parsing in G, expected:UInt64,
-    commit:bool, recognized:bool) -> UInt64 ∀[owner P, const owner S, const owner G] {
+    commit:bool, recognized:bool) -> ByteOffset ∀[owner P, const owner S, const owner G] {
     val done <- false
     during(source, lines, session, issue) {{
         item() {{
@@ -68,23 +69,23 @@ proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceB
     assert session.cuts == 0
     if (commit) {
         assert !done && session.outcome == (ConsumedFailure:ParseOutcome)
-        assert session.state.offset == 2 && issue.offset == 2
+        assert session.state.offset == 2:ByteOffset && issue.offset == 2:ByteOffset
     } else {
         if (recognized) {
             assert done && session.state.offset == source.size
         } else {
             assert !done && session.outcome == (EmptyFailure:ParseOutcome)
-            assert session.state.offset == 0
+            assert session.state.offset == 0:ByteOffset
         }
     }
     return session.state.offset
 }
 
 export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit:bool,
-    recognized:bool, width:UInt64) -> UInt64 ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    recognized:bool, width:UInt64) -> ByteOffset ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(width)
 

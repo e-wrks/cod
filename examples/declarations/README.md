@@ -5,15 +5,15 @@
 The [client](__main__.cod) supplies the complete [pcl checkpoint definitions](../../bundled/pcl/State.cod).
 The [clean build](../positions/check.sh) compares the supplied bytes with
 that file before running the native program. The program reads three
-independent revisions and prints their byte counts, `437 426 437`.
+independent revisions and prints their byte counts, `478 467 478`.
 
 | Revision | Field in ParseState | Start of the final enum | Findings |
 | --- | --- | ---: | --- |
-| Original | `visible:GrammarMark` | 341 | None |
-| Remove [136,147) | `visible:` followed by a comma | 330 | Expected field type at [136,137) |
-| Restore the bytes | `visible:GrammarMark` | 341 | None |
+| Original | `visible:GrammarMark` | 382 | None |
+| Remove [161,172) | `visible:` followed by a comma | 371 | Expected field type at [161,162) |
+| Restore the bytes | `visible:GrammarMark` | 382 | None |
 
-The [reader](../../compiler/Parser.cod) keeps the missing type at [136,136).
+The [reader](../../compiler/Parser.cod) keeps the missing type at [161,161).
 The comma belongs to the list. The next field and all later declarations
 survive. A field with an empty type span differs from an enum member, which
 has no field type. The damaged revision reaches EOF and fails the clean
@@ -23,6 +23,17 @@ After the parse runs retire, the [observer](Check.cod) uses each tree's own
 byte spans to reconstruct the brand, products and enum with their names,
 bases and members in written order. It also checks the module doclet,
 empty default group, publication marks and declaration boundaries.
+
+## Supply the byte offset definition
+
+Run the [POSIX command](../../README.md#run-the-first-caller) from the
+repository root. The executable needs the installed operator catalog,
+`bundled/bytes/Storage.cod` and `bundled/bytes/__modu__.cod`.
+[Dependencies.cod](Dependencies.cod) reads them in that order through
+the bundled file API. Each provider's temporary tree and session can
+retire once its publication has been copied into the project. The
+in-memory State revision then resolves `ByteOffset` with a fresh
+session. The [file client](../sources/README.md) uses the same setup.
 
 ## Choose where to keep the line index
 

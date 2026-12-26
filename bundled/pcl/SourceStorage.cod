@@ -1,18 +1,18 @@
 """Locate byte positions in a parser's indexed source revision."""
 default {}
 
-using "bytes/Storage.cod" Bytes
+using "bytes" { Bytes, ByteOffset, byte_distance }
 using "cod/operators" { (+), (-), (/), (<), (<=) }
 
 # The line index and both UTF-8 offsets are zero-based in the same source revision.
 # The caller supplies the start of the line containing offset.
-export func source_position(line_index:UInt64, line_start:UInt64, offset:UInt64)
+export func source_position(line_index:UInt64, line_start:ByteOffset, offset:ByteOffset)
     -> { line:UInt64, byte_column:UInt64 } {
-    return { line_index + 1 -> line, offset - line_start + 1 -> byte_column }
+    return { line_index + 1 -> line, byte_distance(line_start, offset):UInt64 + 1 -> byte_column }
 }
 
 export type SourceBytes = Bytes
-export array SourceLines[UInt64]:UInt64
+export array SourceLines[UInt64]:ByteOffset
 
 export data SourcePosition {
     line:UInt64,
@@ -21,7 +21,7 @@ export data SourcePosition {
 
 # Find the last line start at or before offset. EOF is a valid span endpoint.
 export func locate_source_position(source:const SourceBytes in S, lines:const SourceLines in S,
-    offset:UInt64, result:SourcePosition in R) -> void ∀[const owner S, const owner R] {
+    offset:ByteOffset, result:SourcePosition in R) -> void ∀[const owner S, const owner R] {
     assert offset <= source.size
     val low <- 0:UInt64
     val high <- lines.size

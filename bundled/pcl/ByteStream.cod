@@ -1,7 +1,8 @@
 """Read tokens and recover at line boundaries in a byte stream."""
 default {}
 
-using "cod/operators" { (+), (-), (*), (/), (%), (<), (>), (==) }
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" { (-), (*), (/), (%), (<), (>), (==) }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" UInt64
 symbol from "string/Output.cod" @sout;
@@ -32,7 +33,7 @@ export with_line_recovery
 
 # Only an oversized run needs a formatted message. The diagnostic keeps its
 # own copy after the builder and its local output binding have retired.
-proc byte_limit(issue:Diagnostic in P, past:UInt64, subject:const String in T, maximum:UInt64)
+proc byte_limit(issue:Diagnostic in P, past:ByteOffset, subject:const String in T, maximum:UInt64)
     -> void ∀[owner P, const owner T] {
     const ref text = make StringBuilder()
     text.append(subject)
@@ -70,11 +71,11 @@ proc decimal(ref session:ParseSession in P, ref source:const SourceBytes in S,
                 excess <- magnitude > quotient || (magnitude == quotient && digit > remainder)
                 if (!excess) { (magnitude <- magnitude * 10 + digit):void }
             };
-            (past <-:+ 1):void
+            (past <- past + 1:ByteLength):void
         }
     }
     if (past == first) {
-        reject_with_hints(session, source, issue, 1, Label:Expectation, label)
+        reject_with_hints(session, source, issue, 1:ByteLength, Label:Expectation, label)
         return false
     }
     session.move_cursor(past)
@@ -109,11 +110,23 @@ export proc read_bounded_decimal_with_hint(ref session:ParseSession in P, ref so
     return decimal(session, source, diagnostic, value, maximum, label, overflow, false, continuation)
 }
 
+# The decimal reader checks a magnitude. Only a successful read supplies
+# a length, whether the caller gives a subject or a full overflow message.
+proc byte_count_with_hint(ref session:ParseSession in P, ref source:const SourceBytes in S,
+    ref diagnostic:Diagnostic in P, ref value:ByteLength in V, maximum:ByteLength,
+    label:const String in L, message:const String in T, subject:bool) -> bool
+    ∀[owner P, const owner S, owner V, const owner L, const owner T] {
+    val magnitude <- 0:UInt64
+    if (!decimal(session, source, diagnostic, magnitude, maximum:UInt64, label, message, subject, label)) return false
+    value <- magnitude:ByteLength
+    return true
+}
+
 export proc read_byte_count(ref session:ParseSession in P, ref source:const SourceBytes in S,
-    ref diagnostic:Diagnostic in P, ref value:UInt64 in V, maximum:UInt64,
+    ref diagnostic:Diagnostic in P, ref value:ByteLength in V, maximum:ByteLength,
     label:const String in L, subject:const String in T) -> bool
     ∀[owner P, const owner S, owner V, const owner L, const owner T] {
-    return decimal(session, source, diagnostic, value, maximum, label, subject, true, label)
+    return byte_count_with_hint(session, source, diagnostic, value, maximum, label, subject, true)
 }
 
 # Sequence after the previous parser. Offer the magnitude exactly once on
@@ -136,10 +149,10 @@ export proc decimal_then(here next(value:UInt64) -> void,
 # needs a covering index row. Short input leaves the caller's span intact.
 export proc line_bytes_after(ref session:ParseSession in P, ref source:const SourceBytes in S,
     ref lines:const SourceLines in S, ref issue:Diagnostic in P,
-    ref result:ByteSpan in N, count:UInt64, item:const String in T)
+    ref result:ByteSpan in N, count:ByteLength, item:const String in T)
     -> bool ∀[owner P, const owner S, const owner N, const owner T] {
     if (session.outcome == (EmptyFailure:ParseOutcome) || session.outcome == (ConsumedFailure:ParseOutcome)) return false;
-    val past <- 0:UInt64;
+    val past <- 0:ByteOffset;
     const val indexed <- try_line_past(source, lines, session.state.offset, past);
     assert indexed;
     return continue_with(() => {{ take_bounded_bytes(session, source, issue, result, count, past, item):void }}, session, issue)
@@ -150,11 +163,11 @@ export proc line_bytes_after(ref session:ParseSession in P, ref source:const Sou
 # The separator owns its trivia and contributes ordinary sequence hints.
 export proc counted_line_bytes(here separator() -> void,
     ref session:ParseSession in P, ref source:const SourceBytes in S, ref lines:const SourceLines in S,
-    ref issue:Diagnostic in P, ref result:ByteSpan in N, maximum:UInt64,
+    ref issue:Diagnostic in P, ref result:ByteSpan in N, maximum:ByteLength,
     length:const String in L, overflow:const String in M, item:const String in T)
     -> bool ∀[owner P, const owner S, const owner N, const owner L, const owner M, const owner T] {
-    ref size = make UInt64 { 0:UInt64 };
-    if (!read_bounded_decimal_with_hint(session, source, issue, size, maximum, length, overflow, length)) return false;
+    val size <- 0:ByteLength;
+    if (!byte_count_with_hint(session, source, issue, size, maximum, length, overflow, false)) return false;
     if (!continue_with(() => {{ separator() }}, session, issue)) return false;
     return line_bytes_after(session, source, lines, issue, result, size, item)
 }

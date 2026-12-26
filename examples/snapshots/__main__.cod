@@ -4,9 +4,9 @@ symbol from "std:io" @print
 # Token 界, then the custom text "name".
 { val first <-, val past <-, val tokens <-, val second <-, val size <-, val current <- } :=
     findings(UInt8[231, 149, 140], UInt8[110, 97, 109, 101])
-behave @print(first)
-behave @print(past)
-behave @print(tokens)
-behave @print(second)
-behave @print(size)
-behave @print(current)
+behave @print(first:UInt64)
+behave @print(past:UInt64)
+behave @print(tokens:UInt64)
+behave @print(second:UInt64)
+behave @print(size:UInt64)
+behave @print(current:UInt64)

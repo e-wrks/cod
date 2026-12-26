@@ -1,6 +1,7 @@
 """Inspect a parser history before and after restoring its saved head."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" { (+), (==) }
 using "pcl" { SourceBytes, GrammarMark, ParseState, ParseSession, ParseError, ParseOutcome, Hints }
 using "pcl/Session.cod" RegisteredDiagnostic
@@ -9,16 +10,16 @@ using "compiler/SourcePosition.cod" copy_source
 using "examples/expectations/Report.cod" retained
 
 func sum_offsets(entry:const RegisteredDiagnostic in P) -> UInt64 ∀[const owner P] {
-    val offset <- 0:UInt64
+    val offset <- 0:ByteOffset
     case entry.issue of {
         null -> { assert false };
         ref saved:const Diagnostic in P -> { offset <- saved.offset }
     }
     case entry.previous of {
         null -> {};
-        ref older:const RegisteredDiagnostic in P -> { return offset + sum_offsets(older) }
+        ref older:const RegisteredDiagnostic in P -> { return offset:UInt64 + sum_offsets(older) }
     }
-    return offset
+    return offset:UInt64
 }
 
 func history_total(session:const ParseSession in P) -> UInt64 ∀[const owner P] {
@@ -38,10 +39,10 @@ func has_hint(session:const ParseSession in P) -> bool ∀[const owner P] {
 }
 
 proc exercise(session:ParseSession in P, issue:Diagnostic in P, hint:const ExpectedItem in P)
-    -> { count:UInt64, total:UInt64, saved_size:UInt64 } ∀[owner P] {
-    session.move_cursor(4:UInt64)
+    -> { count:UInt64, total:UInt64, saved_size:ByteLength } ∀[owner P] {
+    session.move_cursor(4:ByteOffset)
     assert has_hint(session)
-    assert session.error.recovery == 0
+    assert session.error.recovery == 0:ByteOffset
     case session.retry of {
         null -> {};
         ref stale:const ExpectedItem in P -> { assert false }
@@ -50,12 +51,12 @@ proc exercise(session:ParseSession in P, issue:Diagnostic in P, hint:const Expec
     val checkpoint <- session.state.registered
     val count <- 0:UInt64
     val total <- 0:UInt64
-    val saved_size <- 0:UInt64
+    val saved_size <- 0:ByteLength
     case session.history of {
         null -> { assert false };
         ref head:const RegisteredDiagnostic in P -> {
-            issue.offset <- 9
-            issue.unexpected_past <- 9
+            issue.offset <- 9:ByteOffset
+            issue.unexpected_past <- 9:ByteOffset
             issue.expected = null
             session.register_diagnostic(issue)
             session.register_diagnostic(issue)
@@ -69,32 +70,32 @@ proc exercise(session:ParseSession in P, issue:Diagnostic in P, hint:const Expec
             }
         }
     }
-    session.restore_choice_entry(4:UInt64)
+    session.restore_choice_entry(4:ByteOffset)
     assert !has_hint(session)
     session.continuation = hint
-    session.finish_error(8:UInt8, 11:UInt64)
+    session.finish_error(8:UInt8, 11:ByteOffset)
     assert !has_hint(session)
     return { count -> count, total -> total, saved_size -> saved_size }
 }
 
 export proc history(input:const array[UInt8, UInt64] in B)
-    -> { count:UInt64, total:UInt64, restored:UInt64, offset:UInt64, bytes:UInt64,
-         cursor:UInt64, diagnostic:UInt64, expected:UInt64 } ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    -> { count:UInt64, total:UInt64, restored:UInt64, offset:UInt64, bytes:ByteLength,
+         cursor:ByteOffset, diagnostic:ByteOffset, expected:UInt64 } ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     {} := copy_source(input, source)
     const ref token = make ExpectedItem { kind <- Token:Expectation; bytes = source; next = null }
     const ref issue = make Diagnostic {
-        offset <- 2; unexpected <- UnexpectedEnd:UnexpectedKind; unexpected_past <- 2;
+        offset <- 2:ByteOffset; unexpected <- UnexpectedEnd:UnexpectedKind; unexpected_past <- 2:ByteOffset;
         expected = token; custom = null
     }
     const ref session = make ParseSession {
         cuts <- 0
-        state <- make ParseState { visible <- 0:GrammarMark; offset <- 4; published <- 0; registered <- 0 }
+        state <- make ParseState { visible <- 0:GrammarMark; offset <- 4:ByteOffset; published <- 0; registered <- 0 }
         history = null
-        hints <- make Hints { expected <- 1:UInt8; offset <- 4 }
+        hints <- make Hints { expected <- 1:UInt8; offset <- 4:ByteOffset }
         retry = token
         continuation = token
-        error <- make ParseError { recovery <- 4; offset <- 0; expected <- 0:UInt8 }
+        error <- make ParseError { recovery <- 4:ByteOffset; offset <- 0:ByteOffset; expected <- 0:UInt8 }
         outcome <- EmptySuccess:ParseOutcome
     }
     { val count <-, val total <-, val saved_size <- } := exercise(session, issue, token)

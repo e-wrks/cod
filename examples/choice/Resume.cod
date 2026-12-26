@@ -1,7 +1,8 @@
 """Commit to a recognized frame and recover at its closing bracket."""
 default {}
 
-using "cod/operators" { (+), (==), (<) }
+using "bytes" { ByteLength, (+) }
+using "cod/operators" { (==), (<) }
 using "pcl" {
     ParseSession, ParseOutcome, Diagnostic, SourceBytes, choice_of_three,
     repeat_until, repeat_to_end, optional, OptionalMatch, label, sequence,
@@ -27,7 +28,7 @@ proc committed(session:ParseSession in P, issue:Diagnostic in P, source:const So
 func advance_byte(session:ParseSession in P, source:const SourceBytes in S)
     -> void ∀[const owner P, const owner S] {
     assert session.state.offset < source.size
-    session.move_cursor(session.state.offset + 1)
+    session.move_cursor(session.state.offset + 1:ByteLength)
     session.outcome <- ConsumedSuccess:ParseOutcome
 }
 
@@ -43,7 +44,7 @@ proc close_header(session:ParseSession in P, issue:Diagnostic in P, source:const
         () => {
             if (source[session.state.offset] == 93) { advance_byte(session, source) }
             else {
-                issue.expected_failure(source, session.state.offset, 1, Token:Expectation, "]")
+                issue.expected_failure(source, session.state.offset, 1:ByteLength, Token:Expectation, "]")
                 session.outcome <- EmptyFailure:ParseOutcome
             }
         },

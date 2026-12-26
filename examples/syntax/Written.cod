@@ -1,0 +1,15 @@
+"""Inspect the original UTF-8 text at the byte positions retained by the reader."""
+default {}
+
+using "bytes" ByteOffset
+using "std:text-storage" { utf8_byte, utf8_slice }
+using "string/Builder.cod" StringBuilder
+
+export func byte_at(text:const String in S, at:ByteOffset) -> UInt8 ∀[const owner S] {
+    return utf8_byte(text, at:UInt64)
+}
+
+export func append_written(out:StringBuilder in D, text:const String in S, first:ByteOffset, past:ByteOffset)
+    -> void ∀[owner D, const owner S] {
+    out.append(utf8_slice(text, first:UInt64, past:UInt64))
+}

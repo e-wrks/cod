@@ -1,6 +1,6 @@
 # What the Lean seed builds for pcl
 
-[Client observations](README.md) · [Run every example](../../README.md#run-the-first-caller) · [CoD v0.8.7 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
+[Client observations](README.md) · [Run every example](../../README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 
 [Unicode data](README.md#unicode-data) supplies the predicates.
 The [operator client](../../examples/context/Grammar.cod) checks both
@@ -8,10 +8,11 @@ the Symbol boundary and literal matching under one installed input.
 
 ## Select a source
 
-The [public entry](__modu__.cod) exports **84 names**. The second column
-lists those names by child. The same name can appear on several rows
+The [public entry](__modu__.cod) exports **86 names**, including
+`ByteOffset` and `ByteLength` from the [bytes entry](../bytes/__modu__.cod).
+The second column lists the other names by child. The same name can appear on several rows
 through re-export. The third column adds 41 names available directly
-from children, two operator spellings and 19 methods listed where they
+from children, two operator spellings and 20 methods listed where they
 are declared. Methods travel with the selected type. For example,
 `ParseSession` at the entry includes `finish_diagnostics`.
 
@@ -38,7 +39,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [ExpressionSlots](ExpressionSlots.cod) | `ResultSlot` | — |
 | [Expressions](Expressions.cod) | `ResultSlot`, `OperatorSpan`, `classify_operator`, `expression_exit`, `expression_end`, `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_expression_line`, `infix_phrase`, `ExpressionStep`, `missing_argument`, `open_call`, `expression_phrase`, `expression_line`, `expression_line_sites`, `ExpressionDrafts`, `build_terms`, `build_arguments` | — |
 | [Fixities](Fixities.cod) | `Associativity`, `Fixity`, `Fixities`, `InfixTable`, `infix_table` | `unique_fixities`, `InfixTable.infix_at` |
-| [IndexedSource](IndexedSource.cod) | `SourceBytes`, `SourceLines`, `SourcePosition`, `locate_source_position`, `ByteSpan`, `try_line_past` | `try_locate_line` |
+| [IndexedSource](IndexedSource.cod) | `SourceBytes`, `SourceLines`, `SourcePosition`, `locate_source_position`, `ByteSpan`, `try_line_past` | `try_locate_line`, `ByteSpan.byte_length` |
 | [Parsing](Parsing.cod) | `Parsing`, `during`, `cut` | `initial`, `following`, `symbol`, `offset`, `combine`, `advance`, `combine_result`, `begin_result`, `continue_result`, `item`, `described`, `token`, `optional_token`, `lexeme`, `space`, `byte_count`, `bytes`, `keyword`, `identifier`, `end_line`, `read_lines`, [proposed `separated` and `FirstItem`](README.md#read-a-separated-list) |
 | [Rules](Rules.cod) | — | `Monad`, `Alternative`, `(>>=)`, <code>(&lt;&#124;&gt;)</code> |
 | [Run](Run.cod) | `ParseRun`, `fresh_run`, `run_in` | — |
@@ -92,7 +93,10 @@ out-of-line calls.
 ## Dependencies and limits
 
 [SourceStorage](SourceStorage.cod) selects the named array
-[Bytes](../bytes/Storage.cod) for `SourceBytes`.
+[Bytes](../bytes/Storage.cod) for `SourceBytes`. Both names and
+[FileBytes](../os/file/Storage.cod) use the `ByteOffset` axis. The
+array supplies `byte_length` and [ByteSpan](IndexedSource.cod) has
+its own accessor. Both return `ByteLength`.
 The [operator catalog](../cod/operators/__modu__.cod) supplies intrinsic
 fixities. [Builder](../string/Builder.cod) and [Output](../string/Output.cod)
 supply the text builder, output contract, scoped writer and display
@@ -116,8 +120,8 @@ function. Both factory orders support that nonthrowing case.
 [Fields](../../examples/rules/README.md#read-a-quota) binds the cut
 policy through the value overload. The seed supports either binding
 operator for a named rule taking one Boolean, one
-[UInt64](../../examples/actions/README.md) or one numeric brand on
-UInt64. The other templates remain
+UInt64 or one numeric brand on UInt64, as in the
+[frame reader](../../examples/actions/README.md). The other templates remain
 uninstantiated. Unsupported demands stop at the use.
 See [capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#capabilities-for-composition).
 

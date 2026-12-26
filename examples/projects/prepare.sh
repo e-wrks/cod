@@ -76,9 +76,9 @@ mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revision
 cp examples/revisions/Compare.cod "$work/types/examples/revisions/"
 cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/types/compiler/"
 sed 's/SourceBytes, Associativity }/SourceBytes, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
-sed 's/0:UInt64 \.\. source.size/0:UInt64 .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
+sed 's/0:ByteOffset \.\. source.size/0:ByteOffset .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
-for file in string/Builder.cod bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod pcl/DiagnosticStorage.cod pcl/Session.cod pcl/DiagnosticByteOrder.cod pcl/WorkingDiagnostics.cod pcl/Checkpoint.cod pcl/Choice.cod pcl/ByteInput.cod pcl/Diagnostics.cod; do
+for file in string/Builder.cod bytes/__modu__.cod bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod pcl/DiagnosticStorage.cod pcl/Session.cod pcl/DiagnosticByteOrder.cod pcl/WorkingDiagnostics.cod pcl/Checkpoint.cod pcl/Choice.cod pcl/ByteInput.cod pcl/Diagnostics.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
 done
@@ -151,7 +151,7 @@ sed '
     /^proc reject(/,/^}/s/not::/Grammar::/
     /^proc member_list(/i\
 cap Grammar extends not {}\
-Grammar::functor cursor() -> UInt64 { return offset() }
+Grammar::functor cursor() -> ByteOffset { return offset() }
     /^proc member_list(/,/^}/s/offset()/cursor()/
 ' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"

@@ -1,6 +1,7 @@
 """Build terms and argument lists with reusable frames in the result owner."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" {
     SourceBytes, ByteSpan, ParseSession, Diagnostic, OperatorSpan, InfixTable, ResultSlot,
@@ -73,20 +74,22 @@ proc build(slots:ExpressionDrafts[Node,Arguments] in N, output:ResultSlot[Node] 
     )
 }
 
-proc site(first:UInt64, past:UInt64, out:StringBuilder in O) -> void ∀[owner O] {
+proc site(first:ByteOffset, past:ByteOffset, out:StringBuilder in O) -> void ∀[owner O] {
     effect @sout = out
     out.append("[")
-    first.emitStr()
+    val first_word <- first:UInt64
+    first_word.emitStr()
     out.append(",")
-    past.emitStr()
+    val past_word <- past:UInt64
+    past_word.emitStr()
     out.append(")")
 }
 
 export proc iterative(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
-    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64,
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:ByteOffset,
     out:StringBuilder in O) -> bool ∀[owner N, owner P, const owner G, const owner S, owner O] {
     const ref slots = make ExpressionDrafts[Node,Arguments] in N { first = null; active = null; draft = null }
-    const ref prior = make ByteSpan { first <- 0; past <- 0 }
+    const ref prior = make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset }
     val ok <- expression_line_sites(
         (step) => { build(slots, output, session, issue, step, token, source) },
         () => { trivia(session, source) },
@@ -104,7 +107,7 @@ export proc iterative(output:ResultSlot[Node] in N, session:ParseSession in P, i
 }
 
 export proc simple(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
-    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64)
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:ByteOffset)
     -> bool ∀[owner N, owner P, const owner G, const owner S] {
     const ref slots = make ExpressionDrafts[Node] in N { first = null; active = null; draft = null }
     return expression_line(
@@ -124,7 +127,7 @@ export proc phrase(output:ResultSlot[Node] in N, session:ParseSession in P, issu
         (step) => { build(slots, output, session, issue, step, token, source) },
         () => { trivia(session, source) },
         (op, rules) => { scan(source, op, rules) },
-        session, issue, token, table, source, exit, false, 0, "line end"
+        session, issue, token, table, source, exit, false, 0:ByteOffset, "line end"
     )
     if (ready) { assert exit.offset == session.state.offset }
     return expression_end(source, session, issue, exit, ";", "semicolon", false)

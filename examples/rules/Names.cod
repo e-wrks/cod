@@ -1,6 +1,7 @@
 """Keep both written names in a rename with an optional pair of quotes."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "monad" { Alternative, (<|>), (<&>) }
 using "pcl/Rules.cod" Alternative
@@ -27,16 +28,16 @@ data Rename { original:ByteSpan, alias:ByteSpan }
 Parsing::functor rename() -> val Rename {
     action name in here = symbolic <|> identifier <|> (quoted_identifier <&> inside_quotes)
     val original <- name()
-    assert offset() == 4
+    assert offset() == 4:ByteOffset
     keyword("as")
     return make Rename { original <- original; alias <- name() }
 }
 
-proc check(input:const array[UInt8, UInt64] in I, accepted:bool, first:UInt64, past:UInt64)
+proc check(input:const array[UInt8, UInt64] in I, accepted:bool, first:ByteOffset, past:ByteOffset)
     -> void ∀[const owner I] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(32)
     val delivered <- false
@@ -44,7 +45,7 @@ proc check(input:const array[UInt8, UInt64] in I, accepted:bool, first:UInt64, p
         item() {{
             val pair <- rename()
             assert offset() == source.size
-            assert pair.original.first == 0 && pair.original.past == 3
+            assert pair.original.first == 0:ByteOffset && pair.original.past == 3:ByteOffset
             assert pair.alias.first == first && pair.alias.past == past
             delivered <- true
         }}
@@ -53,15 +54,15 @@ proc check(input:const array[UInt8, UInt64] in I, accepted:bool, first:UInt64, p
     if (accepted) {
         assert run.session.outcome == (ConsumedSuccess:ParseOutcome)
     } else {
-        assert run.session.state.offset == 7 && run.issue.offset == first
+        assert run.session.state.offset == 7:ByteOffset && run.issue.offset == first
     }
 }
 
 export proc names() -> void {
     # ⊗ as mul with a trailing space, then ⊗ as "名" with two spaces
-    check(UInt8[226,138,151,32,97,115,32,109,117,108,32], true, 7, 10)
-    check(UInt8[226,138,151,32,97,115,32,34,229,144,141,34,32,32], true, 8, 11)
+    check(UInt8[226,138,151,32,97,115,32,109,117,108,32], true, 7:ByteOffset, 10:ByteOffset)
+    check(UInt8[226,138,151,32,97,115,32,34,229,144,141,34,32,32], true, 8:ByteOffset, 11:ByteOffset)
     # Empty and unterminated quoted identifiers
-    check(UInt8[226,138,151,32,97,115,32,34,34], false, 8, 8)
-    check(UInt8[226,138,151,32,97,115,32,34,109,117,108], false, 11, 11)
+    check(UInt8[226,138,151,32,97,115,32,34,34], false, 8:ByteOffset, 8:ByteOffset)
+    check(UInt8[226,138,151,32,97,115,32,34,109,117,108], false, 11:ByteOffset, 11:ByteOffset)
 }

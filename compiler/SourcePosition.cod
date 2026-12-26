@@ -1,8 +1,9 @@
 """Acquire a compiler source revision and locate selected diagnostic spans."""
 default {}
 
-using "cod/operators" { (+), (<), (<=), (==) }
-using "pcl" { SourceBytes, SourceLines, SourcePosition, locate_source_position }
+using "bytes" (+)
+using "cod/operators" { (<=), (==) }
+using "pcl" { ByteOffset, ByteLength, SourceBytes, SourceLines, SourcePosition, locate_source_position }
 using "pcl/SourceStorage.cod" { source_position }
 
 # Keep the original compiler selections as publications of the same declarations.
@@ -15,13 +16,11 @@ export locate_source_position
 # Copy each input byte once and count the lines in this revision.
 export func copy_source(input:const array[UInt8, UInt64] in B, source:SourceBytes in S)
     -> { count:UInt64 } ∀[const owner B, const owner S] {
-    assert input.size == source.size
+    assert input.size:ByteOffset == source.size
     val count <- 1:UInt64
-    val i <- 0:UInt64
-    while (i < input.size) {
-        source[i] <- input[i]
+    for (i in 0:ByteOffset .. source.size) {
+        source[i] <- input[i:UInt64]
         if (source[i] == 10) { count <-:+ 1 }
-        i <-:+ 1
     }
     return { count -> count }
 }
@@ -29,15 +28,13 @@ export func copy_source(input:const array[UInt8, UInt64] in B, source:SourceByte
 # Supply one slot per line in this revision. The initial start is zero.
 export func index_lines(source:const SourceBytes in S, lines:SourceLines in L)
     -> void ∀[const owner S, const owner L] {
-    lines[0] <- 0
+    lines[0] <- 0:ByteOffset
     val next <- 1:UInt64
-    val i <- 0:UInt64
-    while (i < source.size) {
+    for (i in 0:ByteOffset .. source.size) {
         if (source[i] == 10) {
-            lines[next] <- i + 1
+            lines[next] <- i + 1:ByteLength
             next <-:+ 1
         }
-        i <-:+ 1
     }
     assert next == lines.size
 }
@@ -47,10 +44,10 @@ export func index_lines(source:const SourceBytes in S, lines:SourceLines in L)
 export func source_lines(source:const SourceBytes in S) -> ref const SourceLines in B
     ∀[const owner S, owner B] {
     val count <- 1:UInt64
-    for (i in 0:UInt64 .. source.size) {
+    for (i in 0:ByteOffset .. source.size) {
         if (source[i] == 10) { count <-:+ 1 }
     }
-    const ref lines = make SourceLines(count, 0) in B
+    const ref lines = make SourceLines(count, 0:ByteOffset) in B
     index_lines(source, lines)
     return lines
 }
@@ -60,7 +57,7 @@ export type ByteColumn =: UInt64
 
 # The diagnostic can outlive this lookup and the indexed revision itself.
 export func locate_span(source:const SourceBytes in S, lines:const SourceLines in S,
-    first:UInt64, past:UInt64, start:SourcePosition in R, finish:SourcePosition in R)
+    first:ByteOffset, past:ByteOffset, start:SourcePosition in R, finish:SourcePosition in R)
     -> void ∀[const owner S, const owner R] {
     assert first <= past
     assert past <= source.size
@@ -69,16 +66,16 @@ export func locate_span(source:const SourceBytes in S, lines:const SourceLines i
 }
 
 # A single finding can release the indexed revision as soon as both positions are ready.
-func locate_input(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt64,
+func locate_input(input:const array[UInt8, UInt64] in B, first:ByteOffset, past:ByteOffset,
     start:SourcePosition in R, finish:SourcePosition in R) -> void ∀[const owner B, const owner R] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     locate_span(source, lines, first, past, start, finish)
 }
 
-export func diagnostic_span(input:const array[UInt8, UInt64] in B, first:UInt64, past:UInt64)
+export func diagnostic_span(input:const array[UInt8, UInt64] in B, first:ByteOffset, past:ByteOffset)
     -> { first_line:LineNumber, first_column:ByteColumn, past_line:LineNumber, past_column:ByteColumn }
     ∀[const owner B] {
     const ref start = make SourcePosition { line <- 0; byte_column <- 0 }

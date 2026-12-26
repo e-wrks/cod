@@ -1,7 +1,8 @@
 """Run grammar rules with the current parse session and a synchronous rejection destination."""
 default {}
 
-using "cod/operators" { (+), (-), (==), (>) }
+using "bytes" { ByteOffset, ByteLength, byte_distance }
+using "cod/operators" { (+), (==), (>) }
 using "./IndexedSource.cod" { SourceBytes, SourceLines, ByteSpan, try_line_past }
 using "./Session.cod" { ParseOutcome, ParseSession }
 using "./Diagnostics.cod" { Diagnostic, Expectation }
@@ -53,7 +54,7 @@ export proc cut() -> void {
     cuts <-:+ 1
 }
 
-export proc offset() -> UInt64 { return Parsing::@active.run.state.offset }
+export proc offset() -> ByteOffset { return Parsing::@active.run.state.offset }
 
 # Only a rejection answers this handler. A checked exit skips the rest of
 # the child protocol. A delivered Boolean or number is the grammar's value.
@@ -118,12 +119,12 @@ export proc combine_result(here first() -> void, here second() -> void,
 
 # A fresh producer may return without touching the parse session.
 # Save the entry once, before even an effect-free first step.
-export proc begin_result() -> UInt64 {
+export proc begin_result() -> ByteOffset {
     succeed(Parsing::@active.run)
     return offset()
 }
 
-export proc continue_result(here step() -> void, entry:UInt64, pending:RuleReturn in R) -> ⊥ ∀[const owner R] {
+export proc continue_result(here step() -> void, entry:ByteOffset, pending:RuleReturn in R) -> ⊥ ∀[const owner R] {
     if (offset() > entry) {
         (Parsing::@active.run.outcome <- ConsumedSuccess:ParseOutcome):void
     }
@@ -166,10 +167,10 @@ export proc token(head:func(Rune) -> bool, tail:func(Rune) -> bool, label:const 
     val first <- offset()
     val limit <- Parsing::@active.source.size
     val past <- first
-    val width <- 1:UInt64
+    val width <- 1:ByteLength
     case read_rune(Parsing::@active.source, first, limit) of {
         Decoded { val value <-, val end <- past, } -> {
-            width <- end - first
+            width <- byte_distance(first, end)
             if (head(value)) { (past <- rune_end(tail, tail, Parsing::@active.source, end, limit)):void }
         };
         _ -> {}
@@ -210,22 +211,22 @@ export proc lexeme(spelling:const String in T) -> void ∀[const owner T] {
     space()
 }
 
-export proc byte_count(maximum:UInt64, name:const String in T) -> UInt64 ∀[const owner T] {
+export proc byte_count(maximum:ByteLength, name:const String in T) -> ByteLength ∀[const owner T] {
     return byte_count(maximum, name, name)
 }
 
-export proc byte_count(maximum:UInt64, name:const String in T, subject:const String in U)
-    -> UInt64 ∀[const owner T, const owner U] {
-    val count <- 0:UInt64
+export proc byte_count(maximum:ByteLength, name:const String in T, subject:const String in U)
+    -> ByteLength ∀[const owner T, const owner U] {
+    val count <- 0:ByteLength
     if (!read_byte_count(Parsing::@active.run, Parsing::@active.source, Parsing::@active.issue,
                          count, maximum, name, subject)) { behave Parsing::@reject() }
     space()
     return count
 }
 
-export proc bytes(count:UInt64, destination:ByteSpan in D, name:const String in T)
-    -> UInt64 ∀[const owner D, const owner T] {
-    val limit <- 0:UInt64
+export proc bytes(count:ByteLength, destination:ByteSpan in D, name:const String in T)
+    -> ByteLength ∀[const owner D, const owner T] {
+    val limit <- 0:ByteOffset
     assert try_line_past(Parsing::@active.source, Parsing::@active.lines, offset(), limit)
     if (!take_bounded_bytes(Parsing::@active.run, Parsing::@active.source, Parsing::@active.issue,
                             destination, count, limit, name)) { behave Parsing::@reject() }
@@ -275,7 +276,7 @@ export enum FirstItem:UInt8 { RequireFirst, AllowEmpty }
 
 # Only for punctuation whose entire spelling is one Rune. Leave any
 # other input (including malformed bytes) to the rule owning that site.
-proc past_if(marker:Rune) -> UInt64 {
+proc past_if(marker:Rune) -> ByteOffset {
     val at <- offset()
     case read_rune(Parsing::@active.source, at, Parsing::@active.source.size) of {
         Decoded { val value <-, val past <- } -> {
@@ -286,7 +287,7 @@ proc past_if(marker:Rune) -> UInt64 {
     return at
 }
 
-proc list_failure(at:UInt64, message:const String in T) -> ⊥ ∀[const owner T] {
+proc list_failure(at:ByteOffset, message:const String in T) -> ⊥ ∀[const owner T] {
     Parsing::@active.issue.custom_failure(at, message)
     Parsing::@active.run.finish_error(0:UInt8, at)
     Parsing::@active.run.outcome <- EmptyFailure:ParseOutcome

@@ -1,6 +1,7 @@
 """Slice the original bytes of two ordinary quoted module paths."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "compiler/Lexer.cod" { Lexeme, TokenKind, scan }
@@ -14,13 +15,13 @@ func path(token:const Lexeme in L) -> val ByteSpan ∀[const owner L] {
 
 export func paths() -> void {
     # Space, quote, 界, escaped quote, #, escaped backslash, quote, space, empty quotes.
-    const ref source = make SourceBytes(14, 0)
+    const ref source = make SourceBytes(14:ByteOffset, 0)
     {} := copy_source(UInt8[32,34,231,149,140,92,34,35,92,92,34,32,34,34], source)
-    const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-    scan(source, 0, source.size, token)
+    const ref token = make Lexeme { first <- 0:ByteOffset; past <- 0:ByteOffset; kind <- End:TokenKind }
+    scan(source, 0:ByteOffset, source.size, token)
     val name <- path(token)
     scan(source, token.past, source.size, token)
     val empty <- path(token)
-    assert name.first == 2 && name.past == 10
-    assert empty.first == 13 && empty.past == 13
+    assert name.first == 2:ByteOffset && name.past == 10:ByteOffset
+    assert empty.first == 13:ByteOffset && empty.past == 13:ByteOffset
 }

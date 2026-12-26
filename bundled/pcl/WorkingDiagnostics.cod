@@ -1,7 +1,8 @@
 """Record and merge findings before rendering them."""
 default {}
 
-using "cod/operators" { (+), (-), (<), (>), (>=), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "cod/operators" { (<), (>), (>=), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "./SourceStorage.cod" SourceBytes
 using "./DiagnosticByteOrder.cod" { ByteOrder, compare_bytes }
@@ -16,7 +17,7 @@ export Diagnostic
 
 export func diagnostic_scratch(ref related:const Diagnostic in P) -> ref Diagnostic in P ∀[owner P] {
     ref scratch = make Diagnostic in P {
-        offset <- 0:UInt64; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:UInt64;
+        offset <- 0:ByteOffset; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:ByteOffset;
         expected = null; custom = null
     };
     return scratch
@@ -24,8 +25,8 @@ export func diagnostic_scratch(ref related:const Diagnostic in P) -> ref Diagnos
 
 func copy_spelling(ref bytes:SourceBytes in P, spelling:const String in T)
     -> void ∀[const owner P, const owner T] {
-    for (index in 0:UInt64 .. bytes.size) {
-        bytes[index] <- utf8_byte(spelling, index)
+    for (index in 0:ByteOffset .. bytes.size) {
+        bytes[index] <- utf8_byte(spelling, index:UInt64)
     }
 }
 
@@ -37,7 +38,7 @@ func prepend_item(ref diagnostic:Diagnostic in P, kind:Expectation, ref bytes:co
 
 func record_expectation(ref diagnostic:Diagnostic in P, kind:Expectation, spelling:const String in T)
     -> void ∀[const owner T, owner P] {
-    val size <- if (kind == (EndOfInput:Expectation)) { 0:UInt64 } else { utf8_size(spelling) };
+    val size <- if (kind == (EndOfInput:Expectation)) { 0:ByteOffset } else { utf8_size(spelling):ByteOffset };
     ref bytes = make SourceBytes(size, 0:UInt8) in P;
     copy_spelling(bytes, spelling);
     prepend_item(diagnostic, kind, bytes)
@@ -50,23 +51,23 @@ export func (Diagnostic in P).expect(kind:Expectation, spelling:const String in 
 
 export func continuation_label(ref related:const Diagnostic in P, spelling:const String in T)
     -> ref const ExpectedItem in P ∀[owner P, const owner T] {
-    ref bytes = make SourceBytes(utf8_size(spelling), 0:UInt8) in P;
+    ref bytes = make SourceBytes(utf8_size(spelling):ByteOffset, 0:UInt8) in P;
     copy_spelling(bytes, spelling);
     const ref item = make ExpectedItem in P { kind <- Label:Expectation; bytes = bytes; next = null };
     return item
 }
 
 export func (Diagnostic in P).expect_byte(byte:UInt8) -> void ∀[owner P] {
-    const ref bytes = make SourceBytes(1:UInt64, byte) in P;
+    const ref bytes = make SourceBytes(1:ByteOffset, byte) in P;
     prepend_item(self, Token:Expectation, bytes)
 }
 
 func contains_token_span(ref item:const ExpectedItem in P, ref source:const SourceBytes in S,
-    first:UInt64, past:UInt64) -> bool ∀[const owner P, const owner S] {
-    if (item.kind == (Token:Expectation) && item.bytes.size == past - first) {
+    first:ByteOffset, past:ByteOffset) -> bool ∀[const owner P, const owner S] {
+    if (item.kind == (Token:Expectation) && item.bytes.byte_length == byte_distance(first, past)) {
         val equal <- true;
-        for (index in first .. past) {
-            (equal <- equal && item.bytes[index - first] == source[index]):void
+        for (delta in 0:ByteLength .. item.bytes.byte_length) {
+            (equal <- equal && item.bytes[0:ByteOffset + delta] == source[first + delta]):void
         };
         if (equal) return true
     };
@@ -77,15 +78,16 @@ func contains_token_span(ref item:const ExpectedItem in P, ref source:const Sour
 }
 
 export func (Diagnostic in P).expect_token_span(ref source:const SourceBytes in S,
-    first:UInt64, past:UInt64) -> void ∀[owner P, const owner S] {
+    first:ByteOffset, past:ByteOffset) -> void ∀[owner P, const owner S] {
     if (first >= past || past > source.size) return;
     if (case self.expected of {
         null -> false;
         ref item:const ExpectedItem in P -> contains_token_span(item, source, first, past)
     }) return;
-    ref bytes = make SourceBytes(past - first, 0:UInt8) in P;
-    for (index in first .. past) {
-        (bytes[index - first] <- source[index]):void
+    val length <- byte_distance(first, past);
+    ref bytes = make SourceBytes(0:ByteOffset + length, 0:UInt8) in P;
+    for (delta in 0:ByteLength .. length) {
+        (bytes[0:ByteOffset + delta] <- source[first + delta]):void
     };
     prepend_item(self, Token:Expectation, bytes)
 }
@@ -162,16 +164,16 @@ func is_custom(ref diagnostic:const Diagnostic in P) -> bool ∀[const owner P] 
 export func (const Diagnostic in P).expects_only(kind:Expectation, spelling:const String in T)
     -> bool ∀[const owner P, const owner T] {
     if (case self.custom of { null -> false; _ -> true }) return false;
-    val size <- utf8_size(spelling);
-    if (kind == (EndOfInput:Expectation) && size != 0:UInt64) return false;
+    val size <- utf8_size(spelling):ByteOffset;
+    if (kind == (EndOfInput:Expectation) && size != 0:ByteOffset) return false;
     ptr cursor:const ExpectedItem in P = self.expected;
     for (count in 0:UInt64 .. 18446744073709551615:UInt64) {
         case cursor of {
             null -> { return count != 0:UInt64 };
             ref item:const ExpectedItem in P -> {
                 if (item.kind != kind || item.bytes.size != size) return false;
-                for (index in 0:UInt64 .. size) {
-                    if (item.bytes[index] != utf8_byte(spelling, index)) return false
+                for (index in 0:ByteOffset .. size) {
+                    if (item.bytes[index] != utf8_byte(spelling, index:UInt64)) return false
                 };
                 (cursor = item.next):void
             }
@@ -250,45 +252,45 @@ export func merge_choice_failure(ref selected:Diagnostic in P, ref left:const Di
 }
 
 func set_unexpected(ref diagnostic:Diagnostic in P, ref source:const SourceBytes in S,
-    first:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    first:ByteOffset, count:ByteLength) -> void ∀[const owner P, const owner S] {
     diagnostic.offset <- first;
     diagnostic.unexpected_past <- first;
     if (first >= source.size) {
         diagnostic.unexpected <- UnexpectedEnd:UnexpectedKind;
         return
     };
-    val available <- source.size - first;
-    diagnostic.unexpected <- if (count == 0:UInt64) { NoUnexpected:UnexpectedKind } else { UnexpectedBytes:UnexpectedKind };
+    val available <- byte_distance(first, source.size);
+    diagnostic.unexpected <- if (count == 0:ByteLength) { NoUnexpected:UnexpectedKind } else { UnexpectedBytes:UnexpectedKind };
     (diagnostic.unexpected_past <- first + (if (count < available) { count } else { available })):void
 }
 
 export func (Diagnostic in P).unexpected_at(ref source:const SourceBytes in S,
-    first:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    first:ByteOffset, count:ByteLength) -> void ∀[const owner P, const owner S] {
     set_unexpected(self, source, first, count)
 }
 
 func reset_failure(ref diagnostic:Diagnostic in P, ref source:const SourceBytes in S,
-    offset:UInt64, count:UInt64) -> void ∀[const owner P, const owner S] {
+    offset:ByteOffset, count:ByteLength) -> void ∀[const owner P, const owner S] {
     set_unexpected(diagnostic, source, offset, count);
     (diagnostic.expected = null):void;
     (diagnostic.custom = null):void
 }
 
-export func (Diagnostic in P).unexpected_failure(ref source:const SourceBytes in S, offset:UInt64, count:UInt64)
+export func (Diagnostic in P).unexpected_failure(ref source:const SourceBytes in S, offset:ByteOffset, count:ByteLength)
     -> void ∀[const owner P, const owner S] {
     reset_failure(self, source, offset, count)
 }
 
 export func (Diagnostic in P).expected_failure(ref source:const SourceBytes in S,
-    offset:UInt64, count:UInt64, kind:Expectation, spelling:const String in T)
+    offset:ByteOffset, count:ByteLength, kind:Expectation, spelling:const String in T)
     -> void ∀[owner P, const owner S, const owner T] {
     reset_failure(self, source, offset, count);
     record_expectation(self, kind, spelling)
 }
 
-export func (Diagnostic in P).custom_failure(offset:UInt64, message:const String in T)
+export func (Diagnostic in P).custom_failure(offset:ByteOffset, message:const String in T)
     -> void ∀[owner P, const owner T] {
-    ref bytes = make SourceBytes(utf8_size(message), 0:UInt8) in P;
+    ref bytes = make SourceBytes(utf8_size(message):ByteOffset, 0:UInt8) in P;
     copy_spelling(bytes, message);
     const ref text = make CustomMessage in P { bytes = bytes; next = null };
     (self.custom = text):void;

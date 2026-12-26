@@ -1,6 +1,6 @@
 # Read the compiler's syntax declarations from disk
 
-[File acquisition](../../compiler/Files.cod) · [Bundled file contract](../files/README.md) · [Revision lifetimes](../../design/Parsing.md#locate-a-span-in-the-read-revision) · [CoD v0.8.5 indexed source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[File acquisition](../../compiler/Files.cod) · [Bundled file contract](../files/README.md) · [Revision lifetimes](../../design/Parsing.md#locate-a-span-in-the-read-revision) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 Run [the observer](Read.cod) on a POSIX host from the repository root.
 
@@ -22,22 +22,24 @@ lake build
 )
 ```
 
-The program prints `437` and the byte count of [Syntax.cod](../../compiler/Syntax.cod) on separate lines.
+The program prints `478` and the byte count of [Syntax.cod](../../compiler/Syntax.cod) on separate lines.
 
 * The two exclamation marks in `a界!\r\n界🚀!` occupy [4,5) and [14,15).
   CR and LF remain at offsets 5 and 6. The second line begins at 7.
   The diagnostic spans start at (1,5) and (2,8) and end at (1,6) and (2,9).
 * Three independent projects read the same logical `pcl/State.cod`
-  from the original file, an edited file and the original again. The
+  from the original file, an edited file and the original again. Each
+  first loads the [operator catalog and both byte modules](../declarations/Dependencies.cod)
+  through the bundled POSIX provider. The
   [declaration observer](../declarations/Check.cod) checks the three
-  trees together after the sessions retire. The middle revision is 426
-  bytes. Its missing field type has insertion span [136,136), with the
-  comma at [136,137) reported once. All three line indexes locate byte
-  136 at line 6, byte column 13. The starts of line 7, the enum line and
+  trees together after the sessions retire. The middle revision is 467
+  bytes. Its missing field type has insertion span [161,161), with the
+  comma at [161,162) reported once. All three line indexes locate byte
+  161 at line 7, byte column 13. The starts of line 8, the enum line and
   the final empty line shift back by eleven bytes and return on repair. Only
   the original and repaired revisions pass the clean parse check.
 * A separate outline request reads [compiler/Syntax.cod](../../compiler/Syntax.cod).
-  Its saved spans reconstruct the dependency request, all declarations
+  Its saved spans reconstruct both dependency requests, all declarations
   and their members in [written order](Expected.cod), including binding
   and target qualifiers. The observer runs after file completion and
   parser cleanup. The outline carries no publication or parser state.

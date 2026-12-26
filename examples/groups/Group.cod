@@ -1,14 +1,15 @@
 """Construct the parent of a single identifier with its delimiter span."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { SourceBytes, SourceLines, ResultSlot, ParseRun, fresh_run, ParseOutcome, ParseSession, Diagnostic, during }
 using "pcl/Parsing.cod" { offset, item, lexeme, token, initial, following, end_line }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "./Nodes.cod" { Node, Root, SyntaxTree, new_tree, atom, group }
 
-proc reduce(here build(ref child:const T in N, first:UInt64, past:UInt64, ref result:ResultSlot[T] in N) -> void,
-    output:ResultSlot[T] in N, first:UInt64, past:UInt64) -> void ∀[T, owner N] {
+proc reduce(here build(ref child:const T in N, first:ByteOffset, past:ByteOffset, ref result:ResultSlot[T] in N) -> void,
+    output:ResultSlot[T] in N, first:ByteOffset, past:ByteOffset) -> void ∀[T, owner N] {
     case output.node of {
         null -> { assert false };
         ref completed:const T in N -> {
@@ -18,7 +19,7 @@ proc reduce(here build(ref child:const T in N, first:UInt64, past:UInt64, ref re
     }
 }
 
-proc grouped(here build(ref child:const A in R, start:UInt64, end:UInt64, ref result:ResultSlot[A] in R) -> void,
+proc grouped(here build(ref child:const A in R, start:ByteOffset, end:ByteOffset, ref result:ResultSlot[A] in R) -> void,
     here leaf(ref result:ResultSlot[A] in R) -> void, output:ResultSlot[A] in R)
     -> void ∀[A, owner R] {
     val first <- offset()
@@ -57,15 +58,15 @@ proc read(root:Root in N, source:const SourceBytes in S, lines:const SourceLines
     root.tree = output.node
 }
 
-func check(root:const Root in N) -> UInt64 ∀[const owner N] {
+func check(root:const Root in N) -> ByteOffset ∀[const owner N] {
     case root.tree of {
-        null -> { return 0:UInt64 };
+        null -> { return 0:ByteOffset };
         ref parent:const Node in N -> {
-            assert parent.first == 0
+            assert parent.first == 0:ByteOffset
             case parent.child of {
                 null -> { assert false };
                 ref leaf:const Node in N -> {
-                    assert leaf.first == 2 && leaf.past == 5
+                    assert leaf.first == 2:ByteOffset && leaf.past == 5:ByteOffset
                     case leaf.child of { null -> {}; _ -> { assert false } }
                 }
             }
@@ -75,10 +76,10 @@ func check(root:const Root in N) -> UInt64 ∀[const owner N] {
 }
 
 export proc parse_group(input:const array[UInt8, UInt64] in B, width:UInt64)
-    -> UInt64 ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    -> ByteOffset ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region result:SyntaxTree <- new_tree(width)
     read(result.root, source, lines)

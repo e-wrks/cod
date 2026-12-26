@@ -6,14 +6,33 @@ Use the [production grammar](../../design/Parsing.md#use-the-compiler-to-improve
 to find hard-to-write rules and measure behavior under load. Verify a
 library improvement in that caller and show how it affects independent clients.
 
-The [CoD v0.8.7 parser namespace](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Modules.md#parser-combinator-library-namespace)
+The [CoD v0.8.8 parser namespace](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#parser-combinator-library-namespace)
 is `pcl`. Its [entry](__modu__.cod) requires explicit selection. The first
-[parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
+[parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 client locates both ends of a diagnostic span.
+
+For [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+select `ByteOffset` and `ByteLength` from `pcl` or [bytes](../bytes/__modu__.cod).
+They have the same defining declarations on both paths. A span covers
+`[first,past)`. Read `source[i]` only for `first <= i && i < past`.
+An empty span at EOF has no readable byte. Use `span.byte_length` for
+the byte count.
+The [spelling comparison](../../compiler/Spelling.cod) takes a length
+from one buffer and advances from a different origin in each input.
+
+```cod
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "cod/operators" (==)
+```
+
+For example, once a span is in bounds, compare `a.byte_length` with
+`byte_distance(first, past)` before indexing `a[0:ByteOffset + delta]`
+and `b[first + delta]` for each `delta` in `0:ByteLength .. a.byte_length`.
+A brand alone cannot distinguish the two buffers.
 
 | Implemented selection | Defining source | Client observation |
 | --- | --- | --- |
-| `pcl` and `pcl/SourceStorage.cod` | [SourceStorage.cod](SourceStorage.cod) | `SourceBytes` aliases a named byte array. Its `.size` counts bytes. `SourceLines` holds line starts separately. The free `locate_source_position` fills a `SourcePosition` under the supplied result owner. |
+| `pcl` and `pcl/SourceStorage.cod` | [SourceStorage.cod](SourceStorage.cod) | `SourceBytes` aliases a named byte array. Its `.size` is the exclusive `ByteOffset` and `.byte_length` measures the buffer. `SourceLines` stores offsets by line index. The free `locate_source_position` fills a `SourcePosition` under the supplied result owner. |
 | `pcl/SourceStorage.cod` only within pcl | [SourceStorage.cod](SourceStorage.cod) | `source_position` converts an already known line index, start and offset into coordinates. The [compiler](../../compiler/SourcePosition.cod) re-exports it for the [original client](../../examples/positions/README.md). |
 | `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../examples/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
 | `pcl/RuneInput.cod` | [RuneInput.cod](RuneInput.cod) | The [spelling client](../../examples/predicates/README.md) passes separate first and following predicates to `rune_end`. The child also re-exports `RuneRead` and `read_rune`. |
@@ -85,7 +104,7 @@ changes its unreleased defining key. Both sources and the entry publish it.
 
 Select `separated` and `FirstItem` from [pcl/Parsing.cod](Parsing.cod).
 This is a proposed addition for review in the production compiler.
-The [v0.8.7 API](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
+The [v0.8.8 API](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 and the `pcl` entry are unchanged.
 
 Inside `during` and `item`, the [tag reader](../../examples/context/Grammar.cod)

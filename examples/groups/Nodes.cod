@@ -1,9 +1,10 @@
 """Build a source tree in the caller's result region."""
 default {}
 
+using "bytes" ByteOffset
 using "pcl" ResultSlot
 
-export data Node { first:UInt64, past:UInt64, ptr child:const Node }
+export data Node { first:ByteOffset, past:ByteOffset, ptr child:const Node }
 data Root { ptr tree:const Node }
 export region SyntaxTree { ref root:Root }
 
@@ -13,13 +14,13 @@ export func new_tree(width:UInt64) -> own region :SyntaxTree {
     }
 }
 
-export proc atom(first:UInt64, past:UInt64, output:ResultSlot[Node] in N)
+export proc atom(first:ByteOffset, past:ByteOffset, output:ResultSlot[Node] in N)
     -> void ∀[owner N] {
     const ref leaf = make Node in N { first <- first; past <- past; child = null }
     output.node = leaf
 }
 
-export proc group(child:const Node in N, first:UInt64, past:UInt64, output:ResultSlot[Node] in N)
+export proc group(child:const Node in N, first:ByteOffset, past:ByteOffset, output:ResultSlot[Node] in N)
     -> void ∀[owner N] {
     case output.node of { null -> {}; _ -> { assert false } }
     const ref parent = make Node in N { first <- first; past <- past; child = child }

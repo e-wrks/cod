@@ -1,6 +1,7 @@
 """Classify a complete operator spelling and reserve expression exit diagnostics."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (<)
 using "./IndexedSource.cod" SourceBytes
 using "./Fixities.cod" { Associativity, InfixTable }
@@ -9,8 +10,8 @@ using "./Diagnostics.cod" { Diagnostic, diagnostic_scratch }
 # The scanner receives the entry byte in first and fills past and next.
 # The span covers the whole token. next also accounts for trailing space.
 export data OperatorSpan {
-    first:UInt64, past:UInt64, next:UInt64, row:UInt64,
-    available:bool, rank:UInt64, associativity:Associativity, limit:UInt64,
+    first:ByteOffset, past:ByteOffset, next:ByteOffset, row:UInt64,
+    available:bool, rank:UInt64, associativity:Associativity, limit:ByteOffset,
 }
 
 export proc classify_operator(ref source:const SourceBytes in S, ref table:const InfixTable in G,

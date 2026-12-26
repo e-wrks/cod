@@ -1,5 +1,6 @@
+using "bytes" { ByteOffset, ByteLength, (+) }
 using "./Infix.cod" { grouped_at, rejected_at, mixed }
-using "cod/operators" { (==), (+) }
+using "cod/operators" (==)
 using "./Calls.cod" score_call
 using "./Check.cod" { both, edited, suffix, unclosed_call, spellings, dot_tokens, damaged_quote }
 symbol from "std:io" @print
@@ -8,51 +9,51 @@ symbol from "std:io" @print
 { val first <-, val second <- } := both(
     UInt8[112,114,111,99,32,97,110,115,119,101,114,40,41,32,45,62,32,85,73,110,116,54,52,32,123,10,32,32,32,32,118,97,108,32,102,105,114,115,116,32,60,45,32,59,10,32,32,32,32,118,97,108,32,115,101,99,111,110,100,32,60,45,32,59,10,32,32,32,32,114,101,116,117,114,110,32,52,50,10,125,10],
     UInt8[112,114,111,99,32,97,110,115,119,101,114,40,41,32,45,62,32,85,73,110,116,54,52,32,123,10,32,32,32,32,118,97,108,32,102,105,114,115,116,32,60,45,32,55,59,10,32,32,32,32,118,97,108,32,115,101,99,111,110,100,32,60,45,32,55,59,10,32,32,32,32,114,101,116,117,114,110,32,52,50,10,125,10])
-val one <- edited(UInt8[112,114,111,99,32,97,110,115,119,101,114,40,41,32,45,62,32,85,73,110,116,54,52,32,123,10,32,32,32,32,118,97,108,32,102,105,114,115,116,32,60,45,32,55,59,10,32,32,32,32,118,97,108,32,115,101,99,111,110,100,32,60,45,32,59,10,32,32,32,32,114,101,116,117,114,110,32,52,50,10,125,10], 1, 64, 64)
-suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32,125,255], 35, true)
-suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32], 34, false)
+val one <- edited(UInt8[112,114,111,99,32,97,110,115,119,101,114,40,41,32,45,62,32,85,73,110,116,54,52,32,123,10,32,32,32,32,118,97,108,32,102,105,114,115,116,32,60,45,32,55,59,10,32,32,32,32,118,97,108,32,115,101,99,111,110,100,32,60,45,32,59,10,32,32,32,32,114,101,116,117,114,110,32,52,50,10,125,10], 1, 64:ByteOffset, 64:ByteOffset)
+suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32,125,255], 35:ByteOffset, true)
+suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32], 34:ByteOffset, false)
 # 1.25e-3..==+....·..+
 dot_tokens(UInt8[49,46,50,53,101,45,51,46,46,61,61,43,46,46,46,46,194,183,46,46,43])
 spellings(UInt8[35,255,118,97,108,10,231,148,178,226,138,151,43,228,185,153,32,119,104,105,108,101,229,143,152,233,135,143])
 # A malformed quoted selector and the same damage after an empty selector.
-damaged_quote(UInt8[117,115,105,110,103,32,34,77,46,99,111,100,34,32,123,32,40,43,41,44,32,34,97,255,125,32,102,117,110,99,32,102,97,107,101,40,41,45,62,84,32,123,114,101,116,117,114,110,32,121,125,34,32,125,10,102,117,110,99,32,114,101,97,108,40,41,45,62,84,32,123,114,101,116,117,114,110,32,120,125], 23, 23, 60)
-damaged_quote(UInt8[117,115,105,110,103,32,34,77,46,99,111,100,34,32,123,32,40,43,41,44,32,44,32,34,97,255,92,34,254,125,32,102,117,110,99,32,102,97,107,101,40,41,45,62,84,32,123,114,101,116,117,114,110,32,121,125,34,32,125,10,102,117,110,99,32,114,101,97,108,40,41,45,62,84,32,123,114,101,116,117,114,110,32,120,125], 21, 25, 65)
+damaged_quote(UInt8[117,115,105,110,103,32,34,77,46,99,111,100,34,32,123,32,40,43,41,44,32,34,97,255,125,32,102,117,110,99,32,102,97,107,101,40,41,45,62,84,32,123,114,101,116,117,114,110,32,121,125,34,32,125,10,102,117,110,99,32,114,101,97,108,40,41,45,62,84,32,123,114,101,116,117,114,110,32,120,125], 23:ByteOffset, 23:ByteOffset, 60:ByteOffset)
+damaged_quote(UInt8[117,115,105,110,103,32,34,77,46,99,111,100,34,32,123,32,40,43,41,44,32,44,32,34,97,255,92,34,254,125,32,102,117,110,99,32,102,97,107,101,40,41,45,62,84,32,123,114,101,116,117,114,110,32,121,125,34,32,125,10,102,117,110,99,32,114,101,97,108,40,41,45,62,84,32,123,114,101,116,117,114,110,32,120,125], 21:ByteOffset, 25:ByteOffset, 65:ByteOffset)
 # func score(a:UInt64, b:UInt64, c:UInt64) -> UInt64 { return ((b)) }
 # proc test() -> UInt64 { return score(2, 3, 4) }
 val grouped <- score_call(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,44,32,98,58,85,73,110,116,54,52,44,32,99,58,85,73,110,116,54,52,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,40,40,98,41,41,32,125,10,112,114,111,99,32,116,101,115,116,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,115,99,111,114,101,40,50,44,32,51,44,32,52,41,32,125,10])
 # func score(a:UInt64,, c:UInt64) -> UInt64 { return a }
-suffix(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,44,44,32,99,58,85,73,110,116,54,52,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,97,32,125], 20, false)
-rejected_at("proc test() -> UInt64 { return score(2,,4) }", 39, 40)
+suffix(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,44,44,32,99,58,85,73,110,116,54,52,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,97,32,125], 20:ByteOffset, false)
+rejected_at("proc test() -> UInt64 { return score(2,,4) }", 39:ByteOffset, 40:ByteOffset)
 # func score(a:UInt64) -> UInt64 { return ((a) }
-suffix(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,40,40,97,41,32,125], 45, false)
+suffix(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,40,40,97,41,32,125], 45:ByteOffset, false)
 # One trailing comma on each nonempty list. Omit the following space to keep the other spans.
 val trailing <- score_call(UInt8[102,117,110,99,32,115,99,111,114,101,40,97,58,85,73,110,116,54,52,44,32,98,58,85,73,110,116,54,52,44,32,99,58,85,73,110,116,54,52,44,41,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,40,40,98,41,41,32,125,10,112,114,111,99,32,116,101,115,116,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,115,99,111,114,101,40,50,44,32,51,44,32,52,44,41,125,10])
 # func f(,x:T) -> T { return x }
-suffix(UInt8[102,117,110,99,32,102,40,44,120,58,84,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,120,32,125], 7, false)
+suffix(UInt8[102,117,110,99,32,102,40,44,120,58,84,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,120,32,125], 7:ByteOffset, false)
 # func f(x:T,,) -> T { return x }
-suffix(UInt8[102,117,110,99,32,102,40,120,58,84,44,44,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,120,32,125], 11, false)
-rejected_at("proc g() -> T { return f(,) }", 25, 26)
-rejected_at("proc g() -> T { return f(1,,) }", 27, 28)
-rejected_at("proc test() -> T { return f()(a,,0) => {return x} }", 32, 33)
-rejected_at("proc test() -> T { return f((,x) => {return x}) }", 29, 30)
-rejected_at("proc test() -> T { return f()(x+y,,b) => {return x} }", 30, 33)
-rejected_at("proc test() -> T { return if(a,,b){x}else{y} }", 34, 35)
-rejected_at("proc test() -> T { return if(a,,b) }", 31, 32)
-rejected_at("proc test() -> T { return if(g(a,,b)){x}else{y} }", 33, 34)
-rejected_at("proc test() -> T { return f()(-,z) => { return z } }", 30, 31)
-rejected_at("proc test() -> T { return f()(a,,x + ) => {return x} }", 32, 33)
-rejected_at("proc test() -> T { return f((-)=>{return z}) }", 29, 30)
-rejected_at("proc test() -> T { return if(a + ,b) {x} else {y} }", 37, 38)
-rejected_at("proc test() -> T { return if(-) {x} else {y} }", 30, 31)
+suffix(UInt8[102,117,110,99,32,102,40,120,58,84,44,44,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,120,32,125], 11:ByteOffset, false)
+rejected_at("proc g() -> T { return f(,) }", 25:ByteOffset, 26:ByteOffset)
+rejected_at("proc g() -> T { return f(1,,) }", 27:ByteOffset, 28:ByteOffset)
+rejected_at("proc test() -> T { return f()(a,,0) => {return x} }", 32:ByteOffset, 33:ByteOffset)
+rejected_at("proc test() -> T { return f((,x) => {return x}) }", 29:ByteOffset, 30:ByteOffset)
+rejected_at("proc test() -> T { return f()(x+y,,b) => {return x} }", 30:ByteOffset, 33:ByteOffset)
+rejected_at("proc test() -> T { return if(a,,b){x}else{y} }", 34:ByteOffset, 35:ByteOffset)
+rejected_at("proc test() -> T { return if(a,,b) }", 31:ByteOffset, 32:ByteOffset)
+rejected_at("proc test() -> T { return if(g(a,,b)){x}else{y} }", 33:ByteOffset, 34:ByteOffset)
+rejected_at("proc test() -> T { return f()(-,z) => { return z } }", 30:ByteOffset, 31:ByteOffset)
+rejected_at("proc test() -> T { return f()(a,,x + ) => {return x} }", 32:ByteOffset, 33:ByteOffset)
+rejected_at("proc test() -> T { return f((-)=>{return z}) }", 29:ByteOffset, 30:ByteOffset)
+rejected_at("proc test() -> T { return if(a + ,b) {x} else {y} }", 37:ByteOffset, 38:ByteOffset)
+rejected_at("proc test() -> T { return if(-) {x} else {y} }", 30:ByteOffset, 31:ByteOffset)
 # proc g() -> T { return f(a,,x }
-unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32,125], 27, 30)
+unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32,125], 27:ByteOffset, 30:ByteOffset)
 # proc g() -> T { return f(-,x }
-unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,45,44,120,32,125], 26, 29)
+unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,45,44,120,32,125], 26:ByteOffset, 29:ByteOffset)
 assert trailing == grouped
-behave @print(first)
-behave @print(one)
-behave @print(second)
-behave @print(grouped)
+behave @print(first:UInt64)
+behave @print(one:UInt64)
+behave @print(second:UInt64)
+behave @print(grouped:UInt64)
 
 # Compare the declared ranks after collecting their later definitions.
 val low <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 18446744073709551616 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 18446744073709551617 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
@@ -60,17 +61,17 @@ val high <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return 
 val tie <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix right 001500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix right 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
 val explicit <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return (a ⊗ b) ⊕ c }\ninfix nonassoc 1500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
 val longer <- grouped_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a <-:++ b }\ninfix left 1450 (<-:++)\nexport func (<-:++)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }")
-rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix nonassoc 1500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64, 67)
-rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 001500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix right 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64, 67)
-rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return 甲⊗+乙 }\ninfix left 1450 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 59, 63)
-rejected_at("infix left 7 (<-:+) func (<-:+)(x:UInt64,y:UInt64) -> UInt64 { return x }", 14, 18)
-rejected_at("infix left 7 (⊗)", 14, 17)
-rejected_at("infix left 7 (⊗)\ninfix left 9 (⊗)\nfunc (⊗)(a:T,b:T)->T { return a }", 33, 36)
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix nonassoc 1500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64:ByteOffset, 67:ByteOffset)
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a ⊗ b ⊕ c }\ninfix left 001500 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix right 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 64:ByteOffset, 67:ByteOffset)
+rejected_at("func score(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return 甲⊗+乙 }\ninfix left 1450 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64)->UInt64 { return x }\ninfix left 1500 (⊕)\nfunc (⊕)(x:UInt64,y:UInt64)->UInt64 { return y }", 59:ByteOffset, 63:ByteOffset)
+rejected_at("infix left 7 (<-:+) func (<-:+)(x:UInt64,y:UInt64) -> UInt64 { return x }", 14:ByteOffset, 18:ByteOffset)
+rejected_at("infix left 7 (⊗)", 14:ByteOffset, 17:ByteOffset)
+rejected_at("infix left 7 (⊗)\ninfix left 9 (⊗)\nfunc (⊗)(a:T,b:T)->T { return a }", 33:ByteOffset, 36:ByteOffset)
 assert tie == low
-assert explicit == high + 2
+assert explicit == high + 2:ByteLength
 assert longer == low
-behave @print(low)
-behave @print(high)
+behave @print(low:UInt64)
+behave @print(high:UInt64)
 
 mixed("1799", "-a ⊗ b", "(-{a}⊗b)")
 mixed("001800", "-a ⊗ b", "-{(a⊗b)}")
@@ -86,7 +87,7 @@ mixed("1799", "-1 ⊗ - 2", "(-1⊗-{2})")
 mixed("1800", "-1 ⊗ b", "-{(1⊗b)}")
 mixed("1800", "not(notable)", "not{[notable]}")
 mixed("1800", "not (notable)", "not{[notable]}")
-rejected_at("func f()->T { return not }", 25, 26)
+rejected_at("func f()->T { return not }", 25:ByteOffset, 26:ByteOffset)
 
 mixed("1899", "a ⊗ lines[low].size:UInt64", "(a⊗lines[low].size:UInt64)")
 mixed("01900", "a ⊗ lines[low].size:UInt64", "(a⊗lines)[low].size:UInt64")
@@ -101,13 +102,13 @@ mixed("1900", "parser[T,](input).entry:array[UInt8, UInt64,]", "parser[T](input)
 mixed("1900", "a ⊗ lines[low, high,].size", "(a⊗lines)[low,high].size")
 mixed("1800", "UInt8[63, 10,]", "UInt8[63,10]")
 mixed("1900", "b(1) where [N -> W,]", "b(1) where [N->W]")
-rejected_at("func f()->T { return source. }", 29, 30)
-rejected_at("func f()->T { return x:  }", 25, 26)
-rejected_at("func f()->T { return lines[low }", 31, 32)
-rejected_at("func f()->T { return x:T[1] }", 25, 26)
-rejected_at("func f()->T { return x[lo,,hi] }", 26, 27)
-rejected_at("func f()->T { return x[lo,,] }", 26, 27)
-rejected_at("func f()->T { return x[,lo] }", 23, 24)
+rejected_at("func f()->T { return source. }", 29:ByteOffset, 30:ByteOffset)
+rejected_at("func f()->T { return x:  }", 25:ByteOffset, 26:ByteOffset)
+rejected_at("func f()->T { return lines[low }", 31:ByteOffset, 32:ByteOffset)
+rejected_at("func f()->T { return x:T[1] }", 25:ByteOffset, 26:ByteOffset)
+rejected_at("func f()->T { return x[lo,,hi] }", 26:ByteOffset, 27:ByteOffset)
+rejected_at("func f()->T { return x[lo,,] }", 26:ByteOffset, 27:ByteOffset)
+rejected_at("func f()->T { return x[,lo] }", 23:ByteOffset, 24:ByteOffset)
 
 mixed("1799", "-1.25e-3 ⊗ b", "(-1.25e-3⊗b)")
 mixed("1800", "-1.25e-3 ⊗ b", "-{(1.25e-3⊗b)}")
@@ -125,21 +126,21 @@ mixed("1799", "-1:T ⊗ b", "(-1:T⊗b)")
 mixed("1800", "Int8[-128:Int8,-1,0]", "Int8[-128:Int8,-1,0]")
 
 # A trailing comma must not hide a missing field, delivery or receiving item.
-rejected_at("func f() -> { line:T,, } { return x }", 21, 22)
-rejected_at("func f() -> T { return { x -> line,, } }", 35, 36)
-rejected_at("func f() -> T { { val row <- line,, } := g() return row }", 34, 35)
+rejected_at("func f() -> { line:T,, } { return x }", 21:ByteOffset, 22:ByteOffset)
+rejected_at("func f() -> T { return { x -> line,, } }", 35:ByteOffset, 36:ByteOffset)
+rejected_at("func f() -> T { { val row <- line,, } := g() return row }", 34:ByteOffset, 35:ByteOffset)
 
 # An ordinary transfer groups right at 100. An initializer has no such boundary.
-rejected_at("proc f()->void { x <- a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 27)
-rejected_at("proc f()->void { a ⊗ b <- x } infix nonassoc 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19, 22)
-rejected_at("proc f()->void { x <- a ⊗ b } infix right 99 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 27)
-assert grouped_at("proc f()->void { x <- a ⊗ b } infix right 00100 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
-assert grouped_at("proc f()->void { x <- a ⊗ b } infix left 101 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24
-assert grouped_at("proc f()->void { val x <- a ⊗ b } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 28
+rejected_at("proc f()->void { x <- a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24:ByteOffset, 27:ByteOffset)
+rejected_at("proc f()->void { a ⊗ b <- x } infix nonassoc 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19:ByteOffset, 22:ByteOffset)
+rejected_at("proc f()->void { x <- a ⊗ b } infix right 99 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24:ByteOffset, 27:ByteOffset)
+assert grouped_at("proc f()->void { x <- a ⊗ b } infix right 00100 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24:ByteOffset
+assert grouped_at("proc f()->void { x <- a ⊗ b } infix left 101 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 24:ByteOffset
+assert grouped_at("proc f()->void { val x <- a ⊗ b } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }") == 28:ByteOffset
 # The qualifier remains contextual. Type names are case sensitive.
-rejected_at("func f(x:const)->T {return x}", 9, 14)
-rejected_at("func f(x:const in S)->T {return x}", 9, 14)
-assert grouped_at("func f(x:Const,y:Const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69
+rejected_at("func f(x:const)->T {return x}", 9:ByteOffset, 14:ByteOffset)
+rejected_at("func f(x:const in S)->T {return x}", 9:ByteOffset, 14:ByteOffset)
+assert grouped_at("func f(x:Const,y:Const in S,z:const T in S,t:const in)->T { return x ⊗ y } infix left 100 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 69:ByteOffset
 
 # Fixed logical spellings and negated equality share the exact rank ordering.
 mixed("999", "a ⊗ b || c", "(a⊗(b||c))")
@@ -148,17 +149,17 @@ mixed("1199", "a ⊗ b != c", "(a⊗(b!=c))")
 mixed("1201", "a ⊗ b != c", "((a⊗b)!=c)")
 mixed("1500", "a || b && c != d", "(a||(b&&(c!=d)))")
 mixed("1500", "make Pair { a <- 1 b <- make T { x <- 2 } }", "make Pair{a<-1;b<-make T{x<-2}}")
-rejected_at("func f()->T { return a || b ⊗ c } infix right 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28, 31)
-assert grouped_at("func f()->T { return a || b ⊗ c } infix left 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28
-rejected_at("func f()->T { return a != b ⊗ c } infix right 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28, 31)
-assert grouped_at("func f()->T { return a != b ⊗ c } infix left 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28
+rejected_at("func f()->T { return a || b ⊗ c } infix right 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28:ByteOffset, 31:ByteOffset)
+assert grouped_at("func f()->T { return a || b ⊗ c } infix left 01000 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28:ByteOffset
+rejected_at("func f()->T { return a != b ⊗ c } infix right 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}", 28:ByteOffset, 31:ByteOffset)
+assert grouped_at("func f()->T { return a != b ⊗ c } infix left 1200 (⊗) func (⊗)(a:T,b:T)->T {return a}") == 28:ByteOffset
 
 # A single written separator still permits the guard to own its else.
-assert grouped_at("func f()->T { val b <- u || v if (p) return x; # note\nelse { return y } }") == 25
-assert grouped_at("func f()->T { val b <- u || v if (p) return x; return y }") == 25
-rejected_at("func f()->T { val b <- u || v if (p) return x;; else { return y } }", 46, 47)
-rejected_at("func f()->T { val b <- u || v if (p) return x else return y }", 51, 57)
-rejected_at("func f()->T { val b <- u || v while (p) return x }", 40, 46)
+assert grouped_at("func f()->T { val b <- u || v if (p) return x; # note\nelse { return y } }") == 25:ByteOffset
+assert grouped_at("func f()->T { val b <- u || v if (p) return x; return y }") == 25:ByteOffset
+rejected_at("func f()->T { val b <- u || v if (p) return x;; else { return y } }", 46:ByteOffset, 47:ByteOffset)
+rejected_at("func f()->T { val b <- u || v if (p) return x else return y }", 51:ByteOffset, 57:ByteOffset)
+rejected_at("func f()->T { val b <- u || v while (p) return x }", 40:ByteOffset, 46:ByteOffset)
 
 mixed("1399", "a ⊗ b .. c", "(a⊗(b..c))")
 mixed("1401", "a ⊗ b .. c", "((a⊗b)..c)")
@@ -168,25 +169,25 @@ mixed("1401", "a ⊗ start ..= used", "((a⊗start)..=used)")
 mixed("1400", "1..=3", "(1..=3)")
 mixed("1400", "1..=-3", "(1..=-3)")
 mixed("1400", "1.5..=2.5", "(1.5..=2.5)")
-rejected_at("infix left 1.5 (+)", 11, 14)
-rejected_at("infix left 2e9 (+)", 11, 14)
-rejected_at("enum E:UInt8 { A = 1.5 }", 19, 22)
-rejected_at("using \"cod/operators\" (+) as (+.)", 31, 32)
-rejected_at("using \"cod/operators\" (+) as (.+)", 30, 31)
-rejected_at("using \"./Base.cod\" E { ..= }", 23, 26)
-rejected_at("using \"./Base.cod\" E { ... }", 23, 26)
+rejected_at("infix left 1.5 (+)", 11:ByteOffset, 14:ByteOffset)
+rejected_at("infix left 2e9 (+)", 11:ByteOffset, 14:ByteOffset)
+rejected_at("enum E:UInt8 { A = 1.5 }", 19:ByteOffset, 22:ByteOffset)
+rejected_at("using \"cod/operators\" (+) as (+.)", 31:ByteOffset, 32:ByteOffset)
+rejected_at("using \"cod/operators\" (+) as (.+)", 30:ByteOffset, 31:ByteOffset)
+rejected_at("using \"./Base.cod\" E { ..= }", 23:ByteOffset, 26:ByteOffset)
+rejected_at("using \"./Base.cod\" E { ... }", 23:ByteOffset, 26:ByteOffset)
 mixed("1400", "(a ..= b) .. c", "([(a..=b)]..c)")
-rejected_at("func f()->T { return a .. b ..= c }", 28, 31)
-rejected_at("func f()->T { return a ..= b .. c }", 29, 31)
-rejected_at("val odd <- 1 ..= 5 by (2)", 19, 21)
-rejected_at("proc f()->void { val odd <- lo .. hi ⊗ d by(step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }", 43, 45)
-assert grouped_at("proc f()->void { val odd <- lo .. hi; by(2) }") == 31
-assert grouped_at("proc f()->void { val odd <- lo ..= hi ⊗ d by(2) } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }") == 38
-assert grouped_at("proc f()->void { val odd <- lo .. by(2) }") == 31
+rejected_at("func f()->T { return a .. b ..= c }", 28:ByteOffset, 31:ByteOffset)
+rejected_at("func f()->T { return a ..= b .. c }", 29:ByteOffset, 31:ByteOffset)
+rejected_at("val odd <- 1 ..= 5 by (2)", 19:ByteOffset, 21:ByteOffset)
+rejected_at("proc f()->void { val odd <- lo .. hi ⊗ d by(step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }", 43:ByteOffset, 45:ByteOffset)
+assert grouped_at("proc f()->void { val odd <- lo .. hi; by(2) }") == 31:ByteOffset
+assert grouped_at("proc f()->void { val odd <- lo ..= hi ⊗ d by(2) } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }") == 38:ByteOffset
+assert grouped_at("proc f()->void { val odd <- lo .. by(2) }") == 31:ByteOffset
 mixed("1500", "make Marks(size, 0) in D", "make Marks(size,0) in D")
-rejected_at("proc f()->void { x <-:+ a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 26, 29)
-rejected_at("proc f()->void { a ⊗ b <-:+ x } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19, 22)
-rejected_at("proc f()->void { x <-:+ ; } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24, 25)
+rejected_at("proc f()->void { x <-:+ a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 26:ByteOffset, 29:ByteOffset)
+rejected_at("proc f()->void { a ⊗ b <-:+ x } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19:ByteOffset, 22:ByteOffset)
+rejected_at("proc f()->void { x <-:+ ; } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24:ByteOffset, 25:ByteOffset)
 mixed("1500", "make Table in G { rows = data; count <- n }", "make Table in G{rows=data;count<-n}")
 mixed("101", "(a <- b ⊗ c):void", "[(a<-(b⊗c))]:void")
 mixed("99", "(a <- b ⊗ c):void", "[((a<-b)⊗c)]:void")
@@ -195,32 +196,32 @@ mixed("1500", "(a <- b <- c):void", "[(a<-(b<-c))]:void")
 mixed("1900", "if(p)", "if(p)")
 mixed("1900", "if (p) { \"甲\" } else { if (q) { y } else { z } }", "if(p){\"甲\"}else{if(q){y}else{z}}")
 mixed("1900", "a ⊗ if(p) { f(b) } else { b ⊗ c }(d)", "(a⊗if(p){f(b)}else{(b⊗c)})(d)")
-rejected_at("func f()->T { return if(p){x}else{} }", 34, 35)
+rejected_at("func f()->T { return if(p){x}else{} }", 34:ByteOffset, 35:ByteOffset)
 # The byte after a inside the quoted return operand is malformed.
-suffix(UInt8[102,117,110,99,32,102,40,41,45,62,84,32,123,32,114,101,116,117,114,110,32,34,97,255,98,34,32,125], 23, false)
+suffix(UInt8[102,117,110,99,32,102,40,41,45,62,84,32,123,32,114,101,116,117,114,110,32,34,97,255,98,34,32,125], 23:ByteOffset, false)
 mixed("1500", "f(make AtEnd, make AtEnd {}, make AtEnd())", "f(make AtEnd,make AtEnd{},make AtEnd())")
 mixed("1500", "make AtEnd in N", "make AtEnd in N")
-rejected_at("data R = Empty {} | Read { value:}", 33, 34)
-rejected_at("data R = Empty {} | Read { value:Rune,, }", 38, 39)
+rejected_at("data R = Empty {} | Read { value:}", 33:ByteOffset, 34:ByteOffset)
+rejected_at("data R = Empty {} | Read { value:Rune,, }", 38:ByteOffset, 39:ByteOffset)
 
 # Zip delivers two labeled actuals to an ordinary call.
 mixed("1500", "yield(ca.current() -> first, cb.current() -> second)", "yield(ca.current()->first,cb.current()->second)")
 mixed("1500", "outer(a, f(b -> x) -> right, (p) => { q(p) } -> visit,)", "outer(a,f(b->x)->right,(p)=> group { q(p) }->visit)")
 mixed("1500", "if(a ⊗ b -> test)", "if((a⊗b)->test)")
-rejected_at("func f()->T { return if(a -> first){x}else{y} }", 35, 36)
-rejected_at("func f()->T { return f()(a -> first) => {x} }", 27, 29)
+rejected_at("func f()->T { return if(a -> first){x}else{y} }", 35:ByteOffset, 36:ByteOffset)
+rejected_at("func f()->T { return f()(a -> first) => {x} }", 27:ByteOffset, 29:ByteOffset)
 
 # A clause belongs to its call, even when a rank tie changes the callee.
 mixed("1900", "a ⊗ b(1) where [N -> W]", "(a⊗b)(1) where [N->W]")
 mixed("1900", "a ⊗ b(1) where [N -> W] {{ f() }}:void", "(a⊗b)(1) where [N->W] full {{ f() }}:void")
-rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40, 45)
-rejected_at("func f()->T { return f() where [N](x) }", 25, 30)
+rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40:ByteOffset, 45:ByteOffset)
+rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOffset)
 
 # A case result participates in the enclosing chain at its closing brace.
 mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")
 mixed("1500", "make bool { false, }", "make bool{false}")
-rejected_at("func f()->T { return case x of { _ -> ; } }", 38, 39)
-rejected_at("func f()->T { return make T { one, two } }", 35, 38)
+rejected_at("func f()->T { return case x of { _ -> ; } }", 38:ByteOffset, 39:ByteOffset)
+rejected_at("func f()->T { return make T { one, two } }", 35:ByteOffset, 38:ByteOffset)
 
 mixed("1500", "case x of { Both { val lo, _, } -> lo; Neither -> 0 }", "case(x){Both{val lo _ }->lo;Neither->0}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")

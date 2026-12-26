@@ -1,6 +1,7 @@
 """Parse a name, an operator and a counted payload under one installed input."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" { (==), (+) }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "pcl" {
@@ -23,7 +24,7 @@ proc missing(issue:Diagnostic in P) -> void ∀[owner P] {
     behave Parsing::@reject()
 }
 
-func suffix_failure(run:const ParseSession in P, issue:const Diagnostic in P, at:UInt64, past:UInt64)
+func suffix_failure(run:const ParseSession in P, issue:const Diagnostic in P, at:ByteOffset, past:ByteOffset)
     -> void ∀[const owner P] {
     assert run.outcome == (EmptyFailure:ParseOutcome) && run.state.offset == at
     assert issue.offset == at && issue.unexpected_past == past
@@ -43,45 +44,45 @@ func suffix_failure(run:const ParseSession in P, issue:const Diagnostic in P, at
     }
 }
 
-proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P] {
-    const ref span = make ByteSpan { first <- 0; past <- 0 }
+proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[owner P] {
+    const ref span = make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset }
     item() {{
         val name <- token(initial, following, "identifier")
-        assert name.first == 0 && name.past == 4 && offset() == 4
+        assert name.first == 0:ByteOffset && name.past == 4:ByteOffset && offset() == 4:ByteOffset
         space()
         val op <- lexeme(symbol, "operator")
-        assert op.first == 5 && op.past == 7 && offset() == 8
-        assert !optional_token("3!") && offset() == 8
-        val count <- byte_count(3, "size")
+        assert op.first == 5:ByteOffset && op.past == 7:ByteOffset && offset() == 8:ByteOffset
+        assert !optional_token("3!") && offset() == 8:ByteOffset
+        val count <- byte_count(3:ByteLength, "size")
         assert optional_token(":")
-        assert bytes(count, span, "payload") == 3
+        assert bytes(count, span, "payload") == 3:ByteLength
         end_line()
     }}
     assert run.outcome == (ConsumedSuccess:ParseOutcome)
-    assert span.first == 10 && span.past == 13 && offset() == 14
-    run.move_cursor(0)
+    assert span.first == 10:ByteOffset && span.past == 13:ByteOffset && offset() == 14:ByteOffset
+    run.move_cursor(0:ByteOffset)
     assert accepted(() => {{
         identifier(span, "name")
-        assert span.first == 0 && span.past == 4
+        assert span.first == 0:ByteOffset && span.past == 4:ByteOffset
         assert !accepted(() => { missing(issue) })
-        assert issue.offset == 5 && offset() == 5
+        assert issue.offset == 5:ByteOffset && offset() == 5:ByteOffset
         val op <- token(symbol, "operator")
-        assert op.first == 5 && op.past == 7 && offset() == 7
+        assert op.first == 5:ByteOffset && op.past == 7:ByteOffset && offset() == 7:ByteOffset
         lexeme(" ")
-        assert offset() == 8
+        assert offset() == 8:ByteOffset
     }})
-    run.move_cursor(0)
+    run.move_cursor(0:ByteOffset)
     item() {{
         keyword("a界")
         lexeme("++")
-        assert offset() == 8
+        assert offset() == 8:ByteOffset
     }}
     assert run.outcome == (ConsumedSuccess:ParseOutcome)
     # The uncommitted choice can retry at the same byte.
     item() {{
         combine(() => { token("4") }, () => { token("3") })
     }}
-    assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9
+    assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9:ByteOffset
     # At the colon a missing suffix and the required name both explain
     # the failure. Neither expectation belongs to the next item.
     item() {{
@@ -89,53 +90,53 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P
         lexeme(initial, following, "name"):void
         assert false
     }}
-    suffix_failure(run, issue, 9, 10)
+    suffix_failure(run, issue, 9:ByteOffset, 10:ByteOffset)
     item() {{
         assert !optional_token("!")
-        byte_count(3, "size"):void
+        byte_count(3:ByteLength, "size"):void
         assert false
     }}
-    suffix_failure(run, issue, 9, 10)
+    suffix_failure(run, issue, 9:ByteOffset, 10:ByteOffset)
     # At the physical line boundary no payload byte is available.
-    run.move_cursor(13)
+    run.move_cursor(13:ByteOffset)
     item() {{
         assert !optional_token("!")
-        bytes(1, span, "payload"):void
+        bytes(1:ByteLength, span, "payload"):void
         assert false
     }}
-    suffix_failure(run, issue, 13, 14)
-    assert span.first == 0 && span.past == 4
-    run.move_cursor(9)
+    suffix_failure(run, issue, 13:ByteOffset, 14:ByteOffset)
+    assert span.first == 0:ByteOffset && span.past == 4:ByteOffset
+    run.move_cursor(9:ByteOffset)
     item() {{
         combine(() => {{ cut(); token("!") }}, () => { assert false })
         assert false
     }}
     assert run.outcome == (EmptyFailure:ParseOutcome)
-    assert run.cuts == 1 && issue.offset == 9 && offset() == 9
+    assert run.cuts == 1 && issue.offset == 9:ByteOffset && offset() == 9:ByteOffset
     return offset()
 }
 
 proc nested(source:const SourceBytes in S, lines:const SourceLines in S,
     outer:ParseSession in P, first:Diagnostic in P, inner:ParseSession in Q, second:Diagnostic in Q)
-    -> UInt64 ∀[const owner S, owner P, owner Q] {
-    val mark <- 0:UInt64
+    -> ByteOffset ∀[const owner S, owner P, owner Q] {
+    val mark <- 0:ByteOffset
     during(source, lines, outer, first) {{
         cut()
         during(source, lines, inner, second) {{
             mark <- grammar(inner, second)
         }}
         assert inner.cuts == 0 && inner.state.offset == mark
-        assert offset() == 0 && outer.cuts == 1
+        assert offset() == 0:ByteOffset && outer.cuts == 1
     }}
     assert outer.cuts == 0
     return mark
 }
 
 export proc parse(input:const array[UInt8, UInt64] in B, width:UInt64)
-    -> UInt64 ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    -> ByteOffset ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region outer:ParseRun <- fresh_run(64)
     own region inner:ParseRun <- fresh_run(width)
@@ -146,9 +147,9 @@ export proc parse(input:const array[UInt8, UInt64] in B, width:UInt64)
 # Keep its tag count private until the bracket succeeds.
 export proc tags(input:const array[UInt8, UInt64] in B, width:UInt64)
     -> UInt64 ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(width)
     return read_tags(source, lines, run.session, run.issue)
@@ -172,34 +173,34 @@ proc read_tags(source:const SourceBytes in S, lines:const SourceLines in S,
         return count
     }
     assert run.outcome == (ConsumedFailure:ParseOutcome)
-    assert issue.offset == 8 && issue.unexpected_past == 11
+    assert issue.offset == 8:ByteOffset && issue.unexpected_past == 11:ByteOffset
     assert issue.expects_only(Label:Expectation, "tag")
     return 0
 }
 
 # The Symbol predicate stops before a dot. Literal tokens still match prefixes.
 export proc operators(input:const array[UInt8, UInt64] in B) -> void ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(32)
     during(source, lines, run.session, run.issue) {{
         item() {{
             val op <- token(symbol, "operator")
-            assert op.first == 0 && op.past == 1
+            assert op.first == 0:ByteOffset && op.past == 1:ByteOffset
         }}
         item() {{ token(symbol, "operator"):void }}
-        assert run.session.outcome == (EmptyFailure:ParseOutcome) && offset() == 1
-        assert run.issue.offset == 1 && run.issue.unexpected_past == 2
+        assert run.session.outcome == (EmptyFailure:ParseOutcome) && offset() == 1:ByteOffset
+        assert run.issue.offset == 1:ByteOffset && run.issue.unexpected_past == 2:ByteOffset
         item() {{
             token(".")
             token("+")
             token("..")
-            assert offset() == 5
+            assert offset() == 5:ByteOffset
             token("=")
             val middle <- token(symbol, "operator")
-            assert middle.first == 6 && middle.past == 8
+            assert middle.first == 6:ByteOffset && middle.past == 8:ByteOffset
         }}
     }}
     assert run.session.outcome == (ConsumedSuccess:ParseOutcome)

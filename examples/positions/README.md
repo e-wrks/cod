@@ -31,16 +31,19 @@ checks native stdout. The generated C must agree byte for byte. All scratch file
 are removed on exit.
 
 - In a scratch copy, move the second mark to just after `界` by changing the argument
-  from 13 to 9. Only the final number changes, from 8 to 4.
+  from `13:ByteOffset` to `9:ByteOffset`. Only the final number changes, from 8 to 4.
 - Replace `line_index + 1` with `10 - line_index`. The UInt64 operand supplies the
   [type of the bare numeral](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
   The two line values become 10 and 9 in that order.
 - Select the function under an alias in a file with a CRLF before the selection and
   `位置` in the module path. The seed cannot translate this selection yet. It must
   fail at `as` on line 2, byte column 47, without delivering any C.
-- With an offset before the line start, the second call fails at the subtraction.
+- Selecting `ByteOffset` through `pcl` yields the same positions. Passing
+  `13:ByteLength` in its place fails before C generation.
+- With an offset before the line start, the second call fails the ordering
+  assertion in [byte_distance](../../bundled/bytes/Storage.cod).
   Even when the filename contains the C11 trigraph `??=`, the runtime report must
-  preserve `compiler/Mark??=v2.cod:10:45`. Only the first pair reaches stdout.
+  preserve `bundled/bytes/Mark??=v2.cod:16:5`. Only the first pair reaches stdout.
 - The translator returns 0 after delivering C and 1 after delivering a diagnostic.
   A failed command write or final flush takes precedence and returns
   [74](../../design/Diagnostics.md#delivery). Where available, `/dev/full` exercises
@@ -69,7 +72,7 @@ Call operands are already prepared, so C argument evaluation order cannot change
 [CoD evaluation order](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults).
 
 The original caller uses ASCII identifiers, one exported definition per
-function family, UInt64 parameters, named UInt64 results, fresh `val` receivers
+function family, UInt64 and `ByteOffset` parameters, named UInt64 results, fresh `val` receivers
 and the entry's [`@print`](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#standard-exceptions-and-output)
 with no rebinding. Arithmetic range failures terminate this program at the
 offending operation. This caller uses only scalar values.

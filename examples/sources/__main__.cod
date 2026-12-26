@@ -5,9 +5,9 @@ symbol from "std:io" @print
 
 check_marks()
 check_unavailable()
-behave @print(check_edits())
+behave @print(check_edits():UInt64)
 const ref expected = make StringBuilder()
-expected.append("using pcl ByteSpan SourceBytes Associativity\n")
+expected.append("using bytes ByteOffset\nusing pcl ByteSpan SourceBytes Associativity\n")
 syntax_types(expected)
 const ref declarations = make String(expected)
-behave @print(check_syntax(declarations))
+behave @print(check_syntax(declarations):UInt64)

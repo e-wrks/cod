@@ -1,7 +1,9 @@
 """Read the real checkpoint definitions, drop one field type, then repair it."""
 default {}
 
-using "cod/operators" { (+), (-), (<), (<=), (==) }
+using "./Dependencies.cod" checkpoint_dependencies
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
@@ -14,29 +16,30 @@ using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Mem
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
-proc parse(doc:Document in N, text:const String in T, removed:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+proc parse(doc:Document in N, text:const String in T, removed:ByteLength, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner T, owner P] {
-    const ref source = make FileBytes(utf8_size(text) - removed, 0) in N
-    for (i in 0:UInt64 .. source.size) {
-        source[i] <- utf8_byte(text, if (i < 136) { i } else { i + removed })
+    const ref source = make FileBytes(utf8_size(text):ByteOffset - removed, 0) in N
+    for (i in 0:ByteOffset .. source.size) {
+        source[i] <- utf8_byte(text, (if (i < 161:ByteOffset) { i } else { i + removed }):UInt64)
     }
     const ref lines = source_lines(source) where [N -> B]
     const ref project = make Sources { first = null }
+    checkpoint_dependencies(project)
     const ref reports = read_module((requested) => {}, doc, source, lines, run, issue, project, "pcl/State.cod", ProjectFile:SourceRole)
-    assert run.state.offset == source.size && run.state.published == 6
-    assert reports.size == (if (removed == 0) { 0:UInt64 } else { 1:UInt64 })
+    assert run.state.offset == source.size && run.state.published == 7
+    assert reports.size == (if (removed == 0:ByteLength) { 0:UInt64 } else { 1:UInt64 })
     reports.visit() (error) => {
-        assert error.offset == 136 && error.unexpected_past == 137
+        assert error.offset == 161:ByteOffset && error.unexpected_past == 162:ByteOffset
         assert source[error.offset] == 44
     }
 }
 
-proc read(doc:Document in N, text:const String in T, removed:UInt64) -> void ∀[owner N, const owner T] {
+proc read(doc:Document in N, text:const String in T, removed:ByteLength) -> void ∀[owner N, const owner T] {
     own region run:ParseRun <- fresh_run(32)
     parse(doc, text, removed, run.session, run.issue)
 }
 
-func append(out:StringBuilder in D, source:const SourceBytes in N, first:UInt64, past:UInt64)
+func append(out:StringBuilder in D, source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner D, const owner N] {
     val copied <- try_append_utf8_span(out, source, first, past)
     assert copied
@@ -78,7 +81,7 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
                                 }
                             }
                             arguments(out, source, inner)
-                            assert inner.value.past < item.value.past && source[item.value.past - 1] == 93
+                            assert inner.value.past < item.value.past && source[item.value.past - 1:ByteLength] == 93
                         }
                     }
                 }
@@ -123,7 +126,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     null -> {};
                     ref code:const EnumCode in N -> {
                         assert enumeration && entry.name.past <= code.equals.first
-                        assert code.equals.past == code.equals.first + 1 && code.equals.past <= code.value.first
+                        assert code.equals.past == code.equals.first + 1:ByteLength && code.equals.past <= code.value.first
                         append(out, source, code.equals.first, code.equals.past)
                         if (code.alias) { out.append("alias ") }
                         if (code.value.first == code.value.past) { out.append("?") }
@@ -170,7 +173,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         out.append(":")
                         if (entry.readonly) { out.append("const ") }
                         if (field.first == field.past) {
-                            assert field.first == 136
+                            assert field.first == 161:ByteOffset
                             out.append("?")
                         } else {
                             append(out, source, field.first, field.past)
@@ -182,7 +185,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                                         ref extent:const ByteSpan in N -> {
                                             assert field.past <= extent.first && extent.first < head.value.first
                                             assert head.value.past < extent.past
-                                            assert source[extent.first] == 91 && source[extent.past - 1] == 93
+                                            assert source[extent.first] == 91 && source[extent.past - 1:ByteLength] == 93
                                         }
                                     }
                                     arguments(out, source, head)
@@ -324,7 +327,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     }
     if (decl.form == (LexicalRecord:TypeForm)) { out.append("view ") }
     if (decl.form == (Abstract:TypeForm)) {
-        assert source[decl.past - 1] == 59
+        assert source[decl.past - 1:ByteLength] == 59
         out.append("abstract ")
     }
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
@@ -332,7 +335,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
     if (decl.form == (Sum:TypeForm)) { out.append("sum ") }
     if (decl.form == (Conformance:TypeForm)) {
-        assert source[decl.past - 1] == 59
+        assert source[decl.past - 1:ByteLength] == 59
         out.append("conformance ")
     }
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
@@ -404,7 +407,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         case cursor of {
             null -> { more <- false };
             ref arm:const Variant in N -> {
-                assert decl.form == (Sum:TypeForm) && source[arm.past - 1] == 125
+                assert decl.form == (Sum:TypeForm) && source[arm.past - 1:ByteLength] == 125
                 out.append(" | ")
                 append(out, source, arm.name.first, arm.name.past)
                 case arm.fields of {
@@ -422,24 +425,24 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     out.append("\n")
 }
 
-func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner N] {
-    assert rev.complete && parsed_cleanly(rev) == (removed == 0)
-    assert rev.lines.size == 14 && rev.lines[6] == 149 - removed
-    assert rev.lines[12] == 341 - removed && rev.lines[13] == rev.source.size
+func inspect(rev:const Revision in N, removed:ByteLength) -> ByteLength ∀[const owner N] {
+    assert rev.complete && parsed_cleanly(rev) == (removed == 0:ByteLength)
+    assert rev.lines.size == 15 && rev.lines[7] == 174:ByteOffset - removed
+    assert rev.lines[13] == 382:ByteOffset - removed && rev.lines[14] == rev.source.size
     const ref position = make SourcePosition { line <- 0; byte_column <- 0 }
-    locate_source_position(rev.source, rev.lines, 136, position)
-    assert position.line == 6 && position.byte_column == 13
-    assert rev.source[136] == (if (removed == 0) { 71:UInt8 } else { 44:UInt8 })
+    locate_source_position(rev.source, rev.lines, 161:ByteOffset, position)
+    assert position.line == 7 && position.byte_column == 13
+    assert rev.source[161:ByteOffset] == (if (removed == 0:ByteLength) { 71:UInt8 } else { 44:UInt8 })
     case rev.syntax.doclet of {
         null -> { assert false };
-        ref doc:const ByteSpan in N -> { assert doc.first == 0 && doc.past == 52 }
+        ref doc:const ByteSpan in N -> { assert doc.first == 0:ByteOffset && doc.past == 52:ByteOffset }
     }
     case rev.syntax.defaults of {
         null -> { assert false };
-        ref group:const DefaultGroup in N -> { assert group.first == 53 && group.past == 63 }
+        ref group:const DefaultGroup in N -> { assert group.first == 53:ByteOffset && group.past == 63:ByteOffset }
     }
     const ref out = make StringBuilder()
-    val at <- 65:UInt64
+    val at <- 90:ByteOffset
     ptr cursor:const TypeDeclaration in N = rev.syntax.types
     val more <- true
     while (more) {
@@ -447,9 +450,9 @@ func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner 
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
                 assert decl.first == at && rev.source[decl.past] == 10
-                if (decl.form == (Enumeration:TypeForm)) { assert at == 341 - removed }
+                if (decl.form == (Enumeration:TypeForm)) { assert at == 382:ByteOffset - removed }
                 show(out, rev.source, decl)
-                at <- decl.past + 1
+                at <- decl.past + 1:ByteLength
                 cursor = decl.next
             }
         }
@@ -457,13 +460,13 @@ func inspect(rev:const Revision in N, removed:UInt64) -> UInt64 ∀[const owner 
     assert at == rev.source.size
     const ref expected = make StringBuilder()
     expected.append("brand GrammarMark:UInt64\ndata ParseState visible:")
-    if (removed == 0) { expected.append("GrammarMark") } else { expected.append("?") }
-    expected.append(" offset:UInt64 published:UInt64 registered:UInt64\ndata Hints expected:UInt8 offset:UInt64\n")
-    expected.append("data ParseError recovery:UInt64 offset:UInt64 expected:UInt8\n")
+    if (removed == 0:ByteLength) { expected.append("GrammarMark") } else { expected.append("?") }
+    expected.append(" offset:ByteOffset published:UInt64 registered:UInt64\ndata Hints expected:UInt8 offset:ByteOffset\n")
+    expected.append("data ParseError recovery:ByteOffset offset:ByteOffset expected:UInt8\n")
     expected.append("enum ParseOutcome:UInt8 ConsumedSuccess ConsumedFailure EmptySuccess EmptyFailure\n")
     const ref want = make String(expected)
     compare(out, want)
-    return at
+    return rev.source.byte_length
 }
 
 func compare(out:const StringBuilder in D, want:const String in E) -> void ∀[const owner D, const owner E] {
@@ -474,29 +477,29 @@ func compare(out:const StringBuilder in D, want:const String in E) -> void ∀[c
     }
 }
 
-export func retained_size(doc:const Document in N, removed:UInt64) -> UInt64 ∀[const owner N] {
+export func retained_size(doc:const Document in N, removed:ByteLength) -> ByteLength ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> { return inspect(rev, removed) }
     }
-    return 0:UInt64
+    return 0:ByteLength
 }
 
-export proc verify(text:const String in T) -> { original:UInt64, damaged:UInt64, repaired:UInt64 } ∀[const owner T] {
+export proc verify(text:const String in T) -> { original:ByteLength, damaged:ByteLength, repaired:ByteLength } ∀[const owner T] {
     own region original:SyntaxTree <- new_tree(64)
     own region damaged:SyntaxTree <- new_tree(32)
     own region repaired:SyntaxTree <- new_tree(64)
-    read(original.root, text, 0)
-    read(damaged.root, text, 11)
-    read(repaired.root, text, 0)
+    read(original.root, text, 0:ByteLength)
+    read(damaged.root, text, 11:ByteLength)
+    read(repaired.root, text, 0:ByteLength)
     return {
-        retained_size(original.root, 0) -> original,
-        retained_size(damaged.root, 11) -> damaged,
-        retained_size(repaired.root, 0) -> repaired,
+        retained_size(original.root, 0:ByteLength) -> original,
+        retained_size(damaged.root, 11:ByteLength) -> damaged,
+        retained_size(repaired.root, 0:ByteLength) -> repaired,
     }
 }
 
-func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:UInt64) -> void ∀[owner P] {
+func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:ByteOffset) -> void ∀[owner P] {
     const ref reports = session.finish_diagnostics(issue)
     assert reports.size == 0 && session.state.offset == limit
 }
@@ -520,7 +523,7 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
             ref selected:const SelectedMember in N -> {
                 out.append(" ")
                 if (selected.all) {
-                    assert selected.name.past == selected.name.first + 2
+                    assert selected.name.past == selected.name.first + 2:ByteLength
                     case selected.next of { null -> {}; _ -> { assert false } }
                 }
                 append(out, source, selected.name.first, selected.name.past)
@@ -608,9 +611,9 @@ func declarations(out:StringBuilder in D, source:const SourceBytes in N, first:c
 
 export proc outline_of(text:const String in T, expected:const String in E)
     -> void ∀[const owner T, const owner E] {
-    const ref source = make FileBytes(utf8_size(text), 0)
-    for (i in 0:UInt64 .. source.size) {
-        source[i] <- utf8_byte(text, i)
+    const ref source = make FileBytes(utf8_size(text):ByteOffset, 0)
+    for (i in 0:ByteOffset .. source.size) {
+        source[i] <- utf8_byte(text, i:UInt64)
     }
     const ref lines = source_lines(source) where [here -> B]
     const ref outline = discover(source, lines)
@@ -624,13 +627,13 @@ export func check_outline(outline:const Outline in N, expected:const String in E
     compare(out, expected)
 }
 
-export func check_request(doc:const Document in N, size:UInt64, expected:const String in E)
+export func check_request(doc:const Document in N, size:ByteLength, expected:const String in E)
     -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert parsed_cleanly(rev) && rev.source.size == size
+            assert parsed_cleanly(rev) && rev.source.byte_length == size
             case rev.syntax.selections of {
                 null -> { assert false };
                 ref only:const Request in N -> {

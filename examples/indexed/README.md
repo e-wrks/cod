@@ -24,7 +24,7 @@ Reusing the old line starts based on byte count alone would miss the change.
 
 ## Who owns the inputs and results?
 
-The [pcl indexed source contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+The [pcl indexed source contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 keeps the bytes and their line index separate. The following choices are local
 to this implementation.
 
@@ -54,7 +54,8 @@ to this implementation.
 [Selection](../../Seed/Select.lean) checks the actual owner relationship,
 layout and requested write access for these calls. The [C runtime helpers](../../Seed/Runtime.lean)
 keep a lexical owner and positive 32-bit offset across backing movement.
-Array indices and sizes use UInt64. The seed checks an
+`SourceBytes` uses `ByteOffset` for both indices and the exclusive end.
+`SourceLines` uses UInt64 line indices and stores `ByteOffset` starts. The seed checks an
 [indexed destination](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Collections.md#bounds-and-indexed-destinations)
 before the right operand. Only the immediate access resolves the current
 backing. Each returning activation releases its own storage on success or
@@ -68,7 +69,7 @@ across multiple findings. Passing the same owner alone cannot
 establish that arbitrary supplied arrays describe the same revision.
 
 The seed covers the trusted uses here, including byte literals, named arrays,
-UInt64 record fields, synchronous loans, conditional loops and direct calls.
+word and branded record fields, synchronous loans, conditional loops and direct calls.
 Under the [CoD v0.8.5 loop body rule](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope),
 `middle` is declared before the search loop. The acquisition loop reads each
 input byte once and tests the copied UInt8. The seed rejects declarations

@@ -1,6 +1,6 @@
 # Revisit two live parser runs
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Parse.cod](Parse.cod) checks the terminator of a nonempty record. A missing
 semicolon registers an unexpected end at the byte limit. The grammar then
@@ -32,7 +32,8 @@ selected target valid through [growth](../../design/Ownership.md#growth-and-repl
 
 The [synchronous callbacks](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 receive writable grammar inputs and readonly observation inputs. They
-borrow the supplying activation's live `UInt64` slots. This seed subset
+borrow the supplying activation's live slots, including the `ByteOffset`
+that receives the finding's position. This seed subset
 covers inline and trailing void bodies with reference parameters.
 Forwarding, nested literals, control transfers out of a callback and
 general region transfers remain outside the subset.

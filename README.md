@@ -16,7 +16,7 @@ The production commands above and self-hosting remain ahead.
 ## Run the first caller
 
 From the repository root, use Elan with the [pinned Lean 4.37.1](lean-toolchain)
-and a host C11 compiler. No previous CoD compiler is needed.
+and a host C11 compiler. The declaration client also needs POSIX file input. No previous CoD compiler is needed.
 
 ```sh
 (
@@ -24,11 +24,15 @@ and a host C11 compiler. No previous CoD compiler is needed.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations; do
+    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds; do
         .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$work/$example.c"
         cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
         "$work/$example"
     done
+    .lake/build/bin/cod-lean . examples/declarations/__main__.cod > "$work/state.c"
+    cc -std=c11 -O1 -D_POSIX_C_SOURCE=200809L -include "$work/state.c" \
+        bundled/os/file/InputPosix.c -o "$work/state"
+    "$work/state"
 )
 ```
 
@@ -92,7 +96,7 @@ the surviving return operand before and after two repairs, `62` for a grouped na
 and `58 64` for the roots of two [infix trees](examples/syntax/README.md#group-after-reading-the-declarations).
 The [supplied project](examples/worlds/README.md) prints `14 10` for the same
 expression under two selected fixities. The [declaration client](examples/declarations/README.md)
-prints `437 426 437` for the source sizes before, during and after a missing field type.
+prints `478 467 478` for the source sizes before, during and after a missing field type.
 The [file reader](examples/files/README.md) links a POSIX provider and
 checks presence, exact bytes and checked failures in a temporary directory.
 The [file-backed compiler client](examples/sources/README.md) reads revisions
@@ -107,7 +111,7 @@ from disk and prints `10` after a dependency edit. Run
 | --- | --- |
 | [Engineering decisions](design/README.md) | Follow a caller from source selection to execution, or find the rule for a particular change. |
 | [Contributor instructions](AGENTS.md) | Scope, prohibitions, review and evidence. |
-| [CoD v0.8.7](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/README.md) · [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.7) | The current language contract, including [dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens) and [DBMR publication](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Regions.md#publishing-a-private-graph). |
+| [CoD v0.8.8](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/README.md) · [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.8) | The current language contract, including [dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#dot-tokens) and [DBMR publication](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Regions.md#publishing-a-private-graph). |
 | [Bootstrap](design/Bootstrap.md) | Start with Lean 4. Build the [Lean seed](design/LeanSeed.md), then the production compiler written in CoD. Keep the seed after independent self-hosting. |
 | [First milestone](design/Building.md) | Build `cod` and `cfe` with the Lean seed. Use pcl in production to parse the compiler's own sources. |
 

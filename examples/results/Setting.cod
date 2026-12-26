@@ -1,6 +1,7 @@
 """Read a feature switch and an optional limit after '='."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { ParseSession, ParseOutcome, ParseRun, fresh_run, GrammarMark, during, cut,
     Diagnostic, Expectation, ExpectedItem, SourceBytes, SourceLines }
@@ -17,7 +18,7 @@ proc enabled(session:ParseSession in P) -> bool ∀[const owner P] {
 }
 
 proc disabled(session:const ParseSession in P) -> bool ∀[const owner P] {
-    assert session.state.visible:UInt64 == 0 && offset() == 0
+    assert session.state.visible:UInt64 == 0 && offset() == 0:ByteOffset
     token("off")
     return false
 }
@@ -70,8 +71,8 @@ proc check_hint(session:const ParseSession in P, value:UInt64) -> void ∀[const
         case session.continuation of {
             null -> { assert false };
             ref hint:const ExpectedItem in P -> {
-                assert hint.kind == (Token:Expectation) && hint.bytes.size == 3
-                assert hint.bytes[0:UInt64] == 97 && hint.bytes[1:UInt64] == 108 && hint.bytes[2:UInt64] == 108
+                assert hint.kind == (Token:Expectation) && hint.bytes.size == 3:ByteOffset
+                assert hint.bytes[0:ByteOffset] == 97 && hint.bytes[1:ByteOffset] == 108 && hint.bytes[2:ByteOffset] == 108
                 case hint.next of { null -> {}; _ -> { assert false } }
             }
         }
@@ -80,7 +81,7 @@ proc check_hint(session:const ParseSession in P, value:UInt64) -> void ∀[const
 
 proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
     lines:const SourceLines in S, expected:bool, amount:UInt64, committed:bool)
-    -> UInt64 ∀[owner P, const owner S] {
+    -> ByteOffset ∀[owner P, const owner S] {
     val done <- false
     during(source, lines, session, issue) {{
         item() {{
@@ -98,7 +99,7 @@ proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceB
     assert session.cuts == 0
     if (committed) {
         assert !done && session.outcome == (ConsumedFailure:ParseOutcome)
-        assert session.state.visible:UInt64 == 0 && issue.offset == 2
+        assert session.state.visible:UInt64 == 0 && issue.offset == 2:ByteOffset
     } else {
         assert done && session.outcome == (ConsumedSuccess:ParseOutcome)
         assert session.state.offset == source.size
@@ -107,10 +108,10 @@ proc read(session:ParseSession in P, issue:Diagnostic in P, source:const SourceB
 }
 
 export proc setting(input:const array[UInt8, UInt64] in B, expected:bool, amount:UInt64,
-    committed:bool, width:UInt64) -> UInt64 ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    committed:bool, width:UInt64) -> ByteOffset ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(width)
     return read(run.session, run.issue, source, lines, expected, amount, committed)

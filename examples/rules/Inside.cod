@@ -1,9 +1,9 @@
 """Keep the original bytes between the delimiters of a checked ordinary quoted token."""
 default {}
 
-using "cod/operators" { (+), (-) }
+using "bytes" { ByteLength, (+), (-) }
 using "pcl" ByteSpan
 
 export functor inside_quotes(token:ByteSpan) -> val ByteSpan {
-    return make ByteSpan { first <- token.first + 1; past <- token.past - 1 }
+    return make ByteSpan { first <- token.first + 1:ByteLength; past <- token.past - 1:ByteLength }
 }
