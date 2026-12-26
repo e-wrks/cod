@@ -426,7 +426,7 @@ private def nameSuffix (t : Token) : Bool :=
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
-  let mut prior := adjacent
+  let mut prior : Option (Nat × Bool) := none
   let mut lhs ← if ← accept "(" then do
       let inner ← expression ops 0
       expect ")"
@@ -529,7 +529,10 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     let some op := if logical then some (Infix.mk t none (if conjunction then 1100 else 1000) false)
                    else ops.lookup family | break
     if op.rank < minRank then break
-    if prior.any (fun (n,r) => n == op.rank && r != op.right) then
+    -- Reducing a tighter operator here leaves the caller's operator
+    -- pending. Either can still meet an equal rank in this group.
+    let opposite := fun (n,r) => n == op.rank && r != op.right
+    if adjacent.any opposite || prior.any opposite then
       throw (t.error "opposite associativity at equal precedence needs parentheses")
     prior := some (op.rank, op.right)
     discard pop
