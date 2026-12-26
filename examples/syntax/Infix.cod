@@ -170,6 +170,13 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
+    if (kind == (MissingOperand:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- utf8_byte(text, value.first)
+        assert close == 44 || close == 41
+        out.append("<operand>")
+        return
+    }
     if (kind == (Callback:ExpressionKind) || kind == (Immediate:ExpressionKind)) {
         case value.literal of {
             null -> { assert false };

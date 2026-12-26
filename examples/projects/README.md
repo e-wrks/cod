@@ -1010,6 +1010,22 @@ The observer checks the trees after reading another file and compares
 the ordered reports and the later return of 42. All damaged reads fail.
 See [Recovering a missing argument](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#recovering-a-missing-argument).
 
+In `f(-,g(a + ),z)` both operators have an empty operand. The first
+insertion is at the outer comma and the second at the inner close.
+The outer call keeps three arguments. Its first still has the prefix
+and its second retains the selected `+` inside `g`. The two later
+initializer errors and `return 42` survive. The observer compares this
+tree with a live repair containing `-1` and `a + 2`.
+
+Only an operand after an operator gets this recovery, at the separator
+or close of a parenthesized argument list or the close of an explicit
+group. The same role decision applies to directly missing operands.
+A rejected callback header reports its binding name. A conditional
+keeps the operand finding for a single condition. A nested call
+keeps its own findings in either case.
+An empty slot still belongs to the list. A missing closing
+parenthesis still prevents publication of the routine.
+
 A closing brace after a local initializer marker, transfer or reference
 assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
