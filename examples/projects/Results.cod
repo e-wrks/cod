@@ -510,10 +510,17 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
 
 func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowOperation in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    assert op.first <= op.name.first && op.name.past < op.inputs.first
-    assert op.inputs.past <= op.arrow.first && op.arrow.past <= op.result_mode.first
-    assert op.result_mode.past <= op.result.signature.first && op.result.owner_name.past <= op.clause.first
-    if (op.published) { out.append("export ") }
+    assert op.first <= op.name.first && op.name.past <= op.inputs.first
+    assert op.inputs.past <= op.arrow.first && op.arrow.past <= op.result_name.first
+    assert op.result_name.past <= op.clause.first
+    case op.default_export of {
+        null -> { if (op.published) { out.append("export ") } };
+        ref prefix:const ByteSpan in N -> {
+            assert op.published && prefix.first == op.first && prefix.past < op.name.first
+            out.append(utf8_slice(text, prefix.first, prefix.past))
+            out.append(" ")
+        }
+    }
     out.append(utf8_slice(text, op.name.first, op.name.past))
     ptr cursor:const Parameter in N = op.parameters
     val more <- true
@@ -531,8 +538,14 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
     out.append(" ")
     out.append(utf8_slice(text, op.arrow.first, op.arrow.past))
     out.append(" ")
-    out.append(utf8_slice(text, op.result_mode.first, op.result_mode.past))
-    action_type(out, text, op.result)
+    out.append(utf8_slice(text, op.result_name.first, op.result_name.past))
+    case op.action_result of {
+        null -> {};
+        ref result:const ActionContract in N -> {
+            assert op.result_name.past <= result.signature.first && result.owner_name.past <= op.clause.first
+            action_type(out, text, result)
+        }
+    }
     case op.binders of {
         null -> { assert false };
         ref first:const Binder in N -> { binders(out, text, first) }
@@ -549,7 +562,14 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
 
 func requirements(out:StringBuilder in D, text:const String in S, head:const Knowhow in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    if (head.published) { out.append("export ") }
+    case head.default_export of {
+        null -> { if (head.published) { out.append("export ") } };
+        ref prefix:const ByteSpan in N -> {
+            assert head.published && prefix.first == head.first && prefix.past < head.name.first
+            out.append(utf8_slice(text, prefix.first, prefix.past))
+            out.append(" ")
+        }
+    }
     out.append(utf8_slice(text, head.name.first, head.name.past))
     out.append(" ")
     case head.cap_mode of {
@@ -569,6 +589,10 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
             null -> { more <- false };
             ref op:const KnowhowOperation in N -> {
                 assert previous < op.first && op.past < head.past
+                case op.block of {
+                    null -> { assert !head.implementation };
+                    _ -> { assert head.implementation }
+                }
                 operation(out, text, op)
                 previous <- op.past
                 cursor = op.next

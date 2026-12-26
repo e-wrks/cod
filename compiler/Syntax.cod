@@ -204,14 +204,14 @@ export data RefSymbol {
 }
 
 export data KnowhowOperation {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
-    inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_mode:ByteSpan,
-    const ref result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
+    first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, operator_name:bool, name:ByteSpan,
+    inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_name:ByteSpan,
+    ptr action_result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:KnowhowOperation,
 }
 
 export data Knowhow {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan, ptr cap_mode:const ByteSpan, parameter:ByteSpan,
+    first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, implementation:bool, name:ByteSpan, ptr cap_mode:const ByteSpan, parameter:ByteSpan,
     ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,
 }
 

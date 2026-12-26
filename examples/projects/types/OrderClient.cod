@@ -1,5 +1,8 @@
-using "./Order.cod"
+using "ordering/Scalar.cod"
 using "./OrderNames.cod"
-using "./OrderNames.cod" { Relation as Ordering {..}, }
+using "./OrderNames.cod" { Relation as Ordering {..}, Ordered as Comparable, compare as cmp }
 export Ordering
 export Relation
+export Comparable
+export cmp
+export compare

@@ -844,7 +844,7 @@ export proc enum_sources() -> void {
     own region paths:SyntaxTree <- new_tree(64)
     try {
         observe("bundled", "ASCII/__modu__.cod", "bundled", true, "", ascii.root)
-        observe("types", "Order.cod", "bundled", true, "", ordering.root)
+        observe("bundled", "ordering/Scalar.cod", "bundled", true, "", ordering.root)
         observe("types", "OrderClient.cod", "bundled", true, "", consumer.root)
         observe("types", "Status.cod", "bundled", true, "", status.root)
         observe("types", "Scanner.cod", "bundled", true, "", client.root)
@@ -854,7 +854,9 @@ export proc enum_sources() -> void {
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 33, "export import ./Characters.cod\n")
     compiler_routines(guide.root, 2, 0, 2, "scan byte:UInt8 prior:bool -> bool\n{\nval comment prior\ncomment<-((byte!=LF)&&[(comment||(byte==HASH))])\nreturn comment\n}\nescape byte:UInt8 -> bool\n{\nreturn (byte==ESC:ASCII)\n}\n")
-    check_declarations(ordering.root, "default export enum Ordering:Int8 LT=-1 EQ=0 GT=1\ndefault Ordering { .. }\n")
+    check_declarations(ordering.root, "default export enum Ordering:Int8 LT=-1 EQ=0 GT=1\ndefault Ordering { .. }\ndefault Comparable\ndefault cmp\n")
+    compiler_routines(ordering.root, 0, 0, 0,
+        "default export Comparable T\ndefault export cmp a:const T in L b:const T in R -> Ordering const owner L const owner R\n")
     check_declarations(status.root, "enum Status:Int8 Error=-1 Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
     const ref expected = make StringBuilder()
     expected.append("enum ASCII:UInt8")
