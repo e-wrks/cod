@@ -63,8 +63,9 @@ production owns both delimiters, its draft and any missing node.
   supplies the same recursive formal to this rule for routines, knowhow
   operations and nested `here` signatures. Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
-* To change a supplied argument, edit `call_argument`. The enclosing
-  `postfix` stages gaps until the suffix distinguishes a call, a header
+* Calls and ordinary parenthesized constructions share `supplied` for the
+  optional label. For call gaps and forwarding, edit `call_argument`.
+  The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
   and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
@@ -462,8 +463,12 @@ have empty result and marker spans at `inputs.past`. For a grouped
 constructor, `methods` keeps the typed arm, its own inputs, arrow and
 block. The reader currently accepts one such braced arm for an ordinary
 `func` with the name of a local unparameterized product. Multiple arms,
-value patterns, expression arms, explicit-result groups and labeled
-construction arguments remain open. Only an ordinary named function or
+value patterns, expression arms and explicit-result groups remain open.
+On the caller side, [parenthesized construction](../examples/syntax/README.md#keep-construction-arguments-in-caller-order)
+retains supplied labels in source order. A labeled first argument on a
+type named `region` still takes the region option path.
+
+Only an ordinary named function or
 procedure immediately followed by `->` can recover a
 [missing parameter list](../examples/projects/README.md#keep-the-result-arrow-after-a-missing-parameter-list).
 A missing opener before actual parameters remains terminal.

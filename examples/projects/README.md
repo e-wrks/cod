@@ -2862,9 +2862,9 @@ One semicolon can end that return before an `else`. The alternative and
 require braces.
 Construction covers named field writes, one unlabeled
 [braced item](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
-with an optional trailing comma, and positional constructor arguments
+with an optional trailing comma, and [positional and labeled arguments](../syntax/README.md#keep-construction-arguments-in-caller-order)
 on a simple type. Optional owner placement precedes a braced initializer or
-follows a positional one. Standalone expressions cover calls and explicit
+follows a parenthesized one. Standalone expressions cover calls and explicit
 discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional

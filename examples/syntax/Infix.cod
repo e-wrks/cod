@@ -347,6 +347,24 @@ func show_placement(out:StringBuilder in D, text:const String in T, value:const 
     }
 }
 
+func show_label(out:StringBuilder in D, text:const String in T, value:const Expression in N, arg:const Argument in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case arg.marker of {
+        null -> { case arg.label of { null -> {}; _ -> { assert false } } };
+        ref arrow:const ByteSpan in N -> {
+            assert (value.kind == (Call:ExpressionKind) || value.kind == (Positional:ExpressionKind)) && arg.value.past <= arrow.first
+            case arg.label of {
+                null -> { assert false };
+                ref name:const ByteSpan in N -> {
+                    assert arrow.past <= name.first && name.past < value.past
+                    append_written(out, text, arrow.first, arrow.past)
+                    append_written(out, text, name.first, name.past)
+                }
+            }
+        }
+    }
+}
+
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
@@ -499,19 +517,22 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             case fields of {
                 null -> { more <- false };
                 ref item:const Argument in N -> {
-                    case item.label of {
-                        null -> { case item.marker of { null -> {}; _ -> { assert false } } };
-                        ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
-                    }
-                    case item.marker of {
-                        null -> { case item.label of { null -> {}; _ -> { assert false } } };
-                        ref marker:const ByteSpan in N -> { append_written(out, text, marker.first, marker.past) }
+                    if (!positional) {
+                        case item.label of {
+                            null -> { case item.marker of { null -> {}; _ -> { assert false } } };
+                            ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
+                        }
+                        case item.marker of {
+                            null -> { case item.label of { null -> {}; _ -> { assert false } } };
+                            ref marker:const ByteSpan in N -> { append_written(out, text, marker.first, marker.past) }
+                        }
                     }
                     if (item.value.kind == (MissingArgument:ExpressionKind)) {
                         assert raised_args && item.value.first == item.value.past
                         assert byte_at(text, item.value.first) == 44
                         out.append("?")
                     } else { show(out, text, item.value) }
+                    if (positional) { show_label(out, text, value, item) }
                     fields = item.next
                     case fields of {
                         null -> {};
@@ -705,20 +726,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 assert byte_at(text, arg.value.first) == 44
                                 out.append("?")
                             } else { show(out, text, arg.value) }
-                            case arg.marker of {
-                                null -> { case arg.label of { null -> {}; _ -> { assert false } } };
-                                ref arrow:const ByteSpan in N -> {
-                                    assert kind == (Call:ExpressionKind) && arg.value.past <= arrow.first
-                                    case arg.label of {
-                                        null -> { assert false };
-                                        ref name:const ByteSpan in N -> {
-                                            assert arrow.past <= name.first && name.past < value.past
-                                            append_written(out, text, arrow.first, arrow.past)
-                                            append_written(out, text, name.first, name.past)
-                                        }
-                                    }
-                                }
-                            }
+                            show_label(out, text, value, arg)
                             case arg.ellipsis of {
                                 null -> {};
                                 ref mark:const ByteSpan in N -> {
