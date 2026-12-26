@@ -30,7 +30,7 @@ Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](http
 ## What establishes readiness
 
 - Build both entries with the [Lean seed](Bootstrap.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.
-- Parse production's own sources with [pcl](Parsing.md). Check damaged inputs and independent tree ownership. Measure grammar construction separately from parsing, including time and peak memory after an edit.
+- Parse production's own sources with [pcl](Parsing.md). Meet the [parser architecture acceptance criteria](Parsing.md#accept-an-architecture-change) for grammar authoring, module dependencies and industrial use. Compare clean and damaged edits, independent tree ownership, throughput and peak memory. Measure grammar construction separately from parsing.
 - Resolve, check, lower and run representative multi-module clients through production. Compare immediate and saved behavior after a local edit and a dependency revision change. Preserve [different interpretations](ModuleWorlds.md) and operator groupings. Diagnose unsupported forms at their uses. Never silently delegate to a seed or the old booter.
 - Report [independent self-hosting](Bootstrap.md#what-each-build-establishes) separately. The first milestone requires neither parity with `cod-seed` nor a parallel self-build.
 
