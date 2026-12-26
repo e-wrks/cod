@@ -496,13 +496,11 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 ## Read the vector declaration through len
 
-[Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
-through the [indexed transfer](../../bundled/containers/vector/__modu__.cod#L181),
-including all three quoted bounds guards. It adds the complete
-[pointer append](../../bundled/containers/vector/__modu__.cod#L218).
-It preserves both relative siblings. The
-excerpt and [selecting client](vector/Client.cod) are project entries.
-The catalog and `cod/lang` still come from the bundled root.
+[Preparation](prepare.sh) copies the full [vector entry](../../bundled/containers/vector/__modu__.cod)
+and adds a private selection of `(+)`, `(>)`, `(>=)`, `(==)` and `(*)`.
+It keeps both relative siblings. The prepared file and
+[selecting client](vector/Client.cod) are project entries. The catalog
+and `cod/lang` still come from the bundled root.
 
 The vector family retains the three alternatives of its element
 parameter and the default `I = UInt32`. The placement owner has
@@ -550,7 +548,7 @@ The [project reader](Read.cod) follows `len` with the complete
 [`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
 the [four copy loops](#read-the-access-on-an-indexed-operand),
 both `grow_unfilled` bodies, the three indexed bodies including
-their [bounds checks](#read-a-positional-throw) and the pointer append.
+their [bounds checks](#read-a-positional-throw) and [all three appends](#distinguish-the-append-inputs).
 The observer distinguishes `(val) E` calling
 `reserve_values` from `(ref) E` calling `reserve_targets`, and checks
 `(ptr) E` through the indexed assignment. The following `I` and
@@ -573,6 +571,19 @@ retain their own alternative counts. Neither overload selection nor element
 access is checked here. See CoD v0.8.8 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind),
 [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations)
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
+
+## Distinguish the append inputs
+
+The [value append](../../bundled/containers/vector/__modu__.cod#L191)
+has a written `val` before `item:E`. The [reference append](../../bundled/containers/vector/__modu__.cod#L204)
+has an unmarked `item:E in O`. The [pointer append](../../bundled/containers/vector/__modu__.cod#L218)
+has a written `ptr` before `item:E in O`. Each mode has its own span
+before the label. In all three routines the element binder is separate
+from the input. The [observer](Read.cod) checks the reservation call,
+the `<-` transfer or `=` binding into the indexed slot and the later
+length update. These observations cover the written forms. Mode checking
+and overload choice remain separate. See CoD v0.8.8
+[Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations).
 
 ## Read the access on an indexed operand
 
@@ -620,13 +631,10 @@ is still unsupported. Trivia between that key and either parenthesis works.
 See CoD v0.8.8 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities)
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
 
-On the intact file the four comparisons at lines 53, 78, 108 and 133
-lack a visible `(>)`. The comparisons at lines 166, 176 and 186 lack
-`(>=)`. Collection stops at `item` in the explicit `val` parameter
-of [append](../../bundled/containers/vector/__modu__.cod#L191) at 191:44.
-The prepared project keeps the guarded statements and selects `(+)`,
-`(>)`, `(>=)`, `(==)` and `(*)` privately for its twelve routines.
-The installed checks and public selections stay unchanged.
+The intact vector reaches the end with 22 visibility findings. Ten
+uses of `(>)` lack a selection. Each of `(>=)`, `(+)`, `(==)` and `(*)`
+accounts for three more. Supplying all five privately lets the observer
+read all 14 routines and the selecting client.
 
 ## Keep the quoted bounds guards
 
