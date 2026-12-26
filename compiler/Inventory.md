@@ -33,6 +33,8 @@ The baseline is [CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 [The installed collection interfaces](../examples/projects/README.md#read-the-collection-interfaces) and `string/Output.cod` supply the supported builtin parent declarations. A selected builtin keeps its key while the receiving world combines those public contributions under all aliases. The parent keys in this slice are confined to the bundled package. General inheritance order and implementation checks remain open.
 
+[The string renderers](../examples/projects/README.md#read-the-string-renderers) exercise simple named bounds on routine type parameters and ordinary free families in default groups. The private `std:text-storage` selections `result_in_scope` and `prepare_display_operands` are bootstrap linkage only. Checking the bounds, selecting implementations and running the collectors remain open.
+
 [The ordering vocabulary](../examples/projects/README.md#resolve-the-two-ordering-mappings) exercises binary knowhow heads, a diagonal reduction with one operation mapping and a fallback over the same ordered pair. Formation copies the prerequisite and mapped keys with the head. General patterns, substitution and operation-only evidence remain open.
 
 [Symbolic defaults](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) can precede a re-export. Expanding a default uses the published spelling and the same defining key and rank as explicit selection. See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).

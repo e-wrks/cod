@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
 
@@ -501,6 +501,17 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                 }
                 if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) { out.append("owner ") }
                 out.append(utf8_slice(text, role.name.first, role.name.past))
+                case role.bound of {
+                    null -> {};
+                    ref bound:const TypeBound in N -> {
+                        assert role.kind == (TypeParameter:BinderKind)
+                        assert role.name.past <= bound.marker.first && bound.marker.past <= bound.name.first
+                        assert bound.name.past == role.past
+                        case role.fallback of { null -> {}; _ -> { assert false } }
+                        out.append(utf8_slice(text, bound.marker.first, bound.marker.past))
+                        out.append(utf8_slice(text, bound.name.first, bound.name.past))
+                    }
+                }
                 case role.pack of {
                     null -> { assert role.kind != (Pack:BinderKind) };
                     ref pack:const ByteSpan in N -> {
