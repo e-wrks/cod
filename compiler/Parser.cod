@@ -2631,7 +2631,9 @@ func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, token, "default")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    return named_head(source, next, "export", "enum")
+    if (!spells(source, next, "export")) return false
+    scan(source, next.past, source.size, next)
+    return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
 
 # A product named default can have an empty body or a field with a colon.
@@ -3449,10 +3451,16 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
 proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val first <- token.first
+    ptr prefix:const ByteSpan in N = null
+    if (spells(source, token, "default")) {
+        advance(source, run, token)
+        require("export", source, run, issue, token)
+        const ref extent = make ByteSpan in N { first <- first; past <- token.past }
+        prefix = extent
+    }
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
     expect("proc", source, run, issue, token)
-    require("(", source, run, issue, token)
     val label <- family_name(false, source, run, issue, token)
     val opening <- token.first
     expect("(", source, run, issue, token)
@@ -3465,9 +3473,13 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val left <- token.first
     val right <- token.past
     expect("->", source, run, issue, token)
-    require("action", source, run, issue, token)
-    val mode <- name(source, run, issue, token)
-    const ref result = action_contract(source, run, issue, token) where [N -> N]
+    val action <- spells(source, token, "action")
+    val result <- name(source, run, issue, token)
+    ptr signature:const ActionContract in N = null
+    if (action && spells(source, token, "[")) {
+        const ref contract = action_contract(source, run, issue, token) where [N -> N]
+        signature = contract
+    }
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
@@ -3477,29 +3489,34 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
         null -> {};
         ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
     }
-    check_action(names, result, source, run, issue)
+    case signature of {
+        null -> { check_result_name(names, source, result.first, result.past, run, issue) };
+        ref contract:const ActionContract in N -> { check_action(names, contract, source, run, issue) }
+    }
     const ref op = make KnowhowOperation in N {
-        first <- first; past <- roles.past; published <- published
+        first <- first; past <- roles.past; published <- published; default_export = prefix
         name <- make ByteSpan { first <- label.first; past <- label.past }
         inputs <- make ByteSpan { first <- opening; past <- closing }
         parameters = inputs.first
         arrow <- make ByteSpan { first <- left; past <- right }
-        result_mode <- make ByteSpan { first <- mode.first; past <- mode.past }
-        result = result
+        result_name <- make ByteSpan { first <- result.first; past <- result.past }
+        action_result = signature
         clause <- make ByteSpan { first <- clause; past <- roles.past }
         binders = roles.first; uses = null; block = null; next = null
     }
-    case head.cap_mode of {
-        null -> {
-            draft.uses = null
-            draft.last_use = null
-            draft.indexed_where <- 0
-            const ref written = group(draft, source, run, issue, token)
-            op.block = written
-            op.past <- written.past
-            op.uses = draft.uses
-        };
-        _ -> {}
+    # In this slice the operations are all signatures or all definitions.
+    # An unmarked head parameter can be a type binder or a cap actual.
+    if (!spells(source, token, "{")) {
+        case head.last of { null -> { head.implementation <- false }; _ -> {} }
+    }
+    if (head.implementation) {
+        draft.uses = null
+        draft.last_use = null
+        draft.indexed_where <- 0
+        const ref written = group(draft, source, run, issue, token)
+        op.block = written
+        op.past <- written.past
+        op.uses = draft.uses
     }
     case head.last of {
         null -> { head.operations = op };
@@ -3518,13 +3535,14 @@ func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
 }
 
 proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
+    issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
     expect("[", source, run, issue, token)
     ptr mode:const ByteSpan in N = null
-    if (spells(source, token, "cap") && followed_by_name(source, token)) {
+    val cap_parameter <- spells(source, token, "cap") && followed_by_name(source, token)
+    if (cap_parameter) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = mark
         advance(source, run, token)
@@ -3536,9 +3554,13 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     const ref head = make Knowhow in N {
         first <- first; past <- token.first; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        cap_mode = mode
+        default_export = null; implementation <- !cap_parameter; cap_mode = mode
         parameter <- make ByteSpan { first <- param.first; past <- param.past }
         operations = null; last = null; next = null
+    }
+    if (default_past != first) {
+        const ref prefix = make ByteSpan in N { first <- first; past <- default_past }
+        head.default_export = prefix
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
@@ -3548,6 +3570,9 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         if (spells(source, token, ";")) { advance(source, run, token) }
     }
     require("}", source, run, issue, token)
+    if (!cap_parameter && !head.implementation) {
+        check_type_name(source, param.first, param.past, run, issue)
+    }
     pending.latest = draft.latest
     head.past <- token.past
     case pending.last_head of {
@@ -3628,7 +3653,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (spells(source, token, "knowhow")) {
-        knowhow_head(unit, pending, source, run, issue, token, first, published)
+        knowhow_head(unit, pending, source, run, issue, token, first, published, default_past)
         return
     }
     if (declaration_head(source, token, "cap")) {

@@ -518,17 +518,15 @@ and [Byte-oriented ASCII names](https://github.com/e-wrks/cod-lang/blob/v0.8.5/s
 
 ### Select all members of Ordering
 
-[Preparation](prepare.sh) extracts the unchanged enum declaration from
-[Scalar](../../bundled/ordering/Scalar.cod) into `types/Order.cod` and
-precedes it with `default { Ordering {..}, }`. This isolates the enum
-from the knowhow and its operation. The reader keeps the `default export`
+[Scalar](../../bundled/ordering/Scalar.cod) puts its default group
+before the enum. The reader keeps the `default export`
 span on the declaration and the `..` span in the group. The prefix
 alone selects the type. The group adds LT, EQ and GT to the same
 selection after resolving the public spelling. A nested wildcard stands
 alone and only the enclosing list has a trailing comma here.
 
 [OrderNames](types/OrderNames.cod) publishes the type as Relation and
-defaults only EQ alongside it. [OrderClient](types/OrderClient.cod)
+defaults only EQ among its members. [OrderClient](types/OrderClient.cod)
 selects both defaults and also brings all members through the renamed
 path back to Ordering. Each binding still carries the original type and
 its three members. This expansion covers enum members and sum constructors.
@@ -1042,7 +1040,7 @@ short name puts its fixity in the vocabulary. This works even when
 the head itself is private. An ambiguous unqualified fixity or short
 selection fails at the operator.
 
-This stage reads one cap parameter per head and symbolic procedure
+This example reads one cap parameter per head and symbolic procedure
 requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
@@ -1050,6 +1048,31 @@ checked signatures or implementation evidence. Shared requirements and qualified
 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
+
+### Select the Scalar head and operation
+
+The [project reader](Read.cod) reads the complete installed
+[Scalar.cod](../../bundled/ordering/Scalar.cod). Its group names
+`Ordering {..}`, `Comparable` and `cmp`. Each has a separate
+`default export` prefix. The reader retains the head's single type
+parameter and the bodyless procedure with two readonly inputs,
+the result name Ordering and both owner binders. The signature ends
+at the generic clause without a semicolon.
+
+[OrderNames](types/OrderNames.cod) publishes Comparable as Ordered and
+cmp as compare. It defaults compare, leaving Ordered for explicit
+selection. [OrderClient](types/OrderClient.cod) combines these paths
+with the installed defaults. The same spelling for cmp on another
+head would give a different family key even with an identical signature.
+
+This reader currently handles single-parameter requirements with
+`proc` signatures, a simple result name or an action contract, and
+a written generic clause. It distinguishes a list of signatures from
+a block supplying bodies. The latter still needs an authorized head and
+a cap actual in this subset. It does not establish implementation
+evidence, compare signatures or dispatch calls.
+See CoD v0.8.6 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls)
+and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
 
 ## Bind the two parser implementations
 

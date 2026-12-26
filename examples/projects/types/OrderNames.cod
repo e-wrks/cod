@@ -1,2 +1,2 @@
-default { Relation { EQ } }
-export import "./Order.cod" Ordering as Relation
+default { Relation { EQ }, compare }
+export import "ordering/Scalar.cod" { Ordering as Relation, Comparable as Ordered, cmp as compare }
