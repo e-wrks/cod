@@ -1134,7 +1134,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 }
                 case routine.block of {
                     null -> {
-                        assert annotated
+                        case routine.receiver of { null -> { assert annotated }; _ -> {} }
                         out.append(utf8_slice(text, routine.past - 1, routine.past))
                         out.append("\n")
                     };

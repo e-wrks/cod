@@ -60,6 +60,7 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+sed -n '/^export type map\[/,$p' bundled/containers/interfaces/__modu__.cod > "$work/types/Interfaces.cod"
 # Keep the entry bytes at their own path without shadowing the installed catalog.
 mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"

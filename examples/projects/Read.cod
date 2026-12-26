@@ -222,6 +222,30 @@ export proc maybe_family() -> void {
     check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
 }
 
+export proc interfaces() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Interfaces.cod", "bundled", true, "", tree.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "abstract map type K type V\nabstract set type K\nabstract series\nabstract sorted_map type K type V<:map[K,V]\nabstract sorted_set type K<:set[K]\n")
+    const ref out = make StringBuilder()
+    out.append("const (map[K,V]).len -> UInt64 K V\n;\n")
+    out.append("(const map[K,V] in O).lookup key:const K in S -> ptr const V in O K V const owner O const owner S\n;\n")
+    out.append("(map[K,V] in O).lookup key:const K in S -> ptr V in O K V const owner O const owner S\n;\n")
+    out.append("const (map[K,V]).contains key:const K in S -> bool K V const owner S\n;\n")
+    out.append("(map[K,V] in O).remove key:const K in S -> bool K V const owner O const owner S\n;\n")
+    out.append("const (set[K]).contains key:const K in S -> bool K const owner S\n;\n")
+    out.append("(set[K] in O).remove key:const K in S -> bool K const owner O const owner S\n;\n")
+    out.append("(set[K] in O).add key:const K in S -> bool K owner O const owner S\n;\n")
+    out.append("const (set[K]).len -> UInt64 K\n;\nconst (series).len -> UInt64\n;\n")
+    out.append("(map[K,V] in O).put key:const K in S value:V -> void K V owner O const owner S\n;\n")
+    out.append("(const map[K,V] in O).visit here member(ref key:const K in O,ref value:const V in O)->void -> void K V const owner O\n;\n")
+    out.append("(map[K,V] in O).visit here member(ref key:const K in O,ref value:V in O)->void -> void K V const owner O\n;\n")
+    out.append("(const set[K] in O).visit here member(ref key:const K in O)->void -> void K const owner O\n;\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 14, 0, 14, expected)
+}
+
 export proc path_primitives() -> void {
     const ref sources = make Sources { first = null }
     own region storage:SyntaxTree <- new_tree(32)

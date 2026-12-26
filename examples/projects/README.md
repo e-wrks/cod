@@ -633,6 +633,30 @@ and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 The project uses the intrinsic type identity of `Utf8BuilderStorage`.
 Conformance checks, dispatch and general inheritance remain open.
 
+## Read the collection interfaces
+
+[Preparation](prepare.sh) extracts the unchanged suffix beginning with
+`export type map[K,V];` from [containers/interfaces](../../bundled/containers/interfaces/__modu__.cod).
+This project input covers five abstract declarations and fourteen bodyless
+methods. It omits the earlier builtin contributions and hashing operations.
+The installed entry remains a separate workload.
+
+The [declaration observer](../declarations/Check.cod) reads each head's
+parameters independently of its written `<:`, parent and parent arguments.
+The [method observer](Results.cod) checks both `lookup` results and both
+`map.visit` callbacks. The key stays readonly. The value is readonly
+through a readonly receiver and writable through the other receiver.
+See CoD v0.8.6 [container interfaces](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#container-interfaces-and-collection-implementations)
+and [nominal declarations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#nominal-declarations-and-construction).
+
+This slice admits plain type parameters and a single abstract parent.
+The parameter, parent argument and parent lists each accept one trailing
+comma. Formation uses the written receiver's extension permission. A known
+abstract family establishes type-name positions in the receiver and parent
+arguments. It cannot supply a product application for a flat synonym.
+General parent resolution, binder uniqueness, arity, subtyping, method
+coverage and dispatch remain open.
+
 ## Follow a binding through lookup
 
 [Preparation](prepare.sh) copies [Formation.cod](../../compiler/Formation.cod)
