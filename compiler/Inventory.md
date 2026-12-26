@@ -360,9 +360,11 @@ reads whole lexemes without moving the session or staging a request.
 
 Alias precedence remains local to `selector`. For example, a singleton
 `one as val` can finish before a value transfer. The separate
-[`routine_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
-requires an exact result arrow after an ordinary routine name or its
-empty list. It leaves `one as func` available before a call. See
+[`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
+recognizes an exact result arrow after an ordinary routine name or its
+empty list. For a grouped constructor it looks for `of { (` after an
+empty or flat `name:type` list on `func`. It leaves `one as func`
+available before a call, including one with annotated arguments. See
 [CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
 ## Change a spelling or a grant
