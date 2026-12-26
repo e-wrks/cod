@@ -57,6 +57,8 @@ structure SymbolRef where
 structure Capability where
   link : Link
   ceiling : List SymbolRef
+  /-- The single admitted extends chain, starting at the immediate parent. -/
+  ancestors : List Link
   deriving Inhabited
 
 structure ActionType where
@@ -281,7 +283,7 @@ inductive HereSource where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
-  | present (site : Token) (shape : ActionType) (target : Link)
+  | present (site : Token) (declared : Capability) (target : Link)
   | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
   | call (site : Token) (family supplied : List Link)
@@ -307,6 +309,12 @@ structure ActionFamily where
   name : String
   equation : ActionEquation
   implementations : List ActionBuild := []
+
+-- Each selected head has at most one unconditional implementation per
+-- cap. A single parent makes its applicable implementations comparable.
+def ActionFamily.implementation? (family : ActionFamily) (actual : Capability) : Option ActionBuild :=
+  (actual.link :: actual.ancestors).findSome? fun cap =>
+    family.implementations.find? (·.cap.link == cap)
 
 inductive Fact where
   | ioException

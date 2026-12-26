@@ -32,8 +32,8 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
-        | .present source shape target =>
-          presentations := (source, shape, target) :: presentations
+        | .present source cap target =>
+          presentations := (source, cap, target) :: presentations
         | .read _ sym => pending := (site, sym.link, .read) :: pending
         | .invoke _ i supplied =>
           for sym in symbols do
@@ -86,18 +86,20 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
     if let some (site, cap) := fn.signature.rule then admit site cap fn.signature.link
   let mut actions : List (Link × ActionEntry) := []
   for use in entry do
-    if let .present source shape target := use then
-      presentations := (source, shape, target) :: presentations
-  for (source, shape, target) in presentations.reverse do
-    admit source shape.cap target
+    if let .present source cap target := use then
+      presentations := (source, cap, target) :: presentations
+  for (source, cap, target) in presentations.reverse do
+    admit source cap target
     if (actions.lookup target).isNone then
       -- A single generic receiver can serve different scalar presentations.
       -- Dispatch writes through the method's own delivery slot.
       let some body := definitions.find? (·.signature.link == target)
         | throw (source.error "missing action method")
       let some (.bits result) := body.signature.single | throw (source.error "expected a scalar action")
-      let entry := { receiver := body.signature.rule.isNone, input := shape.input.isSome,
-                     result : ActionEntry }
+      -- Only the optional scalar input is passed by value. A configured
+      -- receiver is a separate loan and a named rule has no such loan.
+      let entry := { receiver := body.signature.rule.isNone,
+                     input := body.signature.params.any (· matches .bits _), result : ActionEntry }
       actions := (target, entry) :: actions
 
   for use in entry.reverse do
