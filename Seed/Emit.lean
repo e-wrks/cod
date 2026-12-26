@@ -193,7 +193,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
   let call := s!"call{n}({String.intercalate ", " actuals})"
   let route := match handler with
     | .propagate => ""
-    | .caught id => s!"if (d.io_error && !d.target) goto caught{id}; "
+    | .caught id => s!"if (d.io_error && !d.target) \{ release_to(&frame, owners{id}); goto caught{id}; } "
     | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
   let exit := if sig.single matches some .bottom then leave pending "d"
     else s!"if (d.failed || d.target) {leave pending "d"}"
@@ -240,6 +240,9 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         s!"frame.handle = v{i};\nframe.dispose = cod_dispose_{name};\n"
       | .native name bytes result => nativeAdapter name bytes result
       | .protect id body handler =>
+        -- The initializer of a region return can raise before delivery.
+        -- Its controller lives in the try block, unlike earlier receipts.
+        s!"Frame *const owners{id} = frame.owned;\n" ++
         "{\n" ++ indent (steps body pending) ++ s!"    goto done{id};\n}\ncaught{id}: \{\n" ++
         indent (steps handler pending) ++ s!"}\ndone{id}: ;\n"
       | .readAction i base delta =>
