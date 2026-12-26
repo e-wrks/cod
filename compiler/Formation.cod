@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModePair, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -1200,9 +1200,9 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
     val right <- false
     case modes.parameter.modes of {
         null -> { assert false };
-        ref pair:const ModePair in N -> {
-            left <- same_word(source, first, past, pair.left.first, pair.left.past)
-            right <- same_word(source, first, past, pair.right.first, pair.right.past)
+        ref choices:const ModeChoices in N -> {
+            left <- same_word(source, first, past, choices.first.first, choices.first.past)
+            right <- same_word(source, first, past, choices.second.first, choices.second.past)
         }
     }
     val callable <- modes.parameter.kind == (CallableParameter:BinderKind)

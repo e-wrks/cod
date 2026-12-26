@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModePair, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
@@ -837,29 +837,54 @@ enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, RoutineClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
 
 proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ModePair in N ∀[const owner I, owner P, const owner L, owner N] {
-    val value <- spells(source, token, "val")
+    -> ref const ModeChoices in N ∀[const owner I, owner P, const owner L, owner N] {
     val function <- spells(source, token, "func")
-    if (!callable && !value) { require("ref", source, run, issue, token) }
-    val left <- name(source, run, issue, token)
-    val first <- token.first
+    val pointer <- spells(source, token, "ptr")
+    if (!callable && !pointer && !element_mode(source, token)) {
+        reject(source, run, issue, token, Label:Expectation, "element mode")
+    }
+    val first <- name(source, run, issue, token)
+    val start <- token.first
     val past <- token.past
     expect("|", source, run, issue, token)
     if (callable) {
         if (function) { require("proc", source, run, issue, token) }
         else { require("func", source, run, issue, token) }
     } else {
-        if (value) { require("ref", source, run, issue, token) }
-        else { require("val", source, run, issue, token) }
+        if ((!element_mode(source, token) && !spells(source, token, "ptr")) ||
+            same_word(source, first.first, first.past, token.first, token.past)) {
+            reject(source, run, issue, token, Label:Expectation, "distinct element mode")
+        }
+        pointer <- pointer || spells(source, token, "ptr")
     }
-    val right <- name(source, run, issue, token)
+    val second <- name(source, run, issue, token)
+    ptr last:const FinalMode in N = null
+    if (!callable && (pointer || spells(source, token, "|"))) {
+        val bar <- token.first
+        val end <- token.past
+        expect("|", source, run, issue, token)
+        if (!pointer) { require("ptr", source, run, issue, token) }
+        else {
+            if (!element_mode(source, token) || same_word(source, first.first, first.past, token.first, token.past) ||
+                same_word(source, second.first, second.past, token.first, token.past)) {
+                reject(source, run, issue, token, Label:Expectation, "distinct element mode")
+            }
+        }
+        val label <- name(source, run, issue, token)
+        const ref final = make FinalMode in N {
+            bar <- make ByteSpan { first <- bar; past <- end }
+            name <- make ByteSpan { first <- label.first; past <- label.past }
+        }
+        last = final
+    }
     expect(")", source, run, issue, token)
-    const ref pair = make ModePair in N {
-        left <- make ByteSpan { first <- left.first; past <- left.past }
-        bar <- make ByteSpan { first <- first; past <- past }
-        right <- make ByteSpan { first <- right.first; past <- right.past }
+    const ref choices = make ModeChoices in N {
+        first <- make ByteSpan { first <- first.first; past <- first.past }
+        bar <- make ByteSpan { first <- start; past <- past }
+        second <- make ByteSpan { first <- second.first; past <- second.past }
+        last = last
     }
-    return pair
+    return choices
 }
 
 func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
@@ -881,7 +906,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         }
     }
     ptr prefix:const ByteSpan in N = null
-    ptr modes:const ModePair in N = null
+    ptr modes:const ModeChoices in N = null
     if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
         followed_by_name(source, token)) {
@@ -2993,7 +3018,27 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         if (symbolic) { site <- SymbolicHead:BinderSite }
         const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]
         decl.binders = parameters.first
-        if (product) { require("{", source, run, issue, token) }
+        if (product) {
+            # This reader admits a three-mode element family on a sum.
+            # The two-mode products retain their own specialization path.
+            val sum <- false
+            case parameters.first of {
+                null -> {};
+                ref first_slot:const Binder in N -> {
+                    case first_slot.modes of {
+                        null -> {};
+                        ref choices:const ModeChoices in N -> {
+                            case choices.last of { null -> {}; _ -> { sum <- true } }
+                        }
+                    }
+                }
+            }
+            if (sum && symbolic) {
+                reject(source, run, issue, token, Label:Expectation, "named three-mode sum")
+            }
+            if (sum) { require("=", source, run, issue, token) }
+            else { require("{", source, run, issue, token) }
+        }
     }
     if (handle) { decl.form <- Handle:TypeForm }
     if (schema) { decl.form <- RegionSchema:TypeForm }

@@ -1,4 +1,4 @@
-using "./Read.cod" { reuse_policy, enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { maybe_family, reuse_policy, enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -215,6 +215,10 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
+maybe_family()
+in_roots("types", "ChooseMaybe.cod", "bundled", true, "")
+in_roots("types", "MissingMaybe.cod", "bundled", false,
+    "MissingMaybe.cod:1:31: error\n  using \\\"./Option.cod\\\" Option { Other }\n  expected a public constructor of Option from bundled/containers/maybe/__modu__.cod Maybe\n")
 reuse_policy()
 in_roots("writers", "Policy.cod", "bundled", true, "")
 in_roots("writers", "WrongPolicy.cod", "bundled", false,

@@ -205,6 +205,14 @@ proc supplied(sources:Sources in D, path:const String in T, role:SourceRole, doc
     installed_file(run.session, run.issue, sources, path, role, doc)
 }
 
+export proc maybe_family() -> void {
+    const ref sources = make Sources { first = null }
+    own region tree:SyntaxTree <- new_tree(32)
+    try { supplied(sources, "containers/maybe/__modu__.cod", BundledFile:SourceRole, tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
+}
+
 export proc reuse_policy() -> void {
     const ref sources = make Sources { first = null }
     own region original:SyntaxTree <- new_tree(32)
