@@ -20,7 +20,7 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 3. Use distinct types or opaque identities where confusing two roles would change the result.
 4. If a meaningful obligation remains, consider a local proof about the actual implementation. State what the proof assumes and which mistake it rules out.
 
-Follow the [post-merge verification workflow](design/LeanProofs.md#verify-the-merged-change). Formal proofs remain optional during CoD¹. Keep exploratory artifacts out of Git history. Report minimized counterexamples to the design mainline, which coordinates fixes with development. Before opening a proof PR, obtain design review of both the valuable defect the proof exposed and the continuing value of keeping it after correction.
+Formal proofs remain optional during CoD¹. [Proofing assesses opportunities in the executable Lean seed](design/LeanProofs.md#assess-a-proof-opportunity). Keep exploratory artifacts out of Git. Design coordinates defect corrections with development, decides which proofs to admit and merges them.
 
 ## Prohibitions
 
@@ -55,4 +55,4 @@ For a documentation change, review the meaning of prose, examples, diagrams and 
 
 ## After merging a development PR
 
-Design sends proofing the PR number, merge commit, intended change in behavior, affected callers and any relevant counterexample or milestone. [Proofing checks the merged change](design/LeanProofs.md#verify-the-merged-change) against prior evidence and reports back to design. Development continues independently. Proofing stops when the handoff is complete and waits for the next one without polling or maintaining a continuous goal.
+Design sends proofing the PR number, merge commit, changed feature and relevant caller. The sole task is to [assess whether the change warrants a proof about the executable Lean seed](design/LeanProofs.md#assess-a-proof-opportunity). Leave fix verification, regression runs, coverage review and production acceptance to development and design. Proofing reports its assessment to design and stops until the next handoff. Do not poll, maintain a continuous proofing goal or seek unrelated work.

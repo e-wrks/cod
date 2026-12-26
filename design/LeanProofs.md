@@ -10,31 +10,29 @@ first field. Requiring distinct source fields would exclude the failing
 caller. This [previously corrected defect](https://github.com/e-wrks/cod/pull/54)
 illustrates how to review a claim. Check prior findings before reporting a new defect.
 
-## Verify the merged change
+## Assess a proof opportunity
 
-After each development PR merges, design sends the
-[merge handoff](../AGENTS.md#after-merging-a-development-pr) to proofing.
-Start from that merge commit in a separate checkout. Compare the changed
-operation and its callers with the contract and the evidence already available.
-For a correction, replay the original failure and a valid comparison.
+After each [development merge](../AGENTS.md#after-merging-a-development-pr),
+design sends proofing the revision, changed feature and relevant caller.
+Ask which executable Lean seed definition establishes a fact the caller
+needs, what mistake a proof could expose and whether the benefit justifies
+the effort. A change in a CoD caller can reveal a new obligation in the
+seed even when the Lean source is unchanged.
 
-For example, [publishing the path operator](https://github.com/e-wrks/cod/pull/197)
-also caused the reader to reject a legal standalone overload. In
-[Overload.cod](../examples/projects/types/Overload.cod), `import "./Combine.cod" (<+>)`
-permits the body on that spelling. Selecting only `Combine` gives no bare
-operation. To check the [correction](https://github.com/e-wrks/cod/pull/199),
-follow both paths to [CombineValues.cod](../examples/projects/types/CombineValues.cod).
-The two selections of `(⊕)` must agree on the original family and rank 1500,
-so `a ⊕ b * c` groups as `a ⊕ (b * c)`. The overload alone supplies no
-evidence for the head. See CoD v0.8.6
-[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
+For example, [the nullable pointer input change](https://github.com/e-wrks/cod/pull/203)
+distinguishes `ptr child:T` from a parameter named `ptr` in `ptr:T`.
+The CoD parser [recognizes the marker](https://github.com/e-wrks/cod/blob/e8ac3a14bcb1a5d31ffd5048af7f1883d6ab70b0/compiler/Parser.cod#L583-L587)
+and [checks for a following name](https://github.com/e-wrks/cod/blob/e8ac3a14bcb1a5d31ffd5048af7f1883d6ab70b0/compiler/Parser.cod#L832-L840).
+Proving a separate Lean model of that lookahead would leave the actual
+decision unchecked. The change raised no new question about how the seed
+translates it. A brief assessment ends the handoff in this case.
 
-Let the open question determine whether to minimize an input, run a native
-caller or [prove a property of the seed](#review-the-claim). Reserve broader
-cross-module investigation for major architectural changes or milestones.
-Report the result, evidence and remaining limits to design. Once the handoff
-has no actionable work left, stop. Resume on the next handoff. Do not poll
-for merges, maintain a continuous goal or search for unrelated topics.
+Pursue only a worthwhile property of the executable seed arising from the
+change. Development and design own routine fix checks, regression runs,
+coverage review and production acceptance. A correction creates no automatic
+replay task for proofing. Report the assessment or finding to design and
+stop. Wait for another handoff without polling, a recurring goal or
+unrelated exploration.
 
 ## Review the claim
 
@@ -59,32 +57,28 @@ for merges, maintain a continuous goal or search for unrelated topics.
 
 ## Investigate and report
 
-An unsuccessful proof attempt leaves the question open. Check the statement,
-assumptions and implementation. Reduce a counterexample to the smallest
-useful input, retain a valid comparison and reproduce the observable failure
-with the compiler or generated program wherever applicable.
+An unsuccessful proof attempt leaves the question open. Check the claim,
+its assumptions and the executable definitions. Minimize examples and run
+the compiler or generated program only as needed to investigate a finding
+from this proof work, confirm a counterexample or assess the continuing
+value of a proof. Keep a valid comparison when it helps isolate the defect.
 
-Report related failures together to the design mainline. Include the revision,
-contract, replay instructions, expected and observed results, proof evidence,
-impact and suggested correction. Design reviews the finding and coordinates
-the correction with development. Escalate genuine design questions while
-continuing independent work.
-
-Formal proofs remain optional during CoD¹. Keep a lightweight external record of the area,
-revision, claim, authority, assumptions, result, reproducer, disposition,
-limits and reason to revisit. Retain a pending counterexample through replay
-of the correction. Keep only material needed for active work, reproduction or review.
-Judge the effort by defects found and prevented and the cost of doing so.
+Report related findings together to design. Include the revision, contract,
+affected caller, proof evidence, assumptions, expected and observed outcomes
+and remaining uncertainty. Supply a reproducer when available. Design
+coordinates real defects with development and brings genuine language
+questions to the user.
 
 ## Decide what to retain
 
-Keep exploratory files and infrastructure out of repository history. Only a
-proof that actually exposed a valuable defect is eligible. After correction,
-prefer the [simplest structural fix](CompilerState.md#enforce-invariants-at-the-use).
-Discard a redundant proof if the mistake is now impossible to express.
+Propose a proof to design only if it exposed a valuable real defect and
+still protects a meaningful obligation after repair. Explain the remaining
+mistake it would catch and the cost of its hypotheses, dependencies and
+maintenance. A [structural correction](CompilerState.md#enforce-invariants-at-the-use)
+can make that mistake impossible and the proof redundant.
 
-Before proposing a focused proof PR, show the design mainline how the old
-revision violates the property and how the corrected revision satisfies it.
-Name the remaining regression the proof prevents and justify its complexity,
-dependencies and upkeep. Proceed only after design review finds sufficient
-continuing value. The design mainline owns acceptance and merge.
+Design decides admission to the maintained proof set and handles the PR
+and merge. Keep exploratory work out of repository history. Discard
+low-value proofs even when they succeed. Remove temporary artifacts once
+the finding or proposal has been handed over. Leave a brief history outside
+Git with the revision, question, result, limits and disposition.
