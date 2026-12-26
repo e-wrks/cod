@@ -3228,7 +3228,8 @@ proc type_declaration(source:const SourceBytes in I,
             const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
             decl.base = base
         }
-        if ((decl.form == (Synonym:TypeForm) || (parent_clause && abstract)) && spells(source, token, "[")) {
+        val applied_parent <- parent_clause && spells(source, token, "[")
+        if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
             advance(source, run, token)
             type_arguments(args, source, run, issue, token)
@@ -3239,7 +3240,7 @@ proc type_declaration(source:const SourceBytes in I,
         # Only one parent is read here. Its list and any application
         # within that list have independent trailing commas.
         if (parent_clause && spells(source, token, ",")) { advance(source, run, token) }
-        if (abstract || (parent_clause && spells(source, token, ";"))) {
+        if (abstract || applied_parent || (parent_clause && spells(source, token, ";"))) {
             if (product) { decl.form <- Conformance:TypeForm }
             require(";", source, run, issue, token)
             decl.past <- token.past

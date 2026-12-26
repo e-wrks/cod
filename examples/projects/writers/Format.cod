@@ -1,6 +1,8 @@
-using "./Renderers.cod"
+using "string"
+using "string" { StringBuilder, DisplayRenderable, DiagnosticRenderable }
 export str
 export repr
-export proc pair(a:T, b:T) -> StringBuilder {
+export proc pair(a:const L in A, b:const R in B) -> ref StringBuilder in D
+    ∀[L <: DisplayRenderable, R <: DiagnosticRenderable, const owner A, const owner B, owner D] {
     return str(a) ++ repr(b)
 }

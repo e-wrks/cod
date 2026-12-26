@@ -8,7 +8,7 @@ using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Ex
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
-export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary }
+export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
 export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
 export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
@@ -28,9 +28,10 @@ enum Package:UInt8 { Project, Bundled, Builtin }
 data NestedName { const ref name:const SourceBytes, defaulted:bool, exposed:bool, ptr next:NestedName }
 
 # The admitted parents are nominal capabilities of the installed library.
+enum ParentArgument:UInt8 { Unapplied, BuiltinRune }
 data Parent {
     const ref filename:const SourceBytes, const ref original:const SourceBytes,
-    ptr next:Parent,
+    argument:ParentArgument, ptr next:Parent,
 }
 
 # The view head is local to the same original package and filename as
@@ -190,7 +191,8 @@ func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceByt
 
 # Parent keys here always denote public nominal declarations of installed
 # sources. Keep the receiving world's order within each contribution.
-func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes in O, original:const SourceBytes in O)
+func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes in O,
+    original:const SourceBytes in O, argument:ParentArgument)
     -> void ∀[owner W, const owner O] {
     ptr cursor:Parent in W = target.parents
     ptr last:Parent in W = null
@@ -199,7 +201,7 @@ func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes 
         case cursor of {
             null -> { more <- false };
             ref item:Parent in W -> {
-                if (same(item.filename, file) && same(item.original, original)) { return }
+                if (item.argument == argument && same(item.filename, file) && same(item.original, original)) { return }
                 last = item
                 cursor = item.next
             }
@@ -208,7 +210,7 @@ func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes 
     const ref parent = make Parent in W {
         filename = copy(dest, file, 0, file.size)
         original = copy(dest, original, 0, original.size)
-        next = null
+        argument <- argument; next = null
     }
     case last of {
         null -> { target.parents = parent };
@@ -268,7 +270,7 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
         case cursor of {
             null -> { more <- false };
             ref parent:const Parent in O -> {
-                add_parent(dest, target, parent.filename, parent.original)
+                add_parent(dest, target, parent.filename, parent.original, parent.argument)
                 cursor = parent.next
             }
         }
@@ -903,6 +905,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     if (named(source, first, past, "std:exceptions")) {
         const ref exceptions = text_bytes("std:exceptions") where [here -> W]
         resource_head(entries, exceptions, "Exception", Nominal:Head)
+        resource_head(entries, exceptions, "Error", Nominal:Head)
         resource_head(entries, exceptions, "IOException", Nominal:Head)
         select_group(entries, scope, source, request, run, issue)
         return
@@ -1583,6 +1586,30 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     return member
 }
 
+func plain_argument(argument:const Argument in N, label:const String in T, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[const owner N, const owner T, const owner I, owner P] {
+    case argument.next of {
+        null -> {};
+        ref extra:const Argument in N -> {
+            if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) return false;
+            issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
+                Label:Expectation, label)
+            run.register_diagnostic(issue)
+            return false
+        }
+    }
+    case argument.mode of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "plain type argument")
+            run.register_diagnostic(issue)
+            return false
+        }
+    }
+    return true
+}
+
 # An unfinished or failed synonym supplies no identity. Follow both
 # written names in the declaring scope, even through forward aliases.
 func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
@@ -1610,24 +1637,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                         type_denial("single-parameter product", family, source, first, past, run, issue)
                         return null in N
                     }
-                    case argument.next of {
-                        null -> {};
-                        ref extra:const Argument in N -> {
-                            if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) return null in N;
-                            issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
-                                Label:Expectation, "one product argument")
-                            run.register_diagnostic(issue)
-                            return null in N
-                        }
-                    }
-                    case argument.mode of {
-                        null -> {};
-                        ref mode:const ByteSpan in N -> {
-                            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "plain type argument")
-                            run.register_diagnostic(issue)
-                            return null in N
-                        }
-                    }
+                    if (!plain_argument(argument, "one product argument", source, run, issue)) return null in N;
                     first <- argument.value.first
                     past <- argument.value.past
                     if (forbidden_type(source, first, past)) {
@@ -1722,12 +1732,94 @@ func public_capability(unit:const Unit in N, capability:const Binding in N, sour
     return false
 }
 
-func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N, role:SourceRole,
+# Only the installed string entry contributes this applied parent.
+# Resolve both spellings here. The receiving world needs only their keys.
+func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding in N, source:const SourceBytes in I,
+    parent:const ByteSpan in N, argument:const Argument in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    val first <- argument.value.first
+    val past <- argument.value.past
+    if (argument.value.kind == (MissingTypeArgument:ExpressionKind)) return;
+    if (!plain_argument(argument, "one traversal argument", source, run, issue)) return;
+    if (forbidden_type(source, first, past)) {
+        check_type_name(source, first, past, run, issue)
+        return
+    }
+    ptr shadow:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+    case shadow of {
+        null -> {};
+        ref item:const Binding in N -> {
+            type_denial("builtin Rune", item, source, first, past, run, issue)
+            return
+        }
+    }
+    if (!named(source, first, past, "Rune")) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "builtin Rune")
+        run.register_diagnostic(issue)
+        return
+    }
+    # A resolved non-type still has an origin for the denial. Local
+    # synonyms have been collected but have no binding of their own yet.
+    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    case selected of {
+        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
+        _ -> {}
+    }
+    case selected of {
+        null -> {
+            issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "installed Iterable")
+            run.register_diagnostic(issue)
+        };
+        ref family:const Binding in N -> {
+            if (family.nominal_form != (AbstractFamily:NominalForm) || family.package != (Bundled:Package) ||
+                !named(family.filename, 0, family.filename.size, "containers/interfaces/__modu__.cod") ||
+                !named(family.original, 0, family.original.size, "Iterable")) {
+                type_denial("installed Iterable", family, source, parent.first, parent.past, run, issue)
+                return
+            }
+            add_parent(scope, target, family.filename, family.original, BuiltinRune:ParentArgument)
+        }
+    }
+}
+
+func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, role:SourceRole,
     source:const SourceBytes in I,
     decl:const TypeDeclaration in N, parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     val first <- decl.name.first
     val past <- decl.name.past
+    case decl.arguments of {
+        null -> {};
+        ref argument:const Argument in N -> {
+            if (role == (StringLibrary:SourceRole) && !decl.published) {
+                ptr selected:Binding in N = local_entry(scope, source, first, past)
+                case selected of {
+                    null -> {
+                        # A local synonym explains a denial but cannot borrow
+                        # the selected spelling's extension permission.
+                        ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+                        case alias of {
+                            null -> {};
+                            ref original:const Binding in N -> {
+                                type_denial("imported builtin String", original, source, first, past, run, issue)
+                                return
+                            }
+                        }
+                    };
+                    ref target:Binding in N -> {
+                        if (target.package == (Builtin:Package) && target.filename.size == 0 &&
+                            named(target.original, 0, target.original.size, "String") && target.extend) {
+                            iterable_parent(aliases, scope, target, source, parent, argument, run, issue)
+                        } else { type_denial("imported builtin String", target, source, first, past, run, issue) }
+                        return
+                    }
+                }
+            }
+            issue.expected_failure(source, first, past - first, Label:Expectation, "imported String in its defining library")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
     val render <- role == (RenderingLibrary:SourceRole)
     val collections <- role == (CollectionLibrary:SourceRole)
     val builtin <- named(source, first, past, "UInt64") || named(source, first, past, "String") ||
@@ -1752,12 +1844,12 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
                         # The builtin key has no source filename. Its parent does.
                         const ref empty = make SourceBytes(0, 0) in N
                         const ref target = define_head(scope, empty, Builtin:Package, source, first, past, Nominal:Head, false)
-                        add_parent(scope, target, capability.filename, capability.original)
+                        add_parent(scope, target, capability.filename, capability.original, Unapplied:ParentArgument)
                     };
                     ref existing:Binding in N -> {
                         if (existing.package == (Builtin:Package) && existing.filename.size == 0 &&
                             matches(existing.original, source, first, past)) {
-                            add_parent(scope, existing, capability.filename, capability.original)
+                            add_parent(scope, existing, capability.filename, capability.original, Unapplied:ParentArgument)
                         } else {
                             issue.expected_failure(source, first, past - first, Label:Expectation, "unshadowed builtin")
                             run.register_diagnostic(issue)
@@ -2803,7 +2895,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                     case decl.base of {
                         null -> { assert false };
                         ref parent:const ByteSpan in N -> {
-                            contribute(unit, scope, file, role, source, decl, parent, run, issue)
+                            contribute(unit, aliases, scope, file, role, source, decl, parent, run, issue)
                         }
                     }
                 }

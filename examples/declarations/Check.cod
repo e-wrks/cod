@@ -334,7 +334,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             case decl.arguments of {
                 null -> {};
                 ref first:const Argument in N -> {
-                    assert decl.form == (Synonym:TypeForm) || decl.form == (Abstract:TypeForm)
+                    assert decl.form == (Synonym:TypeForm) || decl.form == (Abstract:TypeForm) || decl.form == (Conformance:TypeForm)
                     assert base.past < first.value.first && first.value.past < decl.past
                     arguments(out, source, first)
                 }
