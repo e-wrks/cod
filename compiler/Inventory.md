@@ -116,7 +116,9 @@ copies the full chain into the receiving world. The seed includes every
 inherited obligation in the child ceiling while keeping its own cap identity.
 See [the edited parser](../examples/projects/README.md#read-the-compilers-parser)
 and CoD v0.8.6 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#cap-declarations-and-parameters).
-Multiple parents, inclusions and inherited knowhow selection remain open.
+The seed can also use [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
+on a single chain. Production evidence selection, multiple parents
+and inclusions remain open.
 Qualified calls such as `T::functor()` and `T::other()` still stop at `::`.
 
 ## Change a local binding head

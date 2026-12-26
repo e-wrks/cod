@@ -107,6 +107,31 @@ also include `(<$>)`, `(<&>)`, `(·)`, `($)`, `(\)`, `BoundValue`,
 uninstantiated bodies. A demand for such an instance stops at the use.
 See [capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#capabilities-for-composition).
 
+## Inherit parser operations
+
+A caller of [Rules](Rules.cod) can use a sub-cap of `Parsing` for both
+verbs and the continuation in the [request example](../../examples/rules/Requests.cod).
+For example, a grammar that records a trace on successful reception
+can require its own trace in addition to the current parse session.
+The ordinary example needs only `Parsing`.
+
+For the seed's two scalar action operations, first select the operation
+family. Within that family an implementation on the actual cap wins.
+Otherwise follow the single declared `extends` chain to the first
+applicable definition. The seed admits only one unconditional
+implementation per cap in that family. It rejects conflicting definitions.
+It has no syntax for mandatory reductions on these heads. Multiple
+parents, conditional evidence and fallback selection remain open.
+
+The [body check](../../Seed/Supply.lean) uses the cap that admitted the
+implementation. The [composition](../../Seed/Select.lean) keeps the
+actual cap of its two operands. Its private fields store their original
+receiver edges and invocation tags. The template's fresh result types
+prevent handing a field to an independently fixed scalar action parameter.
+The shared native body forwards the current bindings. Invoking the
+composed action still requires the whole child cap, even when a branch
+will never run. See CoD v0.8.6 [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
+
 ## Reproduce the checks
 
 Run from the repository root with [Lean 4.37.1](../../lean-toolchain)

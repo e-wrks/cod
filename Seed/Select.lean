@@ -489,7 +489,7 @@ private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : B
   unless (result :: input.toList).all (· matches .word | .boolean) && head.kind == .procedure do
     throw (ty.error "expected a bool or UInt64 procedure")
   let shape : ActionType := ⟨contract, input, result⟩
-  modify fun s => { s with demands := .present cap shape head.link :: s.demands }
+  modify fun s => { s with demands := .present cap contract head.link :: s.demands }
   let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
   return ⟨shape, receiver.owner, .temporary id⟩
 
@@ -779,7 +779,7 @@ private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : B
 private def combineActions (op : Token) (family : ActionFamily) (a b : Action) : Build Action := do
   let cap := a.shape.cap
   unless b.shape.cap.link == cap.link do throw (op.error "different action caps")
-  let some build := family.implementations.find? (·.cap.link == cap.link)
+  let some build := family.implementation? cap
     | throw (op.error "no selected implementation for this cap")
   if a.shape.input.isSome then throw (op.error "expected a ready left action")
   match family.equation with
@@ -791,8 +791,10 @@ private def combineActions (op : Token) (family : ActionFamily) (a b : Action) :
   let receiver ← reserveRecord op build.receiver a.owner
   for (offset, i) in build.writes do
     emit (.writeAction receiver offset [a, b][i]!)
+  -- Check the body against its defining cap. The stored actions keep
+  -- their selections and invoking the result still needs the actual cap.
+  modify fun s => { s with demands := .present op build.cap build.target :: s.demands }
   let shape : ActionType := ⟨cap, none, b.shape.result⟩
-  modify fun s => { s with demands := .present op shape build.target :: s.demands }
   let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
   return ⟨shape, a.owner, .temporary id⟩
 
@@ -816,7 +818,7 @@ private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
   let shape : ActionType := ⟨cap, input, result⟩
   return ⟨none, fun owner => do
     let storage ← backing name owner
-    modify fun s => { s with demands := .present name shape sig.link :: s.demands }
+    modify fun s => { s with demands := .present name cap sig.link :: s.demands }
     let id ← fresh fun i => .ruleAction i name.site storage sig.link
     return ⟨shape, owner, .temporary id⟩⟩
 
