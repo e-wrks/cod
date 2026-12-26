@@ -224,6 +224,13 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append(">")
         return
     }
+    if (kind == (MissingInitializer:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- utf8_byte(text, value.first)
+        assert close == 59 || close == 125
+        out.append("?")
+        return
+    }
     if (kind == (MissingTypeArgument:ExpressionKind)) {
         assert value.first == value.past
         val close <- utf8_byte(text, value.first)

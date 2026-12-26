@@ -2341,6 +2341,16 @@ func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:co
     return identifier(source, next)
 }
 
+func throw_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "throw")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "{")
+}
+
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     # A contextual word before a dot or a qualified symbol starts an operand.
@@ -2358,14 +2368,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "ptr") && followed_by_name(source, token)) return PointerBinding:StatementKind
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
     if (spells(source, token, "val") && followed_by_name(source, token)) return ValueBinding:StatementKind
-    if (spells(source, token, "throw")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-        scan(source, token.past, source.size, next)
-        if (identifier(source, next)) {
-            scan(source, next.past, source.size, next)
-            if (spells(source, next, "{")) return Throw:StatementKind
-        }
-    }
+    if (throw_head(source, token)) return Throw:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
@@ -2757,7 +2760,7 @@ func nested_default(after_export:bool, source:const SourceBytes in I, brace:cons
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_statement(source, token, "behave") || view_head(source, token, false)) return true
+    if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
     val binding <- spells(source, token, "val")
     if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
@@ -2860,7 +2863,12 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
     val past <- original.past
     if (spells(source, token, "as")) {
         advance(source, run, token)
-        if ((kind == (OperatorName:SelectionKind)) != spells(source, token, "(") || (grouped && following_item(source, token, true))) {
+        # Even a singleton has committed to its alias at this point.
+        # Recover before the intact throw without staging the request.
+        val interrupted <- !grouped && throw_head(source, token)
+        if (interrupted) { cut() }
+        if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
+            (grouped && following_item(source, token, true))) {
             reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
         }
         val alias <- selected_name(kind, source, run, issue, token)
@@ -2902,7 +2910,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "val")) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
-    if (view_head(source, next, false)) return false
+    if (view_head(source, next, false) || throw_head(source, next)) return false
     if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, true)) return false
     }
@@ -3434,7 +3442,7 @@ func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:
     run.register_diagnostic(finding)
 }
 
-# Synchronize only a committed selector group. Leave a following item
+# Synchronize only a committed selection. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
 func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
     original:const Diagnostic in P, token:Lexeme in L, nested:UInt64) -> void ∀[const owner I, owner P, const owner L] {

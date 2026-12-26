@@ -745,8 +745,15 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 !matches(item.spelling, source, select.local.first, select.local.past) &&
                 (named(source, select.original.first, select.original.past, "<-") ||
                  named(source, select.local.first, select.local.past, "<-"))) {
+                const ref out = make StringBuilder()
+                out.append("unrenamed transfer family for (")
+                val ok <- try_append_utf8_span(out, source, select.local.first, select.local.past)
+                assert ok
+                out.append(") from ")
+                identify(out, item)
+                const ref message = make String(out)
                 issue.expected_failure(source, select.local.first, select.local.past - select.local.first,
-                    Label:Expectation, "unrenamed transfer family")
+                    Label:Expectation, message)
                 run.register_diagnostic(issue)
                 return
             }
