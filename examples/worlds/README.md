@@ -156,6 +156,13 @@ applies to `Gate { accept }`, even though `Gate::accept(k)` works.
 In contrast, `Admission { accept }` from Offer supplies both names.
 The client can publish `accept` in turn.
 
+Open writes `default { Gate { accept } }`. Its local `Gate` comes
+from Base. A publication-only path from Offer adds the public slot
+to the outgoing head, and a separate selection publishes `accept`.
+All three facts meet in the public table. The omitted selector in
+Implicit receives both names. A fresh free function named `accept`
+in Unrelated fails the same default at the written member.
+
 The matching head and operation keys determine which slot gains
 visibility. Each alias keeps its own grant and default. Detached
 publications meet local publications only in the outgoing copy.

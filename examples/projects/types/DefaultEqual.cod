@@ -1,0 +1,4 @@
+using "./Equal.cod"
+using "cod/operators" (+)
+
+proc implied() -> T { return a + b == c }

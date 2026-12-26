@@ -225,6 +225,11 @@ proc public_operation() -> void {
         19:ByteOffset, 25:ByteOffset, "")
     rejected(sources, "Original.cod", "using \"./Base.cod\" Admission\nusing \"./Offer.cod\" Key\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Admission::accept(k) }",
         128:ByteOffset, 134:ByteOffset, "no visible member Admission::accept from Base.cod Admission")
+    # Only the outgoing head combines the local and forwarded contributions.
+    supply(sources, "Open.cod", "default { Gate { accept } }\nexport import \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" Admission as Gate\nexport import \"./Offer.cod\" accept")
+    supply(sources, "Implicit.cod", "using \"./Open.cod\"; export Gate; export accept;")
+    rejected(sources, "Unrelated.cod", "default { Gate { accept } }\nexport from \"./Gate.cod\" Gate\nexport func accept() -> bool { return true }",
+        17:ByteOffset, 23:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
 }
 
 # A private homonym must not replace a public selection, even in defaults.

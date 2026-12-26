@@ -12,7 +12,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { starts_with, same, text_bytes }
 using "./Syntax.cod" Request
-using "./Formation.cod" { SourceRole, Package, file_package, Bindings, public_bindings }
+using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
 export SourceRole
 
 export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
@@ -72,15 +72,12 @@ export func note_source(sources:Sources in D, path:const String in T, demand:Dem
 # Only copied facts survive the source tree. A completed file without
 # usable entries blocks fallback, including when another path reaches it.
 export func record_source(sources:Sources in D, path:const String in T, role:SourceRole,
-    scope:const Bindings in W, clean:bool)
-    -> void ∀[owner D, const owner T, const owner W] {
+    entries:const Bindings in D, clean:bool)
+    -> void ∀[owner D, const owner T] {
     const ref filename = text_bytes(path) where [D -> W]
     val package <- file_package(role)
     ptr visible:const Bindings in D = null
-    if (clean) {
-        const ref entries = public_bindings(scope) where [D -> B]
-        visible = entries
-    }
+    if (clean) { visible = entries }
     ptr prior:Publication in D = find(sources, filename, package)
     case prior of {
         null -> {

@@ -469,11 +469,17 @@ export func file_package(role:SourceRole) -> Package {
     return Bundled:Package
 }
 
-# Leave mutable rows in formation. The project retains only this copy.
-export func public_bindings(scope:const Bindings in W)
-    -> ref const Bindings in B ∀[owner B, const owner W] {
+# Default groups refer to the completed outgoing names. Even a damaged
+# module needs those rows to diagnose a group. Only a clean module can
+# supply the resulting table to another world.
+export func public_bindings(scope:const Bindings in W, usable:bool, unit:const Unit in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ref const Bindings in B ∀[owner B, const owner W, const owner N, const owner I, owner P] {
     const ref entries = bindings() where [B -> B]
-    publish(entries, scope)
+    if (usable || has_defaults(unit)) {
+        publish(entries, scope)
+        check_defaults(unit, entries, source, run, issue)
+    }
     return entries
 }
 
@@ -854,10 +860,10 @@ func selectable_operation(entries:const Bindings in D, head:const Binding in D,
 
 # Consult the offering head before merging a short spelling. A distinct
 # selection here might already carry a more visible view of the same head.
-func select_operations(entries:const Bindings in D, scope:Bindings in W, offered:const Binding in D, local:const Binding in W,
-    request:const Request in N, first:const SelectedMember in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner D, const owner N, const owner I, owner P] {
+func select_operations(here accept(ref member:const SelectedMember in N, ref family:const Binding in D) -> void,
+    entries:const Bindings in D, offered:const Binding in D, local:const Binding in W,
+    first:const SelectedMember in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner W, const owner D, const owner N, const owner I, owner P] {
     if (first.kind == (AllMembers:MemberSelection)) {
         issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
             Label:Expectation, "explicit knowhow operation")
@@ -873,15 +879,33 @@ func select_operations(entries:const Bindings in D, scope:Bindings in W, offered
                 found = selectable_operation(entries, offered, member, source)
                 case found of {
                     null -> { missing_nested(local, source, member.name.first, member.name.past, run, issue) };
-                    ref slot:const Binding in D -> {
-                        merge(scope, source, member.name.first, member.name.past,
-                            source, member.name.first, member.name.past, request.published, request.extend, slot, run, issue):void
-                    }
+                    ref slot:const Binding in D -> { accept(member, slot) }
                 }
                 cursor = member.next
             }
         }
     }
+}
+
+# A published operation can share a spelling with a distinct entry.
+# A bare name has no head to disambiguate it, even in a default group.
+func unambiguous(item:const Binding in D, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
+    run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner D, const owner I, owner P] {
+    ptr remaining:const Binding in D = item.next
+    val checking <- true
+    while (checking) {
+        case remaining of {
+            null -> { checking <- false };
+            ref other:const Binding in D -> {
+                if (same(item.spelling, other.spelling) && !same_head(item, other)) {
+                    conflict(item, other, source, first, past, run, issue)
+                    return false
+                }
+                remaining = other.next
+            }
+        }
+    }
+    return true
 }
 
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
@@ -891,22 +915,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     case found of {
         null -> {};
         ref item:const Binding in D -> {
-            # A published operation can share a spelling with a different
-            # kind of entry. Resolve the original before checking its alias.
-            ptr remaining:const Binding in D = item.next
-            val checking <- true
-            while (checking) {
-                case remaining of {
-                    null -> { checking <- false };
-                    ref other:const Binding in D -> {
-                        if (same(item.spelling, other.spelling) && !same_head(item, other)) {
-                            conflict(item, other, source, select.original.first, select.original.past, run, issue)
-                            return
-                        }
-                        remaining = other.next
-                    }
-                }
-            }
+            if (!unambiguous(item, source, select.original.first, select.original.past, run, issue)) return;
             if (select.kind == (OperatorName:SelectionKind) && select.original.first != select.local.first &&
                 !matches(item.spelling, source, select.local.first, select.local.past)) {
                 val indexed <- indexed_family(source, select.original.first, select.original.past) ||
@@ -945,7 +954,11 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                         null -> {};
                         ref first:const SelectedMember in N -> {
                             if (item.kind == (Constraint:Head)) {
-                                select_operations(entries, scope, item, parent, request, first, source, run, issue)
+                                select_operations((member, family) => {
+                                    merge(scope, source, member.name.first, member.name.past,
+                                        source, member.name.first, member.name.past,
+                                        request.published, request.extend, family, run, issue):void
+                                }, entries, item, parent, first, source, run, issue)
                             } else { check_members(false, parent, first, source, run, issue) }
                         }
                     }
@@ -1134,7 +1147,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
             }
         }
     }
-    ptr operation:Binding in W = fresh_family(scope, source, first, past, run, issue, !found, false, "local operator family")
+    ptr operation:Binding in W = fresh_family(scope, source, first, past, run, issue, !found, "local operator family")
     val start <- decl.digits.first
     while (start < decl.digits.past && source[start] == 48) { start <- start + 1:ByteLength }
     const ref digits = copy(scope, source, start, decl.digits.past)
@@ -1417,27 +1430,16 @@ func collect_knowhow(scope:Bindings in N, pending:PendingUses in N, file:const S
 # A fixity or a separate publication mark must identify one local family.
 # A default group instead sees only public spellings, including re-exports.
 func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
-    run:ParseSession in P, issue:Diagnostic in P, required:bool, public_only:bool, missing:const String in S)
+    run:ParseSession in P, issue:Diagnostic in P, required:bool, missing:const String in S)
     -> ptr Binding in N ∀[const owner N, const owner I, owner P, const owner S] {
     ptr found:Binding in N = null
-    if (public_only) {
-        found = local_entry(scope, source, first, past)
-        case found of {
-            null -> {};
-            ref local:Binding in N -> { if (!local.published) { found = null } }
-        }
-        case found of {
-            null -> { found = forwarded(scope, source, first, past) };
-            _ -> {}
-        }
-    }
     ptr cursor:LocalOperation in N = scope.fresh
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref entry:LocalOperation in N -> {
-                if ((!public_only || entry.family.published) && matches(entry.family.spelling, source, first, past)) {
+                if (matches(entry.family.spelling, source, first, past)) {
                     case found of {
                         null -> { found = entry.family };
                         ref other:Binding in N -> {
@@ -2221,13 +2223,50 @@ func check_forwarded(scope:Bindings in N, source:const SourceBytes in I,
 
 # A default can precede a declaration or its standalone publication.
 # Resolve the written spelling only after those marks have taken effect.
-func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    ptr found:Binding in N = fresh_family(scope, source, entry.name.first, entry.name.past,
-        run, issue, true, true, "published name")
+export func has_defaults(unit:const Unit in N) -> bool ∀[const owner N] {
+    ptr groups:const DefaultGroup in N = unit.defaults
+    val more <- true
+    while (more) {
+        case groups of {
+            null -> { more <- false };
+            ref group:const DefaultGroup in N -> {
+                case group.entries of { null -> {}; _ -> { return true } }
+                groups = group.next
+            }
+        }
+    }
+    return false
+}
+
+# Selection reads a readonly offer. Mark only the corresponding public
+# spelling of that family, even with multiple operations named alike.
+func default_operation(entries:Bindings in D, family:const Binding in D) -> void ∀[const owner D] {
+    ptr cursor:Binding in D = entries.first
+    while (true) {
+        case cursor of {
+            null -> { assert false; return };
+            ref item:Binding in D -> {
+                if (same(item.spelling, family.spelling) && same_head(item, family)) {
+                    item.defaulted <- true
+                    return
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
+    ptr found:Binding in D = local_entry(entries, source, entry.name.first, entry.name.past)
     case found of {
-        null -> {};
-        ref parent:Binding in N -> {
+        null -> {
+            issue.expected_failure(source, entry.name.first, byte_distance(entry.name.first, entry.name.past),
+                Label:Expectation, "published name")
+            run.register_diagnostic(issue)
+        };
+        ref parent:Binding in D -> {
+            if (!unambiguous(parent, source, entry.name.first, entry.name.past, run, issue)) return;
             val eligible <- parent.enumeration
             case parent.nested_names of {
                 null -> {};
@@ -2239,7 +2278,14 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
                         parent.kind == (Family:Head)) { eligible <- true }
                 };
                 ref first:const SelectedMember in N -> {
-                    if (eligible) { check_members(true, parent, first, source, run, issue) }
+                    if (parent.kind == (Constraint:Head)) {
+                        select_operations((member, family) => {
+                            default_operation(entries, family)
+                        }, entries, parent, parent, first, source, run, issue)
+                        eligible <- true
+                    } else {
+                        if (eligible) { check_members(true, parent, first, source, run, issue) }
+                    }
                 }
             }
             if (!eligible) {
@@ -2253,8 +2299,8 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
     }
 }
 
-func check_defaults(unit:const Unit in N, scope:Bindings in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
     ptr groups:const DefaultGroup in N = unit.defaults
     ptr cursor:const DefaultEntry in N = null
     val more <- true
@@ -2270,7 +2316,7 @@ func check_defaults(unit:const Unit in N, scope:Bindings in N, source:const Sour
                 }
             };
             ref entry:const DefaultEntry in N -> {
-                check_default(scope, entry, source, run, issue)
+                check_default(entries, entry, source, run, issue)
                 cursor = entry.next
             }
         }
@@ -2288,7 +2334,7 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
             ref mark:const ExportName in N -> {
                 item = local_entry(scope, source, mark.name.first, mark.name.past)
                 case item of {
-                    null -> { item = fresh_family(scope, source, mark.name.first, mark.name.past, run, issue, true, false, "bound export name") };
+                    null -> { item = fresh_family(scope, source, mark.name.first, mark.name.past, run, issue, true, "bound export name") };
                     _ -> {}
                 }
                 case item of {
@@ -3582,7 +3628,6 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
     mark_exports(unit, scope, source, run, issue)
     check_forwarded(scope, source, run, issue)
     publish_operations(scope)
-    check_defaults(unit, scope, source, run, issue)
     case unit.uses of {
         null -> {};
         ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }

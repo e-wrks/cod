@@ -1657,8 +1657,10 @@ The installed pcl entry also selects the
 [Revision.cod](../../compiler/Revision.cod) reaches the parser through
 the same graph and shares the entry with SourcePosition and Parser.
 Its `parse_source` receives the saved chains from the parser, forms
-the world and groups the chains. The [observer](Read.cod) checks the
-request callback on this routine and on `supply`. It reads the unchanged
+the world and groups the chains. It shares diagnostic scratch with
+the default check, leaving a pending syntax failure intact. The
+[observer](Read.cod) checks this input and the request callback on
+`parse_source`, and the callback on `supply`. It reads the unchanged
 Run and DiagnosticBundles children as entries in the streams project
 to retain those trees separately.
 
@@ -2016,6 +2018,11 @@ catalog. Both paths to that alias contribute the same family.
 The observer sees `a == (b + c)` and `(a + b) ⊜ c` at the installed
 ranks of 1200 for equality and 1500 for addition. It retains the fixed
 syntax of `(a + b) != c` for the later equality check.
+
+Equal publishes `Eq` and `(==)` and lists the pair in a default group.
+[DefaultEqual.cod](types/DefaultEqual.cod) omits the selector and takes
+only addition from the catalog. Its tree retains `(a + b) == c`. Losing
+the selected equality family would leave the infix use unresolved.
 
 In this checkout the catalog defines `==` in a different file from
 `Eq`. Implementing that shared operation needs permission on the

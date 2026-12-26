@@ -956,8 +956,8 @@ export proc regional_sources() -> void {
 
     check_declarations(retained.root,
         "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
-    compiler_routines(retained.root, 8, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nsupply here request_file(ref query:const FileRequest in N)->void sources:Sources in D dest:Bindings in N file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
+    compiler_routines(retained.root, 9, 0, 1,
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nsupply here request_file(ref query:const FileRequest in N)->void sources:Sources in D dest:Bindings in N file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
@@ -1661,9 +1661,11 @@ export proc ordering_source() -> void {
 export proc equality_source() -> void {
     own region requirement:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
+    own region implicit:SyntaxTree <- new_tree(32)
     try {
         observe("requirements", "cod/operators/Vocabulary.cod", "bundled", true, "", requirement.root)
         observe("types", "Equal.cod", "bundled", true, "", client.root)
+        observe("types", "DefaultEqual.cod", "bundled", true, "", implicit.root)
     } catch (failure:const IOException) { assert false }
     const ref eq = make StringBuilder()
     eq.append("export Eq T\nexport using proc == a:const T in L b:const T in R -> bool const owner L const owner R\n")
@@ -1673,6 +1675,7 @@ export proc equality_source() -> void {
     eq.append("export Eq String\nexport func == left:const String in L right:const String in R -> bool const owner L const owner R\n{\nval length utf8_size(left)\nif (length!=utf8_size(right))\nsingle return false\nfor index (0:UInt64..length)\n{\nif (utf8_byte(left,index)!=utf8_byte(right,index))\nsingle return false\n}\nreturn true\n}\n")
     const ref expected = make String(eq)
     compiler_routines(requirement.root, 0, 0, 0, expected)
+    compiler_routines(implicit.root, 1, 0, 1, "implied -> T\n{\nreturn ((a+b)==c)\n}\n")
     compiler_routines(client.root, 3, 0, 3,
         "same -> T\n{\nreturn ((a+b)⊜c)\n}\ndifferent -> T\n{\nreturn ((a+b)!=c)\n}\ndirect -> T\n{\nreturn (a==(b+c))\n}\n")
 }
