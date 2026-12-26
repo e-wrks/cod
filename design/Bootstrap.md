@@ -39,6 +39,39 @@ implement and review. Investigate a larger gap or a cost that obstructs
 the real workflow, such as a long wait for feedback after an edit. Keep
 the [distinct command targets](Building.md#one-compiler-two-entries).
 
+### Give compiler quantities distinct types
+
+A diagnostic for the [edited revision](../examples/revisions/__main__.cod)
+starts at line 2, byte column 4. The first byte is LF, followed by a
+three-byte character. At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d31b3599d/examples/revisions/Compare.cod),
+both numbers travel as `UInt64`. Swapping the two values in the last
+return preserves all four labels and silently reports line 4, column 2.
+
+Prefer [numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#numeric-brands)
+in compiler CoD. Give the two roles distinct nominal types with the
+appropriate integer backing. For example, use the following design for
+[diagnostic_span](../compiler/SourcePosition.cod) and its callers.
+
+```cod
+type LineNumber =: UInt64
+type ByteColumn =: UInt64
+```
+
+Both endpoints have a `LineNumber` and a `ByteColumn`. Keep those types
+through result delivery, reception and forwarding. A return that supplies
+a `ByteColumn` for `first_line` must fail even if the backing types agree.
+A synonym would still allow the swap. Endpoint order and the choice of
+source revision need their own checks.
+
+Use an existing brand for the same role across modules. For example,
+both ends of a byte span measure offsets in the same coordinate system.
+Consider a separate type for a length when confusing it with a position
+would change the operation. Keep raw integers where the operation really
+takes them. Convert when reading the current pcl position fields and
+when passing a number to a printer that requires `UInt64`. If a caller
+has to erase and reconstruct a brand at each step, revisit the shared
+interface and the seed's coverage.
+
 ## What each build establishes
 
 | Builder | Input and result | What remains to show |
