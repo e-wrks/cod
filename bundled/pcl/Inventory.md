@@ -111,7 +111,8 @@ uses the shared mapping receiver with a ready parser and a named unary
 function. Both factory orders support that nonthrowing case.
 [Fields](../../examples/rules/README.md#read-a-quota) binds the cut
 policy through the value overload. The seed supports either binding
-operator for a named unary Boolean rule. The other templates remain
+operator for a named rule taking one Boolean or one
+[UInt64](../../examples/actions/README.md). The other templates remain
 uninstantiated. Unsupported demands stop at the use.
 See [capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#capabilities-for-composition).
 

@@ -1665,9 +1665,10 @@ receipt syntax remains separate.
 
 The [frame reader](../actions/Frame.cod) selects `Parsing`
 from the installed pcl entry. After the read session closes,
-[frame_source](Read.cod) checks the six data and region declarations
-and eleven routines. The three `(())` names stay on `Count`, `Fixed`
-and `Body`. They contribute no free operator or infix rank.
+[frame_source](Read.cod) checks the five data and region declarations
+and eleven routines. It checks the owned `frame_length` rule, including
+its UInt64 parameter and the call to `byte_count`. The two `(())` names
+stay on `Fixed` and `Body`. They contribute no free operator or infix rank.
 
 The action inputs and stored fields retain a nullary or unary
 signature, the cap spelling and the owner. The two fields of
@@ -1675,16 +1676,18 @@ signature, the cap spelling and the owner. The two fields of
 parameter for a type application. In `Readers[owner]` the
 single word instead names a type parameter.
 
-Both factories declare `Parsing::action length = …` and
-`Parsing::action body = …`. The observer checks the direct return of
+In `prepare`, the tree for `action length in G = frame_length $ settings.limit`
+keeps the member selection inside the right operand. The other factory
+retains the explicit `Parsing::action length = make Fixed in G …`.
+Both keep `Parsing::action body = …`. The observer checks the direct return of
 `make Readers in G` with `first = length` followed by `next = body`.
 Formation resolves the cap at the complete local declaration. Qualified
 symbols require member lookup. A call written `T::action()` instead
 asks for a named operation on a knowhow head. Packs, throwing contracts,
 invocation and checking remain open for these action bindings.
-See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions),
-[Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
-and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields).
+See CoD v0.8.6 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#cap-qualified-local-actions),
+[Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#asserting-and-forwarding-a-cap)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#stored-fields).
 
 ## Read an action parameter with a local contract
 

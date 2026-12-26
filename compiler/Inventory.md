@@ -125,7 +125,9 @@ in the same owner as `on`. For these action bindings the seed resolves
 one owner from the written placement and any configured operands before
 preparing operands in source order. It accepts bare nonthrowing,
 nongeneric rules returning `bool`, `UInt64` or [bits products](../examples/rules/README.md#translation-boundary)
-with no input or one Boolean input. [Requests](../examples/rules/Requests.cod)
+with no input, one `bool` or one `UInt64`. [Frame](../examples/actions/Frame.cod)
+binds the current `settings.limit` to `frame_length` during preparation.
+[Requests](../examples/rules/Requests.cod)
 passes the verb's Boolean to the named continuation. Its stored action
 returns both the grant and the quoted identifier's byte span. Other input
 shapes, explicit singleton construction and general placement inference

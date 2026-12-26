@@ -1034,25 +1034,35 @@ private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
       let target ← prepare owner
       mappedAction op factory (← source.prepare owner) sig target⟩
 
+private structure BindingTarget where
+  link : Link
+  plan : ActionPlan
+  input : Element
+  residual : ActionType
+
 private def bindingTarget (view : View X) (env : Env) (target : Expr) :
-    Except String (Link × ActionPlan × ActionType) := do
+    Except String BindingTarget := do
   let .atom name := target | throw ((exprSite target).error "expected a named binding target")
   if (env.lookup name.text).isSome then throw (name.error "expected a named binding target")
   let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned binding target")
   let (shape, plan) ← namedRule name sig
-  let some .boolean := shape.input | throw (name.error "expected a unary Boolean rule")
-  return (sig.link, plan, { shape with input := none })
+  let input ← match shape.input with
+    | some .boolean => pure Element.boolean
+    | some .word => pure Element.word
+    | _ => throw (name.error "expected a unary bool or UInt64 rule")
+  return ⟨sig.link, plan, input, { shape with input := none }⟩
 
 -- Bind the leading bits of a unary owned rule, leaving an empty tail.
 -- The target, the saved value and the receiver are prepared in that order.
 private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : ReceiverFactory BoundRole)
     (target actual : Expr) (read : Expr → ValueType → Build Value) : Build ActionPlan := do
-  let (link, plan, residual) ← ofExcept (bindingTarget view env target)
+  let rule ← ofExcept (bindingTarget view env target)
+  let kind := rule.input
   return ⟨none, fun owner => do
-    let action ← plan.prepare owner
-    let value ← read actual .boolean
+    let action ← rule.plan.prepare owner
+    let value ← read actual kind.valueType
     let fields := factory.fields.map fun (label, role) =>
-      (label, if role == .target then FieldKind.action action.shape else .bits .boolean)
+      (label, if role == .target then FieldKind.action action.shape else .bits kind)
     let row := RecordShape.place factory.receiver fields
     let some slot := row.fields.find? (·.kind matches .action _) | throw (op.error "missing target")
     let some saved := row.fields.find? (·.kind matches .bits _) | throw (op.error "missing saved input")
@@ -1060,18 +1070,18 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
     for role in factory.writes do
       match role with
       | .target => emit (.writeAction receiver slot.offset (.action action))
-      | .saved => emit (.store ⟨.boolean, receiver, .field saved.offset⟩ value)
+      | .saved => emit (.store ⟨kind, receiver, .field saved.offset⟩ value)
     let self : Loan := ⟨.record row, owner, false, .parameter 0⟩
     let steps : Array Step := #[
       .readAction 0 self slot.offset,
-      .load 1 ⟨.boolean, self, .field saved.offset⟩,
-      .runAction 2 { action with operand := .temporary 0 } (some ⟨.boolean, .temporary 1⟩),
+      .load 1 ⟨kind, self, .field saved.offset⟩,
+      .runAction 2 { action with operand := .temporary 0 } (some ⟨kind.valueType, .temporary 1⟩),
       .deliver ⟨action.shape.result, .temporary 2⟩]
-    let call : ReceiverCall := ⟨factory.factory, factory.method, link, slot.offset,
+    let call : ReceiverCall := ⟨factory.factory, factory.method, rule.link, slot.offset,
       action.shape, action.shape.result, steps⟩
     modify fun s => { s with demands := .receiver op call :: s.demands }
     let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
-    return ⟨residual, owner, .temporary id⟩⟩
+    return ⟨rule.residual, owner, .temporary id⟩⟩
 
 -- Every admitted operation relates both operands and its result to one
 -- owner. A right operand may establish it for the entire left subtree.
@@ -1256,9 +1266,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           -- Check the inner actual once before attributing a residual
           -- signature to f $ (g $ x). No receiver is needed on this path.
           if let (.ok (.binding _), [target, actual]) := (checked, args) then
-            if let .ok (_, _, residual) := bindingTarget view env target then
-              discard (read actual .boolean)
-              throw (actionMismatch view t expected residual)
+            if let .ok rule := bindingTarget view env target then
+              discard (read actual rule.input.valueType)
+              throw (actionMismatch view t expected rule.residual)
           throw (t.error "unsupported generic instantiation")
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")

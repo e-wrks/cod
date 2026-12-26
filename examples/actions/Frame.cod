@@ -1,6 +1,7 @@
 """Apply one frame grammar to independent source revisions."""
 default {}
 
+using "monad" ($)
 using "cod/operators" { (==), (+), (-) }
 using "pcl" {
     ByteSpan, Parsing, ParseRun, ParseSession, ParseOutcome, Diagnostic, fresh_run, during,
@@ -9,12 +10,11 @@ using "pcl" {
 using "pcl/Parsing.cod" { byte_count, token, bytes, end_line, item, offset }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
-data Count { maximum:UInt64 }
 data Fixed { size:UInt64 }
 data Body { empty:bool }
 
-const proc Count.(())() -> UInt64 {
-    return byte_count(self.maximum, "length")
+Parsing::functor frame_length(maximum:UInt64) -> UInt64 {
+    return byte_count(maximum, "length")
 }
 
 const proc Fixed.(())() -> UInt64 { return self.size }
@@ -86,7 +86,7 @@ data Readers[owner G] {
 }
 
 proc prepare(settings:const Settings in G) -> ref const Readers in G ∀[owner G] {
-    Parsing::action length = make Count in G { maximum <- settings.limit }
+    action length in G = frame_length $ settings.limit
     Parsing::action body = make Body in G { empty <- true }
     return make Readers in G { first = length; next = body }
 }
