@@ -1,0 +1,4 @@
+infix left 1500 (<+>)
+export knowhow Combine[T] {
+    export proc (<+>)(a:const T in L, b:const T in R) -> UInt64 ∀[const owner L, const owner R]
+}

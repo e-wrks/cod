@@ -1322,6 +1322,16 @@ heads, publication marks, action inputs and results. For bind it
 checks the private parameter in `∃[arg P, A -> P]`, both view binders
 and the written exit union `X | Y`. The owner remains a separate binder.
 
+[Overload.cod](types/Overload.cod) imports the operation declared by
+[Combine.cod](types/Combine.cod). That spelling grants a standalone
+overload. Its publication still names `Combine::(<+>)`.
+[CombineValues.cod](types/CombineValues.cod) selects both paths as
+`(⊕)`. The family retains rank 1500, so `a ⊕ b * c` groups as
+`a ⊕ (b * c)`. Selecting only the head gives no bare operator.
+Selecting only the operation gives no head or implementation evidence.
+See CoD v0.8.6 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
+Signature compatibility and dispatch remain open.
+
 [Compose.cod](types/Compose.cod) is a syntax example. It selects the
 operators directly from the installed child. The precedence of 600
 for choice and 500 for bind give `(a <|> b) >>= k` and

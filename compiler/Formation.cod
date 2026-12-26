@@ -2535,14 +2535,11 @@ func operator_body(scope:Bindings in N, routine:const Routine in N, source:const
     case binding of {
         null -> {};
         ref family:Binding in N -> {
-            case family.declaring of {
-                null -> {
-                    if (family.kind == (Family:Head) && family.extend) {
-                        family.published <- family.published || routine.published
-                        return
-                    }
-                };
-                _ -> {}
+            # The declaring head belongs to the family key. The import
+            # grants a standalone overload without implementing the head.
+            if (family.kind == (Family:Head) && family.extend) {
+                family.published <- family.published || routine.published
+                return
             }
             const ref out = make StringBuilder()
             out.append("permission to extend (")

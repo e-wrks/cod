@@ -37,6 +37,8 @@ The baseline is [CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 [The ordering vocabulary](../examples/projects/README.md#resolve-the-two-ordering-mappings) exercises binary knowhow heads, a diagonal reduction with one operation mapping and a fallback over the same ordered pair. Formation copies the prerequisite and mapped keys with the head. General patterns, substitution and operation-only evidence remain open.
 
+An explicitly imported symbolic operation can receive a [standalone overload](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) on that spelling while keeping its declaring head and fixity. This grants no implementation evidence.
+
 [Symbolic defaults](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) can precede a re-export. Expanding a default uses the published spelling and the same defining key and rank as explicit selection. See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
 
 The reader applies [CoD v0.8.6 type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names) to known type positions, including local spellings of selected types. The [signature examples](../examples/projects/README.md#distinguish-type-names-from-contracts) keep the other uses of these words contextual. Argument roles that depend on later resolution stay open.
