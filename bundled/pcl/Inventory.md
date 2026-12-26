@@ -25,7 +25,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [CharacterData](CharacterData.cod) | — | `character_class` |
 | [Characters](Characters.cod) | — | `initial`, `following`, `symbol` |
 | [Checkpoint](Checkpoint.cod) | `attempt`, `look_ahead`, `succeed` | — |
-| [Choice](Choice.cod) | `OptionalMatch`, `attempt`, `look_ahead`, `succeed`, `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional`, `with_recovery`, `repeat_to_end`, `repeat_until` | `RuleReturn`, `resume_result`, `ordered_result` |
+| [Choice](Choice.cod) | `OptionalMatch`, `attempt`, `look_ahead`, `succeed`, `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional`, `with_recovery`, `repeat_to_end`, `repeat_until` | `include_continuation`, `RuleReturn`, `resume_result`, `ordered_result` |
 | [DiagnosticBundles](DiagnosticBundles.cod) | `ParseSession`, `DiagnosticBundle` | `ParseSession.finish_diagnostics`, `DiagnosticBundle.visit` |
 | [DiagnosticByteOrder](DiagnosticByteOrder.cod) | — | `ByteOrder`, `compare_bytes` |
 | [DiagnosticStorage](DiagnosticStorage.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic` | `Diagnostic.snapshot_failure` |
@@ -48,9 +48,9 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 ## From source to native calls
 
 The seed reads all 25 sources and forms their declarations. The [client
-suite](../../examples/positions/check.sh) exercises **231 separately
+suite](../../examples/positions/check.sh) exercises **232 separately
 emitted pcl callable bodies**. This count includes private helpers.
-Of these, 229 are ordinary declarations, including the 12 generic
+Of these, 230 are ordinary declarations, including the 12 generic
 expression bodies below. The other two are the call methods of `Bound`
 and `Branch`. The two Rules constructors and the two operation bodies
 are translated at the uses into allocation, field initialization and
@@ -142,5 +142,7 @@ The [context client](../../examples/context/README.md) now also reaches
 `reject_with_hints` directly after a missing optional suffix.
 The [choice client](../../examples/choice/README.md) reaches
 `choice_hints` at entry and after recovery at the failed frame field.
+The [byte client](../../examples/bytes/README.md) reaches
+`include_continuation` on immediate keyword, name and end-of-input misses.
 These observations establish that the calls ran. They do not exhaust
 possible inputs, type arguments, failures or branches.

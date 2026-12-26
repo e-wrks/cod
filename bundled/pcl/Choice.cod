@@ -113,6 +113,19 @@ proc retain_consumption(ref session:ParseSession in P) -> void ∀[const owner P
     }
 }
 
+# A recognizer that fails immediately takes live expectations once.
+# Its own failure determines the unexpected span.
+export func include_continuation(ref session:ParseSession in P, ref diagnostic:Diagnostic in P)
+    -> void ∀[owner P] {
+    if (session.hints.offset == session.state.offset) {
+        case session.continuation of {
+            null -> {};
+            ref item:const ExpectedItem in P -> { diagnostic.add_missing(item) }
+        }
+    }
+    session.continuation = null
+}
+
 export proc end_of_input(ref session:ParseSession in P, ref diagnostic:Diagnostic in P,
     ref source:const SourceBytes in S) -> void ∀[owner P, const owner S] {
     val offset <- session.state.offset;
@@ -121,6 +134,7 @@ export proc end_of_input(ref session:ParseSession in P, ref diagnostic:Diagnosti
         return
     };
     diagnostic.expected_failure(source, offset, 1:UInt64, EndOfInput:Expectation, "");
+    include_continuation(session, diagnostic)
     session.error.offset <- offset;
     session.outcome <- EmptyFailure:ParseOutcome
 }

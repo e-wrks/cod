@@ -4,7 +4,8 @@ default {}
 using "cod/operators" { (==), (<=), (+) }
 using "pcl" {
     ByteSpan, SourceBytes, SourceLines, try_line_past, ParseRun, fresh_run,
-    ParseSession, Diagnostic, DiagnosticBundle, ParseOutcome, Expectation, match_keyword,
+    ParseSession, Diagnostic, DiagnosticBundle, ParseOutcome, Expectation, ExpectedItem, optional, OptionalMatch,
+    end_of_input, match_keyword,
     match_chunk, expect_chunk, take_byte_run, take_bounded_bytes,
     take_line_trivia, skip_line_trivia, skip_line, with_line_recovery,
 }
@@ -23,6 +24,32 @@ proc keyword(session:ParseSession in P, issue:Diagnostic in P, source:const Sour
     assert session.state.offset == 0 && issue.offset == 3 && issue.unexpected_past == 6
 }
 
+# Probe an optional suffix immediately after the name.
+proc suffix(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
+    -> void ∀[owner P, const owner S] {
+    assert optional(() => { expect_chunk(session, source, issue, "!"):void }, session, issue) == (Absent:OptionalMatch)
+}
+
+func at_colon(session:const ParseSession in P, issue:const Diagnostic in P, at:UInt64, kind:Expectation)
+    -> void ∀[const owner P] {
+    assert session.outcome == (EmptyFailure:ParseOutcome) && session.state.offset == at
+    assert issue.offset == at
+    case session.continuation of { null -> {}; _ -> { assert false } }
+    case issue.expected of {
+        null -> { assert false };
+        ref a:const ExpectedItem in P -> {
+            case a.next of {
+                null -> { assert false };
+                ref b:const ExpectedItem in P -> {
+                    if (a.bytes.size == 1) { assert a.kind == (Token:Expectation) && a.bytes[0] == 33 && b.kind == kind }
+                    else { assert b.kind == (Token:Expectation) && b.bytes[0] == 33 && a.kind == kind }
+                    case b.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 proc record(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
     lines:const SourceLines in S, payload:ByteSpan in P) -> void ∀[owner P, const owner S] {
     val limit <- 0:UInt64
@@ -32,8 +59,16 @@ proc record(session:ParseSession in P, issue:Diagnostic in P, source:const Sourc
     const ref name = make ByteSpan { first <- 0; past <- 0 }
     assert take_byte_run(lower, tail, session, source, issue, name, "name")
 
-    # At the colon neither form consumes a second name.
+    # At the colon each immediate failure takes the absent suffix once.
+    suffix(session, issue, source)
+    end_of_input(session, issue, source)
+    at_colon(session, issue, name.past, EndOfInput:Expectation)
+    suffix(session, issue, source)
+    assert !match_keyword(tail, session, source, issue, "let")
+    at_colon(session, issue, name.past, Token:Expectation)
+    suffix(session, issue, source)
     assert !take_byte_run(lower, tail, session, source, issue, "name")
+    at_colon(session, issue, name.past, Label:Expectation)
     assert !take_byte_run(lower, tail, session, source, issue, name, "name")
     assert issue.expects_only(Label:Expectation, "name")
     assert session.state.offset == name.past
