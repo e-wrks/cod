@@ -172,6 +172,34 @@ has that name in the same publication. Ordinary head aliases, separately
 publishing the body and general evidence selection remain open. No query
 interface is published by pcl.
 
+### Read a query that borrows its spelling
+
+The production reader also accepts the proposed implementation below
+when the head is imported and the view is in scope.
+
+```cod
+knowhow InputQuery[Spelling[T]] ∀[const owner T] {
+    func inspect_at(view q:Spelling[T], source:const SourceBytes in S, at:UInt64)
+        -> void ∀[const owner S] {
+        scan(source, at, source.size, q.token)
+        q.matches <- spells(source, q.token, q.text)
+    }
+}
+```
+
+`Knowhow.brackets` covers `[Spelling[T]]`. Its first argument names
+`Spelling`. The optional `KnowhowApplication` retains the inner `[T]`
+and the implementation clause. The operation binds `S` separately.
+Formation uses the selected type's slot roles, including through a
+rename. A view's owner slot permits `val` as a name. A known type slot
+rejects it under [CoD v0.8.6 Source § Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+See also [Storage § Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records).
+
+This is a single applied type with flat arguments, a written owner
+clause and operation bodies. It does not extend declarations, cap
+arguments or relations. Arity, substitution, implementation coverage
+and owner matching remain open. The seed still stops at the inner `[`.
+
 ## Publish a selection without importing it
 
 For `export from "./Parsing.cod" { InputQuery, inspect }`, the

@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
@@ -685,8 +685,35 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
             out.append(" ")
         }
     }
+    assert head.name.past <= head.brackets.first && head.brackets.first < head.arguments.first.first
+    assert utf8_byte(text, head.brackets.first) == 91 && utf8_byte(text, head.brackets.past - 1) == 93
+    assert head.arguments.first.past < head.brackets.past && head.brackets.past == head.arguments.past
     knowhow_names(out, text, head.arguments)
-    val previous <- head.arguments.past
+    val previous <- head.brackets.past
+    case head.application of {
+        null -> {};
+        ref pattern:const KnowhowApplication in N -> {
+            assert head.implementation && head.arguments.first.past <= pattern.brackets.first
+            assert pattern.brackets.past < previous && previous <= pattern.clause.first
+            assert utf8_byte(text, pattern.brackets.first) == 91 && utf8_byte(text, pattern.brackets.past - 1) == 93
+            case pattern.arguments of {
+                null -> { assert false };
+                ref first:const Argument in N -> {
+                    assert pattern.brackets.first < first.value.first
+                    show_types(out, text, first, pattern.brackets.past - 1)
+                }
+            }
+            assert utf8_byte(text, pattern.clause.past - 1) == 93
+            case pattern.binders of {
+                null -> { assert false };
+                ref first:const Binder in N -> {
+                    assert pattern.clause.first < first.first && first.past < pattern.clause.past
+                    binders(out, text, first)
+                }
+            }
+            previous <- pattern.clause.past
+        }
+    }
     case head.relation of {
         null -> {};
         ref rule:const KnowhowRelation in N -> {

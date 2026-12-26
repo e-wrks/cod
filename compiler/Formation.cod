@@ -6,7 +6,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -1989,7 +1989,7 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
 
 # Check only known type slots. Neither an unmatched argument nor a
 # missing argument establishes an arity decision at this stage.
-func receiver_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
+func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     for (i in 0:UInt64 .. slots.size) {
@@ -2010,6 +2010,33 @@ func receiver_types(slots:const TypeSlots in N, first:const Argument in N, sourc
     }
 }
 
+# The same selected type supplies its slot roles in a receiver and in
+# an implementation pattern. Only the receiver needs an extension grant.
+func known_application(item:const Binding in N, arg:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
+    if (item.shape == (General:ProductShape)) return true
+    val owners <- item.nominal_form == (OwnerView:NominalForm)
+    if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
+        family_arguments(owners, arg, source, run, issue)
+        return true
+    }
+    case item.type_slots of {
+        null -> {};
+        ref slots:const TypeSlots in N -> {
+            slot_types(slots, arg, source, run, issue)
+            return true
+        }
+    }
+    if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
+        case arg.mode of {
+            null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
+            _ -> {}
+        }
+        return true
+    }
+    return false
+}
+
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
 func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
@@ -2025,26 +2052,7 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
                 case receiver.arguments of {
                     null -> { return };
                     ref arg:const Argument in N -> {
-                        if (item.shape == (General:ProductShape)) return;
-                        val owners <- item.nominal_form == (OwnerView:NominalForm)
-                        if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
-                            family_arguments(owners, arg, source, run, issue)
-                            return
-                        }
-                        case item.type_slots of {
-                            null -> {};
-                            ref slots:const TypeSlots in N -> {
-                                receiver_types(slots, arg, source, run, issue)
-                                return
-                            }
-                        }
-                        if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
-                            case arg.mode of {
-                                null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
-                                _ -> {}
-                            }
-                            return
-                        }
+                        if (known_application(item, arg, source, run, issue)) return;
                     }
                 }
             }
@@ -2973,15 +2981,38 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     val first <- decl.arguments.first.first
     val past <- decl.arguments.first.past
     ptr actual:const Binding in N = lookup(scope, source, first, past)
-    case actual of {
+    case decl.application of {
         null -> {
-            if (!head.cap_parameter && (named(source, first, past, "UInt32") ||
-                named(source, first, past, "UInt64") || named(source, first, past, "Rune") ||
-                named(source, first, past, "String"))) return true
+            case actual of {
+                null -> {
+                    if (!head.cap_parameter && (named(source, first, past, "UInt32") ||
+                        named(source, first, past, "UInt64") || named(source, first, past, "Rune") ||
+                        named(source, first, past, "String"))) return true
+                };
+                ref item:const Binding in N -> {
+                    if (head.cap_parameter && item.kind == (Capability:Head)) return true
+                    if (!head.cap_parameter && item.kind == (Nominal:Head)) return true
+                }
+            }
         };
-        ref item:const Binding in N -> {
-            if (head.cap_parameter && item.kind == (Capability:Head)) return true
-            if (!head.cap_parameter && item.kind == (Nominal:Head)) return true
+        ref pattern:const KnowhowApplication in N -> {
+            if (!head.cap_parameter && forbidden_type(source, first, past)) {
+                check_type_name(source, first, past, run, issue)
+                return false
+            }
+            case actual of {
+                null -> {};
+                ref item:const Binding in N -> {
+                    if (!head.cap_parameter && item.kind == (Nominal:Head)) {
+                        case pattern.arguments of {
+                            null -> { assert false };
+                            ref arg:const Argument in N -> {
+                                if (known_application(item, arg, source, run, issue)) return true
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     const ref out = make StringBuilder()
