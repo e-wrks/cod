@@ -1,4 +1,4 @@
-using "./containers/vector" vector
+using "containers/vector" vector
 func element(table:const vector[E, I] in O, id:I) -> const E in O
     ∀[(val | ref) E, I, const owner O] { return table.cells[id] : ref const E in O }
 func link(table:const vector[E, I] in O, id:I) -> ptr const E in O
