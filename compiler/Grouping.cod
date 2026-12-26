@@ -18,8 +18,11 @@ data Step {
 
 export enum Edge:UInt8 { Free, Parenthesized, CallItem, BracketItem, GuardItem, BracedItem, ModuleItem, Destination, Source, ModuleSource, Standalone, Invocation, TailItem }
 
+# A lower rank may end this range before the contextual word.
+export data PossibleStep { range:UInt64, first:UInt64, past:UInt64 }
+
 export data Chain {
-    edge:Edge,
+    edge:Edge, ptr following:const PossibleStep,
     const ref result:Expression, ptr value:const Expression,
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
@@ -246,6 +249,18 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
         case chain.top of {
             null -> { more <- false };
             ref top:Step in N -> {
+                # Only operators still pending at the end can own a step.
+                case chain.following of {
+                    null -> {};
+                    ref word:const PossibleStep in N -> {
+                        if (top.first == word.range) {
+                            issue.expected_failure(source, word.first, word.past - word.first,
+                                Label:Expectation, "range without an explicit step")
+                            run.register_diagnostic(issue)
+                            return
+                        }
+                    }
+                }
                 case top.below of {
                     null -> {
                         if (!fits(chain.edge, top, table, ranks)) {
