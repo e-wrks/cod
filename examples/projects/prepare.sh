@@ -189,6 +189,19 @@ proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
 END
 sed 's/:,/:T,/g; s/:)/:T)/; s/<- ;/<- 1;/g' "$work/parameters/Main.cod" > "$work/parameters-fixed/Main.cod"
 
+# A list gap alone blocks the dependency. The second edit also damages
+# the following routine, so losing its diagnostic cannot go unnoticed.
+cat > "$work/parameters/Inputs.cod" <<'END'
+export func first # 名
+    -> T { return 1 }
+proc later() -> T { val x <- 2; return 42 }
+END
+sed 's/first #/first() #/' "$work/parameters/Inputs.cod" > "$work/parameters-fixed/Inputs.cod"
+sed 's/x <- 2;/x <- ;/' "$work/parameters/Inputs.cod" > "$work/parameters/Both.cod"
+for project in parameters parameters-fixed; do
+    echo 'using "./Inputs.cod" first' > "$work/$project/Use.cod"
+done
+
 cat > "$work/types/Outer.cod" <<'END'
 proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }
 END

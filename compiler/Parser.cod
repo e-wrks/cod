@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4417,14 +4417,21 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     if (owned) { check_type_name(source, label.first, label.past, run, issue) }
     const ref inputs = make Parameters in N { first = null; last = null }
-    val extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
-        else { parameter_list(inputs, source, run, issue, token) }
+    val ordinary <- !owned && !native && !family && !method && !operator_name
+    val extent <- make ByteSpan { first <- token.first; past <- token.first }
+    if (ordinary && spells(source, token, "->")) {
+        # The entire list is missing. Leave the arrow for the result.
+        issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter list")
+        run.register_diagnostic(issue)
+    } else {
+        extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
+            else { parameter_list(inputs, source, run, issue, token) }
+    }
     val candidate <- native && !procedure
     ptr external:const NativeHead in N = null
     if (native) {
         const ref header = make NativeHead in N {
             linkage <- make ByteSpan { first <- linkage_start; past <- linkage_end }
-            inputs <- extent
             constructor <- candidate
         }
         external = header
@@ -4432,8 +4439,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     ptr failure:const ThrowsClause in N = null
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
-    ptr yields:const ByteSpan in N = null
-    val result <- make ByteSpan { first <- extent.past; past <- extent.past }
+    val marker_kind <- NoMarker:ResultMarker
+    val marker <- make ByteSpan { first <- extent.past; past <- extent.past }
+    val result <- marker
     if (candidate) {
         case inputs.first of {
             null -> {};
@@ -4441,12 +4449,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         if (published) { reject(source, run, issue, token, Label:Expectation, "private native handle constructor") }
     } else {
-        if (!owned && !native && !family && !method && !operator_name && spells(source, token, "yields")) {
-            const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
-            yields = word
-            advance(source, run, token)
-            require("{", source, run, issue, token)
-        } else { expect("->", source, run, issue, token) }
+        if (ordinary && spells(source, token, "yields")) {
+            marker_kind <- Yields:ResultMarker
+        } else {
+            require("->", source, run, issue, token)
+            marker_kind <- ResultArrow:ResultMarker
+        }
+        marker <- take(source, run, token)
+        if (marker_kind == (Yields:ResultMarker)) { require("{", source, run, issue, token) }
         result <- result_type(draft, source, run, issue, token)
     }
     val named_failure <- spells(source, token, "throws")
@@ -4501,11 +4511,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         past <- written.past
     }
     const ref routine = make Routine in N {
-        owned = rule; symbol = symbol_mark; native = external; yields = yields; failure = failure; exits = exits; incoming = incoming
+        owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
-        result <- make ByteSpan { first <- result.first; past <- result.past }
+        inputs <- extent; marker_kind <- marker_kind; result_marker <- marker; result <- result
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders

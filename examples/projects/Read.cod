@@ -1241,6 +1241,21 @@ proc nested_arguments() -> void {
     compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc parameter_lists() -> void {
+    own region broken:SyntaxTree <- new_tree(64)
+    own region fixed:SyntaxTree <- new_tree(32)
+    try {
+        observe("parameters", "Both.cod", "installed", false,
+            "Both.cod:2:5: error\n      -> T { return 1 }\n  unexpected \"->\"\n  expected label \"parameter list\"\nBoth.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", broken.root)
+        observe("parameters-fixed", "Inputs.cod", "installed", true, "", fixed.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(fixed.root, 2, 0, 2, "first -> T\n{\nreturn 1\n}\nlater -> T\n{\nval x 2\nreturn 42\n}\n")
+    compiler_routines(broken.root, 2, 0, 2, "first (?) -> T\n{\nreturn 1\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    reports("parameters", "Use.cod", false,
+        "Inputs.cod:2:5: error\n      -> T { return 1 }\n  unexpected \"->\"\n  expected label \"parameter list\"\nUse.cod:1:8: error\n  using \\\"./Inputs.cod\\\" first\n  unexpected \"./Inputs.cod\"\n  expected label \"usable module\"\n")
+    reports("parameters-fixed", "Use.cod", true, "")
+}
+
 proc parameter_types(later:const String in S) -> void ∀[const owner S] {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -1296,6 +1311,7 @@ export proc missing_signature_parts() -> void {
     later.append("Main.cod:2:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref two = make String(later)
+    parameter_lists()
     parameter_types(two)
     receiver_arguments()
     nested_arguments()
