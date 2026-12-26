@@ -52,8 +52,10 @@ requests. Reading those dependencies alone does not establish support
 for the map or set entries. Their product heads retain the
 [placement owner and written schema](../examples/projects/README.md#read-the-deque-placement-owner)
 in `owner O:KeyedStore` and stop at the following `<:`. The deque
-observation covers its declaration prefix. Structural matching,
-product parents and constructor association for these callers remain open.
+prefix includes the separate same-named function with an applied
+reference result and written owner. Association at local collection
+does not decide constructor identity. Structural matching and product
+parents remain open.
 
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)
 

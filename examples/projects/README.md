@@ -563,8 +563,8 @@ See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrk
 ## Read the deque placement owner
 
 The prepared `queue` project uses the opening declarations of the
-[deque module](../../bundled/containers/deque/__modu__.cod) through the
-last field of `deque`. Project copies of Reuse and Backing preserve the
+[deque module](../../bundled/containers/deque/__modu__.cod) through
+`func deque()`. Project copies of Reuse and Backing preserve the
 two relative requests. The client selects `QueueStore` and `deque`
 and gets one warning for the project entry shadowing the installed one.
 
@@ -576,8 +576,15 @@ An owner written without a colon has no schema. A colon immediately
 before a comma or closing bracket leaves a zero-width name there with a
 finding. The list reader still owns that delimiter.
 
-This covers product heads. Structural matching, callable association
-and the later construction using `by queue.reuser` remain open.
+The same read checks the result `ref deque[T] in R` and the three
+written initializations. At collection the zero-input function with
+this explicit applied reference result and owner is associated with
+the same-named local general product. Both declarations survive.
+The product remains the selectable name. Deciding constructor versus
+factory, structural matching and the later manager field selection
+remain open. See CoD v0.8.6 [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#stable-uuid-derivation)
+for the ordinary constructor family under its type.
+
 See CoD v0.8.6 [Structural roots on general owners](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#structural-roots-on-general-owners)
 and [Element modes and placement in a family head](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/DomainLanguageDesign.md#element-modes-and-placement-in-a-family-head).
 

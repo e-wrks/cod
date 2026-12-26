@@ -215,6 +215,8 @@ export proc queue_prefix() -> void {
     types.append("data deque type T owner O:DequeStore const ref reuser:Reuse ptr first:Link[T] ptr last:Link[T] length:UInt64\n")
     const ref expected = make String(types)
     check_declarations(tree.root, expected)
+    compiler_routines(tree.root, 1, 0, 1,
+        "deque -> ref deque[T] in R T owner R\n{\ndiscard [(first=null in R)]:void\ndiscard [(last=null in R)]:void\ndiscard [(length<-0:UInt64)]:void\n}\n")
 }
 
 export proc backing_source() -> void {
