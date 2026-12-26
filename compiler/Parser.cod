@@ -2057,7 +2057,13 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     }
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
-    if ((initialized_binding(kind) || write) && (spells(source, token, ";") || (enclosed && spells(source, token, "}")))) {
+    val install <- kind == (Installation:StatementKind)
+    if ((initialized_binding(kind) || write || install) &&
+        (spells(source, token, ";") || (enclosed && spells(source, token, "}")))) {
+        if (install) {
+            const ref gap = missing_expression(MissingInstallation:ExpressionKind, "installation payload", source, run, issue, token) where [N -> N]
+            return gap
+        }
         if (!write) {
             const ref gap = missing_expression(MissingInitializer:ExpressionKind, "initializer", source, run, issue, token) where [N -> N]
             return gap

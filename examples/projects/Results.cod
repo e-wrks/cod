@@ -891,7 +891,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             out.append(" ")
         }
     }
-    if (expr.kind == (MissingInitializer:ExpressionKind)) {
+    val installation_gap <- expr.kind == (MissingInstallation:ExpressionKind)
+    if (expr.kind == (MissingInitializer:ExpressionKind) || installation_gap) {
+        assert installation_gap == (item.kind == (Installation:StatementKind))
         case item.transfer of { null -> {}; _ -> { assert false } }
         assert expr.first == expr.past
         if (utf8_byte(text, expr.first) == 125) { assert item.past == expr.first }

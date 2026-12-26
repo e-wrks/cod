@@ -98,6 +98,15 @@ path_source=bundled/os/path/__modu__.cod
 sed 's/L <: DisplayRenderable, R <: DiagnosticRenderable, const owner A, const owner B, owner D/L <: , const owner A, const owner B, owner D, R <: /
     /return str(a)/i\
     val missing <- ;' examples/projects/writers/Format.cod > "$work/writers/MissingBounds.cod"
+cat > "$work/writers/WholeEffects.cod" <<'END'
+using "os/path" { RootParentMode, var @fs_root_parent }
+using "string/Builder.cod" StringBuilder
+symbol from "string/Output.cod" @sout
+effect @fs_root_parent <- (FollowHost:RootParentMode);
+proc during(log:StringBuilder in L) -> void ∀[owner L] { effect @sout = log }
+proc later() -> UInt64 { val x <- 1; return 42 }
+END
+sed 's/(FollowHost:RootParentMode)//; s/= log }/= }/; s/<- 1;/<- ;/' "$work/writers/WholeEffects.cod" > "$work/writers/Effects.cod"
 cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"
 
 sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"

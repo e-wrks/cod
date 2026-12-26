@@ -1641,6 +1641,23 @@ assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
 also checks that an unclosed call cannot publish the routine.
 
+## Preserve the installation marker
+
+[prepare.sh](prepare.sh) removes the payload from both the path
+policy installation and a borrowed output installation. A written
+`effect @fs_root_parent <- ;` keeps the transfer marker. The semicolon
+ends the statement. In `effect @sout = }` the brace belongs to the
+surrounding procedure. Each missing expression has an empty span at
+the delimiter and its own installation finding.
+
+The [caller](Read.cod) reads the repair before inspecting the older
+tree. The damaged input fails with both installation findings and
+a later initializer finding. It keeps the final return of 42. A bare
+module-level closing brace cannot finish an installation. Trivia
+before a real payload does not imply an omission. See CoD v0.8.6
+[Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#installing-a-declared-symbol)
+and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#delimiters-and-literals).
+
 ## Keep a missing argument on an applied type
 
 Once a name is known to introduce a flat type application, a missing
