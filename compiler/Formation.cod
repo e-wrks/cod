@@ -3096,7 +3096,9 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         case relations of {
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
-                if (decl.form == (Abstract:TypeForm)) { abstract_parent(decl, aliases, scope, source, run, issue) }
+                if (decl.form == (Abstract:TypeForm) || decl.form == (Product:TypeForm)) {
+                    abstract_parent(decl, aliases, scope, source, run, issue)
+                }
                 if (decl.form == (Conformance:TypeForm)) {
                     case decl.base of {
                         null -> { assert false };

@@ -47,11 +47,13 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 
-The installed tree and hash indexes read through the original sibling
-requests. Reading those dependencies alone does not establish support
-for the map or set entries. Their product heads retain the
-[placement owner and written schema](../examples/projects/README.md#read-the-deque-placement-owner)
-in `owner O:KeyedStore` and stop at the following `<:`. The installed
+The installed tree and hash indexes read through their original
+sibling requests. The [tree map](../examples/projects/README.md#read-the-installed-tree-map)
+retains the product binders, one applied abstract parent and the
+separate product fields. A completed world can classify a known
+abstract family's type arguments. Missing or wrong-kind parents,
+arity, conformance and multiple parents remain unchecked.
+The installed
 [deque](../examples/projects/README.md#read-the-installed-deque-arms)
 retains the product, same-named function, manager field and both
 short and parenthesized nonempty case patterns. Empty patterns,
