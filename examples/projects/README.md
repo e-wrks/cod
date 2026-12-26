@@ -636,7 +636,11 @@ also selects [a second declaration](writers/OtherPolicy.cod) with the
 same spelling and signature. Formation reports both origins even without
 an invocation.
 
-The selected facts distinguish a procedure from a variable symbol.
+[WrongPolicy.cod](writers/WrongPolicy.cod) selects the renamed procedure
+as a variable. Its finding points at the written `@offer` and identifies
+`bundled/cod/lang/__modu__.cod @reuse`. The same check applies to a
+standalone publication mark.
+
 Contract checking, the equivalent `symbol @name:proc` declaration,
 grouped declarations, method definitions and installation of a handler
 are outside this example. See CoD v0.8.6
