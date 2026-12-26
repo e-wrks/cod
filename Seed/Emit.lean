@@ -73,7 +73,8 @@ private def cType : ValueType → String
 
 private def location (site : Site) : String :=
   -- C11 replaces trigraphs before it recognizes string literals.
-  ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
+  let escaped := ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
+  (escaped.replace "\n" "\\n").replace "\r" "\\r"
 
 private def leave (pending : Bool) (status : String) : String :=
   if pending then s!"\{ status = {status}; goto drain; }" else s!"return finish(&frame, {status});"
