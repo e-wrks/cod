@@ -1711,29 +1711,26 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     val kind <- Construction:ExpressionKind
     ptr options:const RegionOptions in N = null
     if (positional) {
-        val labeled <- false
+        val option_list <- false
         val ordinary <- false
         val extent <- if (acquire) { empty_parentheses(source, run, issue, token) } else {
             round_list(source, run, issue, token) {{
                 const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
                 report_operand(value, source, run, issue)
-                if (!region_head) {
-                    supplied(args, value, source, run, issue, token)
+                # Only a label on the first value starts a region option list.
+                if (option_list || (region_head && !ordinary && spells(source, token, "->"))) {
+                    option_list <- true
+                    delivery(args, value, source, run, issue, token)
                 } else {
-                    if (labeled || (!ordinary && spells(source, token, "->"))) {
-                        labeled <- true
-                        delivery(args, value, source, run, issue, token)
-                    } else {
-                        ordinary <- true
-                        argument(args, value)
-                    }
+                    ordinary <- true
+                    supplied(args, value, source, run, issue, token)
                 }
             }}
         }
         past <- extent.past
         # An empty list on a region with roots is explicit. A positional
         # constructor for a type named region still ends at its own list.
-        if (labeled || (region_head && !ordinary && spells(source, token, "{") &&
+        if (option_list || (region_head && !ordinary && spells(source, token, "{") &&
             !starts_receipt(source, token) && !opens_scope(source, token))) {
             require("{", source, run, issue, token)
             const ref settings = make RegionOptions in N { first <- extent.first; past <- past; entries = args.first }
