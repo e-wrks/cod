@@ -1000,7 +1000,14 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       expect "."
       pure (some (ty, owner, readonly))
     else pure none
-  let fn ← if short.isSome && (← peek).text == "(" then do
+  let accessor := short.isSome && kind == .function && (← peek).text == "@"
+  let fn ← if accessor then do
+      let mark ← pop
+      let label ← name
+      unless label.site.offset == mark.site.offset + 1 do throw (mark.error "expected an accessor name")
+      if label.text == "while" || label.text == "knowhow" then throw (label.error "expected an identifier")
+      pure { mark with text := "@" ++ label.text }
+    else if short.isSome && (← peek).text == "(" then do
       let op ← pop
       expect "("
       expect ")"
@@ -1040,12 +1047,14 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     pure fields
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
   let (parameters, owners, demands) ← binders
+  if accessor && !(params.isEmpty && owners.isEmpty && parameters.isEmpty && demands.isEmpty) then
+    throw (fn.error "seed expects an accessor without inputs or binders")
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" || (inHead && (← peek).text == "}") then
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none, demands⟩
   let mut owners := owners
   if let some ty := short then
-    if fn.text == "()" then
+    if fn.text == "()" || accessor then
       let role : Token := ⟨ty.site, "(self)"⟩
       owners := (role, false) :: owners
       params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
@@ -1434,7 +1443,11 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "]"
     return .writer symbol ty
   if ← accept "const" then
-    if ← accept "func" then return ← templateMethod ops .function true
+    if ← accept "func" then
+      let c ← get
+      if c.tokens[c.next+1]?.any (·.text == ".") && c.tokens[c.next+2]?.any (·.text == "@") then
+        return .function (← function ops .function true)
+      return ← templateMethod ops .function true
     expect "proc"
     let c ← get
     if (← peek).text == "(" then return ← templateMethod ops .procedure true

@@ -999,6 +999,14 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       bindings := (key, .owned sig) :: bindings
     else if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)
+      if fn.name.text.startsWith "@" then
+        unless single matches some (.bits _) do throw (fn.name.error "expected a bits accessor result")
+        let key := (fn.name.text.drop 1).toString
+        let stored ← match ty with
+          | .array .. => pure (key == "size")
+          | .record _ => pure (ty.field? key).isSome
+          | _ => throw (receiver.error "expected an array or record receiver")
+        if stored then throw (fn.name.error "accessor conflicts with a stored member")
       if !publicHead && publish.any (fun name => match types.lookup name.text with
           | some (.type other _) => ty.sameType other
           | _ => false) then

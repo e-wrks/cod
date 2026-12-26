@@ -223,6 +223,10 @@ inductive Layout where
   | record (shape : RecordShape)
   deriving Inhabited
 
+def Layout.field? (ty : Layout) (name : String) : Option Field := do
+  let .record shape := ty | none
+  shape.fields.find? (·.name == name)
+
 def Layout.target? : Layout → Option Target
   | .record shape => some shape.target
   | .parameter id | .array id .. => some ⟨id, []⟩
