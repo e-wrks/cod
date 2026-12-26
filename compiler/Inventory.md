@@ -462,10 +462,10 @@ renaming, indexed methods and resolution of indexed uses remain open.
 The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
 distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
 The formal marker also works on a published routine named `func` or `proc`.
-A parameter named `val` followed by a colon stays unmarked. The existing
-`init val var` place has its own three sites. Combining that place as the
-first input with a published routine named `func` or `proc` can still
-be misread as a standalone publication.
+A parameter named `val` followed by a colon stays unmarked. An
+[initialized place](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+has separate `init`, `val` and `var` sites, including on a published
+routine whose name could start another declaration.
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)

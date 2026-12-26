@@ -4053,7 +4053,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         # symbolic family or receiver. Both ordinary parameter heads need :.
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
-        if (named_head(source, next, "raw", "ptr")) return false
+        if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return false
         val marked <- parameter_mark(source, next)
         scan(source, next.past, source.size, next)
         if (marked && identifier(source, next)) { scan(source, next.past, source.size, next) }

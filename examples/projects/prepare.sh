@@ -60,6 +60,12 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+# Keep the initialized output and body while the routine name can also
+# start a new declaration after a standalone publication.
+sed -n '/^func (<-)(init val var /,/^}/ {
+    s/^func (<-)/export func func/
+    p
+}' bundled/os/path/PathComponents.cod > "$work/types/Initialize.cod"
 mkdir -p "$work/vector"
 cp examples/projects/vector/*.cod "$work/vector/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.
