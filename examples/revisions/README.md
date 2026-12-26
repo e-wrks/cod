@@ -19,13 +19,17 @@ Only the middle pair changes, to (1, 5) and (1, 14).
 
 [The compiler](../../compiler/SourcePosition.cod) copies each input and builds
 its line index in CoD. The outer call receives a
-[lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#lexical-records)
+[lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records)
 with fixed references to both arrays under the same owner. The
-[return](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#lexical-record-results)
+[return](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#lexical-record-results)
 prepares the index first and the bytes second. The labels select the
-components in the declared `Revision` order. The caller retains both
-loans and passes them to `locate_span` twice. Between those calls, `diagnostic_span` acquires and
-releases the edited arrays and returns four numbers. The entry owns the four
+components in the declared `Revision` order. Both calls to the private
+`locate` helper borrow the same record through
+`view revision:const Revision[S]`. Only the helper projects the two
+inputs to `locate_span`. That keeps the original bytes and their index
+together across the lookup in the edited revision. Between calls,
+`diagnostic_span` acquires and releases the edited arrays and returns
+four numbers. The entry owns the four
 original position records. It reads them only after both acquisitions have
 ended. No result holds a reference into retired source storage.
 
@@ -37,11 +41,25 @@ seed to stop at line 5, byte column 50 before emitting C. The two
 positional arguments of `make SourceBytes(input.size, 0)` retain their
 comma.
 
-The seed admits fresh named reception of fixed reference components
-targeting records and named arrays. The record itself takes no space
-in the managed backing. Target writability is checked independently of
-the fixed binding. Mutable component bindings, general view parameters
-and forwarding a complete view result remain outside this step.
+The seed gives each fresh reception its own automatic storage.
+Two producers of the same nominal view use the same generated type.
+A named view input borrows the original slots for the duration of the
+call. Forwarding preserves the original owner of each target. The
+[checker](../../Seed/Select.lean) restricts loans derived through a
+readonly path before permitting a write.
+
+The [observer](../positions/check.sh) varies the bytes component.
+With `const ref bytes:SourceBytes in Storage` the selection stays fixed
+but its target permits writing. A write through a readonly revision
+still fails. Removing only the record path's `const` lets the helper
+update the original byte. Neither form requests allocation. See
+CoD v0.8.6 [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction).
+
+This slice covers named inputs with nonallocating owner roles and
+fixed references targeting records, named arrays or readonly strings.
+Mutable slots, allocating view inputs, capturing a whole view in a
+supplier, generic view inputs and forwarding an entire result remain open.
 
 ## Which definitions does the caller see?
 

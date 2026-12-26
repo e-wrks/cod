@@ -79,10 +79,11 @@ position_results(original, damaged, written)
 
 const ref compare = make StringBuilder()
 compare.append("borrow_revision source:const SourceBytes in S index:const SourceLines in S -> Revision[S] const owner S\n{\nindex -> lines\nsource -> bytes\n}\n")
+compare.append("locate view revision:const Revision[S] first:UInt64 past:UInt64 start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(revision.bytes,revision.lines,first,past,start,finish)\n}\n")
 compare.append("compare_revisions original:const array[UInt8,UInt64] in A edited:const array[UInt8,UInt64] in B start:SourcePosition in R finish:SourcePosition in R later_start:SourcePosition in R later_finish:SourcePosition in R -> { first_line:UInt64 first_column:UInt64 past_line:UInt64 past_column:UInt64 } const owner A const owner B const owner R\n{\n")
 compare.append("const ref source make SourceBytes(original.size,0)\nval count<- := copy_source(original,source)\nconst ref lines make SourceLines(count,0)\ncall index_lines(source,lines)\n")
-compare.append("view revision := borrow_revision(source,lines)\ncall locate_span(revision.bytes,revision.lines,4,13,start,finish)\n")
-compare.append("val first_line<- val first_column<- val past_line<- val past_column<- := diagnostic_span(edited,4,13)\ncall locate_span(revision.bytes,revision.lines,6,revision.bytes.size,later_start,later_finish)\n")
+compare.append("view revision := borrow_revision(source,lines)\ncall locate(revision,4,13,start,finish)\n")
+compare.append("val first_line<- val first_column<- val past_line<- val past_column<- := diagnostic_span(edited,4,13)\ncall locate(revision,6,revision.bytes.size,later_start,later_finish)\n")
 compare.append("first_line -> first_line\nfirst_column -> first_column\npast_line -> past_line\npast_column -> past_column\n}\n")
 const ref comparison = make String(compare)
 declarations_and_routines("examples/revisions/Compare.cod",

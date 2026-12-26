@@ -335,6 +335,13 @@ private def parameter : Parser (Token × ParamType) := do
     let ty ← name
     expect "in"
     return (n, .handle ty (← name))
+  if (← peek).text == "view" && cursor.tokens[cursor.next+1]?.any (·.isName) then
+    discard pop
+    let n ← name
+    expect ":"
+    let readonly ← accept "const"
+    let ty ← name
+    return (n, .lexical ty (← commaList "[" "]" name) (!readonly))
   if let some p ← actionParameter? then return p
   if ← accept "here" then
     let n ← name

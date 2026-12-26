@@ -182,15 +182,6 @@ inductive HereInput where
   | loan (layout : Layout) (owner : String) (writable : Bool)
   | word
 
-inductive Formal where
-  | handle (identity : Link) (role : String)
-  | action (shape : ActionType) (owner : String)
-  | bits (kind : ValueType)
-  | observer (inputs : List HereInput)
-  | wordSlot (owner : String)
-  | predicate (input : ValueType)
-  | borrow (layout : Layout) (owner : String) (writable : Bool)
-
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. -/
 structure Component where
@@ -202,6 +193,16 @@ structure Component where
 structure LexicalRecord where
   link : Link
   components : List Component
+
+inductive Formal where
+  | lexical (shape : LexicalRecord) (writable : Bool)
+  | handle (identity : Link) (role : String)
+  | action (shape : ActionType) (owner : String)
+  | bits (kind : ValueType)
+  | observer (inputs : List HereInput)
+  | wordSlot (owner : String)
+  | predicate (input : ValueType)
+  | borrow (layout : Layout) (owner : String) (writable : Bool)
 
 inductive Single where
   | bottom
@@ -366,7 +367,14 @@ def resolveType (find : String → Option Fact) (name : Token) (args : List Toke
   let actuals ← completeArguments name shape.arguments defaults actuals
   return .record (shape.substitute (shape.arguments.zip actuals))
 
+/-- A fresh reception owns automatic slots. A forwarded borrow still
+    designates those slots, including when its selected targets move. -/
+inductive ViewPlace where
+  | received (call : Nat)
+  | formal (index : Nat)
+
 inductive Operand where
+  | viewField (source : ViewPlace) (index : Nat)
   | component (call index : Nat)
   | wordOwner (index : Nat)
   | capturedAction (index : Nat)
@@ -475,6 +483,7 @@ inductive ReturnTarget where
   deriving Inhabited
 
 inductive Argument where
+  | lexical (source : ViewPlace)
   | handle (id : Nat)
   | action (value : Action)
   | forward (source : Callback)
@@ -619,6 +628,7 @@ structure Program where
   actions : List (Link × ActionEntry)
   slots : List CapSlot
   writers : List Writer
+  records : List LexicalRecord
   products : List (Link × Nat)
   sums : List SumShape
   definitions : List Definition
