@@ -88,6 +88,10 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
                         null -> { assert false };
                         ref last:const Request in N -> {
                             assert last.path.first == 89
+                            case rev.syntax.last_selection of {
+                                null -> { assert false };
+                                ref tail:const Request in N -> { assert tail.path.first == last.path.first }
+                            }
                             case last.next of { null -> {}; _ -> { assert false } }
                         }
                     }

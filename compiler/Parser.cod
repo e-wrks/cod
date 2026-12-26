@@ -173,49 +173,6 @@ data Pending {
     ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:UInt64,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup, ptr last_export:ExportName,
-    ptr newest:Request, depth:UInt64,
-}
-
-# Only the visible request prefix belongs to this parse. A restored pcl
-# mark can hide requests even when the cursor has not moved.
-func trim(pending:Pending in N, run:const ParseSession in P) -> void ∀[const owner N, const owner P] {
-    while (pending.depth != run.state.visible:UInt64) {
-        case pending.newest of {
-            null -> { assert false };
-            ref request:Request in N -> {
-                pending.newest = request.next
-                pending.depth <- pending.depth - 1
-            }
-        }
-    }
-}
-
-func stage(pending:Pending in N, request:Request in N, run:ParseSession in P)
-    -> void ∀[const owner N, const owner P] {
-    trim(pending, run)
-    request.next = pending.newest
-    pending.newest = request
-    pending.depth <- pending.depth + 1
-    run.state.visible <- pending.depth:GrammarMark
-}
-
-# Only after the final checkpoint retires can the links be turned into
-# source order. Formation never sees rejected requests or parse marks.
-func finish_requests(unit:Unit in N, pending:Pending in N, run:const ParseSession in P)
-    -> void ∀[const owner N, const owner P] {
-    trim(pending, run)
-    unit.last_selection = pending.newest
-    while (pending.depth != 0) {
-        case pending.newest of {
-            null -> { assert false };
-            ref request:Request in N -> {
-                pending.newest = request.next
-                pending.depth <- pending.depth - 1
-                request.next = unit.selections
-                unit.selections = request
-            }
-        }
-    }
 }
 
 data Draft {
@@ -3169,14 +3126,16 @@ proc selected_name(kind:SelectionKind, source:const SourceBytes in I, run:ParseS
     return family_name(FreeFamily:NameSite, source, run, issue, token)
 }
 
-# A group contributes no selectors until its closing brace succeeds.
-proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, grouped:bool, identity:bool, ref nested:UInt64 in R)
+enum SelectorSite:UInt8 { SingleSelector, GroupedSelector, SymbolSelector }
+
+proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L, ref nested:UInt64 in R)
     -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    val grouped <- site == (GroupedSelector:SelectorSite)
     if (grouped && following_item(source, token, true)) {
         reject(source, run, issue, token, Label:Expectation, "selector")
     }
-    val kind <- if (identity) { SymbolFrom:SelectionKind } else { selector_kind(source, token) }
+    val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind } else { selector_kind(source, token) }
     if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) { advance(source, run, token) }
     val original <- selected_name(kind, source, run, issue, token)
     val first <- original.first
@@ -3248,7 +3207,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     return true
 }
 
-proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
+proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:UInt64 in R) -> void
     ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (token.first != run.state.offset) { look(source, run, token) }
@@ -3265,25 +3224,29 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
         extend <- extend; published <- published; first = null; last = null; next = null; shadow = null
     }
     advance(source, run, token)
-    val grouped <- !identity && spells(source, token, "{")
-    if (grouped) {
+    if (!identity && spells(source, token, "{")) {
         advance(source, run, token)
         cut()
-    }
-    if (identity || grouped || !omitted(source, token)) {
-        selector(list, source, run, issue, token, grouped, identity, nested)
-    }
-    stage(pending, list, run)
-    # This group owns its new request until it closes. The checkpoint
-    # at item entry can only reach the earlier requests.
-    if (grouped) {
-        while (another("}", source, run, token)) {
-            selector(list, source, run, issue, token, grouped, identity, nested)
+        comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
+            selector(GroupedSelector:SelectorSite, list, source, run, issue, token, nested)
+        }}
+        expect("}", source, run, issue, token)
+    } else {
+        if (identity || !omitted(source, token)) {
+            val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
+            selector(site, list, source, run, issue, token, nested)
         }
-        require("}", source, run, issue, token)
     }
+
+    # No rejection or enclosing retry can discard this item now.
+    # Restoring a pcl mark would not undo an ordinary link on Unit.
+    case unit.last_selection of {
+        null -> { unit.selections = list };
+        ref last:Request in N -> { last.next = list }
+    }
+    unit.last_selection = list
+    run.state.visible <- (run.state.visible:UInt64 + 1):GrammarMark
     run.state.published <- run.state.published + 1
-    if (grouped) { advance(source, run, token) }
 }
 
 proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -4243,7 +4206,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         # Only the recovery arm for this invocation needs the extra open brace.
         val nested <- 0:UInt64
         with_recovery(
-            () => {{ item() {{ selection(pending, source, run, issue, token, published, nested) }} }},
+            () => {{ item() {{ selection(unit, source, run, issue, token, published, nested) }} }},
             (original) => {{ item() {{ recover_selection(source, run, original, token, nested) }} }},
             run, issue
         )
@@ -4539,12 +4502,11 @@ export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const S
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
         last_statement = null; last_use = null; indexed_where <- 0
-        last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null; newest = null; depth <- 0
+        last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null
     }
     during(source, lines, run, issue) {{
         item() {{ declarations(unit, pending, source, run, issue) }}
     }}
-    finish_requests(unit, pending, run)
     return pending.latest
 }
 
