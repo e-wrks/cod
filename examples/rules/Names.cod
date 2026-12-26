@@ -11,9 +11,17 @@ using "compiler/SourcePosition.cod" { copy_source, index_lines }
 Parsing::functor symbolic() -> val ByteSpan { return lexeme(symbol, "operator") }
 Parsing::functor identifier() -> val ByteSpan { return lexeme(initial, following, "identifier") }
 
-export proc names() -> void {
-    action name in here = symbolic <|> identifier
+data Rename { original:ByteSpan, alias:ByteSpan }
 
+Parsing::functor rename() -> val Rename {
+    action name in here = symbolic <|> identifier
+    val original <- name()
+    assert offset() == 4
+    keyword("as")
+    return make Rename { original <- original; alias <- name() }
+}
+
+export proc names() -> void {
     # ⊗ as mul with a trailing space
     const ref source = make SourceBytes(11, 0)
     { val count <- } := copy_source(UInt8[226,138,151,32,97,115,32,109,117,108,32], source)
@@ -22,13 +30,10 @@ export proc names() -> void {
     own region run:ParseRun <- fresh_run(32)
     during(source, lines, run.session, run.issue) {{
         item() {{
-            val original <- name()
-            assert offset() == 4
-            keyword("as")
-            val alias <- name()
+            val pair <- rename()
             assert offset() == 11
-            assert original.first == 0 && original.past == 3
-            assert alias.first == 7 && alias.past == 10
+            assert pair.original.first == 0 && pair.original.past == 3
+            assert pair.alias.first == 7 && pair.alias.past == 10
         }}
     }}
     assert run.session.outcome == (ConsumedSuccess:ParseOutcome)

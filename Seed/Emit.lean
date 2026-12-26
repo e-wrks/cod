@@ -322,7 +322,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .product i link fields =>
         let data := fields.map fun (index, v) => s!".f{index} = {scalar v}"
         s!"product{link.index} v{i} = \{ " ++ String.intercalate ", " data ++ " };\n"
-      | .project i base index kind => s!"{cType kind.valueType} v{i} = {scalar base}.f{index};\n"
+      | .project i base index kind => s!"{cType kind} v{i} = {scalar base}.f{index};\n"
       | .construct i shape tag values =>
         let payload := if values.isEmpty then "" else
           s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
@@ -640,7 +640,7 @@ struct Observer {
 "#
 
 private def productType (shape : Link × List ProductField) : String :=
-  let fields := shape.2.zipIdx.map fun (field, i) => s!"{cType field.kind.valueType} f{i}; "
+  let fields := shape.2.zipIdx.map fun (field, i) => s!"{cType field.kind} f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
 
 -- Keep ordinary captures one word wide. Neither a direct-only result nor

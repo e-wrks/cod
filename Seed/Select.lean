@@ -236,11 +236,11 @@ private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Bu
 -- Read the entire bits value now. A later actual can overwrite the
 -- containing record or grow its region before the callee starts.
 private def readProduct (base : Loan) (shape : RecordShape) (name : Token) : Build Value := do
-  let some (.product link fields) := shape.flatProduct?
+  let some (kind, slots) := shape.flatStorage?
     | throw (name.error "expected a flat product of words or enum tags")
-  let parts ← fields.zipIdx.mapM fun (field, i) => do
-    return (i, ← load ⟨field.kind, base, .field field.offset⟩)
-  return ⟨.product link fields, .temporary (← fresh fun i => .product i link parts)⟩
+  let parts ← slots.zipIdx.mapM fun ((element, offset), i) => do
+    return (i, ← load ⟨element, base, .field offset⟩)
+  return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
 
 private def readField (base : Loan) (name : Token) : Build Value := do
   let f ← member base name
@@ -293,6 +293,29 @@ private def valueSlot? (env : Env) (base : Expr) (name : Token) :
     | throw (name.error "unknown view component")
   let .bits kind := part | return none
   return some (record, i, kind)
+
+-- Follow a path rooted in a received value or lexical value slot. A
+-- stored reference takes the separate object path below. Each projection
+-- reads the preceding snapshot without invoking the producer again.
+private partial def localValue? (env : Env) (e : Expr) : Build (Option Value) := do
+  match e with
+  | .atom name =>
+    match env.lookup name.text with
+    | some (.bits v) => return some v
+    | some (.slot kind target) =>
+      return some ⟨kind, .temporary (← fresh fun i => .readSlot i kind target)⟩
+    | _ => return none
+  | .field base label =>
+    if let some (record, i, kind) ← valueSlot? env base label then
+      let id ← fresh fun id => .localVal id ⟨kind, .viewField record.place i⟩
+      return some ⟨kind, .temporary id⟩
+    let some v ← localValue? env base | return none
+    let .product _ fields := v.kind | throw (label.error "expected a product")
+    let some (field, index) := fields.zipIdx.find? (·.1.name == label.text)
+      | throw (label.error "unknown value field")
+    let id ← fresh fun i => .project i v index field.kind
+    return some ⟨field.kind, .temporary id⟩
+  | _ => return none
 
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   match e with
@@ -863,16 +886,18 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
-private def initializers (shape : RecordShape) (ty : Token) (fields : List (Token × α)) :
-    Build (List (Token × Field × α)) := do
+-- Validate once in source order. Value construction needs a member and
+-- its C field index, while graph initialization needs the placed field.
+private def initializers (members : List β) (name : β → String) (ty : Token)
+    (fields : List (Token × α)) : Build (List (Token × β × α)) := do
   let mut seen := []
   let mut result := []
   for (label, e) in fields do
     if seen.contains label.text then throw (label.error "duplicate initializer")
     seen := label.text :: seen
-    let some f := shape.fields.find? (·.name == label.text) | throw (label.error "unknown field")
+    let some f := members.find? (fun f => name f == label.text) | throw (label.error "unknown field")
     result := (label, f, e) :: result
-  if seen.length != shape.fields.length then throw (ty.error "missing field initializer")
+  if seen.length != members.length then throw (ty.error "missing field initializer")
   return result.reverse
 
 private def checkRecord (view : View X) (name : Token) (shape : RecordShape) : Build Unit := do
@@ -1054,13 +1079,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .construct t fields => do
       let fact ← ofExcept (resolve view t)
       if let .type (.record row) _ := fact then
-        let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
-        let parts ← (← initializers row t fields).mapM fun (label, field, arg) => do
-          let .bits k := field.kind | throw (label.error "expected a scalar field")
-          let i := row.fields.findIdx (·.name == label.text)
-          return (i, ← value view env arg (some k.valueType))
-        let id ← fresh fun i => .product i row.link parts
-        return ← requireKind e ⟨kind, .temporary id⟩ expected
+        let some (.product link members) := row.valueType? | throw (t.error "expected a bits product")
+        let args ← initializers members.zipIdx (·.1.name) t fields
+        let parts ← args.mapM fun (_, (field, i), arg) => do
+          return (i, ← value view env arg (some field.kind))
+        let id ← fresh fun i => .product i link parts
+        return ← requireKind e ⟨.product link members, .temporary id⟩ expected
       let .constructor shape tag := fact | throw (t.error "expected a constructor")
       let variant := shape.variants[tag]!
       let mut saved := []
@@ -1168,24 +1192,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
-      if let some (record, i, kind) ← valueSlot? env n f then
-        -- A later argument can update the same record through a second borrow.
-        let id ← fresh fun id => .localVal id ⟨kind, .viewField record.place i⟩
-        return ← requireKind e ⟨kind, .temporary id⟩ expected
-      let product ← match n with
-        | .atom name => do
-          match ← localBinding env name with
-          | some (.slot kind _) | some (.bits ⟨kind, _⟩) => pure (some kind)
-          | _ => pure none
-        | .field base label => do
-          pure ((← valueSlot? env base label).map fun (_, _, k) => k)
-        | _ => pure none
-      if let some (.product _ fields) := product then
-        let some (field, index) := fields.zipIdx.find? (·.1.name == f.text)
-          | throw (f.error "unknown value field")
-        let base ← value view env n
-        let id ← fresh fun i => .project i base index field.kind
-        return ← requireKind e ⟨field.kind.valueType, .temporary id⟩ expected
+      if let some v ← localValue? env e then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
@@ -1298,13 +1305,13 @@ private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) 
   | .record shape =>
     let .construct name fields := fill | throw ((exprSite fill).error "expected an inline record fill")
     checkRecord view name shape
-    (← initializers shape name fields).mapM fun (label, f, e) => do
+    (← initializers shape.fields (·.name) name fields).mapM fun (label, f, e) => do
       let .bits k := f.kind | throw (label.error "expected a scalar field")
       return ⟨k, f.offset, ← value view env e (some k.valueType)⟩
 
 private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
     (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
-  for (label, f, e) in ← initializers shape ty fields do
+  for (label, f, e) in ← initializers shape.fields (·.name) ty fields do
     match f.kind, e with
     | .bits kind, .transfer arg =>
       let p := Place.mk kind l (.field f.offset)
@@ -1314,14 +1321,14 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       let part ← embedded l child f.offset
       initializeRecord view env part name child (args.map fun (n, v) => (n, .transfer v))
     | .embedded child, .transfer arg =>
-      let some (.product link fields) := child.flatProduct?
+      let some (kind, slots) := child.flatStorage?
         | throw (label.error "expected a flat product of words or enum tags")
       -- Prepare the value once, before projecting its fields into the destination.
-      let saved ← value view env arg (some (.product link fields))
+      let saved ← value view env arg (some kind)
       let part ← embedded l child f.offset
-      for (field, i) in fields.zipIdx do
-        let id ← fresh fun j => .project j saved i field.kind
-        emit (.store ⟨field.kind, part, .field field.offset⟩ ⟨field.kind.valueType, .temporary id⟩)
+      for ((element, offset), i) in slots.zipIdx do
+        let id ← fresh fun j => .project j saved i element.valueType
+        emit (.store ⟨element, part, .field offset⟩ ⟨element.valueType, .temporary id⟩)
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
