@@ -1134,8 +1134,10 @@ the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
-The observer visits all 50 routines in order and checks the first
-eight bodies through `fixed`. In `lookup` it checks the nullable
+The observer uses the [same source-line convention](#read-the-compilers-parser)
+for every routine. It checks signatures beginning with a `here` input
+and selects eight bodies by name, from `bindings` through `fixed`.
+In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next
 entry. On exhaustion `return null in N` carries the written owner span.
@@ -1408,13 +1410,13 @@ introduce a prefix expression. See CoD v0.8.5
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members)
 and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module).
 
-After all three requests finish, [parser_routines](Results.cod) walks
+After all three requests finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
 `func ` or `proc `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
-brace. These are conventions of Parser.cod alone.
+brace. These conventions apply to Parser.cod and Formation.cod in this client.
 
 The observer checks each header start including any `export`, both name
 endpoints, result and body bounds, and the end of the chain. Intervening

@@ -1299,14 +1299,26 @@ export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt6
     selected_routines(doc, count, bodies, expected)
 }
 
-# Parser.cod fixture convention only. At column one, [export ]func or
+# Parser.cod and Formation.cod fixtures only. At column one, [export ]func or
 # [export ]proc introduces a routine whose name ends at the opening "(".
-func parser_head(source:const SourceBytes in N, start:UInt64) -> bool ∀[const owner N] {
+func fixture_head(source:const SourceBytes in N, start:UInt64) -> bool ∀[const owner N] {
     return starts_with(source, start, source.size, "func ") || starts_with(source, start, source.size, "proc ") ||
         starts_with(source, start, source.size, "export func ") || starts_with(source, start, source.size, "export proc ")
 }
 
-func parser_routine(out:StringBuilder in D, text:const String in S, source:const SourceBytes in N,
+# Only the bodies with independent grouping and signature expectations.
+export enum Fixture:UInt8 { GrammarSource, FormationSource }
+
+func inspect_body(fixture:Fixture, source:const SourceBytes in N, first:UInt64, past:UInt64)
+    -> bool ∀[const owner N] {
+    if (fixture == (GrammarSource:Fixture)) return named(source, first, past, "fail_at")
+    return named(source, first, past, "bindings") || named(source, first, past, "text_bytes") ||
+        named(source, first, past, "copy") || named(source, first, past, "matches") ||
+        named(source, first, past, "same") || named(source, first, past, "lookup") ||
+        named(source, first, past, "operator_row") || named(source, first, past, "fixed")
+}
+
+func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String in S, source:const SourceBytes in N,
     routine:const Routine in N) -> void ∀[owner D, const owner S, const owner N] {
     val published <- starts_with(source, routine.first, source.size, "export ")
     val head <- if (published) { routine.first + utf8_size("export ") } else { routine.first }
@@ -1317,8 +1329,8 @@ func parser_routine(out:StringBuilder in D, text:const String in S, source:const
     assert routine.published == published && routine.procedure == starts_with(source, head, source.size, "proc ")
     assert routine.name.first == first && routine.name.past == past
     assert past <= routine.result.first && routine.result.first <= routine.result.past
-    val check_body <- named(source, first, past, "fail_at")
-    if (check_body || named(source, first, past, "comma_list")) { signature(out, text, routine) }
+    val check_body <- inspect_body(fixture, source, first, past)
+    if (check_body || starts_with_supplier(routine)) { signature(out, text, routine) }
     case routine.block of {
         null -> { assert false };
         ref body:const Block in N -> {
@@ -1334,7 +1346,7 @@ func parser_routine(out:StringBuilder in D, text:const String in S, source:const
     }
 }
 
-export func parser_routines(rev:const Revision in N, expected:const String in E)
+export func fixture_routines(fixture:Fixture, rev:const Revision in N, expected:const String in E)
     -> void ∀[const owner N, const owner E] {
     const ref copy = make StringBuilder()
     assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
@@ -1348,12 +1360,12 @@ export func parser_routines(rev:const Revision in N, expected:const String in E)
         if (rev.lines[line] < past && starts_with(rev.source, rev.lines[line], past, "}")) {
             assert rev.lines[line] + 1 == past
         }
-        if (parser_head(rev.source, rev.lines[line])) {
+        if (fixture_head(rev.source, rev.lines[line])) {
             case cursor of {
                 null -> { assert false };
                 ref routine:const Routine in N -> {
                     assert past <= routine.first && routine.first == rev.lines[line]
-                    parser_routine(out, text, rev.source, routine)
+                    fixture_routine(fixture, out, text, rev.source, routine)
                     past <- routine.past
                     cursor = routine.next
                 }
