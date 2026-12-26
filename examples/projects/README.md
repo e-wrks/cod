@@ -1033,6 +1033,14 @@ operators directly from the installed child. The precedence of 600
 for choice and 500 for bind give `(a <|> b) >>= k` and
 `a >>= (b <|> k)` on the two unparenthesized inputs.
 
+[ForwardOperators.cod](types/ForwardOperators.cod) lists both
+operators and the alias `(⊞)` in a default group before re-exporting
+them. [DefaultOperators.cod](types/DefaultOperators.cod) omits the
+selector and also requests `(>>=)` directly. The two paths agree on
+one family. The observer checks both groupings again, including the
+alias at the original rank. A group can include only a public spelling.
+See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+
 The declaring head is part of the operation key before publication.
 Selecting just a head carries its operation keys and fixities without
 installing any bare spelling. Selecting a published operation under a
