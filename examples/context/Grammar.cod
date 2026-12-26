@@ -23,6 +23,26 @@ proc missing(issue:Diagnostic in P) -> void ∀[owner P] {
     behave Parsing::@reject()
 }
 
+func suffix_failure(run:const ParseSession in P, issue:const Diagnostic in P, at:UInt64, past:UInt64)
+    -> void ∀[const owner P] {
+    assert run.outcome == (EmptyFailure:ParseOutcome) && run.state.offset == at
+    assert issue.offset == at && issue.unexpected_past == past
+    case run.continuation of { null -> {}; _ -> { assert false } }
+    case issue.expected of {
+        null -> { assert false };
+        ref a:const ExpectedItem in P -> {
+            case a.next of {
+                null -> { assert false };
+                ref b:const ExpectedItem in P -> {
+                    assert (a.kind == (Token:Expectation) && b.kind == (Label:Expectation)) ||
+                        (b.kind == (Token:Expectation) && a.kind == (Label:Expectation))
+                    case b.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P] {
     const ref span = make ByteSpan { first <- 0; past <- 0 }
     item() {{
@@ -69,22 +89,23 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P
         lexeme(initial, following, "name"):void
         assert false
     }}
-    assert run.outcome == (EmptyFailure:ParseOutcome) && offset() == 9
-    assert issue.offset == 9 && issue.unexpected_past == 10
-    case run.continuation of { null -> {}; _ -> { assert false } }
-    case issue.expected of {
-        null -> { assert false };
-        ref a:const ExpectedItem in P -> {
-            case a.next of {
-                null -> { assert false };
-                ref b:const ExpectedItem in P -> {
-                    assert (a.kind == (Token:Expectation) && b.kind == (Label:Expectation)) ||
-                        (b.kind == (Token:Expectation) && a.kind == (Label:Expectation))
-                    case b.next of { null -> {}; _ -> { assert false } }
-                }
-            }
-        }
-    }
+    suffix_failure(run, issue, 9, 10)
+    item() {{
+        assert !optional_token("!")
+        byte_count(3, "size"):void
+        assert false
+    }}
+    suffix_failure(run, issue, 9, 10)
+    # At the physical line boundary no payload byte is available.
+    run.move_cursor(13)
+    item() {{
+        assert !optional_token("!")
+        bytes(1, span, "payload"):void
+        assert false
+    }}
+    suffix_failure(run, issue, 13, 14)
+    assert span.first == 0 && span.past == 4
+    run.move_cursor(9)
     item() {{
         combine(() => {{ cut(); token("!") }}, () => { assert false })
         assert false

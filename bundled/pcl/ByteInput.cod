@@ -204,8 +204,9 @@ export proc take_bounded_bytes(ref session:ParseSession in P, ref source:const S
     val first <- session.state.offset;
     assert first <= limit && limit <= source.size;
     if (count > limit - first) {
+        # Crossing any bytes retires the previous continuation.
         session.move_cursor(limit);
-        reject_token(session, source, diagnostic, 1:UInt64, Label:Expectation, label);
+        reject_with_hints(session, source, diagnostic, 1:UInt64, Label:Expectation, label);
         if (limit != first) { (session.outcome <- ConsumedFailure:ParseOutcome):void };
         return false
     };
