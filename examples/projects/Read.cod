@@ -319,10 +319,10 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nname_suffix\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\nread_group\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\ndefault_prefix\nnested_default\nfollowing_item\nselected_member\nmember_list\nselector_kind\nselected_name\nselector\nomitted\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nenum_code\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\ndefault_via\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 153, 0, 1, text)
+    compiler_routines(doc, 154, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -530,9 +530,9 @@ export proc rule_source() -> void {
     check_declarations(tree.root,
         "private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Parsing throwing X in G action next:[K... -> B] with Parsing throwing Y in G\nprivate data Branch type A type X type Y owner G action first:[-> A] with Parsing throwing X in G action second:[-> A] with Parsing throwing Y in G\n")
     const ref out = make StringBuilder()
-    out.append("export Monad Parsing\nexport >>= action x:[->A] with Parsing throwing X in G ∃[arg P,A->P] action k:[P->B] with Parsing throwing Y in G -> action[->B] with Parsing throwing X|Y in G view A view B X Y owner G\n")
+    out.append("export Monad Parsing\nexport proc >>= action x:[->A] with Parsing throwing X in G ∃[arg P,A->P] action k:[P->B] with Parsing throwing Y in G -> action[->B] with Parsing throwing X|Y in G view A view B X Y owner G\n")
     out.append("{\nreturn make Bound(x,k) in G\n}\n")
-    out.append("export Alternative Parsing\nexport <|> action x:[->A] with Parsing throwing X in G action y:[->A] with Parsing throwing Y in G -> action[->A] with Parsing throwing X|Y in G A X Y owner G\n")
+    out.append("export Alternative Parsing\nexport proc <|> action x:[->A] with Parsing throwing X in G action y:[->A] with Parsing throwing Y in G -> action[->A] with Parsing throwing X|Y in G A X Y owner G\n")
     out.append("{\nreturn make Branch(x,y) in G\n}\n")
     out.append("Bound action source:[->A] with Parsing throwing X in G action continuation:[K...->B] with Parsing throwing Y in G -> ref Bound[A,K,B,X,Y] in G view A K... view B X Y owner G\n")
     out.append("{\nfirst=source\nnext=continuation\n}\n")
@@ -752,7 +752,7 @@ export proc monad_source() -> void {
     const ref products = make String(types)
     check_declarations(tree.root, products)
     const ref out = make StringBuilder()
-    out.append("export Monad Ordinary\nexport >>= action x:[->A] with Ordinary throwing X in G ∃[arg P,A->P] action k:[P->B] with Ordinary throwing Y in G -> action[->B] with Ordinary throwing X|Y in G view A view B X Y owner G\n")
+    out.append("export Monad Ordinary\nexport proc >>= action x:[->A] with Ordinary throwing X in G ∃[arg P,A->P] action k:[P->B] with Ordinary throwing Y in G -> action[->B] with Ordinary throwing X|Y in G view A view B X Y owner G\n")
     out.append("{\nreturn make Bound(x,k) in G\n}\nexport cap Ordinary;\nBound\nconst (Bound[A,K,B,X,Y]).(()) -> B throwing X|Y\n")
     out.append("pure item:A -> ref pure[val A] in O bits A owner O\n{\ndiscard [(value<-item)]:void\n}\n")
     out.append("pure ref item:A in O -> ref pure[ref A] in O A owner O\n{\ndiscard [(target=item)]:void\n}\n")
@@ -867,11 +867,17 @@ export proc equality_source() -> void {
     own region requirement:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
     try {
-        observe("types", "Equality.cod", "bundled", true, "", requirement.root)
+        observe("requirements", "cod/operators/Vocabulary.cod", "bundled", true, "", requirement.root)
         observe("types", "Equal.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
-    compiler_routines(requirement.root, 0, 0, 0,
-        "export Eq T\nexport using == a:const T in L b:const T in R -> bool const owner L const owner R\n")
+    const ref eq = make StringBuilder()
+    eq.append("export Eq T\nexport using proc == a:const T in L b:const T in R -> bool const owner L const owner R\n")
+    eq.append("Eq T defaults via Comparable T ∀[T]\nproc == a:const T in L b:const T in R -> bool const owner L const owner R\n{\nreturn (cmp(a,b)==EQ)\n}\n")
+    eq.append("export Eq UInt32\nexport func == a:const UInt32 in L b:const UInt32 in R -> bool const owner L const owner R\n{\nreturn (a==b)\n}\n")
+    eq.append("export Eq UInt64\nexport func == a:const UInt64 in L b:const UInt64 in R -> bool const owner L const owner R\n{\nreturn (a==b)\n}\n")
+    eq.append("export Eq String\nexport func == left:const String in L right:const String in R -> bool const owner L const owner R\n{\nval length utf8_size(left)\nif (length!=utf8_size(right))\nsingle return false\nfor index (0:UInt64..length)\n{\nif (utf8_byte(left,index)!=utf8_byte(right,index))\nsingle return false\n}\nreturn true\n}\n")
+    const ref expected = make String(eq)
+    compiler_routines(requirement.root, 0, 0, 0, expected)
     compiler_routines(client.root, 2, 0, 2,
         "same -> T\n{\nreturn ((a+b)⊜c)\n}\ndifferent -> T\n{\nreturn ((a+b)!=c)\n}\n")
 }
@@ -899,7 +905,7 @@ export proc enum_sources() -> void {
     compiler_routines(guide.root, 2, 0, 2, "scan byte:UInt8 prior:bool -> bool\n{\nval comment prior\ncomment<-((byte!=LF)&&[(comment||(byte==HASH))])\nreturn comment\n}\nescape byte:UInt8 -> bool\n{\nreturn (byte==ESC:ASCII)\n}\n")
     check_declarations(ordering.root, "default export enum Ordering:Int8 LT=-1 EQ=0 GT=1\ndefault Ordering { .. }\ndefault Comparable\ndefault cmp\n")
     compiler_routines(ordering.root, 0, 0, 0,
-        "default export Comparable T\ndefault export cmp a:const T in L b:const T in R -> Ordering const owner L const owner R\n")
+        "default export Comparable T\ndefault export proc cmp a:const T in L b:const T in R -> Ordering const owner L const owner R\n")
     check_declarations(status.root, "enum Status:Int8 Error=-1 Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
     const ref expected = make StringBuilder()
     expected.append("enum ASCII:UInt8")

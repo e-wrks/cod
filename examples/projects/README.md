@@ -1069,33 +1069,46 @@ This reader currently handles single-parameter requirements with
 `proc` signatures, a simple result name or an action contract, and
 a written generic clause. It distinguishes a list of signatures from
 a block supplying bodies. The latter still needs an authorized head and
-a cap actual in this subset. It does not establish implementation
+a cap or a type argument according to that head. It does not establish implementation
 evidence, compare signatures or dispatch calls.
 See CoD v0.8.6 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls)
 and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
 
 ### Share the existing equality family
 
-[Preparation](prepare.sh) takes the beginning of
-[the operator vocabulary](../../bundled/cod/operators/Vocabulary.cod)
-through the closing brace of `Eq[T]`. It includes the real catalog
-import and the installed Scalar selection. The reader keeps the
+[Equal.cod](types/Equal.cod) selects the complete installed
+[operator vocabulary](../../bundled/cod/operators/Vocabulary.cod).
+For a separate retained entry tree, [preparation](prepare.sh) copies
+the unchanged file to the same logical path under an otherwise empty
+project root. Both reads use the installed operator catalog and
+Scalar declarations. The reader keeps the
 `using` site in `export using proc (==)` and the written minimum
 signature. Formation waits for the completed free bindings before
 resolving that occurrence. A fresh operation in another head cannot
 supply it. The head records the selected spelling with the original
 family identity and rank. This step grants no extension permission.
 
-[Equal.cod](types/Equal.cod) binds the same operation as `⊜` through
+The client binds the same operation as `⊜` through
 the head's publication and directly from the catalog. Both paths
 contribute the same family. With the installed ranks the observer
 sees `(a + b) ⊜ c` and `(a + b) != c`. The latter retains its
 fixed syntax for the later check of the corresponding equality call.
 
-This step covers explicit procedure signatures on symbolic free
-families. The fallback relation and three function implementations
-are beyond the excerpt. Comparing required overloads and establishing
-evidence also remain open. See CoD v0.8.6
+The observer reads the `defaults via Comparable[T] ∀[T]` clause,
+its procedure and the three function bodies for UInt32, UInt64 and
+String. Formation attaches the prerequisite's original key to the
+locally declared Eq head. This reader admits one unary rule with
+the same explicit binder on both sides. It recognizes a selected or
+local nominal argument and the three builtin names used here.
+
+For a body contributing to a foreign free family, the implementation
+needs an independent grant on that family. Another spelling of the
+same family can supply it. A family defined alongside the head retains
+the head's in-block permission. The reader does not establish evidence,
+test fallback applicability, compare signatures or dispatch calls.
+See CoD v0.8.6
+[Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations),
+[Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations),
 [Sharing an operation by using](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#sharing-an-operation-by-using),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations)
 and [Same-type equality](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Ordering.md#same-type-equality).

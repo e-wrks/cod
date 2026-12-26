@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, DefaultVia, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
@@ -529,6 +529,9 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
             out.append(" ")
         }
     }
+    assert op.first <= op.introducer.first && op.introducer.past <= op.name.first
+    out.append(utf8_slice(text, op.introducer.first, op.introducer.past))
+    out.append(" ")
     out.append(utf8_slice(text, op.name.first, op.name.past))
     ptr cursor:const Parameter in N = op.parameters
     val more <- true
@@ -588,9 +591,28 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
         }
     }
     out.append(utf8_slice(text, head.parameter.first, head.parameter.past))
+    val previous <- head.parameter.past
+    case head.fallback of {
+        null -> {};
+        ref rule:const DefaultVia in N -> {
+            assert head.implementation && previous < rule.defaults.first && rule.defaults.past < rule.via.first
+            assert rule.via.past < rule.head.first && rule.head.past < rule.parameter.first
+            assert rule.parameter.past < rule.clause.first && rule.clause.first < rule.binder.first && rule.binder.past < rule.clause.past
+            out.append(" ")
+            out.append(utf8_slice(text, rule.defaults.first, rule.defaults.past))
+            out.append(" ")
+            out.append(utf8_slice(text, rule.via.first, rule.via.past))
+            out.append(" ")
+            out.append(utf8_slice(text, rule.head.first, rule.head.past))
+            out.append(" ")
+            out.append(utf8_slice(text, rule.parameter.first, rule.parameter.past))
+            out.append(" ")
+            out.append(utf8_slice(text, rule.clause.first, rule.clause.past))
+            previous <- rule.clause.past
+        }
+    }
     out.append("\n")
     ptr cursor:const KnowhowOperation in N = head.operations
-    val previous <- head.parameter.past
     val more <- true
     while (more) {
         case cursor of {
