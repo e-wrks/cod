@@ -37,6 +37,11 @@ rejected_at("proc test() -> T { return f()(x+y,,b) => {return x} }", 30, 33)
 rejected_at("proc test() -> T { return if(a,,b){x}else{y} }", 34, 35)
 rejected_at("proc test() -> T { return if(a,,b) }", 31, 32)
 rejected_at("proc test() -> T { return if(g(a,,b)){x}else{y} }", 33, 34)
+rejected_at("proc test() -> T { return f()(-,z) => { return z } }", 30, 31)
+rejected_at("proc test() -> T { return f()(a,,x + ) => {return x} }", 32, 33)
+rejected_at("proc test() -> T { return f((-)=>{return z}) }", 29, 30)
+rejected_at("proc test() -> T { return if(a + ,b) {x} else {y} }", 37, 38)
+rejected_at("proc test() -> T { return if(-) {x} else {y} }", 30, 31)
 # proc g() -> T { return f(a,,x }
 unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32,125], 27, 30)
 # proc g() -> T { return f(-,x }

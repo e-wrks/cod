@@ -1019,7 +1019,11 @@ tree with a live repair containing `-1` and `a + 2`.
 
 Only an operand after an operator gets this recovery, at the separator
 or close of a parenthesized argument list or the close of an explicit
-group. An empty slot still belongs to the list. A missing closing
+group. The same role decision applies to directly missing operands.
+A rejected callback header reports its binding name. A conditional
+keeps the operand finding for a single condition. A nested call
+keeps its own findings in either case.
+An empty slot still belongs to the list. A missing closing
 parenthesis still prevents publication of the routine.
 
 A closing brace after a local initializer marker, transfer or reference
