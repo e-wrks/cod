@@ -236,28 +236,44 @@ func another(close:const String in T, source:const SourceBytes in I, run:ParseSe
     return !spells(source, token, close)
 }
 
+enum NameRun:UInt8 { BareNames, FlatTypes, NestedTypes }
+
 # Look to the first distinction in a run of comma-separated names.
 # On true, after is the token following the last item. A type list
 # may have its closing bracket immediately after a final comma.
 # On false, word holds the token in a name position, possibly a closer.
-func name_run(modes:bool, source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
+func name_run(form:NameRun, source:const SourceBytes in I, start:UInt64, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
+    val modes <- form != (BareNames:NameRun)
+    val nested <- form == (NestedTypes:NameRun)
     scan(source, start, source.size, word)
-    while (identifier(source, word)) {
-        scan(source, word.past, source.size, after)
-        if (modes && element_mode(source, word) && identifier(source, after)) {
-            scan(source, after.past, source.size, after)
-        }
-        if (!spells(source, after, ",")) return true
-        scan(source, after.past, source.size, word)
-        if (modes && spells(source, word, "]")) {
-            after.kind <- word.kind
-            after.first <- word.first
-            after.past <- word.past
-            return true
+    val closing <- nested
+    while (!spells(source, word, "]")) {
+        # Leave holes for the committed reader. The following token
+        # after the outer close still has to establish a construction.
+        if (nested && spells(source, word, ",")) {
+            scan(source, word.past, source.size, word)
+        } else {
+            if (!identifier(source, word)) return false
+            scan(source, word.past, source.size, after)
+            if (modes && identifier(source, after) &&
+                (element_mode(source, word) || (nested && spells(source, word, "ptr")))) {
+                scan(source, after.past, source.size, after)
+            }
+            if (nested && spells(source, after, "[")) {
+                if (!name_run(form, source, after.past, word, after) || !spells(source, after, "]")) return false
+                scan(source, after.past, source.size, after)
+            }
+            if (!spells(source, after, ",")) return true
+            scan(source, after.past, source.size, word)
+            closing <- modes
         }
     }
-    return false
+    if (!closing) return false
+    after.kind <- word.kind
+    after.first <- word.first
+    after.past <- word.past
+    return true
 }
 
 # Neither a role name nor a clause term takes type arguments. Here
@@ -324,7 +340,7 @@ func target_follows(source:const SourceBytes in I, token:const Lexeme in L)
         const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, next.past, source.size, next)
         if (!spells(source, next, "[")) return true
-        if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return false
+        if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
         scan(source, next.past, source.size, next)
         return spells(source, next, "in")
     }
@@ -1597,7 +1613,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     ptr types:const Argument in N = null
     if (spells(source, token, "[")) {
         advance(source, run, token)
-        type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+        type_arguments(NestedArgument:ArgumentSite, args, source, run, issue, token)
         types = args.first
         args.first = null
         args.last = null
@@ -1685,9 +1701,9 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
     } else {
         # A following arrow owns a damaged name list too. Leave each
         # comma for call_argument when there is no arrow.
-        val named <- name_run(false, source, token.past, word, next)
+        val named <- name_run(BareNames:NameRun, source, token.past, word, next)
         while (!named && spells(source, word, ",")) {
-            named <- name_run(false, source, word.past, word, next)
+            named <- name_run(BareNames:NameRun, source, word.past, word, next)
         }
         if (!named) {
             if (!spells(source, word, ")")) return false
@@ -1878,7 +1894,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         if (spells(source, open, "[")) {
             const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
             const ref after = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            if (name_run(true, source, open.past, word, after) && spells(source, after, "]")) {
+            if (name_run(NestedTypes:NameRun, source, open.past, word, after) && spells(source, after, "]")) {
                 scan(source, after.past, source.size, open)
             }
         }
@@ -2571,7 +2587,7 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
         if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
         if (spells(source, next, "[")) {
             const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return false
+            if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
             scan(source, next.past, source.size, next)
         }
     }
@@ -4299,7 +4315,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
         if (qualifier && identifier(source, next)) return false
         if (spells(source, next, "[")) {
             const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-            if (!name_run(true, source, next.past, word, next) || !spells(source, next, "]")) return true
+            if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
             scan(source, next.past, source.size, next)
         }
         if (spells(source, next, "in")) return false

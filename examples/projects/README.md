@@ -1749,7 +1749,7 @@ and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spe
 
 ## Keep a missing argument on an applied type
 
-Once a name is known to introduce a flat type application, a missing
+Once a name is known to introduce a type application, a missing
 entry has its own zero-width `MissingTypeArgument` at the comma or the
 closing bracket of an empty list. The [reader](../../compiler/Parser.cod)
 leaves that delimiter for the list. A final comma after an actual name
@@ -2104,6 +2104,23 @@ construction and a bare `null` take a placement only when `in` is
 followed by an owner name. This leaves `in(1)` and `in[1] <- 42`
 available to the next statement. General argument lists, omitted
 labels and binder checks remain open.
+
+## Separate nested construction from an indexed destination
+
+[Placements.cod](types/Placements.cod) uses the positional part of
+[install_first_entry](../../bundled/containers/HashIndex.cod) through
+`in O`. The constructor owns the two outer type arguments, both
+arguments of `Entry`, and the two values `capacity` and `null in O`.
+The following `val mark <- make` ends before the indexed field write
+`table[slots[i]].n <- mark`. The token after the outer bracket rules
+out a constructor in that statement.
+
+The lookahead reads name lists and their delimiters. It leaves any
+empty slots for the type reader once construction is established.
+A missing closing bracket can still stop collection. The excerpt
+omits `by manager`, which the reader cannot yet retain.
+See CoD v0.8.6 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction)
+and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
 
 ## Read a command entry as source
 

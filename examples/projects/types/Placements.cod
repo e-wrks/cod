@@ -4,6 +4,9 @@ proc place() -> void {
     const ref second = make Y() in[1] <- 42
     const ref third = make Y(3) in here
     in(3)
+    ref buckets = make VectorCells[ptr Entry[K,V], UInt64](capacity, null in O) in O
+    val mark <- make
+    table[slots[i]].n <- mark
     const ref placed = outer(inner() where [here -> W]) where # named actual
         [N -> D]
     where(placed)
