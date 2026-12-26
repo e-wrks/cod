@@ -1165,6 +1165,15 @@ func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOpe
                 case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
                 return
             }
+            const ref out = make StringBuilder()
+            out.append("visible free operator family for (")
+            append(out, family.spelling)
+            out.append("), found ")
+            identify(out, family)
+            const ref label = make String(out)
+            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            run.register_diagnostic(issue)
+            return
         }
     }
     issue.expected_failure(source, first, past - first, Label:Expectation, "visible free operator family")
