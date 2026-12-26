@@ -678,7 +678,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
             let kind ← match t.text with
               | "Rune" => pure ValueType.rune
               | "UInt64" => pure ValueType.word
-              | _ => throw (t.error "unsupported constructor field")
+              | _ =>
+                let some (.type (.brand id) _) := types.lookup t.text
+                  | throw (t.error "unsupported constructor field")
+                pure (.brand id)
             return (label.text, kind)
           return Variant.mk ctor.text payload)
         let shape := SumShape.mk (← fresh next) choices
