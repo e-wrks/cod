@@ -2676,7 +2676,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
         if (!spells(source, next, "{")) return default_prefix(source, token)
         if (!selector_name || nested_default(false, source, next)) return true
         scan(source, next.past, source.size, next)
-        return !identifier(source, next)
+        return !identifier(source, next) && !spells(source, next, "..")
     }
     return identifier(source, next) || spells(source, next, "(")
 }
