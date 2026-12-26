@@ -157,7 +157,8 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
         case args of {
             null -> { more <- false };
             ref item:const Argument in N -> {
-                assert item.value.kind == (Name:ExpressionKind) && item.value.past <= past
+                assert item.value.past <= past
+                assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
                 case item.ellipsis of { null -> {}; _ -> { assert false } }
                 case item.mode of {
                     null -> {};
@@ -221,6 +222,13 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append("<ungrouped ")
         out.append(utf8_slice(text, value.first, value.past))
         out.append(">")
+        return
+    }
+    if (kind == (MissingTypeArgument:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- utf8_byte(text, value.first)
+        assert close == 44 || close == 93
+        out.append("<argument>")
         return
     }
     if (kind == (MissingOperand:ExpressionKind)) {

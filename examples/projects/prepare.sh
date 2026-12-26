@@ -136,6 +136,13 @@ END
 sed 's/X | {/| {/' "$work/terms/Main.cod" > "$work/terms-both/Main.cod"
 sed 's/X | {/X | Y {/' "$work/terms/Main.cod" > "$work/terms-partial/Main.cod"
 sed 's/<- ;/<- 1;/g' "$work/terms-partial/Main.cod" > "$work/terms-fixed/Main.cod"
+mkdir -p "$work/receivers" "$work/receivers-fixed"
+cat > "$work/receivers/Main.cod" <<'END'
+view V[owner O, owner A, owner P] { val i:UInt64 }
+proc V[O,,P].step() -> void;
+proc later() -> UInt64 { val a <- ; val b <- ; return 42 }
+END
+sed 's/O,,P/O,A,P,/; s/<- ;/<- 1;/g' "$work/receivers/Main.cod" > "$work/receivers-fixed/Main.cod"
 mkdir -p "$work/parameters" "$work/parameters-fixed"
 cat > "$work/parameters/Main.cod" <<'END'
 proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T { return a }

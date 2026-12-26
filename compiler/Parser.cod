@@ -1101,6 +1101,14 @@ proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr mode:const ByteSpan in N = null
+    # Only a committed type application reaches this branch. The
+    # surrounding list consumes its own comma or closing bracket.
+    if (!expand && (spells(source, token, ",") || spells(source, token, "]"))) {
+        const ref gap = missing_expression(MissingTypeArgument:ExpressionKind, "application argument",
+            source, run, issue, token) where [N -> N]
+        argument(args, gap)
+        return
+    }
     if (!expand && element_mode(source, token) && followed_by_name(source, token)) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = mark
