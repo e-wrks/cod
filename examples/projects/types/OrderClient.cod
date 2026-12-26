@@ -1,0 +1,5 @@
+using "./Order.cod"
+using "./OrderNames.cod"
+using "./OrderNames.cod" { Relation as Ordering {..}, }
+export Ordering
+export Relation

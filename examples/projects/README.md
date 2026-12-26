@@ -509,12 +509,32 @@ which members a receiver selected, independently of the receiver's
 own defaults and extension permission. A module with an empty union
 requires an explicit selector. Omission is supported at a terminator,
 end of input or a recognized next item. General statement boundaries,
-other default shapes, wildcard expansion, checking ordinary name uses,
+module-wide wildcard expansion, checking ordinary name uses,
 alias targets, inferred codes, range and value uniqueness remain open.
 See CoD v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors),
 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#typed-enum-domains),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Byte-oriented ASCII names](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#byte-oriented-ascii-names).
+
+### Select all members of Ordering
+
+[Preparation](prepare.sh) extracts the unchanged enum declaration from
+[Scalar](../../bundled/ordering/Scalar.cod) into `types/Order.cod` and
+precedes it with `default { Ordering {..}, }`. This isolates the enum
+from the knowhow and its operation. The reader keeps the `default export`
+span on the declaration and the `..` span in the group. The prefix
+alone selects the type. The group adds LT, EQ and GT to the same
+selection after resolving the public spelling. A nested wildcard stands
+alone and only the enclosing list has a trailing comma here.
+
+[OrderNames](types/OrderNames.cod) publishes the type as Relation and
+defaults only EQ alongside it. [OrderClient](types/OrderClient.cod)
+selects both defaults and also brings all members through the renamed
+path back to Ordering. Each binding still carries the original type and
+its three members. This expansion covers enum members and sum constructors.
+It does not check expression uses of short names or select abstract methods.
+See CoD v0.8.6 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 ## Read the rune predicate loop
 

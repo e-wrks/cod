@@ -60,6 +60,11 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+# Isolate the enum and its default from Scalar's operation head.
+{
+    printf '%s\n' 'default { Ordering {..}, }'
+    sed -n '/^default export enum Ordering:/p' bundled/ordering/Scalar.cod
+} > "$work/types/Order.cod"
 mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revisions"
 cp examples/revisions/Compare.cod "$work/types/examples/revisions/"
 cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod compiler/Formation.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/types/compiler/"

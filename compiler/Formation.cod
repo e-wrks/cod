@@ -72,7 +72,7 @@ data Binding {
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
     const ref spelling:const SourceBytes,
-    ptr fixity:const Operator, enumeration:bool, ptr nested_names:NestedName,
+    ptr fixity:const Operator, enumeration:bool, defaulted:bool, ptr nested_names:NestedName,
     # Top-level declaration key in this one-project input.
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
     published:bool, extend:bool, ptr next:Binding,
@@ -294,7 +294,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     const ref item = make Binding in W {
         declaring = declaring; operations = null
         shape <- origin.shape; argument = argument
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
@@ -306,6 +306,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
 func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool, publication:bool) -> ref Binding in W ∀[owner W, const owner O] {
     const ref item = copy_binding(true, dest, name, origin, published, extend)
+    item.defaulted <- publication && origin.defaulted
     ptr names:const NestedName in O = origin.nested_names
     val more <- true
     while (more) {
@@ -589,6 +590,24 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
 
 func check_members(defaults:bool, parent:Binding in D, first:const SelectedMember in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
+    if (first.all) {
+        ptr names:NestedName in D = parent.nested_names
+        case names of {
+            null -> {
+                if (!parent.enumeration) { missing_nested(parent, source, first.name.first, first.name.past, run, issue) }
+            };
+            _ -> {}
+        }
+        while (true) {
+            case names of {
+                null -> { return };
+                ref name:NestedName in D -> {
+                    if (defaults) { name.defaulted <- true } else { name.exposed <- true }
+                    names = name.next
+                }
+            }
+        }
+    }
     ptr cursor:const SelectedMember in N = first
     ptr found:NestedName in D = null
     val more <- true
@@ -734,21 +753,17 @@ func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const
 func take_defaults(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, owner N, const owner I, owner P] {
+    if (!item.defaulted) return false
+    ptr target:Binding in N = merge(scope, source, request.path.first, request.path.past,
+        item.spelling, 0, item.spelling.size, request.published, request.extend, item, run, issue)
     ptr cursor:const NestedName in D = item.nested_names
-    ptr target:Binding in N = null
     ptr chosen:NestedName in N = null
-    val selected <- false
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref name:const NestedName in D -> {
                 if (name.defaulted) {
-                    if (!selected) {
-                        target = merge(scope, source, request.path.first, request.path.past,
-                            item.spelling, 0, item.spelling.size, request.published, request.extend, item, run, issue)
-                        selected <- true
-                    }
                     case target of {
                         null -> { return true };
                         ref parent:Binding in N -> {
@@ -764,7 +779,7 @@ func take_defaults(item:const Binding in D, scope:Bindings in N, source:const So
             }
         }
     }
-    return selected
+    return true
 }
 
 func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
@@ -1003,7 +1018,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -1028,7 +1043,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref item = make Binding in N {
         declaring = null; operations = null
         shape <- Other:ProductShape; argument = null
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
     return item
@@ -1328,6 +1343,10 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         }
         if (decl.form == (Enumeration:TypeForm)) {
             parent.enumeration <- true
+            case decl.default_export of {
+                null -> {};
+                _ -> { parent.defaulted <- true }
+            }
             ptr fields:const Member in N = decl.members
             val scanning <- true
             while (scanning) {
@@ -1404,7 +1423,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         shape <- Other:ProductShape; argument = key
         kind <- Nominal:Head; abstract <- false; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
-        fixity = null; enumeration <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- false; extend <- false; next = null
     }
     return member
@@ -1632,7 +1651,13 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
     case found of {
         null -> {};
         ref parent:Binding in N -> {
-            if (parent.published && parent.enumeration) {
+            val eligible <- parent.enumeration
+            case parent.nested_names of {
+                null -> {};
+                _ -> { eligible <- true }
+            }
+            if (parent.published && eligible) {
+                parent.defaulted <- true
                 case entry.members of {
                     null -> {};
                     ref first:const SelectedMember in N -> { check_members(true, parent, first, source, run, issue) }
@@ -1642,7 +1667,7 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
         }
     }
     issue.expected_failure(source, entry.name.first, entry.name.past - entry.name.first,
-        Label:Expectation, "published enum")
+        Label:Expectation, "published enum or sum")
     run.register_diagnostic(issue)
 }
 

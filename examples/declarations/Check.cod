@@ -238,6 +238,14 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     if (!decl.published) { out.append("private ") }
+    case decl.default_export of {
+        null -> {};
+        ref prefix:const ByteSpan in N -> {
+            assert decl.published && prefix.first == decl.first && prefix.past < decl.name.first
+            append(out, source, prefix.first, prefix.past)
+            out.append(" ")
+        }
+    }
     if (decl.form == (LexicalRecord:TypeForm)) { out.append("view ") }
     if (decl.form == (Abstract:TypeForm)) { out.append("abstract ") }
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
@@ -430,6 +438,10 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
             null -> { more <- false };
             ref selected:const SelectedMember in N -> {
                 out.append(" ")
+                if (selected.all) {
+                    assert selected.name.past == selected.name.first + 2
+                    case selected.next of { null -> {}; _ -> { assert false } }
+                }
                 append(out, source, selected.name.first, selected.name.past)
                 cursor = selected.next
             }
@@ -590,7 +602,7 @@ func defaults(out:StringBuilder in D, source:const SourceBytes in N, group:const
                 out.append("default ")
                 append(out, source, entry.name.first, entry.name.past)
                 case entry.members of {
-                    null -> { assert false };
+                    null -> {};
                     ref first:const SelectedMember in N -> { names(out, source, first) }
                 }
                 out.append("\n")
