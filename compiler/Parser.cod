@@ -1963,8 +1963,11 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
                 run.register_diagnostic(issue)
             }
         } else {
-            if (token.kind != (Decimal:TokenKind)) {
-                reject(source, run, issue, token, Label:Expectation, "expression")
+            if (token.kind == (Decimal:TokenKind)) { form <- Decimal:ExpressionKind }
+            else {
+                if (token.kind != (Digits:TokenKind)) {
+                    reject(source, run, issue, token, Label:Expectation, "expression")
+                }
             }
         }
     }
@@ -2080,6 +2083,7 @@ func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
 
 func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
     -> bool ∀[const owner I, const owner L] {
+    if (token.kind == (Dot:TokenKind)) return !spells(source, token, "...")
     if (token.kind == (Symbolic:TokenKind)) {
         return !spells(source, token, "->") && (edge == (Parenthesized:Edge) || !transfer_marker(source, token))
     }
@@ -2134,9 +2138,9 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     val last_range <- source.size
     val range <- false
     while (continues(source, token, edge)) {
-        if (token.kind == (Word:TokenKind) ||
-            (token.kind == (Symbolic:TokenKind) && !spells(source, token, ".") && !spells(source, token, ":"))) {
-            range <- spells(source, token, "..") || spells(source, token, "..=")
+        range <- spells(source, token, "..") || spells(source, token, "..=")
+        if (range || token.kind == (Word:TokenKind) ||
+            (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
             if (range) { last_range <- token.first }
             continuation(chain, range, draft, source, run, issue, token)
         } else {
@@ -2954,7 +2958,7 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     val length <- token.past - token.first
     if (length == 1) {
         return spells(source, token, ":") || spells(source, token, "=") ||
-            spells(source, token, ".") || spells(source, token, "!") ||
+            spells(source, token, "!") ||
             spells(source, token, "|")
     }
     if (length == 2) {
@@ -2962,14 +2966,14 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
             spells(source, token, "->") || spells(source, token, "<-") ||
             spells(source, token, "=>") || spells(source, token, ":=") ||
             spells(source, token, "=:") || spells(source, token, "<:") ||
-            spells(source, token, "..") || spells(source, token, "&&") ||
+            spells(source, token, "&&") ||
             spells(source, token, "||") || spells(source, token, "!=") ||
             spells(source, token, "!>") || spells(source, token, "<!") ||
             spells(source, token, "$>") || spells(source, token, "<$") ||
             spells(source, token, "|>") || spells(source, token, "<|")
     }
     if (length == 3) {
-        return spells(source, token, "..=") || spells(source, token, "<=>") ||
+        return spells(source, token, "<=>") ||
             spells(source, token, "<->")
     }
     if (length == 4) {
@@ -3036,7 +3040,7 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
         }
     }
     advance(source, run, token)
-    if (token.kind != (Decimal:TokenKind)) {
+    if (token.kind != (Digits:TokenKind)) {
         reject(source, run, issue, token, Label:Expectation, "infix rank")
     }
     val start <- token.first
@@ -3398,7 +3402,7 @@ proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagn
             advance(source, run, token)
             if (token.first != end) { reject(source, run, issue, token, Label:Expectation, "adjacent digits") }
         }
-        if (!alias && token.kind != (Decimal:TokenKind)) {
+        if (!alias && token.kind != (Digits:TokenKind)) {
             reject(source, run, issue, token, Label:Expectation, "enum code or alias")
         }
         past <- token.past

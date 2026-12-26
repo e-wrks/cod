@@ -1,6 +1,6 @@
 # Run a grammar under a borrowed parser context
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#rune-predicates-and-lexemes)
 
 [Grammar.cod](Grammar.cod) reads [`a界 ++ 3:界` followed by LF](__main__.cod).
 The name occupies bytes [0, 4), the operator [5, 7) and the payload
@@ -8,6 +8,11 @@ The name occupies bytes [0, 4), the operator [5, 7) and the payload
 lexeme returns its span by value and advances to byte 8. The optional
 literal `3!` misses there, leaving the digit for the count. The first
 item consumes the complete line.
+
+On `+.+..=·` the first `token(symbol, "operator")` stops at byte 1.
+The next fails there with the dot as the unexpected Rune. A literal
+`token("..")` at byte 3 accepts the two dots and leaves the equals sign.
+The final predicate token accepts both bytes of the middle dot.
 
 Two live calls to `accepted` install [the same rejection symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#bottom-returning-here-symbols).
 The inner rejection runs deferred diagnostic construction at byte 5

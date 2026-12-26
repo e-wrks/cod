@@ -94,8 +94,8 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
 # Only now is the complete operand known. One immediate annotation still
 # types the numeral itself. Its label and arguments keep their own spans.
 func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N] {
-    if (right.kind == (Integer:ExpressionKind)) {
-        node.kind <- Integer:ExpressionKind
+    if (right.kind == (Integer:ExpressionKind) || right.kind == (Decimal:ExpressionKind)) {
+        node.kind <- right.kind
         node.child = null
         return
     }
@@ -103,9 +103,9 @@ func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N
     case right.child of {
         null -> { assert false };
         ref literal:const Expression in N -> {
-            if (literal.kind == (Integer:ExpressionKind)) {
+            if (literal.kind == (Integer:ExpressionKind) || literal.kind == (Decimal:ExpressionKind)) {
                 const ref number = make Expression in N {
-                    kind <- Integer:ExpressionKind; first <- node.first; past <- literal.past
+                    kind <- literal.kind; first <- node.first; past <- literal.past
                     label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
                 }
                 node.kind <- Annotation:ExpressionKind

@@ -1,6 +1,6 @@
 # Parsing and reporting damage
 
-[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.6 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md)
+[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.7 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md)
 
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
@@ -122,21 +122,22 @@ For a member wildcard, accept exactly `..`. The first alternative in
 endpoints before the next scan. Matching a prefix with `token("..")`
 alone would consume two bytes of `..=` or `...`.
 
-**Current compiler baseline.** CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
+**Previous baseline.** CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
 and requires the [longest symbolic run](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations).
 At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d31b3599d/compiler/Lexer.cod#L94-L133),
 `a.+b` has a single `.+` between the names and `1..=-3` has a single
 `..=-` between the digits. The digit reader handles integers only.
 
-**When adopting [CoD v0.8.7](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.7).**
-Align the [seed reader](../Seed/Read.lean), [production lexer](../compiler/Lexer.cod)
-and [pcl character predicates](../bundled/pcl/Characters.cod) with the
+**Current compiler baseline.** [CoD v0.8.7](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.7) defines the
 [dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens).
+Keep the [seed reader](../Seed/Read.lean), [production lexer](../compiler/Lexer.cod)
+and [pcl character predicates](../bundled/pcl/Characters.cod) aligned.
 Dropping dot from the operator alphabet alone would split the wildcard.
 Recognize the longest of `.`, `..`, `..=` and `...` outside numerals.
 In `1..=-3` the inclusive marker occupies bytes [1,4) and leaves the sign.
-Keep each decimal point in `1.5..=2.5` with its numeral. A reader lacking
-decimal support must diagnose an unsupported use. Check `.+` and `+.`
+The production lexer retains both decimal points in `1.5..=2.5` and the
+exponent sign in `1.25e-3`. The seed diagnoses these unsupported numerals
+at their first digit. Check `.+` and `+.`
 in both operator declarations and expressions, and preserve the middle
 dot in `a·b`. Check the [pcl predicate and literal parser](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#rune-predicates-and-lexemes)
 independently. A retried wildcard must still see the complete token.

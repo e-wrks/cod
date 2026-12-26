@@ -1,6 +1,6 @@
 # Name and operator boundaries
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#unicode-names-and-operator-characters)
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters)
 
 [Names.cod](Names.cod) asks [rune_end](../../bundled/pcl/RuneInput.cod) for
 a name, an operator and a second name in the same revision. Each scan starts
@@ -28,6 +28,8 @@ here. The [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob
 sets the grouping of the arithmetic. Boolean disjunction evaluates its right
 operand only on a false left operand.
 
-This client selects the defining child directly. The documented
-[Parsing.cod selections](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#rune-predicates-and-lexemes)
-still need the session and grammar dependencies.
+This client selects the defining child directly. Check the packed
+data using the [generator instructions](../../bundled/pcl/README.md#unicode-data).
+The [context example](../context/Grammar.cod) checks the same Symbol
+predicate through the
+[Parsing.cod selections](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#rune-predicates-and-lexemes).

@@ -1,6 +1,10 @@
 # What the Lean seed builds for pcl
 
-[Client observations](README.md) · [Run every example](../../README.md#run-the-first-caller) · [CoD v0.8.5 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Client observations](README.md) · [Run every example](../../README.md#run-the-first-caller) · [CoD v0.8.7 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
+
+[Unicode data](README.md#unicode-data) supplies the predicates.
+The [operator client](../../examples/context/Grammar.cod) checks both
+the Symbol boundary and literal matching under one installed input.
 
 ## Select a source
 

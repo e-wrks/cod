@@ -147,6 +147,30 @@ func check_partial(root:const Document in N, closed:bool) -> void ∀[const owne
     }
 }
 
+export func dot_tokens(input:const array[UInt8, UInt64] in B) -> void ∀[const owner B] {
+    const ref bytes = make SourceBytes(input.size, 0)
+    {} := copy_source(input, bytes)
+    const ref token = make Lexeme { kind <- End:TokenKind; first <- 0; past <- 0 }
+    scan(bytes, 0, 2, token)
+    assert token.kind == (Digits:TokenKind) && token.past == 1
+    scan(bytes, 0, bytes.size, token)
+    assert token.kind == (Decimal:TokenKind) && spells(bytes, token, "1.25e-3")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Dot:TokenKind) && spells(bytes, token, "..=")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Symbolic:TokenKind) && spells(bytes, token, "=+")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Dot:TokenKind) && spells(bytes, token, "...")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Dot:TokenKind) && spells(bytes, token, ".")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Symbolic:TokenKind) && spells(bytes, token, "·")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Dot:TokenKind) && spells(bytes, token, "..")
+    scan(bytes, token.past, bytes.size, token)
+    assert token.kind == (Symbolic:TokenKind) && spells(bytes, token, "+")
+}
+
 export func spellings(input:const array[UInt8, UInt64] in B) -> void ∀[const owner B] {
     const ref bytes = make SourceBytes(input.size, 0)
     {} := copy_source(input, bytes)

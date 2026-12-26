@@ -1,7 +1,7 @@
 using "./Infix.cod" { grouped_at, rejected_at, mixed }
 using "cod/operators" { (==), (+) }
 using "./Calls.cod" score_call
-using "./Check.cod" { both, edited, suffix, unclosed_call, spellings, damaged_quote }
+using "./Check.cod" { both, edited, suffix, unclosed_call, spellings, dot_tokens, damaged_quote }
 symbol from "std:io" @print
 
 # Damaged, fully repaired and first initializer repaired.
@@ -11,6 +11,8 @@ symbol from "std:io" @print
 val one <- edited(UInt8[112,114,111,99,32,97,110,115,119,101,114,40,41,32,45,62,32,85,73,110,116,54,52,32,123,10,32,32,32,32,118,97,108,32,102,105,114,115,116,32,60,45,32,55,59,10,32,32,32,32,118,97,108,32,115,101,99,111,110,100,32,60,45,32,59,10,32,32,32,32,114,101,116,117,114,110,32,52,50,10,125,10], 1, 64, 64)
 suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32,125,255], 35, true)
 suffix(UInt8[112,114,111,99,32,103,111,111,100,40,41,32,45,62,32,85,73,110,116,54,52,32,123,32,114,101,116,117,114,110,32,52,50,32], 34, false)
+# 1.25e-3..==+....·..+
+dot_tokens(UInt8[49,46,50,53,101,45,51,46,46,61,61,43,46,46,46,46,194,183,46,46,43])
 spellings(UInt8[35,255,118,97,108,10,231,148,178,226,138,151,43,228,185,153,32,119,104,105,108,101,229,143,152,233,135,143])
 # A malformed quoted selector and the same damage after an empty selector.
 damaged_quote(UInt8[117,115,105,110,103,32,34,77,46,99,111,100,34,32,123,32,40,43,41,44,32,34,97,255,125,32,102,117,110,99,32,102,97,107,101,40,41,45,62,84,32,123,114,101,116,117,114,110,32,121,125,34,32,125,10,102,117,110,99,32,114,101,97,108,40,41,45,62,84,32,123,114,101,116,117,114,110,32,120,125], 23, 23, 60)
@@ -107,6 +109,10 @@ rejected_at("func f()->T { return x[lo,,hi] }", 26, 27)
 rejected_at("func f()->T { return x[lo,,] }", 26, 27)
 rejected_at("func f()->T { return x[,lo] }", 23, 24)
 
+mixed("1799", "-1.25e-3 ⊗ b", "(-1.25e-3⊗b)")
+mixed("1800", "-1.25e-3 ⊗ b", "-{(1.25e-3⊗b)}")
+mixed("1800", "-1.25e-3:T", "-1.25e-3:T")
+mixed("1800", "- 1.25e-3:T", "-{1.25e-3:T}")
 mixed("1800", "-1:UInt8", "-1:UInt8")
 mixed("1800", "-128:Int8", "-128:Int8")
 mixed("1800", "-128:T[Axis]", "-128:T<Axis>")
@@ -160,6 +166,15 @@ mixed("1400", "start ..= used", "(start..=used)")
 mixed("1399", "a ⊗ start ..= used", "(a⊗(start..=used))")
 mixed("1401", "a ⊗ start ..= used", "((a⊗start)..=used)")
 mixed("1400", "1..=3", "(1..=3)")
+mixed("1400", "1..=-3", "(1..=-3)")
+mixed("1400", "1.5..=2.5", "(1.5..=2.5)")
+rejected_at("infix left 1.5 (+)", 11, 14)
+rejected_at("infix left 2e9 (+)", 11, 14)
+rejected_at("enum E:UInt8 { A = 1.5 }", 19, 22)
+rejected_at("using \"cod/operators\" (+) as (+.)", 31, 32)
+rejected_at("using \"cod/operators\" (+) as (.+)", 30, 31)
+rejected_at("using \"./Base.cod\" E { ..= }", 23, 26)
+rejected_at("using \"./Base.cod\" E { ... }", 23, 26)
 mixed("1400", "(a ..= b) .. c", "([(a..=b)]..c)")
 rejected_at("func f()->T { return a .. b ..= c }", 28, 31)
 rejected_at("func f()->T { return a ..= b .. c }", 29, 31)

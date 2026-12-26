@@ -8,7 +8,7 @@ using "pcl/Characters.cod" { initial, following, symbol }
 using "pcl/RuneInput.cod" rune_end
 
 export enum TokenKind:UInt8 {
-    End, Word, Symbolic, Decimal, Delimiter, Marker, SymbolName, Quoted, TripleQuoted, Unclosed, Malformed, Unexpected,
+    End, Word, Symbolic, Dot, Digits, Decimal, Delimiter, Marker, SymbolName, Quoted, TripleQuoted, Unclosed, Malformed, Unexpected,
 }
 
 export data Lexeme { kind:TokenKind, first:UInt64, past:UInt64 }
@@ -90,6 +90,43 @@ func quoted(source:const SourceBytes in I, limit:UInt64, token:Lexeme in L)
     }
 }
 
+# The first dot has already been read. Both ... and ..= end after
+# three bytes, even when the next byte could start an operator.
+func dot_end(source:const SourceBytes in I, past:UInt64, limit:UInt64)
+    -> UInt64 ∀[const owner I] {
+    if (past == limit || source[past] != 46) return past
+    val next <- past + 1
+    if (next < limit && (source[next] == 46 || source[next] == 61)) return next + 1
+    return next
+}
+
+# Only consume a point or exponent if its own digits are present.
+# Fixity ranks and enum codes still require the digits-only form.
+func numeral(source:const SourceBytes in I, limit:UInt64, token:Lexeme in L)
+    -> void ∀[const owner I, const owner L] {
+    val whole <- rune_end(digit, digit, source, token.past, limit)
+    token.kind <- Digits:TokenKind
+    token.past <- whole
+    if (whole < limit && source[whole] == 46) {
+        val first <- whole + 1
+        val past <- rune_end(digit, digit, source, first, limit)
+        if (first < past) {
+            token.kind <- Decimal:TokenKind
+            token.past <- past
+        }
+    }
+    val mark <- token.past
+    if (mark < limit && (source[mark] == 101 || source[mark] == 69)) {
+        val first <- mark + 1
+        if (first < limit && (source[first] == 43 || source[first] == 45)) { first <- first + 1 }
+        val past <- rune_end(digit, digit, source, first, limit)
+        if (first < past) {
+            token.kind <- Decimal:TokenKind
+            token.past <- past
+        }
+    }
+}
+
 # Scan on the supplied revision and range. No session or checkpoint is advanced.
 export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, token:Lexeme in L)
     -> void ∀[const owner I, const owner L] {
@@ -123,9 +160,13 @@ export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, toke
                 token.past <- rune_end(symbol, symbol, source, past, limit)
                 return
             }
+            if (same(value, ".":Rune)) {
+                token.kind <- Dot:TokenKind
+                token.past <- dot_end(source, past, limit)
+                return
+            }
             if (digit(value)) {
-                token.kind <- Decimal:TokenKind
-                token.past <- rune_end(digit, digit, source, past, limit)
+                numeral(source, limit, token)
                 return
             }
             if (same(value, "@":Rune)) {

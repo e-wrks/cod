@@ -424,7 +424,7 @@ choices.append("with_recovery d17670{17676-17712 17911; 19210\nrepeat_to_end 202
 choices.append("repeat_until_step c0(21856)21858=>21859{{21862-22026 22328+ 22425+ 22717+\nrepeat_until\n")
 const ref choice_text = make String(choices)
 control_source("pcl/Choice.cod", 23263, choice_text)
-control_source("compiler/Lexer.cod", 8389, "same 627+\ndigit 755+\nskip 1444+ 1715+ 1799+ 1882+\nquote_pair 2043+\nquoted 2765 3182\nscan 4167 4580 4778 4973 5164 5431 5655 6006\nspells 6259+\nhex_value 6387+ 6447+ 6508+ 6538+\nscalar_end 6777+ 7064+ 7218+ 7231+\ninvalid_escape 7940+ 8104+ 8243+ 8369+\n")
+control_source("compiler/Lexer.cod", 9987, "same 640+\ndigit 768+\nskip 1457+ 1728+ 1812+ 1895+\nquote_pair 2056+\nquoted 2778 3195\ndot_end 4030+ 4135+ 4155+\nnumeral\nscan 5660 6073 6271 6466 6647 6762 7029 7253 7604\nspells 7857+\nhex_value 7985+ 8045+ 8106+ 8136+\nscalar_end 8375+ 8662+ 8816+ 8829+\ninvalid_escape 9538+ 9702+ 9841+ 9967+\n")
 routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
 
 routines("pcl/DiagnosticStorage.cod",
