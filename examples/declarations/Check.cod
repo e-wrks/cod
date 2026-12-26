@@ -12,7 +12,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, SelectedMember, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -243,20 +243,29 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
         null -> {};
         ref choices:const ModeChoices in N -> {
             assert role.kind == (ModeParameter:BinderKind) || role.kind == (CallableParameter:BinderKind)
-            assert role.first < choices.first.first && choices.first.past <= choices.bar.first
-            assert choices.bar.past <= choices.second.first && choices.second.past < role.name.first
+            val opening <- choices.parentheses.first
+            val closing <- choices.parentheses.past - 1:ByteLength
+            assert opening == role.first && opening < choices.first.first
+            assert closing < role.name.first && source[opening] == 40 && source[closing] == 41
             out.append(" (")
             append(out, source, choices.first.first, choices.first.past)
-            append(out, source, choices.bar.first, choices.bar.past)
-            append(out, source, choices.second.first, choices.second.past)
-            case choices.last of {
-                null -> { assert form == (Product:TypeForm) || form == (NamedArray:TypeForm) };
-                ref last:const FinalMode in N -> {
-                    assert form != (Abstract:TypeForm) && role.kind == (ModeParameter:BinderKind)
-                    assert choices.second.past <= last.bar.first && last.bar.past <= last.name.first
-                    assert last.name.past < role.name.first
-                    append(out, source, last.bar.first, last.bar.past)
-                    append(out, source, last.name.first, last.name.past)
+            case choices.rest of {
+                null -> { assert false };
+                ref rest:const ModeTail in N -> {
+                    assert choices.first.past <= rest.bar.first && rest.bar.past <= rest.name.first
+                    assert rest.name.past <= closing
+                    append(out, source, rest.bar.first, rest.bar.past)
+                    append(out, source, rest.name.first, rest.name.past)
+                    case rest.last of {
+                        null -> { assert form == (Product:TypeForm) || form == (NamedArray:TypeForm) };
+                        ref last:const FinalMode in N -> {
+                            assert form != (Abstract:TypeForm) && role.kind == (ModeParameter:BinderKind)
+                            assert rest.name.past <= last.bar.first && last.bar.past <= last.name.first
+                            assert last.name.past <= closing
+                            append(out, source, last.bar.first, last.bar.past)
+                            append(out, source, last.name.first, last.name.past)
+                        }
+                    }
                 }
             }
             out.append(") ")

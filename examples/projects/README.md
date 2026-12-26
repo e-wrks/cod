@@ -2019,10 +2019,13 @@ and [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5
 
 ## Keep the element modes of pure
 
-The entry includes the full `pure[(val | ref) A]` head. The
-[observer](Read.cod) checks both alternatives and the bar, the field in
-each narrower declaration, both functions returning an applied `pure`,
-and three call operators. For the two `pure[ref A]` receivers the
+The entry includes the full `pure[(val | ref) A]` head.
+[ModeChoices](../../compiler/Syntax.cod) retains the whole parenthesized
+span and the first word. Each further word carries the preceding bar.
+The [declaration observer](../declarations/Check.cod) checks both
+delimiters, the individual spellings and the field in each narrower
+declaration. The [routine observer](Read.cod) checks both functions
+returning an applied `pure` and three call operators. For the two `pure[ref A]` receivers the
 readonly qualifier on the receiver and the result remains explicit.
 The `bits A` binder on the value path retains its own prefix.
 
@@ -2032,11 +2035,13 @@ for a mode fails at the repeated mode even if it renames the parameter.
 Publishing a valid narrower declaration publishes the same family.
 The make and catch lookahead recognize these argument modes. An
 explicit mode in `forall[val T]` rules out an ordinary list of binders.
-The reader currently admits just the two alternatives `val` and `ref`
-on one element parameter. A flat product synonym cannot consume this
+[Formation](../../compiler/Formation.cod) keeps local specialization
+slots for exactly two written choices. A third word, as in the
+[vector head](../../bundled/containers/vector/__modu__.cod#L16),
+leaves those slots unavailable. A flat product synonym cannot consume this
 family or discard a written argument mode. Actual member selection and
-mode inference remain open. See CoD v0.8.5 [Type family specializations
-and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind).
+mode inference remain open. See CoD v0.8.8 [Type family specializations
+and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind).
 
 ## Retain the action selected by join
 

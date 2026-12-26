@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -68,7 +68,7 @@ enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, OwnerView 
 enum ProductShape:UInt8 { Other, Plain, Unary, General, ByMode }
 
 data LocalModes {
-    const ref parameter:const Binder,
+    const ref parameter:const Binder, first:ByteSpan, second:ByteSpan,
     ptr left:const TypeDeclaration, ptr right:const TypeDeclaration,
 }
 # The use fixes the kind here. A product argument names a nominal
@@ -1358,6 +1358,22 @@ func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
     return count
 }
 
+# Only the two-choice family has local slots for narrower heads.
+func local_modes(parameter:const Binder in N, choices:const ModeChoices in N)
+    -> ptr LocalModes in N ∀[owner N] {
+    case choices.rest of {
+        null -> { return null in N };
+        ref rest:const ModeTail in N -> {
+            case rest.last of { null -> {}; _ -> { return null in N } }
+            const ref modes = make LocalModes in N {
+                parameter = parameter; first <- choices.first; second <- rest.name
+                left = null; right = null
+            }
+            return modes
+        }
+    }
+}
+
 func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceBytes in I,
     decl:const TypeDeclaration in N, slot:const Binder in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
@@ -1367,15 +1383,8 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
         null -> {};
         ref mark:const ByteSpan in N -> { first <- mark.first; past <- mark.past }
     }
-    val left <- false
-    val right <- false
-    case modes.parameter.modes of {
-        null -> { assert false };
-        ref choices:const ModeChoices in N -> {
-            left <- same_word(source, first, past, choices.first.first, choices.first.past)
-            right <- same_word(source, first, past, choices.second.first, choices.second.past)
-        }
-    }
+    val left <- same_word(source, first, past, modes.first.first, modes.first.past)
+    val right <- same_word(source, first, past, modes.second.first, modes.second.past)
     val callable <- modes.parameter.kind == (CallableParameter:BinderKind)
     if ((!left && !right) || (!callable && slot.kind != (NarrowMode:BinderKind)) ||
         (callable && slot.past != slot.name.past)) {
@@ -1512,14 +1521,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                         null -> {};
                         ref choices:const ModeChoices in N -> {
                             parent.shape <- ByMode:ProductShape
-                            # Only two-choice families have narrower heads here.
-                            case choices.last of {
-                                null -> {
-                                    const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
-                                    parent.local_modes = modes
-                                };
-                                _ -> {}
-                            }
+                            parent.local_modes = local_modes(parameter, choices)
                         }
                     }
                     case parameter.next of {
