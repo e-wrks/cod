@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -217,6 +217,20 @@ input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
 backing_source()
+in_roots("types", "JoinPaths.cod", "bundled", true, "")
+const ref join = make StringBuilder()
+join.append("separator\ninvalid_path_length\nneeds_separator\npath_prefix_size\nparent_path_past\nmeasure_path_join\n")
+join.append("write_path_prefix output:PathBytes in O base:const PathBytes in B first:UInt64 past:UInt64 -> UInt64 owner O const owner B\n")
+join.append("{\nfor at (first..past)\n{\noutput[(at-first)]<-base[at]\n}\nval prefix (past-first)\nif needs_separator(base,first,past,1:UInt64)\n")
+join.append("{\noutput[prefix]<-separator()\ndiscard [(prefix<-(prefix+1:UInt64))]:void\n}\nreturn prefix\n}\n")
+join.append("write_path_tail output:PathBytes in O prefix:UInt64 tail:const PathBytes in T start:UInt64 end:UInt64 -> void owner O const owner T\n")
+join.append("{\nfor at (start..end)\n{\noutput[(prefix+[(at-start)])]<-tail[at]\n}\nreturn\n}\n")
+join.append("write_joined_path output:PathBytes in O base:const PathBytes in B first:UInt64 past:UInt64 tail:const PathBytes in T start:UInt64 end:UInt64 -> void owner O const owner B const owner T\n")
+join.append("{\nif (start==end)\n{\ncall write_path_tail(output,0:UInt64,base,first,past)\nreturn\n}\n")
+join.append("val prefix write_path_prefix(output,base,first,past)\ncall write_path_tail(output,prefix,tail,start,end)\nreturn\n}\n")
+const ref writes = make String(join)
+path_source(writes)
+
 in_roots("types", "ExtentClient.cod", "bundled", true, "")
 const ref extents = make StringBuilder()
 extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")

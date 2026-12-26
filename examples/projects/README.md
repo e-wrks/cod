@@ -448,6 +448,26 @@ family application checks and layout remain open. See CoD v0.8.6
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
+## Group the path writes
+
+[JoinPaths.cod](types/JoinPaths.cod) selects the installed
+[PathComposition.cod](../../bundled/os/path/PathComposition.cod).
+Its relative request still finds the installed PathBytes declaration.
+The defining file privately selects five infix families for 37 sites.
+Without that selection the reader reports 11 uses of `-`, ten of
+`==`, seven of `+`, six of `>` and three of `>=`.
+The grammar fixes `!=` for grouping. Checking the corresponding equality
+call remains later work.
+
+The [separate retained read](Read.cod) uses the same installed files
+and catalog. The [observer](./__main__.cod) checks the three writing
+routines, including the subtraction in the prefix destination,
+the explicit group in `prefix + (at - start)`, both transfers from
+indexed sources, and the early return for an empty tail.
+This example reads the routines without executing path operations.
+See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+
 ## Group the extent manager in its own vocabulary
 
 [ExtentClient.cod](types/ExtentClient.cod) selects the installed
