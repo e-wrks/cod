@@ -245,7 +245,7 @@ def Layout.sameType : Layout → Layout → Bool
 
 inductive HereInput where
   | loan (layout : Layout) (owner : String) (writable : Bool)
-  | word
+  | word (brand : Option Link)
 
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. -/

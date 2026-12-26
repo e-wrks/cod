@@ -170,7 +170,7 @@ inductive ParamType where
   | action (input : Option Token) (result cap owner : Token)
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
-  | observer (inputs : List (Token ⊕ Pattern))
+  | observer (inputs : List ((Token × Token) ⊕ Pattern))
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool) (args : List Token) (explicitRef : Bool)
 
