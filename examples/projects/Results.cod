@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1350,6 +1350,51 @@ func starts_with_supplier(routine:const Routine in N) -> bool ∀[const owner N]
 # Check every routine in order, including the full body for selected ranges.
 export data BodyRange { first:UInt64, past:UInt64, ptr next:const BodyRange }
 
+# Read the header labels and arm bindings independently of the full list spans.
+func constructor_inputs(out:StringBuilder in D, text:const String in S, extent:ByteSpan, first:const Parameter in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    append_written(out, text, extent.first, extent.past)
+    ptr cursor:const Parameter in N = first
+    while (true) {
+        case cursor of {
+            null -> { out.append("\n"); return };
+            ref item:const Parameter in N -> {
+                assert extent.first < item.name.first && item.name.past < extent.past
+                out.append(" ")
+                parameter(out, text, item)
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func constructor(out:StringBuilder in D, text:const String in S, routine:const Routine in N, arm:const MethodGroup in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert !routine.procedure && routine.marker_kind == (NoMarker:ResultMarker)
+    assert routine.inputs.past == routine.result_marker.first && routine.inputs.past == routine.result_marker.past
+    assert routine.inputs.past == routine.result.first && routine.result.first == routine.result.past
+    case routine.block of { null -> {}; _ -> { assert false } }
+    assert routine.name.past <= routine.inputs.first && routine.inputs.past < arm.keyword.first
+    assert arm.keyword.past < arm.opening.first && arm.opening.past < arm.inputs.first
+    assert arm.inputs.past < arm.arrow.first && arm.arrow.past < arm.body.first
+    assert arm.body.past < arm.closing.first && arm.closing.past == routine.past
+    append_written(out, text, routine.name.first, routine.name.past)
+    case routine.parameters of {
+        null -> { assert false };
+        ref header:const Parameter in N -> { constructor_inputs(out, text, routine.inputs, header) }
+    }
+    append_written(out, text, arm.keyword.first, arm.keyword.past)
+    append_written(out, text, arm.opening.first, arm.opening.past)
+    case arm.parameters of {
+        null -> { assert false };
+        ref local:const Parameter in N -> { constructor_inputs(out, text, arm.inputs, local) }
+    }
+    append_written(out, text, arm.arrow.first, arm.arrow.past)
+    statements(out, text, arm.body)
+    append_written(out, text, arm.closing.first, arm.closing.past)
+    out.append("\n")
+}
+
 func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     count:UInt64, bodies:const BodyRange in B) -> void ∀[owner D, const owner N, const owner B] {
     const ref copy = make StringBuilder()
@@ -1451,27 +1496,32 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             ref routine:const Routine in N -> {
                 assert past <= routine.first && routine.first <= routine.name.first
                 assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
-                annotated <- false
-                case routine.qualifier of { null -> {}; _ -> { annotated <- true } }
-                case routine.symbol of { null -> {}; _ -> { annotated <- true } }
-                case routine.native of { null -> {}; _ -> { annotated <- true } }
-                case routine.failure of { null -> {}; _ -> { annotated <- true } }
-                if (full || starts_with_supplier(routine) || annotated) {
-                    signature(out, text, routine)
-                } else {
-                    append_written(out, text, routine.name.first, routine.name.past)
-                    out.append("\n")
-                }
-                case routine.block of {
+                case routine.methods of {
                     null -> {
-                        case routine.receiver of { null -> { assert annotated }; _ -> {} }
-                        append_written(out, text, routine.past - 1:ByteLength, routine.past)
-                        out.append("\n")
+                        annotated <- false
+                        case routine.qualifier of { null -> {}; _ -> { annotated <- true } }
+                        case routine.symbol of { null -> {}; _ -> { annotated <- true } }
+                        case routine.native of { null -> {}; _ -> { annotated <- true } }
+                        case routine.failure of { null -> {}; _ -> { annotated <- true } }
+                        if (full || starts_with_supplier(routine) || annotated) {
+                            signature(out, text, routine)
+                        } else {
+                            append_written(out, text, routine.name.first, routine.name.past)
+                            out.append("\n")
+                        }
+                        case routine.block of {
+                            null -> {
+                                case routine.receiver of { null -> { assert annotated }; _ -> {} }
+                                append_written(out, text, routine.past - 1:ByteLength, routine.past)
+                                out.append("\n")
+                            };
+                            ref block:const Block in N -> {
+                                assert block.past == routine.past
+                                if (full) { statements(out, text, block) }
+                            }
+                        }
                     };
-                    ref block:const Block in N -> {
-                        assert block.past == routine.past
-                        if (full) { statements(out, text, block) }
-                    }
+                    ref arm:const MethodGroup in N -> { constructor(out, text, routine, arm) }
                 }
                 past <- routine.past
                 cursor = routine.next

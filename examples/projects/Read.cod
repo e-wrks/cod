@@ -1658,6 +1658,15 @@ export proc ordering_source() -> void {
     compiler_routines(client.root, 1, 0, 1, "compare -> T\n{\nreturn cross_eq(a,b)\n}\n")
 }
 
+export proc constructor_source() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Constructor.cod", "bundled", true, "", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
+}
+
 export proc equality_source() -> void {
     own region requirement:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)

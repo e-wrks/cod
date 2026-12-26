@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4463,6 +4463,32 @@ proc owned_head(procedure:bool, source:const SourceBytes in I, run:ParseSession 
     }
 }
 
+# A constructor supplies its result through the product. Keep the public
+# labels on the header and the typed names on the arm that binds them.
+proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const MethodGroup in N ∀[owner N, const owner I, owner P, const owner L] {
+    val keyword <- take(source, run, token)
+    require("{", source, run, issue, token)
+    val opening <- take(source, run, token)
+    const ref arm = make Parameters in N { first = null; last = null }
+    val inputs <- parameter_list(arm, source, run, issue, token)
+    const ref names = make ContractNames in N { binders = null; demand = null }
+    case arm.first of {
+        null -> {};
+        ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
+    }
+    require("=>", source, run, issue, token)
+    val arrow <- take(source, run, token)
+    const ref body = group(draft, source, run, issue, token)
+    require("}", source, run, issue, token)
+    val closing <- take(source, run, token)
+    return make MethodGroup in N {
+        keyword <- keyword; opening <- opening; inputs <- inputs; parameters = arm.first
+        arrow <- arrow; body = body; closing <- closing
+    }
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = null
@@ -4654,6 +4680,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
             else { parameter_list(inputs, source, run, issue, token) }
     }
+    val grouped <- ordinary && !procedure && spells(source, token, "of")
     val candidate <- native && !procedure
     ptr external:const NativeHead in N = null
     if (native) {
@@ -4675,7 +4702,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             _ -> { reject(source, run, issue, token, Label:Expectation, "zero-input native handle constructor") }
         }
         if (published) { reject(source, run, issue, token, Label:Expectation, "private native handle constructor") }
-    } else {
+    }
+    if (!candidate && !grouped) {
         if (ordinary && spells(source, token, "yields")) {
             marker_kind <- Yields:ResultMarker
         } else {
@@ -4728,18 +4756,25 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
     }
     if (native || family) { require(";", source, run, issue, token) }
-    # A requirement, native declaration or procedure symbol ends at its semicolon.
+    ptr methods:const MethodGroup in N = null
     ptr body:const Block in N = null
     val past <- token.past
-    if (spells(source, token, ";")) {
-        case receiver_type of {
-            null -> { if (!native && !family) { reject(source, run, issue, token, Label:Expectation, "routine body") } };
-            _ -> {}
-        }
+    if (grouped) {
+        const ref written = constructor_group(draft, source, run, issue, token)
+        methods = written
+        past <- written.closing.past
     } else {
-        const ref written = group(draft, source, run, issue, token)
-        body = written
-        past <- written.past
+        # A requirement, native declaration or procedure symbol ends at its semicolon.
+        if (spells(source, token, ";")) {
+            case receiver_type of {
+                null -> { if (!native && !family) { reject(source, run, issue, token, Label:Expectation, "routine body") } };
+                _ -> {}
+            }
+        } else {
+            const ref written = group(draft, source, run, issue, token)
+            body = written
+            past <- written.past
+        }
     }
     const ref routine = make Routine in N {
         owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
@@ -4750,7 +4785,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders
-        uses = draft.uses; block = body; next = null
+        uses = draft.uses; block = body; methods = methods; next = null
     }
     case unit.last of {
         null -> { unit.first = routine };

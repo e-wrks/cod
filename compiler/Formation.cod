@@ -3383,6 +3383,21 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             if (head.constructor) { native_constructor(scope, source, routine, run, issue); return }
         }
     }
+    # All local products have been collected, before any selection.
+    # The constructor belongs to its product and binds no free family.
+    case routine.methods of {
+        null -> {};
+        _ -> {
+            ptr found:const Binding in N = lookup(scope, source, first, past)
+            case found of {
+                null -> {};
+                ref product:const Binding in N -> { if (product.shape == (Plain:ProductShape)) return }
+            }
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "local plain product")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
     case routine.receiver of { null -> {}; _ -> { return } }
     case routine.symbol of {
         null -> {
