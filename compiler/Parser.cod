@@ -384,7 +384,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation }
+enum TypeSite:UInt8 { PlainType, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -400,7 +400,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     val maybe_func <- spells(source, token, "func")
     val symbolic <- spells(source, token, "(")
     # A colon commits to a written name. A missing name has an empty
-    # span at the delimiter that belongs to the list or reception.
+    # span at the list delimiter or binding marker.
     val head <- make ByteSpan { first <- token.first; past <- token.first }
     if (site == (ViewAnnotation:TypeSite)) {
         if (spells(source, token, ":=")) {
@@ -411,7 +411,12 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
             issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
             run.register_diagnostic(issue)
-        } else { head <- family_name(OrdinaryName:NameSite, source, run, issue, token) }
+        } else {
+            if (site == (LocalAnnotation:TypeSite) && spells(source, token, "=")) {
+                issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "binding type")
+                run.register_diagnostic(issue)
+            } else { head <- family_name(OrdinaryName:NameSite, source, run, issue, token) }
+        }
     }
     if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {
@@ -421,7 +426,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     # A fresh view can name a result contract. Its role is established separately.
     if (site == (ViewAnnotation:TypeSite)) return current
-    val plain <- site == (PlainType:TypeSite) || site == (ArmType:TypeSite)
+    val plain <- site == (PlainType:TypeSite) || site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
         val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
@@ -2586,7 +2591,8 @@ func reference_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val raw <- spells(source, token, "raw")
     val fixed <- spells(source, token, "const")
-    if (!raw && !fixed && !spells(source, token, "ref")) return false
+    val pointer <- raw || spells(source, token, "ptr")
+    if (!pointer && !fixed && !spells(source, token, "ref")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (raw || fixed) {
@@ -2596,7 +2602,7 @@ func reference_head(source:const SourceBytes in I, token:const Lexeme in L)
     }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return spells(source, next, ":") || (!raw && spells(source, next, "="))
+    return spells(source, next, ":") || (!pointer && spells(source, next, "="))
 }
 
 func throw_head(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2773,7 +2779,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val optional <- view_binding || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind)
         if (owned || kind == (PointerBinding:StatementKind) || (optional && spells(source, token, ":"))) {
             expect(":", source, run, issue, token)
-            val site <- if (view_binding) { ViewAnnotation:TypeSite } else { PlainType:TypeSite }
+            val site <- if (owned) { PlainType:TypeSite } else { LocalAnnotation:TypeSite }
+            if (view_binding) { site <- ViewAnnotation:TypeSite }
             const ref named = named_type(site, source, run, issue, token) where [N -> N]
             ty = named
         }

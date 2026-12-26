@@ -534,7 +534,18 @@ The optional target uses the existing flat type reader. Unannotated
 references retain an absent target. After a module path,
 `ref name` or `const ref name` followed by `:` or `=` begins the
 binding even when the module also publishes a callable named
-`ref` or `const`. A grouped or terminated selector remains explicit.
+`ref` or `const`. Both `ptr name` and `raw ptr name` need a colon
+to establish this boundary. A grouped or terminated selector remains
+explicit.
+
+[LocalTypes.cod](types/LocalTypes.cod) drops four annotations from
+bindings used in the tree index, leaving their colons and `=` markers.
+Each missing type has an empty span at its own `=`. The reader keeps
+the written mode, the producer and the later independent initializer
+finding through `return 42`. An inferred reference has no target node.
+A missing [view annotation](#read-an-action-parameter-with-a-local-contract)
+belongs at `:=`.
+
 Access and assignment checking remain open. See CoD v0.8.6 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
 ## Read the installed hash index

@@ -1,0 +1,8 @@
+proc links() -> void {
+    ref current: = start;
+    const ref successor: = leftmost(right, tree.length);
+    ptr repair_from: = successor;
+    raw ptr request: = null;
+    ref inferred = current
+}
+proc later() -> T { val x <- ; return 42 }
