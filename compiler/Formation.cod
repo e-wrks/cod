@@ -797,6 +797,14 @@ func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const
         start <- first + 2
         val prefix <- file.size
         while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
+        # Only an explicit ./ can climb from the selecting directory.
+        # Keep the written request for diagnostics and shorten its key.
+        while (starts_with(source, start, past, "../")) {
+            if (prefix == 0) return false
+            prefix <- prefix - 1
+            while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
+            start <- start + 3
+        }
         if (!try_append_utf8_span(out, file, 0, prefix)) return false
     }
     val segment <- start
