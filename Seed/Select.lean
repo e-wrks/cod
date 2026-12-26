@@ -374,7 +374,10 @@ private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType)
 private def bindOwner (owners : List (String × Owner)) (binder : String) (actual : Owner)
     (e : Expr) : Build (List (String × Owner)) := do
   if let some bound := owners.lookup binder then
-    unless bound.shares actual do throw ((exprSite e).error "expected the same owner")
+    unless bound.shares actual do
+      if (bound matches .slot ..) || (actual matches .slot ..) then
+        throw ((exprSite e).error "seed cannot establish the same owner for a slot loan")
+      throw ((exprSite e).error "expected the same owner")
     -- Retain the weaker permission when both paths supply one binder.
     if actual matches .restricted _ then return (binder, actual) :: owners
     return owners
@@ -435,6 +438,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .parameter binder => captureBacking (some binder) (← allocator site binder)
   | .restricted _ => throw (site.error "view role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
+  | .slot .. => throw (site.error "view slot does not grant allocation")
   | .image => throw (site.error "cannot allocate in the image")
 
 -- Only lending an automatic word needs the backing of its lexical owner.
@@ -573,6 +577,27 @@ private def invokeAction (t : Token) (action : Action) (args : List Expr)
   let id ← fresh fun i => .runAction i action input
   return ⟨action.shape.result, .temporary id⟩
 
+-- Only an ordinary input can borrow this storage. A result carrying
+-- its role would let the loan outlive the prepared call.
+private def carriesRole (result : Option Single) (role : String) : Bool :=
+  match result with
+  | some (.pointer _ binder _) | some (.borrow _ binder _) => binder == role
+  | some (.lexical record) => record.components.any fun
+    | (_, .fixed t) => t.owner == role
+    | _ => false
+  | _ => false
+
+private def slotArgument? (env : Env) (e : Expr) (layout : Layout) (role : String)
+    (result : Option Single) (writable : Bool) : Build (Option Loan) := do
+  let .field base name := e | return none
+  let some (record, i, .product id _) ← valueSlot? env base name | return none
+  let .record row := layout | throw (name.error "expected a concrete product input")
+  unless row.link == id && row.arguments.isEmpty do throw (name.error "wrong product type")
+  if carriesRole result role then throw (name.error "seed cannot return a view slot loan")
+  if writable && !record.writable then throw (name.error "readonly view slot")
+  let ref ← fresh fun j => .lendView j record.place record.identity i writable
+  return some ⟨layout, .slot record.place i, writable, .temporary ref⟩
+
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -670,7 +695,9 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
         owners ← bindOwner owners binder target.owner e
         pure (.slot .word (← lendWord target))
       | .borrow layout binder writable => do
-        let l ← reference view env read e layout
+        let l ← match ← slotArgument? env e layout binder sig.single writable with
+          | some slot => pure slot
+          | none => reference view env read e layout
         equations ← matchLoan (exprSite e) flexible equations layout l.layout
         if writable && !l.writable then throw ((exprSite e).error "expected writable storage")
         owners ← bindOwner owners binder l.owner e

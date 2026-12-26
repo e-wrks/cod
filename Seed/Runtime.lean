@@ -4,6 +4,7 @@ namespace Seed.Emit
     No operation returns a managed address. Only reservation grows the backing. -/
 def runtime : String := r#"#include <inttypes.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
