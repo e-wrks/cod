@@ -81,8 +81,22 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     read(unit, text, 1, first, past)
 }
 
-export func show_raw(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:UInt64)
+export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:UInt64)
     -> void ∀[owner D, const owner T, const owner N] {
+    case arm.parentheses of {
+        null -> {};
+        ref pair:const ByteSpan in N -> {
+            assert past <= pair.first && pair.first < arm.head.first
+            assert arm.head.past < pair.past && pair.past <= arm.arrow.first
+            assert utf8_byte(text, pair.first) == 40 && utf8_byte(text, pair.past - 1) == 41
+            case arm.raw of { null -> {}; ref word:const ByteSpan in N -> { assert pair.first < word.first } }
+            case arm.binding of { null -> {}; ref label:const ByteSpan in N -> { assert label.past < pair.past } }
+            case arm.target of { null -> {}; ref ty:const TypeUse in N -> { assert ty.past < pair.past } }
+            case arm.receipt of { null -> {}; ref list:const Receipt in N -> { assert list.past < pair.past } }
+            case arm.guard of { null -> {}; ref test:const CaseGuard in N -> { assert pair.past <= test.bar.first } }
+            out.append("(")
+        }
+    }
     case arm.raw of {
         null -> {};
         ref word:const ByteSpan in N -> {
@@ -178,7 +192,7 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
     }
 }
 
-export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N)
+export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, statement:bool)
     -> void ∀[owner D, const owner T, const owner N] {
     case arm.receipt of {
         null -> {};
@@ -188,6 +202,13 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
             out.append("{")
             show_receivers(out, text, list)
             out.append("}")
+        }
+    }
+    case arm.parentheses of {
+        null -> {};
+        _ -> {
+            out.append(")")
+            if (statement) { out.append(" ") }
         }
     }
     case arm.guard of {
@@ -509,7 +530,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     case cursor of {
                         null -> { more <- false };
                         ref arm:const CaseArm in N -> {
-                            show_raw(out, text, arm, past)
+                            show_arm_prefix(out, text, arm, past)
                             assert past <= arm.head.first && arm.head.past <= arm.arrow.first
                             out.append(utf8_slice(text, arm.head.first, arm.head.past))
                             case arm.binding of {
@@ -529,7 +550,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                     }
                                 }
                             }
-                            show_arm_suffix(out, text, arm)
+                            show_arm_suffix(out, text, arm, false)
                             out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                             case arm.value of {
                                 null -> {
