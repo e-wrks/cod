@@ -1,1 +1,2 @@
 using "containers/Reuse.cod" { SizeClassReuse, classify_release, stage_retirement, select_class }
+using "containers/TreeIndex.cod" { TreeIndex, TreeNode, lookup_tree, update_tree, first_tree_node, next_tree_node }

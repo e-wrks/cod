@@ -1,5 +1,6 @@
 using "std:text-storage" {utf8_size, utf8_byte};
 using "cod/lang" Reuse;
+using "cod/operators" { (+), (-), (<), (>), (==) };
 using "./Reuse.cod" { SizeClassReuse, ExtentClass, FreeExtent, select_class, withdraw_extent };
 
 export data TreeNode[K,V] {
