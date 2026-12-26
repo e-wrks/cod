@@ -28,6 +28,10 @@ func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 �
                 assert op.past == op.first + 1
                 return left + right
             }
+            if (bytes[op.first] == 42) {
+                assert op.past == op.first + 1
+                return left * right
+            }
             assert op.past == op.first + 3 && bytes[op.first] == 226 &&
                 bytes[op.first + 1] == 138 && (bytes[op.first + 2] == 151 || bytes[op.first + 2] == 153)
             return left * right
@@ -190,11 +194,32 @@ proc compare(operators:const String in S, reverse:bool)
     return { result(a.root) -> loose, result(b.root) -> tight }
 }
 
+# A private homonym must not replace a public selection, even in defaults.
+proc publication(operators:const String in S) -> void ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Core.cod", "export func answer()->UInt64 {return 1:UInt64}")
+    supply(sources, "Facade.cod", "default { answer }\nfunc answer()->UInt64 {return 2:UInt64}\nexport from \"./Core.cod\" { answer, answer as original }")
+    supply(sources, "Answers.cod", "using \"./Facade.cod\"; using \"./Facade.cod\" original as answer; using \"./Core.cod\" answer")
+    rejected(sources, "Collision.cod", "export from \"./Core.cod\" answer\nexport func answer()->UInt64 {return 2:UInt64}", 25, 31,
+        "conflicting family answer from Collision.cod answer and Core.cod answer")
+
+    catalog(sources, operators)
+    rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77, 78, "")
+    own region facade:SyntaxTree <- new_tree(32)
+    own region client:SyntaxTree <- new_tree(64)
+    load(sources, "Math.cod", "export from \"cod/operators\" (+)\nusing \"cod/operators\" (*)\ninfix left 1700 (+)\nfunc f(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a + b * c }\nfunc (+)(a:UInt64,b:UInt64)->UInt64 {return a}", facade.root)
+    load(sources, "Use.cod", "using \"./Math.cod\" (+)\nusing \"cod/operators\" (*)\nfunc f(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a + b * c }", client.root)
+    supply(sources, "Both.cod", "using \"./Math.cod\" (+)\nusing \"cod/operators\" (+)")
+    assert result(client.root) == 14
+    assert result(facade.root) == 20
+}
+
 export proc verify(operators:const String in S)
     -> { loose:UInt64, tight:UInt64 } ∀[const owner S] {
     { val loose <-, val tight <- } := compare(operators, false)
     { val other <- loose, val another <- tight } := compare(operators, true)
     assert loose == other && tight == another
+    publication(operators)
     failed_shadow(operators)
     shadow(operators)
     return { loose -> loose, tight -> tight }

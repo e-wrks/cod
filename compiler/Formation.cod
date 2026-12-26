@@ -6,7 +6,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -103,11 +103,16 @@ export data Operators { ptr first:const Operator }
 # These local operations may have fixities and individual publication
 # marks without introducing a bare binding in the declaring world.
 data LocalOperation { const ref family:Binding, ptr next:LocalOperation }
-export data Bindings { ptr first:Binding, ptr fresh:LocalOperation, const ref operators:Operators }
+# No local selection or extension is implied by export from. Its written
+# site remains available until all separate export marks have been read.
+data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
+export data Bindings {
+    ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
+}
 
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
-    const ref scope = make Bindings in B { first = null; fresh = null; operators = rows }
+    const ref scope = make Bindings in B { first = null; fresh = null; forwarded = null; operators = rows }
     return scope
 }
 
@@ -412,8 +417,19 @@ export func public_bindings(scope:const Bindings in W)
 }
 
 func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner D, const owner W] {
-    ptr fresh:const LocalOperation in W = scope.fresh
+    ptr direct:const Forwarded in W = scope.forwarded
     val more <- true
+    while (more) {
+        case direct of {
+            null -> { more <- false };
+            ref entry:const Forwarded in W -> {
+                if (entry.item.published) { publish_item(entries, entry.item) }
+                direct = entry.next
+            }
+        }
+    }
+    ptr fresh:const LocalOperation in W = scope.fresh
+    more <- true
     while (more) {
         case fresh of {
             null -> { more <- false };
@@ -682,6 +698,53 @@ func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     return false
 }
 
+func forwarded(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> ptr Binding in W ∀[const owner W, const owner I] {
+    ptr cursor:Forwarded in W = scope.forwarded
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:Forwarded in W -> {
+                if (matches(entry.item.spelling, source, first, past)) return entry.item
+                cursor = entry.next
+            }
+        }
+    }
+    return null in W
+}
+
+func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Selection in N,
+    item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    val first <- select.local.first
+    val past <- select.local.past
+    case item.declaring of {
+        null -> {};
+        _ -> {
+            issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+                Label:Expectation, "standalone public name")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+    ptr prior:Binding in W = forwarded(scope, source, first, past)
+    case prior of {
+        null -> {};
+        ref earlier:Binding in W -> {
+            if (!same_head(earlier, item)) { conflict(earlier, item, source, first, past, run, issue) }
+            return
+        }
+    }
+    # Copy the selected view in isolation. Even its operator rows and
+    # parent contributions must stay out of this file's local vocabulary.
+    const ref isolated = bindings() where [W -> B]
+    const ref name = copy(isolated, source, first, past)
+    const ref offered = add(isolated, name, item, true, false, false)
+    const ref entry = make Forwarded in W { item = offered; site <- select.local; next = scope.forwarded }
+    scope.forwarded = entry
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
@@ -725,6 +788,10 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
+            if (publication_only(request)) {
+                forward(scope, source, select, item, run, issue)
+                return
+            }
             ptr target:Binding in W = merge(scope, source, select.local.first, select.local.past,
                 source, select.local.first, select.local.past, request.published, request.extend, item, run, issue)
             case target of {
@@ -837,6 +904,11 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- request.path.first
     val past <- request.path.past
+    if (publication_only(request)) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "file selection")
+        run.register_diagnostic(issue)
+        return
+    }
     const ref entries = bindings() where [here -> B]
     if (named(source, first, past, "std:io")) {
         const ref io = text_bytes("std:io") where [here -> W]
@@ -1205,6 +1277,10 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
         case found of {
             null -> {};
             ref local:Binding in N -> { if (!local.published) { found = null } }
+        }
+        case found of {
+            null -> { found = forwarded(scope, source, first, past) };
+            _ -> {}
         }
     }
     ptr cursor:LocalOperation in N = scope.fresh
@@ -1962,6 +2038,38 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
     }
     issue.expected_failure(source, first, past - first, Label:Expectation, "nominal receiver declared here or imported")
     run.register_diagnostic(issue)
+}
+
+func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val first <- entry.site.first
+    val past <- entry.site.past
+    ptr prior:Binding in N = local_entry(scope, source, first, past)
+    case prior of {
+        null -> {};
+        ref local:Binding in N -> {
+            if (local.published) {
+                if (!same_head(local, entry.item)) { conflict(local, entry.item, source, first, past, run, issue) }
+                entry.item.published <- false
+            }
+        }
+    }
+}
+
+# Ordinary public spellings must be unique even when no client asks for
+# them. Operation short names still resolve at selection, by their heads.
+func check_forwarded(scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:Forwarded in N = scope.forwarded
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref entry:Forwarded in N -> {
+                check_public_name(scope, entry, source, run, issue)
+                cursor = entry.next
+            }
+        }
+    }
 }
 
 # A default can precede a declaration or its standalone publication.
@@ -3245,6 +3353,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         }
     }
     mark_exports(unit, scope, source, run, issue)
+    check_forwarded(scope, source, run, issue)
     check_defaults(unit, scope, source, run, issue)
     if (executable) {
         fixed(scope, "=", "100", Rightward:Associativity)
