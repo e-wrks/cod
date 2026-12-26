@@ -1661,7 +1661,7 @@ receipt syntax remains separate.
 
 ## Read the stored frame actions
 
-The [4,862-byte frame reader](../actions/Frame.cod) selects `Parsing`
+The [frame reader](../actions/Frame.cod) selects `Parsing`
 from the installed pcl entry. After the read session closes,
 [frame_source](Read.cod) checks the six data and region declarations
 and eleven routines. The three `(())` names stay on `Count`, `Fixed`
@@ -1674,8 +1674,10 @@ parameter for a type application. In `Readers[owner]` the
 single word instead names a type parameter.
 
 Both factories declare `Parsing::action length = …` and
-`Parsing::action body = …`. Formation resolves the cap at the complete
-local declaration. Only a qualified symbol use requires member lookup.
+`Parsing::action body = …`. The observer checks the direct return of
+`make Readers in G` with `first = length` followed by `next = body`.
+Formation resolves the cap at the complete local declaration. Only a
+qualified symbol use requires member lookup.
 This slice leaves ordinary qualified calls such as `T::action()`,
 packs, throwing contracts, invocation and checking for later callers.
 See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions),

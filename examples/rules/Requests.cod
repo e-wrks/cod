@@ -29,8 +29,7 @@ data Requests[owner G] { action head:[-> bool] with Parsing in G }
 
 proc prepare() -> ref const Requests in G ∀[owner G] {
     action request in G = (using_ <|> import_) >>= module_name
-    const ref rules = make Requests in G { head = request }
-    return rules
+    return make Requests in G { head = request }
 }
 
 enum Reading:UInt8 { Selection, Extension, BadVerb, MissingName }

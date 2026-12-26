@@ -4,6 +4,16 @@
 
 [Frame.cod](Frame.cod) stores a length reader and a payload reader
 in one grammar record. Both local bindings expire when `prepare` returns.
+
+```cod
+return make Readers in G { first = length; next = body }
+```
+
+The caller owns the storage in G. Both fields must be initialized
+before the caller receives the readonly reference. The [request reader](../rules/Requests.cod)
+returns its prepared rule in the same way. See CoD v0.8.6
+[Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
 The length reader keeps its original maximum of three after a second
 pair is built with a maximum of zero. Each [receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#short-and-explicit-instance-receivers)
 uses the [Parsing cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)

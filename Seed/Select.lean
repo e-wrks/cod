@@ -207,6 +207,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .placedRecord ty .. => ty
   | .spread t => t
   | .nullAt site _ => site
   | .active _ symbol => symbol
@@ -873,6 +874,7 @@ mutual
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false) : Build Value := do
   let v ← match e with
+    | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
     | .nullAt t _ => throw (t.error "expected a pointer context")
     | .active _ sym => throw (sym.error "expected a view component")
@@ -1194,6 +1196,14 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
+private partial def makeRecord (view : View X) (env : Env) (ty : Token) (args : List Token)
+    (placement : Option Token) (fields : List (Token × Initializer)) : Build Loan := do
+  let .record shape ← localType view ty args | throw (ty.error "expected a record")
+  let owner := (← placement.mapM placementOwner).getD .frame
+  let target ← reserveRecord ty shape owner
+  initializeRecord view env target ty shape fields
+  return target
+
 private partial def constructRegion (view : View X) (env : Env) (site : Token) (width : Expr)
     (roots : RecordShape) (initializers : List RootInit) : Build Unit := do
   let bits ← value view env width (some .word)
@@ -1452,17 +1462,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.region roots) := result | throw (site.error "expected an owning region return")
       constructRegion view env site width roots initializers
     | .makeAction cap n ty placement fields =>
-      let .record shape ← localType view ty [] | throw (ty.error "expected a record")
-      let owner := (← placement.mapM placementOwner).getD .frame
-      let l ← reserveRecord ty shape owner
-      initializeRecord view env l ty shape fields
+      let l ← makeRecord view env ty [] placement fields
       env ← bind env n (.action (← presentAction view cap ty l))
     | .makeRecord n ty args placement fields =>
-      let .record shape ← localType view ty args
-        | throw (ty.error "expected a record")
-      let owner := (← placement.mapM placementOwner).getD .frame
-      let l ← reserveRecord ty shape owner
-      initializeRecord view env l ty shape fields
+      let l ← makeRecord view env ty args placement fields
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
     | .pointer p init placement =>
@@ -1526,7 +1529,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some target := layout.target? | throw (site.error "expected stored target")
         emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
       | some (.borrow layout binder writable) =>
-        let ref ← reference view env (fun e k => value view env e (some k)) e layout
+        let ref ← match e with
+          | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
+          | _ => reference view env (fun e k => value view env e (some k)) e layout
         unless ref.layout.sameType layout && ref.owner.shares (.parameter binder) && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })

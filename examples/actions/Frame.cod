@@ -88,15 +88,13 @@ data Readers[owner G] {
 proc prepare(settings:const Settings in G) -> ref const Readers in G ∀[owner G] {
     Parsing::action length = make Count in G { maximum <- settings.limit }
     Parsing::action body = make Body in G { empty <- true }
-    const ref pair = make Readers in G { first = length; next = body }
-    return pair
+    return make Readers in G { first = length; next = body }
 }
 
 proc fixed(settings:const Settings in G) -> ref const Readers in G ∀[owner G] {
     Parsing::action length = make Fixed in G { size <- settings.limit }
     Parsing::action body = make Body in G { empty <- true }
-    const ref pair = make Readers in G { first = length; next = body }
-    return pair
+    return make Readers in G { first = length; next = body }
 }
 
 proc exercise(settings:Settings in G) -> UInt64 ∀[owner G] {

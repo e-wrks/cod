@@ -63,6 +63,7 @@ inductive Expr where
   | callbackCall (callee : Token) (args : List Actual)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
+  | placedRecord (ty owner : Token) (fields : List (Token × Initializer))
   | negate (op : Token) (arg : Expr)
   | presence (subject : Expr) (binding : Option Pattern) (absent present : Expr)
   | enumCase (site : Token) (subject : Expr) (arms : List (Token × Expr))
