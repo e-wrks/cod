@@ -7,7 +7,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, form, select_group }
+using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
@@ -31,14 +31,18 @@ export func parsed_cleanly(revision:const Revision in N) -> bool ∀[const owner
     return revision.complete && revision.errors == 0
 }
 
+func complete(run:const ParseSession in P, source:const SourceBytes in I) -> bool ∀[const owner P, const owner I] {
+    val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)
+    return success && run.state.offset == source.size
+}
+
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
     lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64)
     -> bool ∀[owner N, const owner P] {
-    val success <- run.outcome == (EmptySuccess:ParseOutcome) || run.outcome == (ConsumedSuccess:ParseOutcome)
     const ref revision = make Revision in N {
         source = source; lines = lines; syntax = unit
         errors <- errors
-        complete <- success && run.state.offset == source.size
+        complete <- complete(run, source)
     }
     dest.revision = revision
     return parsed_cleanly(revision)
@@ -51,10 +55,14 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
     const ref unit = new_unit() where [N -> N]
-    const ref scope = parse_source(request_file, unit, source, lines, run, issue, sources, path, role)
+    # Keep a terminal syntax failure intact through grouping and publication.
+    const ref scratch = diagnostic_scratch(issue)
+    const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, sources, path, role)
+    val usable <- complete(run, source) && run.state.registered == 0
+    const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
     const ref bundle = run.finish_diagnostics(issue)
     val clean <- retain(dest, unit, source, lines, run, bundle.size)
-    record_source(sources, path, role, scope, clean)
+    record_source(sources, path, role, entries, clean)
     return bundle
 }
 
@@ -88,11 +96,10 @@ func supply(here request_file(ref query:const FileRequest in N) -> void,
 
 proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
+    run:ParseSession in P, issue:Diagnostic in P, scratch:Diagnostic in P,
+    sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
     ptr cursor:Chain in N = collect(unit, source, lines, run, issue)
-    # Preserve a terminal syntax failure while forming bindings and grouping.
-    const ref scratch = diagnostic_scratch(issue)
     const ref scope = form((dest, file, request) => {
         supply(request_file, sources, dest, file, role, source, request, run, scratch)
     }, path, role, unit, source, run, scratch)
@@ -118,5 +125,9 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
 export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     const ref empty = make Sources { first = null }
-    const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, empty, "", ProjectFile:SourceRole)
+    const ref scratch = diagnostic_scratch(issue)
+    const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, empty, "", ProjectFile:SourceRole)
+    if (has_defaults(unit)) {
+        const ref entries = public_bindings(scope, false, unit, source, run, scratch) where [here -> B]
+    }
 }
