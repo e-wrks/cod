@@ -418,12 +418,35 @@ name the same defining type. The missing constructor in
 [MissingMaybe.cod](types/MissingMaybe.cod) reports both the selected
 name and `bundled/containers/maybe/__modu__.cod Maybe`.
 
-The three-mode list is currently admitted on a named sum with one
-binder. The two-choice products retain their existing narrower heads.
-Array families, checking a concrete element mode and computing a member
-layout remain separate. See CoD v0.8.6
+The named sum admits a three-mode list on its one binder. The two-choice
+products retain their existing narrower heads. Checking a concrete
+element mode and computing a member layout remain separate. See CoD v0.8.6
 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#type-family-specializations-and-callable-kind)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
+
+## Read the installed backing declarations
+
+[BackingClient.cod](types/BackingClient.cod) selects all three public
+names from [Backing.cod](../../bundled/containers/Backing.cod) through
+the bundled root. A separate [read](Read.cod) inspects that file after
+the parse session ends. The array's first binder lists the element
+modes. The second records `I = UInt32`. The axis `[I]` is one type.
+Only the family binder list can take a trailing comma here.
+
+The [field](../declarations/Check.cod), [formal](Results.cod) and
+[case receiver](../syntax/Infix.cod) each keep the two spans of
+`raw ptr`. The formal retains `const void in O`. The receiver binds
+`present` without a type annotation. Each single-brace arm of the case
+expression keeps its own final expression, including the field access
+`present.nbytes`. A single-brace statement block inside an arm still
+reads statements. A double-brace block remains a separate invocation.
+
+This covers array families beginning with the existing `val` and
+`ref` choices or all three modes, followed by plain type parameters
+with optional named defaults. Raw pointer results and local declarations,
+family application checks and layout remain open. See CoD v0.8.6
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
+and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
 ## Read the ASCII member table
 

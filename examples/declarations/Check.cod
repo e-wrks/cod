@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawField, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Argument, Expression, ExpressionKind }
@@ -79,7 +79,17 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 out.append(" ")
                 if (entry.fixed) { out.append("const ") }
                 if (entry.mode == (Required:FieldMode)) { out.append("ref ") }
-                if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") }
+                case entry.raw of {
+                    null -> { if (entry.mode == (Nullable:FieldMode)) { out.append("ptr ") } };
+                    ref words:const RawField in N -> {
+                        assert entry.mode == (Nullable:FieldMode) && entry.first <= words.qualifier.first
+                        assert words.qualifier.past < words.marker.first && words.marker.past < entry.name.first
+                        append(out, source, words.qualifier.first, words.qualifier.past)
+                        out.append(" ")
+                        append(out, source, words.marker.first, words.marker.past)
+                        out.append(" ")
+                    }
+                }
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
                 append(out, source, entry.name.first, entry.name.past)
@@ -189,7 +199,7 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
         out.append(" owner ")
         return
     }
-    assert form == (Product:TypeForm) || form == (Sum:TypeForm)
+    assert form == (Product:TypeForm) || form == (Sum:TypeForm) || form == (NamedArray:TypeForm)
     case role.modes of {
         null -> {};
         ref choices:const ModeChoices in N -> {
@@ -201,9 +211,9 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
             append(out, source, choices.bar.first, choices.bar.past)
             append(out, source, choices.second.first, choices.second.past)
             case choices.last of {
-                null -> { assert form == (Product:TypeForm) };
+                null -> { assert form == (Product:TypeForm) || form == (NamedArray:TypeForm) };
                 ref last:const FinalMode in N -> {
-                    assert form == (Sum:TypeForm) && role.kind == (ModeParameter:BinderKind)
+                    assert (form == (Sum:TypeForm) || form == (NamedArray:TypeForm)) && role.kind == (ModeParameter:BinderKind)
                     assert choices.second.past <= last.bar.first && last.bar.past <= last.name.first
                     assert last.name.past < role.name.first
                     append(out, source, last.bar.first, last.bar.past)

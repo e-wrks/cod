@@ -57,7 +57,7 @@ export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 export data CaseGuard { bar:ByteSpan, const ref test:const Expression }
 
 export data CaseArm {
-    head:ByteSpan, ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
+    ptr raw:const ByteSpan, head:ByteSpan, ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
 
@@ -97,7 +97,7 @@ export data ArgumentDemand {
 }
 
 export data Parameter {
-    ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,
+    ptr raw:const ByteSpan, ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,
     ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
@@ -159,8 +159,9 @@ export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
 
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
+export data RawField { qualifier:ByteSpan, marker:ByteSpan }
 export data Member {
-    first:UInt64, mode:FieldMode, fixed:bool, readonly:bool,
+    first:UInt64, mode:FieldMode, ptr raw:const RawField, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
