@@ -3069,17 +3069,8 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     return identifier(source, next) || spells(source, next, "(")
 }
 
-proc selected_member(list:SelectedMembers in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, "}") || following_item(source, token, false)) {
-        reject(source, run, issue, token, Label:Expectation, "member name")
-    }
-    val label <- name(source, run, issue, token)
-    const ref item = make SelectedMember in N {
-        all <- false; name <- make ByteSpan { first <- label.first; past <- label.past }
-        next = null
-    }
+func append_member(list:SelectedMembers in N, label:ByteSpan, all:bool) -> void ∀[owner N] {
+    const ref item = make SelectedMember in N { all <- all; name <- label; next = null }
     case list.last of {
         null -> { list.first = item };
         ref previous:SelectedMember in N -> { previous.next = item }
@@ -3093,16 +3084,15 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     expect("{", source, run, issue, token)
     const ref members = make SelectedMembers in N { first = null; last = null }
     if (spells(source, token, "..")) {
-        const ref all = make SelectedMember in N {
-            all <- true; name <- make ByteSpan { first <- token.first; past <- token.past }
-            next = null
-        }
-        members.first = all
-        members.last = all
+        val dots <- make ByteSpan { first <- token.first; past <- token.past }
         advance(source, run, token)
+        append_member(members, dots, true)
     } else {
         comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-            selected_member(members, source, run, issue, token)
+            if (spells(source, token, "}") || following_item(source, token, false)) {
+                reject(source, run, issue, token, Label:Expectation, "member name")
+            }
+            append_member(members, name(source, run, issue, token), false)
         }}
     }
     expect("}", source, run, issue, token)

@@ -74,7 +74,10 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     match ← layout types t with
     | .word => return .bits .word
     | .enumeration id _ => return .bits (.enumeration id)
-    | _ => throw (t.error "seed expects a UInt64 or enum value parameter")
+    | .record row =>
+      let some kind := row.wordProduct? | throw (t.error "expected a record of words")
+      return .bits kind
+    | _ => throw (t.error "seed expects a UInt64, enum or word record value parameter")
   | .observer inputs =>
     unique (inputs.map (Sum.elim id (·.name)))
     return .observer (← inputs.mapM fun input => do
