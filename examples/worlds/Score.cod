@@ -82,7 +82,7 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 2
+            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 3
             assert score(rev.syntax, rev.source) == 10
             case rev.syntax.selections of {
                 null -> { assert false };
@@ -91,7 +91,7 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
                     case first.next of {
                         null -> { assert false };
                         ref last:const Request in N -> {
-                            assert last.path.first == 89
+                            assert last.path.first == 158
                             case rev.syntax.last_selection of {
                                 null -> { assert false };
                                 ref tail:const Request in N -> { assert tail.path.first == last.path.first }

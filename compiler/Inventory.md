@@ -79,10 +79,10 @@ Both alternatives leave the close to `member_list`. See the
 On re-entry, compare the cached token with the session cursor. A restored
 checkpoint leaves ordinary writes to the lexeme and member list intact.
 
-One recovery limit remains. In `using "./Base.cod" { E { ..; }, }`,
-synchronizing at the semicolon consumes the inner close and leaves the
-outer comma. The reader reports a routine declaration there and loses a
-following routine. Without that comma, the following routine survives.
+In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
+member list. The comma after its close belongs to the enclosing group.
+[Recovery](../examples/worlds/README.md#recover-a-selection-before-formation)
+continues through that group, preserving the next declaration or request.
 
 ## Call a stateless rule
 
