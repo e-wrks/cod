@@ -96,6 +96,9 @@ private def publication (declared : Vocabulary) (selected : Fixities)
     | .template name (.function _) _ =>
       if let some op := declared.lookup name.text then
         surface := {surface with bare := (name.text, op) :: surface.bare}
+    | .function fn =>
+      if let some op := selected.bare.lookup fn.name.text then
+        surface := { surface with bare := (fn.name.text,op) :: surface.bare }
     | .publication name =>
       if let some op := selected.bare.lookup name.text then
         surface := { surface with bare := (name.text,op) :: surface.bare }
@@ -118,6 +121,8 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
       for item in s.names do
         let name := item.name
         let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
+        let some family := op.family | throw (name.error "expected a catalog family")
+        uses := Form.Use.catalog item family s.mode :: uses
         ops := (name.text, op) :: ops
       continue
     if s.path.text == "std:exceptions" then
