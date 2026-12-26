@@ -26,10 +26,18 @@ typedef struct {
     uint64_t offset;
 } Ref;
 
-/* Controllers for region bindings live until the enclosing activation exits. */
+/* Detach each controller while its declaring C block is still live. */
 static inline void attach(Frame *frame, Frame *region) {
     region->next = frame->owned;
     frame->owned = region;
+}
+
+static inline void release_to(Frame *frame, Frame *prior) {
+    while (frame->owned != prior) {
+        Frame *region = frame->owned;
+        frame->owned = region->next;
+        free(region->data);
+    }
 }
 
 /* A pending return names the live supplier even for false. Each
@@ -44,8 +52,7 @@ typedef struct {
 
 static inline Departure finish(Frame *frame, Departure status) {
     if (frame->dispose) frame->dispose(frame->handle);
-    for (Frame *region = frame->owned; region; region = region->next)
-        free(region->data);
+    release_to(frame, NULL);
     free(frame->data);
     if (status.io_error && status.target == frame) status.target = NULL;
     if (!status.failed && status.target == frame) {
