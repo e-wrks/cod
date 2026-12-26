@@ -32,7 +32,8 @@ selected target valid through [growth](../../design/Ownership.md#growth-and-repl
 
 The [synchronous callbacks](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
 receive writable grammar inputs and readonly observation inputs. They
-borrow the supplying activation's live `UInt64` slots. This seed subset
+borrow the supplying activation's live slots, including the `ByteOffset`
+that receives the finding's position. This seed subset
 covers inline and trailing void bodies with reference parameters.
 Forwarding, nested literals, control transfers out of a callback and
 general region transfers remain outside the subset.

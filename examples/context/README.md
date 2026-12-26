@@ -43,8 +43,8 @@ reads `【a、 b、 】` as two tags. In `【a、 、】` the second separator o
 bytes [8, 11). Only the tag expectation survives there. The failed read
 discards the partial count. Both inputs use the same compiled rule.
 
-The seed handles fixed reference components, value records of UInt64
-fields and zero-input bottom handlers returning a Boolean literal to
+The seed handles fixed reference components, value records with branded
+byte offsets and zero-input bottom handlers returning a Boolean literal to
 their supplying activation. It treats incoming roles in a callback or
 deferred action independently of earlier loans. This can reject a use
 whose owner equality would require further evidence. General outward

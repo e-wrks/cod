@@ -25,4 +25,6 @@ with a division by zero on the right. The [destination bounds check](https://git
 fails before the division runs.
 
 This client uses a named array of inline records with scalar fields and
-a UInt64 index. Expression parsing and typed grammar callbacks remain ahead.
+a UInt64 row index. Each row's spelling starts and ends at `ByteOffset`
+positions. The [expression callers](../expressions/README.md) use the
+table while parsing calls and groups.

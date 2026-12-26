@@ -38,6 +38,8 @@ are removed on exit.
 - Select the function under an alias in a file with a CRLF before the selection and
   `位置` in the module path. The seed cannot translate this selection yet. It must
   fail at `as` on line 2, byte column 47, without delivering any C.
+- Selecting `ByteOffset` through `pcl` yields the same positions. Passing
+  `13:ByteLength` in its place fails before C generation.
 - With an offset before the line start, the second call fails the ordering
   assertion in [byte_distance](../../bundled/bytes/Storage.cod).
   Even when the filename contains the C11 trigraph `??=`, the runtime report must
