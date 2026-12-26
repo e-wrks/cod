@@ -15,8 +15,11 @@ let z:XY
 - The byte predicate rejects `le` before t. The [guarded case](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control)
   in `match_word` rejects `let` before 界 and reports the full scalar at
   [3, 6). Recovery registers that finding and resumes after LF at 7.
-- The span form of `take_byte_run` captures x9. Both forms then miss at
-  the colon, leaving the name span intact. The payload spans [14, 17).
+- The span form of `take_byte_run` captures x9. At the colon, a missing
+  optional `!` contributes [one expectation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+  alongside end of input, the keyword `let` or the label `name` in three
+  separate probes. Reading a second name immediately afterwards reports
+  only `name` and preserves the x9 span. The payload spans [14, 17).
   Trivia consumes the comment up to the next LF.
 - The form without a span consumes z. Only two payload bytes remain.
   The short read consumes XY, reports a missing byte at EOF and preserves
