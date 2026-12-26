@@ -1387,7 +1387,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure (a, ← value view env right (some a.kind))
       let supported : Bool := match a.kind with
         | .word => true
-        | .brand _ => family == .add || family == .lt || family == .eq
+        -- Both operands already have the same nominal word type. Addition
+        -- and subtraction retain it, and every comparison returns bool.
+        | .brand _ => family == .add || family == .sub || family.result == .boolean
         | .byte => family.result == .boolean || family == .sub
         | .boolean | .enumeration _ => family == .eq
         | _ => false
