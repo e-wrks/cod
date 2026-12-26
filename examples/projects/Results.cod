@@ -627,11 +627,18 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
                 ref op:const OperationMapping in N -> {
                     assert previous < op.left.first && op.left.past <= op.marker.first && op.marker.past <= op.right.first
                     out.append(" ")
-                    out.append(utf8_slice(text, op.left.first, op.left.past))
+                    if (op.left.first == op.left.past) {
+                        assert op.left.first == op.marker.first
+                        out.append("?")
+                    } else { out.append(utf8_slice(text, op.left.first, op.left.past)) }
                     out.append(" ")
                     out.append(utf8_slice(text, op.marker.first, op.marker.past))
                     out.append(" ")
-                    out.append(utf8_slice(text, op.right.first, op.right.past))
+                    if (op.right.first == op.right.past) {
+                        val close <- utf8_byte(text, op.right.first)
+                        assert close == 44 || close == 125
+                        out.append("?")
+                    } else { out.append(utf8_slice(text, op.right.first, op.right.past)) }
                     previous <- op.right.past
                 }
             }

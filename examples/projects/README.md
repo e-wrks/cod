@@ -1180,6 +1180,20 @@ signature coverage and dispatch remain open. See CoD v0.8.6
 [Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations)
 and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations).
 
+### Recover either side of a mapping
+
+[Preparation](prepare.sh) deletes the left name in the first ordering
+reduction and the right name in the second. It leaves the written
+`=` and adds a later routine with a missing initializer. The [observer](Read.cod)
+checks three ordered findings, completion through the return of 42 and
+the failed read. It inspects the damaged tree after reading the original.
+
+A missing left name has an empty span at `=`. A missing right name
+has an empty span at the closing brace or its preceding final comma.
+Formation still checks a written name on the other side. Neither gap
+can supply a reduction. An absent equals sign, a malformed symbolic
+name or a second mapping remains outside this recovery path.
+
 ### Keep the Rune comparison doclets separate
 
 [RuneComparison.cod](types/RuneComparison.cod) selects the installed

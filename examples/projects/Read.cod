@@ -332,10 +332,10 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nname_suffix\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\nread_group\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\ndefault_prefix\nnested_default\nfollowing_item\nselected_member\nmember_list\nselector_kind\nselected_name\nselector\nomitted\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nenum_code\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_names\ntype_parameters\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_names\ntype_parameters\nmapping_name\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 156, 0, 1, text)
+    compiler_routines(doc, 157, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -894,22 +894,43 @@ export proc rune_order() -> void {
     compiler_routines(client.root, 1, 0, 1, "compare a:Rune b:Rune -> Ordering\n{\nreturn cmp(a,b)\n}\n")
 }
 
+func check_ordering(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && rev.errors == (if (damaged) { 3:UInt64 } else { 0:UInt64 })
+        }
+    }
+    const ref order = make StringBuilder()
+    order.append("default export CrossComparable A,B\ndefault export proc cross_cmp a:const A in L b:const B in R -> Ordering const owner L const owner R\n")
+    order.append("default export CrossEq A,B\ndefault export proc cross_eq a:const A in L b:const B in R -> bool const owner L const owner R\n")
+    if (damaged) {
+        order.append("CrossComparable T,T reduces to Comparable T ∀[T] ? = cmp\n")
+        order.append("CrossEq T,T reduces to Eq T ∀[T] cross_eq = ?\n")
+    } else {
+        order.append("CrossComparable T,T reduces to Comparable T ∀[T] cross_cmp = cmp\n")
+        order.append("CrossEq T,T reduces to Eq T ∀[T] cross_eq = ==\n")
+    }
+    order.append("CrossEq A,B defaults via CrossComparable A,B ∀[A,B]\nproc cross_eq a:const A in L b:const B in R -> bool const owner L const owner R\n{\nreturn (cross_cmp(a,b)==EQ)\n}\n")
+    if (damaged) { order.append("later -> T\n{\nval x ?\nreturn 42\n}\n") }
+    const ref expected = make String(order)
+    val count <- if (damaged) { 1:UInt64 } else { 0:UInt64 }
+    compiler_routines(doc, count, 0, count, expected)
+}
+
 export proc ordering_source() -> void {
+    own region gaps:SyntaxTree <- new_tree(64)
     own region ordering:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
     try {
+        observe("relations", "ordering/Gaps.cod", "bundled", false,
+            "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\nordering/Gaps.cod:22:5: error\n      = cmp\n  unexpected \"=\"\n  expected label \"operation name\"\nordering/Gaps.cod:26:16: error\n      cross_eq = ,\n  unexpected \",\"\n  expected label \"operation name\"\nordering/Gaps.cod:35:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", gaps.root)
         observe("relations", "ordering/Vocabulary.cod", "bundled", true,
             "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\n", ordering.root)
         observe("types", "CrossOrder.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
-    const ref order = make StringBuilder()
-    order.append("default export CrossComparable A,B\ndefault export proc cross_cmp a:const A in L b:const B in R -> Ordering const owner L const owner R\n")
-    order.append("default export CrossEq A,B\ndefault export proc cross_eq a:const A in L b:const B in R -> bool const owner L const owner R\n")
-    order.append("CrossComparable T,T reduces to Comparable T ∀[T] cross_cmp = cmp\n")
-    order.append("CrossEq T,T reduces to Eq T ∀[T] cross_eq = ==\n")
-    order.append("CrossEq A,B defaults via CrossComparable A,B ∀[A,B]\nproc cross_eq a:const A in L b:const B in R -> bool const owner L const owner R\n{\nreturn (cross_cmp(a,b)==EQ)\n}\n")
-    const ref expected = make String(order)
-    compiler_routines(ordering.root, 0, 0, 0, expected)
+    check_ordering(ordering.root, false)
+    check_ordering(gaps.root, true)
     compiler_routines(client.root, 1, 0, 1, "compare -> T\n{\nreturn cross_eq(a,b)\n}\n")
 }
 

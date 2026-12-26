@@ -3630,6 +3630,25 @@ func type_parameters(list:const KnowhowNames in N, source:const SourceBytes in I
     }
 }
 
+# A written equals separates the slots. Only an intact end of this
+# single mapping can stand in for the second name.
+proc mapping_name(left:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val missing <- left && spells(source, token, "=")
+    if (!left) {
+        missing <- spells(source, token, "}")
+        if (spells(source, token, ",")) {
+            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            scan(source, token.past, source.size, next)
+            missing <- spells(source, next, "}")
+        }
+    }
+    if (!missing) return family_name(false, source, run, issue, token)
+    issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "operation name")
+    run.register_diagnostic(issue)
+    return make ByteSpan { first <- token.first; past <- token.first }
+}
+
 proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const KnowhowRelation in N ∀[const owner I, owner P, const owner L, owner N] {
     val reduction <- spells(source, token, "reduces")
@@ -3653,11 +3672,11 @@ proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issu
     expect("{", source, run, issue, token)
     ptr mapping:const OperationMapping in N = null
     if (reduction) {
-        val from <- family_name(false, source, run, issue, token)
+        val from <- mapping_name(true, source, run, issue, token)
         val mark <- token.first
         val stop <- token.past
         expect("=", source, run, issue, token)
-        val to <- family_name(false, source, run, issue, token)
+        val to <- mapping_name(false, source, run, issue, token)
         const ref item = make OperationMapping in N {
             left <- make ByteSpan { first <- from.first; past <- from.past }
             marker <- make ByteSpan { first <- mark; past <- stop }
