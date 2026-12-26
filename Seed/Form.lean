@@ -1140,8 +1140,13 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
       localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
   let (entryScope, forwarded) ← ofExcept (merge publications uses)
-  -- An entry has no declarations, but competing public names still conflict.
-  discard <| ofExcept (publish ⟨[], []⟩ forwarded)
+  -- Libraries apply export import marks during declaration collection. An
+  -- entry has no declarations, so its marks select directly from local scope.
+  let marks := uses.flatMap fun
+    | .earlier _ names .exportImport => names.map (·.binding.text)
+    | _ => []
+  let published := entryScope.visible.filter fun (name, _) => marks.contains name
+  discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
   let actions ← ofExcept (checkSupply definitions symbols demands)

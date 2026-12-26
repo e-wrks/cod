@@ -158,6 +158,13 @@ public and the two different families conflict even when only
 `local_answer` is selected. A separate `using "./Core.cod" answer`
 in place of the definition makes both calls return 1.
 
+The entry also checks publication conflicts. Put the second answer
+in `Other.cod` as `export func answer() -> UInt64 { return 2:UInt64 }`.
+In the entry, combine `export import "./Core.cod" answer` with
+`export from "./Other.cod" answer`. The public name conflicts in either
+order, even without a call. Dropping only the first `export` keeps
+the import private and a local call returns 1.
+
 The seed also admits the [borrowed query head and helper](../../compiler/Inventory.md#pass-a-borrowed-query-to-a-helper)
 under this form. The head's private operation stays private through
 publication. Only a receiving import authorizes an implementation.
