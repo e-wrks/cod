@@ -188,6 +188,13 @@ mixed("1500", "make AtEnd in N", "make AtEnd in N")
 rejected_at("data R = Empty {} | Read { value:}", 33, 34)
 rejected_at("data R = Empty {} | Read { value:Rune,, }", 38, 39)
 
+# Zip delivers two labeled actuals to an ordinary call.
+mixed("1500", "yield(ca.current() -> first, cb.current() -> second)", "yield(ca.current()->first,cb.current()->second)")
+mixed("1500", "outer(a, f(b -> x) -> right, (p) => { q(p) } -> visit,)", "outer(a,f(b->x)->right,(p)=> group { q(p) }->visit)")
+mixed("1500", "if(a ⊗ b -> test)", "if((a⊗b)->test)")
+rejected_at("func f()->T { return if(a -> first){x}else{y} }", 35, 36)
+rejected_at("func f()->T { return f()(a -> first) => {x} }", 27, 29)
+
 # A clause belongs to its call, even when a rank tie changes the callee.
 mixed("1900", "a ⊗ b(1) where [N -> W]", "(a⊗b)(1) where [N->W]")
 mixed("1900", "a ⊗ b(1) where [N -> W] {{ f() }}:void", "(a⊗b)(1) where [N->W] full {{ f() }}:void")

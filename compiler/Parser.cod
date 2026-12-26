@@ -1376,6 +1376,10 @@ proc conditional(first:UInt64, chain:Chain in N, args:const Arguments in N, trai
         null -> { reject(source, run, issue, token, Label:Expectation, "one condition") };
         ref test:const Argument in N -> {
             if (trailing) { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            case test.marker of {
+                null -> {};
+                _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
+            }
             case test.ellipsis of {
                 null -> {};
                 _ -> { reject(source, run, issue, token, Label:Expectation, "one condition") }
@@ -1455,7 +1459,9 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         return false
     }
     const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-    argument(args, value)
+    if (spells(source, token, "->")) {
+        delivery(args, value, source, run, issue, token)
+    } else { argument(args, value) }
     return operand_gap(value)
 }
 
@@ -1525,6 +1531,12 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                         }
                         if (item.value.kind != (Name:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
+                        }
+                        case item.marker of {
+                            null -> {};
+                            ref arrow:const ByteSpan in N -> {
+                                reject_span(source, run, issue, arrow.first, arrow.past, "callback binding name")
+                            }
                         }
                         cursor = item.next
                     }

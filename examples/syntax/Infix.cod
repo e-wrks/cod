@@ -668,6 +668,20 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 assert utf8_byte(text, arg.value.first) == 44
                                 out.append("?")
                             } else { show(out, text, arg.value) }
+                            case arg.marker of {
+                                null -> { case arg.label of { null -> {}; _ -> { assert false } } };
+                                ref arrow:const ByteSpan in N -> {
+                                    assert kind == (Call:ExpressionKind) && arg.value.past <= arrow.first
+                                    case arg.label of {
+                                        null -> { assert false };
+                                        ref name:const ByteSpan in N -> {
+                                            assert arrow.past <= name.first && name.past < value.past
+                                            out.append(utf8_slice(text, arrow.first, arrow.past))
+                                            out.append(utf8_slice(text, name.first, name.past))
+                                        }
+                                    }
+                                }
+                            }
                             case arg.ellipsis of {
                                 null -> {};
                                 ref mark:const ByteSpan in N -> {
