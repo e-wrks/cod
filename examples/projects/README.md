@@ -638,6 +638,36 @@ routines. This leaves key-operation selection and traversal semantics
 to later work. See CoD v0.8.6 [Traversal capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#traversal-capabilities)
 and [Selecting key operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#selecting-key-operations).
 
+## Read all four zip generators
+
+[Zip.cod](types/Zip.cod) selects the published `zip` family from
+[the installed source](../../bundled/containers/Zip.cod). The
+project follows its original relative request for `./interfaces`.
+A separate source read keeps all four overloads for inspection,
+with two through five inputs.
+
+In the first overload `yields { first:A, second:B }` supplies the
+handoff. The tree keeps the keyword and brace group, with the field
+names and types in source order. The implicit `yield` parameter and
+omitted feedback have no written nodes. The body retains both iterator
+bindings, the short-circuit condition, each [labeled actual](../syntax/README.md#keep-labels-on-ordinary-call-arguments),
+both advances and the final return.
+
+`Ta <: Iterable[A]` contributes one bounded parameter. Its brackets
+enclose a use of `A`. The later binder `A` has its own site. A known
+abstract family in the completed world makes its arguments type
+positions for spelling checks. If the name is missing before `[`, the
+empty name stays at the bracket and the argument list survives.
+Unknown argument roles, arity and satisfaction of the bound remain
+open.
+
+The current generator slice covers named free functions and procedures
+with a nonempty group of simple labeled types and omitted feedback.
+Explicit feedback, other handoff forms, traversal checking and
+execution remain open. See CoD v0.8.6
+[Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#generator-and-loop-body)
+and [Iterables and zipped traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#iterables-and-zipped-traversal).
+
 ## Read the deque placement owner
 
 [Queue.cod](types/Queue.cod) selects `QueueStore` and `deque` from the

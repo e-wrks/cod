@@ -432,6 +432,13 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
+    case routine.yields of {
+        null -> {};
+        _ -> {
+            if (routine.published) { out.append("export ") }
+            if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
+        }
+    }
     out.append(utf8_slice(text, routine.name.first, routine.name.past))
     ptr input:const Parameter in N = routine.parameters
     val more <- true
@@ -445,7 +452,15 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
-    out.append(" -> ")
+    case routine.yields of {
+        null -> { out.append(" -> ") };
+        ref word:const ByteSpan in N -> {
+            assert routine.name.past < word.first && word.past <= routine.result.first
+            out.append(" ")
+            out.append(utf8_slice(text, word.first, word.past))
+            out.append(" ")
+        }
+    }
     case routine.result_mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
@@ -523,13 +538,30 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                     ref bound:const TypeBound in N -> {
                         assert role.kind == (TypeParameter:BinderKind)
                         assert role.name.past <= bound.marker.first && bound.marker.past <= bound.name.first
-                        assert bound.name.past == role.past
                         case role.fallback of { null -> {}; _ -> { assert false } }
                         out.append(utf8_slice(text, bound.marker.first, bound.marker.past))
                         if (bound.name.first == bound.name.past) {
-                            assert utf8_byte(text, bound.name.first) == 44 || utf8_byte(text, bound.name.first) == 93
+                            assert utf8_byte(text, bound.name.first) == 44 || utf8_byte(text, bound.name.first) == 91 ||
+                                utf8_byte(text, bound.name.first) == 93
                             out.append("?")
                         } else { out.append(utf8_slice(text, bound.name.first, bound.name.past)) }
+                        case bound.brackets of {
+                            null -> {
+                                assert bound.name.past == role.past
+                                case bound.arguments of { null -> {}; _ -> { assert false } }
+                            };
+                            ref span:const ByteSpan in N -> {
+                                assert bound.name.past <= span.first && span.past == role.past
+                                assert utf8_byte(text, span.first) == 91 && utf8_byte(text, span.past - 1) == 93
+                                case bound.arguments of {
+                                    null -> { assert false };
+                                    ref first_arg:const Argument in N -> {
+                                        assert span.first < first_arg.value.first
+                                        show_types(out, text, first_arg, span.past - 1)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 case role.pack of {

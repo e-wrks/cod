@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -2002,6 +2002,21 @@ func family_arguments(owners:bool, first:const Argument in N, source:const Sourc
     }
 }
 
+func abstract_arguments(left:UInt64, right:UInt64, first:const Argument in N,
+    aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    if (left == right) { return }
+    ptr target:const Binding in N = nominal(aliases, scope, source, left, right, run, issue)
+    case target of {
+        null -> {};
+        ref item:const Binding in N -> {
+            if (item.nominal_form == (AbstractFamily:NominalForm)) {
+                family_arguments(false, first, source, run, issue)
+            }
+        }
+    }
+}
+
 func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, scope:Bindings in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -2011,16 +2026,7 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
             case decl.base of {
                 null -> { assert false };
                 ref base:const ByteSpan in N -> {
-                    if (base.first == base.past) { return }
-                    ptr target:const Binding in N = nominal(aliases, scope, source, base.first, base.past, run, issue)
-                    case target of {
-                        null -> {};
-                        ref item:const Binding in N -> {
-                            if (item.nominal_form == (AbstractFamily:NominalForm)) {
-                                family_arguments(false, first, source, run, issue)
-                            }
-                        }
-                    }
+                    abstract_arguments(base.first, base.past, first, aliases, scope, source, run, issue)
                 }
             }
         }
@@ -2935,14 +2941,26 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
     run.register_diagnostic(issue)
 }
 
-func routine_demands(scope:const Bindings in N, routine:const Routine in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const Routine in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:const Binder in N = routine.binders
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref role:const Binder in N -> {
+                case role.bound of {
+                    null -> {};
+                    ref bound:const TypeBound in N -> {
+                        case bound.arguments of {
+                            null -> {};
+                            ref first:const Argument in N -> {
+                                abstract_arguments(bound.name.first, bound.name.past, first, aliases, scope, source, run, issue)
+                            }
+                        }
+                    }
+                }
                 case role.demand of {
                     null -> {};
                     ref args:const KnowhowNames in N -> { routine_demand(scope, role, args, source, run, issue) }
@@ -3153,7 +3171,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             null -> { more <- false };
             ref routine:const Routine in N -> {
                 executable <- true
-                routine_demands(scope, routine, source, run, issue)
+                routine_demands(aliases, scope, routine, source, run, issue)
                 case routine.receiver of {
                     null -> {
                         if (routine.operator_name) { operator_body(scope, routine, source, run, issue) }
