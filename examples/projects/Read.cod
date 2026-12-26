@@ -12,7 +12,7 @@ using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request }
 using "compiler/Syntax.cod" { Unit, Routine, ContractSet }
-using "./Results.cod" { results, compiler_routines, executable_prefix }
+using "./Results.cod" { results, compiler_routines, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
@@ -861,6 +861,24 @@ export proc entry_sources() -> void {
     out.append("behave @print(empty)\nbehave @print(full)\nbehave @print(old)\nbehave @print(committed)\nbehave @print(miss)\n")
     const ref expected = make String(out)
     executable_prefix(rules.root, expected, 0, true)
+}
+
+export proc rune_order() -> void {
+    own region order:SyntaxTree <- new_tree(32)
+    own region client:SyntaxTree <- new_tree(64)
+    try {
+        observe("relations", "ordering/RuneOrder.cod", "bundled", true,
+            "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\n", order.root)
+        observe("types", "RuneComparison.cod", "bundled", true, "", client.root)
+    } catch (failure:const IOException) { assert false }
+    module_doclet(order.root, "\"\"\"Compare Runes by Unicode scalar value.\"\"\"")
+    const ref out = make StringBuilder()
+    out.append("default export Comparable Rune\n\"\"\"Unicode scalar order.\"\"\"\n")
+    out.append("default export func cmp a:const Rune in L b:const Rune in R -> Ordering const owner L const owner R\n")
+    out.append("{\nval x a:UInt32\nval y b:UInt32\nif (x<y)\nsingle return LT\nif (x==y)\nsingle return EQ\nreturn GT\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(order.root, 0, 0, 0, expected)
+    compiler_routines(client.root, 1, 0, 1, "compare a:Rune b:Rune -> Ordering\n{\nreturn cmp(a,b)\n}\n")
 }
 
 export proc ordering_source() -> void {

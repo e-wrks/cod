@@ -1160,6 +1160,30 @@ signature coverage and dispatch remain open. See CoD v0.8.6
 [Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations)
 and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations).
 
+### Keep the Rune comparison doclets separate
+
+[RuneComparison.cod](types/RuneComparison.cod) selects the installed
+[ordering entry](../../bundled/ordering/__modu__.cod) and repeats
+Comparable and cmp through the two original paths. The entry and its
+relative children read without a project shadow. For the retained
+[RuneOrder](../../bundled/ordering/RuneOrder.cod) tree the observer
+uses the separate project root above and checks the same Scalar warning.
+
+The leading doclet precedes the defaults group. The second doclet
+belongs only to the following cmp operation, before its publication
+prefix. Comments and whitespace can intervene. A separator or damaged
+operation ends this path with a finding. A triple-quoted operand after
+return remains a text expression.
+
+The observer checks the written Rune actual, both UInt32 annotations,
+the two guarded returns and the final return. The defining source
+selects `(<)` and `(==)` privately. Neither spelling comes with the
+ordering entry. Checking the implementation against the signature and
+executing the comparison remain separate work. See CoD v0.8.6
+[Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#module-and-definition-doclets),
+[Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-literals)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+
 ## Bind the two parser implementations
 
 [Rules.cod](../../bundled/pcl/Rules.cod) imports the two heads and
@@ -1731,4 +1755,4 @@ discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
-supported on routines.
+supported on routines and knowhow operations.
