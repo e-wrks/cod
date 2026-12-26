@@ -1405,6 +1405,25 @@ on line 76, byte column 54. The retained guard contains a zero-width
 missing expression there. The arrow, guarded body, unguarded fallback,
 cursor update and later routines remain available for inspection.
 
+## Distinguish guard, operand and result gaps
+
+[Preparation](prepare.sh) takes the original `is_custom` routine from
+[WorkingDiagnostics.cod](../../bundled/pcl/WorkingDiagnostics.cod) and
+adds a second case and a later answer. The [observer](Read.cod) keeps
+the damaged and repaired trees live. Removing `true` from the last
+arm of `is_custom` leaves a missing result at the closing brace.
+In the next case, `null | ready && -> ;` has a missing operand at
+the arrow and a missing result at the semicolon. The arm
+`_ | -> ! }` has a missing guard at its arrow and a missing operand
+at the brace. All five missing nodes have zero width. The sixth
+finding belongs to a later initializer, and `return 42` survives.
+
+The arrow and delimiters remain available to the enclosing case.
+Only a direct result of a case expression receives a missing result
+at a semicolon or closing brace. A written block keeps its own
+statements. A statement case implies no required result here. See
+CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
+
 ## Read the routines that group expressions
 
 The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,

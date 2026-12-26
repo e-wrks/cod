@@ -1811,6 +1811,12 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
+    if ((chain.edge == (GuardItem:Edge) && spells(source, token, "->")) ||
+        (chain.edge == (ArmItem:Edge) && (spells(source, token, ";") || spells(source, token, "}")))) {
+        const ref gap = missing_expression(MissingOperand:ExpressionKind, "operand", source, run, issue, token) where [N -> N]
+        set_operand(chain, gap)
+        return
+    }
     if ((chain.edge == (CallItem:Edge) && (spells(source, token, ",") || spells(source, token, ")"))) ||
         (chain.edge == (BracketItem:Edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
         (chain.edge == (Parenthesized:Edge) && spells(source, token, ")"))) {
@@ -1852,7 +1858,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     return spells(source, token, "(") || spells(source, token, "[")
 }
 
-# Only the last written item of a full scope can be its normal tail.
+# Only the last written item of a value block can be its normal tail.
 # A semicolon extends the statement, leaving the expression unchanged.
 func final_item(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -2115,7 +2121,7 @@ proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:Parse
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (!spells(source, token, "->")) {
-        return expression(draft, source, run, issue, token, Free:Edge)
+        return expression(draft, source, run, issue, token, GuardItem:Edge)
     }
     const ref gap = missing_expression(MissingGuard:ExpressionKind, "case guard", source, run, issue, token) where [N -> N]
     return gap
@@ -2178,7 +2184,14 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "{")) {
         body = read_group(list.site, draft, source, run, issue, token)
     } else {
-        value = expression(draft, source, run, issue, token, Free:Edge)
+        val result <- list.site == (TailStatement:StatementSite)
+        if (result && (spells(source, token, ";") || spells(source, token, "}"))) {
+            const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
+            value = gap
+        } else {
+            val edge <- if (result) { ArmItem:Edge } else { Free:Edge }
+            value = expression(draft, source, run, issue, token, edge)
+        }
     }
     const ref arm = make CaseArm in N {
         raw = raw; head <- make ByteSpan { first <- head.first; past <- head.past }

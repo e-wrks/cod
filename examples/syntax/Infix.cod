@@ -226,7 +226,8 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     if (kind == (MissingOperand:ExpressionKind)) {
         assert value.first == value.past
         val close <- utf8_byte(text, value.first)
-        assert close == 44 || close == 41 || close == 93
+        if (close == 45) { assert utf8_byte(text, value.first + 1) == 62 }
+        else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 }
         out.append("<operand>")
         return
     }
@@ -433,7 +434,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 ref result:const Expression in N -> {
                                     case arm.body of { null -> {}; _ -> { assert false } }
                                     assert arm.arrow.past <= result.first && result.past <= value.past
-                                    show(out, text, result)
+                                    if (result.kind == (MissingArmResult:ExpressionKind)) {
+                                        assert result.first == result.past
+                                        assert utf8_byte(text, result.first) == 59 || utf8_byte(text, result.first) == 125
+                                        out.append("<case result>")
+                                    } else { show(out, text, result) }
                                     past <- result.past
                                 }
                             }
