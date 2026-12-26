@@ -1155,11 +1155,21 @@ Type checking, refinements and access checks remain open.
 
 ## Read the supplier contract
 
-The same [retained tree](Results.cod) contains the written
-`here request_file(ref query:const FileRequest in N) -> void` inputs
-in `obtain`, `select_source` and `form`. The observer reads
-each signature in its own parameter order. The nested parameter
-list uses the ordinary parameter reader, including the reference
+The [observer](Results.cod) compares two distinct fixture trees.
+
+* In [Discovery](../../compiler/Discovery.cod), `obtain` and `discover`
+  take `here request_file(ref query:const FileRequest in N) -> void`.
+  The project driver answers the query with a read or presence check.
+* In [Formation](../../compiler/Formation.cod), `form` takes
+  `here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void`.
+  It supplies the receiving bindings, the selecting filename and the
+  written request. [Revision](../../compiler/Revision.cod) connects the
+  callbacks in `parse_source`. Its `supply` passes the file request to
+  Discovery and applies a completed publication to `dest` through
+  Formation's `select_group`.
+
+The observer checks each signature in its own parameter order. The nested
+parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
@@ -2485,8 +2495,9 @@ This is synchronous discovery under one project root and one bundled root. Suppl
 The package and original path distinguish absent, present, active and
 completed files for that request only. A failed file has no available entries. Errors are rendered
 per file in dependency completion order, then shadow advisories for that
-file. The driver retains only the entry tree, copied publications during
-formation and the rendered messages. The ordinary type path covers named declarations and transparent synonyms
+file. Discovery keeps copied publications for this read. They retire before
+`read_project` returns. The caller owns the entry document and the builder
+containing the rendered messages. The ordinary type path covers named declarations and transparent synonyms
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
