@@ -23,7 +23,15 @@ Each call gets the input and cursor of its own `during`. The inner
 success delivers true, the missing name fails at byte 7 and the resumed
 outer parse delivers false. On `usingX` the keyword boundary fails
 at byte 5 and the choice restores byte zero. Neither failure delivers
-a Boolean. These checks run silently before the printed quota results.
+a Boolean.
+
+`validate` uses the same prepared action as a recognizer. On the first
+line, `request():void` consumes `using "a"` and discards the returned
+false. The caller reads the newline at byte 9. On the second line,
+`using ""` rejects at byte 17 and skips the next assertion. This checks
+[normal completion in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+and the [explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+These checks run silently before the printed quota results.
 
 ## Read a quota
 

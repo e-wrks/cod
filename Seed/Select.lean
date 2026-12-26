@@ -1471,10 +1471,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
         env ← bindVal env dest ⟨.word, .component id i⟩
     | .discardCall callee args =>
+      let read := fun e k => value view env e (some k)
+      if let some (.action action) ← localBinding env callee then
+        let inputs ← args.mapM fun
+          | .expression e => pure e
+          | .callback .. => throw (callee.error "unexpected here argument")
+        discard (invokeAction callee action inputs read)
+        continue
       let sig ← signature view env callee args.length
       unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
-      discard (invokeWith view env (fun e k => value view env e (some k)) callee sig args
-        (prepareObserver view env callee))
+      discard (invokeWith view env read callee sig args (prepareObserver view env callee))
     | .qualifiedCall head callee args =>
       let .viewHead family ← ofExcept (resolve view head) | throw (head.error "expected a view operation head")
       unless family.callable && family.name == callee.text do
