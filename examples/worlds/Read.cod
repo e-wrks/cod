@@ -8,7 +8,7 @@ using "pcl" {
     Diagnostic, DiagnosticBundle, CustomMessage,
 }
 using "compiler/SourcePosition.cod" source_lines
-using "compiler/Formation.cod" { Sources, SourceRole }
+using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree, read_module }
 
 func message(bytes:const SourceBytes in P, expected:const String in E)

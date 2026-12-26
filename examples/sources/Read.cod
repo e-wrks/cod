@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, Diagnostic, DiagnosticBundle, ParseSession, ParseRun,
 using "compiler/Files.cod" { read_bytes, read_file }
 using "compiler/SourcePosition.cod" { SourcePosition, source_lines, locate_span }
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
-using "compiler/Formation.cod" { Sources, SourceRole }
+using "compiler/Discovery.cod" { Sources, SourceRole }
 using "examples/declarations/Check.cod" { retained_size, discover, check_outline }
 
 proc checkpoint(filename:const String in F, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,

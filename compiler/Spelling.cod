@@ -1,4 +1,4 @@
-"""Compare written names in one revision, independently of lookup."""
+"""Compare source bytes and check written names independently of lookup."""
 default {}
 
 using "cod/operators" { (+), (-), (<), (==) }
@@ -45,4 +45,24 @@ export func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, 
         if (source[first + i] != source[start + i]) return false
     }
     return true
+}
+
+export func text_bytes(text:const String in T)
+    -> ref const SourceBytes in W ∀[owner W, const owner T] {
+    const ref bytes = make SourceBytes(utf8_size(text), 0) in W
+    for (i in 0:UInt64 .. bytes.size) { bytes[i] <- utf8_byte(text, i) }
+    return bytes
+}
+
+export func matches(a:const SourceBytes in A, b:const SourceBytes in B, first:UInt64, past:UInt64)
+    -> bool ∀[const owner A, const owner B] {
+    if (a.size != past - first) return false
+    for (i in 0:UInt64 .. a.size) {
+        if (a[i] != b[first + i]) return false
+    }
+    return true
+}
+
+export func same(a:const SourceBytes in A, b:const SourceBytes in B) -> bool ∀[const owner A, const owner B] {
+    return matches(a, b, 0, b.size)
 }

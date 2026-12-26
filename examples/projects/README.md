@@ -1128,16 +1128,18 @@ coverage and dispatch remain open.
 
 ## Follow a binding through lookup
 
-[Preparation](prepare.sh) copies [Formation.cod](../../compiler/Formation.cod)
-unchanged to its original logical path. The file-backed read follows
+[Preparation](prepare.sh) copies [Formation](../../compiler/Formation.cod),
+[Discovery](../../compiler/Discovery.cod) and [Spelling](../../compiler/Spelling.cod)
+unchanged to their original logical paths. The file-backed read follows
 the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
 The observer uses the [same source-line convention](#read-the-compilers-parser)
-for every routine. It checks the supplier signatures of `obtain`,
-`select_source` and `form` and selects eight bodies by name, from
-`bindings` through `fixed`. A new helper can take a callback in any
+for every routine. It checks the supplier signatures of `obtain` and
+`discover` in Discovery and `form` in Formation. It selects five bodies
+from `bindings` through `fixed` in Formation and checks `text_bytes`,
+`matches` and `same` in Spelling. A new helper can take a callback in any
 position without changing these expectations.
 In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
@@ -1153,11 +1155,21 @@ Type checking, refinements and access checks remain open.
 
 ## Read the supplier contract
 
-The same [retained tree](Results.cod) contains the written
-`here request_file(ref query:const FileRequest in N) -> void` inputs
-in `obtain`, `select_source` and `form`. The observer reads
-each signature in its own parameter order. The nested parameter
-list uses the ordinary parameter reader, including the reference
+The [observer](Results.cod) compares two distinct fixture trees.
+
+* In [Discovery](../../compiler/Discovery.cod), `obtain` and `discover`
+  take `here request_file(ref query:const FileRequest in N) -> void`.
+  The project driver answers the query with a read or presence check.
+* In [Formation](../../compiler/Formation.cod), `form` takes
+  `here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void`.
+  It supplies the receiving bindings, the selecting filename and the
+  written request. [Revision](../../compiler/Revision.cod) connects the
+  callbacks in `parse_source`. Its `supply` passes the file request to
+  Discovery and applies a completed publication to `dest` through
+  Formation's `select_group`.
+
+The observer checks each signature in its own parameter order. The nested
+parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
@@ -1418,7 +1430,7 @@ first. For this fixture, routine headers start in column one with
 `func ` or `proc `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
-brace. These conventions apply to Parser.cod and Formation.cod in this client.
+brace. These conventions apply to the Parser, Formation, Discovery and Spelling fixtures in this client.
 
 The observer checks each header start including any `export`, both name
 endpoints, result and body bounds, and the end of the chain. Intervening
@@ -1438,7 +1450,7 @@ The installed pcl entry also selects the
 the same graph and shares the entry with SourcePosition and Parser.
 Its `parse_source` receives the saved chains from the parser, forms
 the world and groups the chains. The [observer](Read.cod) checks the
-request callback on this routine and reads the unchanged
+request callback on this routine and on `supply`. It reads the unchanged
 Run and DiagnosticBundles children as entries in the streams project
 to retain those trees separately.
 
@@ -1548,7 +1560,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-eleven compiler files. Reading [Read.cod](Read.cod) as a project also
+twelve compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
@@ -2483,8 +2495,9 @@ This is synchronous discovery under one project root and one bundled root. Suppl
 The package and original path distinguish absent, present, active and
 completed files for that request only. A failed file has no available entries. Errors are rendered
 per file in dependency completion order, then shadow advisories for that
-file. The driver retains only the entry tree, copied publications during
-formation and the rendered messages. The ordinary type path covers named declarations and transparent synonyms
+file. Discovery keeps copied publications for this read. They retire before
+`read_project` returns. The caller owns the entry document and the builder
+containing the rendered messages. The ordinary type path covers named declarations and transparent synonyms
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those

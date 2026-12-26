@@ -1,0 +1,212 @@
+"""Find the file that supplies a request in this project.
+
+Remember presence separately from a completed publication. Only an
+absent project candidate permits fallback to the bundled root.
+"""
+default {}
+
+using "cod/operators" { (+), (-), (<), (<=), (==) }
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
+using "./Spelling.cod" { starts_with, same, text_bytes }
+using "./Syntax.cod" Request
+using "./Formation.cod" { SourceRole, Package, file_package, Bindings, public_bindings }
+export SourceRole
+
+export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
+export data FileRequest { const ref path:const SourceBytes, demand:Demand }
+
+enum Availability:UInt8 { Absent, Present, Reading, Complete }
+
+data Publication {
+    state:Availability,
+    package:Package, const ref path:const SourceBytes, ptr entries:const Bindings,
+    ptr next:Publication,
+}
+
+export data Sources { ptr first:Publication }
+
+func find(sources:Sources in D, path:const SourceBytes in L, package:Package)
+    -> ptr Publication in D ∀[const owner D, const owner L] {
+    ptr cursor:Publication in D = sources.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:Publication in D -> {
+                if (item.package == package && same(item.path, path)) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in D
+}
+
+# A successful presence check justifies a warning. A later relative
+# selection still needs one full read before the file can supply names.
+export func note_source(sources:Sources in D, path:const String in T, demand:Demand, present:bool)
+    -> void ∀[owner D, const owner T] {
+    const ref filename = text_bytes(path) where [D -> W]
+    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    val state <- Absent:Availability
+    if (present) {
+        state <- if (demand == (ProbeBundled:Demand)) { Present:Availability } else { Reading:Availability }
+    }
+    ptr prior:Publication in D = find(sources, filename, package)
+    case prior of {
+        null -> {};
+        ref earlier:Publication in D -> {
+            assert earlier.state == (Present:Availability) && demand == (ReadBundled:Demand)
+            earlier.state <- state
+            return
+        }
+    }
+    const ref file = make Publication in D {
+        state <- state; package <- package; path = filename; entries = null; next = sources.first
+    }
+    sources.first = file
+}
+
+# Only copied facts survive the source tree. A completed file without
+# usable entries blocks fallback, including when another path reaches it.
+export func record_source(sources:Sources in D, path:const String in T, role:SourceRole,
+    scope:const Bindings in W, clean:bool)
+    -> void ∀[owner D, const owner T, const owner W] {
+    const ref filename = text_bytes(path) where [D -> W]
+    val package <- file_package(role)
+    ptr visible:const Bindings in D = null
+    if (clean) {
+        const ref entries = public_bindings(scope) where [D -> B]
+        visible = entries
+    }
+    ptr prior:Publication in D = find(sources, filename, package)
+    case prior of {
+        null -> {
+            const ref file = make Publication in D {
+                state <- Complete:Availability
+                package <- package; path = filename; entries = visible; next = sources.first
+            }
+            sources.first = file
+        };
+        ref file:Publication in D -> {
+            assert file.state == (Reading:Availability)
+            file.entries = visible
+            file.state <- Complete:Availability
+        }
+    }
+}
+
+func file_suffix(bytes:const SourceBytes in I, first:UInt64, past:UInt64) -> bool ∀[const owner I] {
+    return 4 <= past - first && bytes[past - 4] == 46 && bytes[past - 3] == 99 &&
+        bytes[past - 2] == 111 && bytes[past - 1] == 100
+}
+
+func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, relative:bool) -> bool ∀[owner O, const owner W, const owner I] {
+    val start <- first
+    if (relative) {
+        start <- first + 2
+        val prefix <- file.size
+        while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
+        # Only an explicit ./ can climb from the selecting directory.
+        # Keep the written request for diagnostics and shorten its key.
+        while (starts_with(source, start, past, "../")) {
+            if (prefix == 0) return false
+            prefix <- prefix - 1
+            while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
+            start <- start + 3
+        }
+        if (!try_append_utf8_span(out, file, 0, prefix)) return false
+    }
+    val segment <- start
+    for (i in start .. past) {
+        if (source[i] == 92 || source[i] == 0) return false
+        if (source[i] == 47) {
+            if (i == segment || (i - segment == 1 && source[segment] == 46) ||
+                (i - segment == 2 && source[segment] == 46 && source[segment + 1] == 46)) return false
+            segment <- i + 1
+        }
+    }
+    if (segment == past || (past - segment == 1 && source[segment] == 46) ||
+        (past - segment == 2 && source[segment] == 46 && source[segment + 1] == 46)) return false
+    if (!try_append_utf8_span(out, source, start, past)) return false
+    if (!file_suffix(source, start, past)) { out.append("/__modu__.cod") }
+    return true
+}
+
+func obtain(here request_file(ref query:const FileRequest in N) -> void, sources:Sources in D,
+    query:FileRequest in N, demand:Demand) -> ptr const Publication in D ∀[const owner D, owner N] {
+    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    ptr known:const Publication in D = find(sources, query.path, package)
+    case known of {
+        null -> {};
+        ref item:const Publication in D -> {
+            if (item.state == (Absent:Availability)) return null in D
+            if (item.state != (Present:Availability) || demand == (ProbeBundled:Demand)) return item
+        }
+    }
+    query.demand <- demand
+    request_file(query)
+    known = find(sources, query.path, package)
+    case known of {
+        null -> {};
+        ref item:const Publication in D -> {
+            if (item.state != (Absent:Availability)) return item
+        }
+    }
+    return null in D
+}
+
+export func discover(here request_file(ref query:const FileRequest in N) -> void,
+    sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
+    source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Bindings in D ∀[const owner D, owner N, const owner I, owner P] {
+    val first <- request.path.first
+    val past <- request.path.past
+    val relative <- starts_with(source, first, past, "./")
+    val package <- file_package(role)
+    const ref out = make StringBuilder()
+    if (path_text(out, file, source, first, past, relative)) {
+        const ref path = make String(out)
+        const ref bytes = text_bytes(path) where [N -> W]
+        const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
+        ptr candidate:const Publication in D = null
+        if (relative && package == (Bundled:Package)) {
+            candidate = obtain(request_file, sources, query, ReadBundled:Demand)
+        } else {
+            candidate = obtain(request_file, sources, query, ReadProject:Demand)
+            if (!relative) {
+                case candidate of {
+                    null -> { candidate = obtain(request_file, sources, query, ReadBundled:Demand) };
+                    _ -> {
+                        ptr other:const Publication in D = obtain(request_file, sources, query, ProbeBundled:Demand)
+                        case other of { null -> {}; _ -> { request.shadow = bytes } }
+                    }
+                }
+            }
+        }
+        case candidate of {
+            null -> {};
+            ref item:const Publication in D -> {
+                if (item.state == (Reading:Availability)) {
+                    issue.custom_failure(first, "cyclic module selection is not yet supported")
+                    issue.unexpected_at(source, first, past - first)
+                    run.register_diagnostic(issue)
+                    return null in D
+                }
+                case item.entries of {
+                    null -> {
+                        issue.expected_failure(source, first, past - first, Label:Expectation, "usable module")
+                        run.register_diagnostic(issue)
+                    };
+                    ref entries:const Bindings in D -> { return entries }
+                }
+                return null in D
+            }
+        }
+    }
+    issue.expected_failure(source, first, past - first, Label:Expectation, "module path")
+    run.register_diagnostic(issue)
+    return null in D
+}

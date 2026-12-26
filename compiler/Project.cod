@@ -10,7 +10,8 @@ using "./Files.cod" { read_bytes, file_present }
 using "./Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" source_lines
-using "./Formation.cod" { Sources, SourceRole, Demand, FileRequest, note_source, report_path }
+using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
+using "./Formation.cod" report_path
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
