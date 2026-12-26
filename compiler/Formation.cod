@@ -336,7 +336,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
 
 func copy_requirement(dest:Bindings in W, head:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
-    const ref name = copy(dest, origin.original, 0, origin.original.size)
+    const ref name = copy(dest, origin.spelling, 0, origin.spelling.size)
     const ref op = copy_binding(false, dest, name, origin, origin.published, false)
     op.next = head.operations
     head.operations = op
@@ -1083,7 +1083,7 @@ func operation_slot(head:Binding in N, op:const KnowhowOperation in N, source:co
         case cursor of {
             null -> { more <- false };
             ref slot:Binding in N -> {
-                if (matches(slot.original, source, op.name.first, op.name.past)) {
+                if (matches(slot.spelling, source, op.name.first, op.name.past)) {
                     return slot
                 }
                 cursor = slot.next
@@ -1093,9 +1093,27 @@ func operation_slot(head:Binding in N, op:const KnowhowOperation in N, source:co
     return null in N
 }
 
+# A fresh operation can supply a fixity as soon as its head is collected.
+# A reference needs the local bindings from all selections first.
+data SharedUse {
+    const ref head:Binding, const ref signature:const KnowhowOperation,
+    ptr next:SharedUse,
+}
+data SharedUses { ptr first:SharedUse }
+
 # Keep one family per declaring head and original operation name.
-func collect_operation(scope:Bindings in N, head:Binding in N, source:const SourceBytes in I,
+func collect_operation(scope:Bindings in N, shared:SharedUses in N, head:Binding in N, source:const SourceBytes in I,
     requirement:const KnowhowOperation in N) -> void ∀[owner N, const owner I] {
+    case requirement.sharing of {
+        null -> {};
+        _ -> {
+            const ref use = make SharedUse in N {
+                head = head; signature = requirement; next = shared.first
+            }
+            shared.first = use
+            return
+        }
+    }
     val first <- requirement.name.first
     val past <- requirement.name.past
     ptr current:Binding in N = operation_slot(head, requirement, source)
@@ -1117,7 +1135,52 @@ func collect_operation(scope:Bindings in N, head:Binding in N, source:const Sour
     scope.fresh = fresh
 }
 
-func collect_knowhow(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    val first <- op.name.first
+    val past <- op.name.past
+    ptr target:Binding in N = local_entry(scope, source, first, past)
+    case target of {
+        null -> {};
+        ref family:Binding in N -> {
+            val free <- family.kind == (Family:Head)
+            case family.declaring of { null -> {}; _ -> { free <- false } }
+            if (free) {
+                ptr prior:Binding in N = operation_slot(head, op, source)
+                case prior of {
+                    null -> {
+                        const ref slot = copy_binding(false, scope, family.spelling, family, op.published, false)
+                        slot.next = head.operations
+                        head.operations = slot
+                    };
+                    ref existing:Binding in N -> {
+                        if (!same_head(existing, family)) {
+                            conflict(existing, family, source, first, past, run, issue)
+                            return
+                        }
+                        existing.published <- existing.published || op.published
+                    }
+                }
+                family.published <- family.published || op.published
+                case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
+                return
+            }
+            const ref out = make StringBuilder()
+            out.append("visible free operator family for (")
+            append(out, family.spelling)
+            out.append("), found ")
+            identify(out, family)
+            const ref label = make String(out)
+            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+    issue.expected_failure(source, first, past - first, Label:Expectation, "visible free operator family")
+    run.register_diagnostic(issue)
+}
+
+func collect_knowhow(scope:Bindings in N, shared:SharedUses in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
     decl:const Knowhow in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     val first <- decl.name.first
@@ -1139,7 +1202,7 @@ func collect_knowhow(scope:Bindings in N, file:const SourceBytes in N, package:P
         case current of {
             null -> { more <- false };
             ref requirement:const KnowhowOperation in N -> {
-                collect_operation(scope, head, source, requirement)
+                collect_operation(scope, shared, head, source, requirement)
                 current = requirement.next
             }
         }
@@ -2126,7 +2189,16 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
     case selected of {
         null -> {};
         ref slot:const Binding in N -> {
-            const ref family = copy_binding(false, scope, slot.original, slot, op.published, false)
+            case slot.declaring of {
+                null -> {
+                    issue.expected_failure(source, op.name.first, op.name.past - op.name.first,
+                        Label:Expectation, "implementation of an operation declared by this head")
+                    run.register_diagnostic(issue)
+                    return
+                };
+                _ -> {}
+            }
+            const ref family = copy_binding(false, scope, slot.spelling, slot, op.published, false)
             case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
             const ref entry = make LocalOperation in N { family = family; next = scope.fresh }
             scope.fresh = entry
@@ -2198,13 +2270,14 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
     const ref file = text_bytes(path) where [N -> W]
+    const ref shared = make SharedUses in N { first = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true
     while (more) {
         case heads of {
             null -> { more <- false };
             ref head:const Knowhow in N -> {
-                if (!head.implementation) { collect_knowhow(scope, file, package, source, head, run, issue) }
+                if (!head.implementation) { collect_knowhow(scope, shared, file, package, source, head, run, issue) }
                 heads = head.next
             }
         }
@@ -2313,6 +2386,16 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             ref select:Request in N -> {
                 select_source(request_file, sources, scope, file, package, source, select, run, issue)
                 request = select.next
+            }
+        }
+    }
+    more <- true
+    while (more) {
+        case shared.first of {
+            null -> { more <- false };
+            ref use:SharedUse in N -> {
+                share_operation(scope, use.head, use.signature, source, run, issue)
+                shared.first = use.next
             }
         }
     }

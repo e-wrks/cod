@@ -521,6 +521,14 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
             out.append(" ")
         }
     }
+    case op.sharing of {
+        null -> {};
+        ref marker:const ByteSpan in N -> {
+            assert op.operator_name && op.first <= marker.first && marker.past < op.name.first
+            out.append(utf8_slice(text, marker.first, marker.past))
+            out.append(" ")
+        }
+    }
     out.append(utf8_slice(text, op.name.first, op.name.past))
     ptr cursor:const Parameter in N = op.parameters
     val more <- true
