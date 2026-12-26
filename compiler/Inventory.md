@@ -96,9 +96,24 @@ fields. Other layouts and borrowing the field remain separate.
 requires admission even for an unused rule. For the direct zero-input
 procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
-full ceiling, including private and unused symbols. Production checking
-and seed translation of the plain function remain open. Select `Read`
-explicitly for either exported form. The reader stops at `export` in
+full ceiling, including private and unused symbols.
+
+[Paths](../examples/rules/Paths.cod) calls the exported [inside_quotes](../examples/rules/Inside.cod)
+directly on a checked span. The seed admits a plain `functor` with zero
+or one supported bits input, one bits result and no generic or owner
+parameters. It uses the declaration's defining link and ordinary function
+call checks. Direct use needs no receiver preparation. Presenting a named
+rule as a procedure still requires the qualified form, even for an empty
+cap. Function presentation, generic mapping and production checking
+remain open. The seed also limits `export from` to ordinary routines
+and view operation heads.
+
+The seed applies [the type-name restriction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names)
+to either owned declaration. An ordinary function can still be named
+`val`. A complete owned head, a semicolon or the end of the file lets
+`export func` publish a name spelled `func`. Other following declarations
+can still be ambiguous to the seed. Select `Read` explicitly for either
+exported form. The reader stops at `export` in
 `default export functor Read()` and `default export G::functor Read()`.
 Formation reports an unsupported default entry at `Read` in
 `default { Read }`, as for ordinary products.

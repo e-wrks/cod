@@ -270,8 +270,8 @@ structure Signature where
   family : List Link := []
   parameters : List (String × Link) := []
   throwsIO : Bool := false
-  /-- A direct call needs the declared ceiling even if the body reads less. -/
-  rule : Option (Token × Capability) := none
+  /-- A qualified direct call needs the full ceiling even if the body reads less. -/
+  rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
 
 def Signature.needsBacking (sig : Signature) : Bool :=

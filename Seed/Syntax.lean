@@ -183,6 +183,11 @@ inductive ResultType where
   | borrow (ty owner : Token) (writable : Bool)
   | region (schema : Token)
 
+/-- Both functor forms name a stateless type. Only the procedure has a cap. -/
+inductive FunctorHead (α : Type) where
+  | plain
+  | qualified (cap : α)
+
 structure Function where
   kind : CallableKind
   name : Token
@@ -197,7 +202,7 @@ structure Function where
   requirement : Bool
   native : Bool
   raises : Option Token
-  rule : Option Token := none
+  rule : Option (FunctorHead Token) := none
   demands : List (Token × Token) := []
 
 inductive ViewField where

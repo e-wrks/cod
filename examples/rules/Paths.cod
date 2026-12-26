@@ -1,0 +1,26 @@
+"""Slice the original bytes of two ordinary quoted module paths."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "compiler/Lexer.cod" { Lexeme, TokenKind, scan }
+using "compiler/SourcePosition.cod" copy_source
+using "./Inside.cod" inside_quotes
+
+func path(token:const Lexeme in L) -> val ByteSpan ∀[const owner L] {
+    assert token.kind == (Quoted:TokenKind)
+    return inside_quotes(make ByteSpan { first <- token.first; past <- token.past })
+}
+
+export func paths() -> void {
+    # Space, quote, 界, escaped quote, #, escaped backslash, quote, space, empty quotes.
+    const ref source = make SourceBytes(14, 0)
+    {} := copy_source(UInt8[32,34,231,149,140,92,34,35,92,92,34,32,34,34], source)
+    const ref token = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, 0, source.size, token)
+    val name <- path(token)
+    scan(source, token.past, source.size, token)
+    val empty <- path(token)
+    assert name.first == 2 && name.past == 10
+    assert empty.first == 13 && empty.past == 13
+}
