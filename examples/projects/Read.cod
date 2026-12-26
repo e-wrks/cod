@@ -269,6 +269,10 @@ func vector_copy(out:StringBuilder in D, table:const String in T,
     out.append("ref ready:FreeExtent in O ->\n{\ncall publish_release(ready)\n}\n}\n}\n")
 }
 
+func vector_bounds(body:StringBuilder in D) -> void ∀[owner D] {
+    body.append("val index id:UInt64\nval length table.length\nif (index>=length)\n{\nthrow IndexOutOfBoundsError(index,length)\n}\n")
+}
+
 proc vector_returns() -> void {
     own region pair:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -323,9 +327,15 @@ export proc vector_source() -> void {
     body.append("reserve_pointers table:vector[E,I] in O count:UInt64 -> void (ptr) E I owner O\n")
     vector_copy(body, "table", "raw", "discard [(replacement[offset:I]=[access{previous[offset:I]}:ptr E in O])]:void\n")
     body.append("(vector[E,I] in O).grow_unfilled count:UInt64 -> void (ref) E I owner O\n{\ncall reserve_targets(self,count)\n}\n")
-    body.append("export func [] table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\nreturn access{table.cells[id]}:ref const E in O\n}\n")
-    body.append("export func [] table:const vector[E,I] in O id:I -> ptr const E in O (ptr) E I const owner O\n{\nreturn access{table.cells[id]}:ptr const E in O\n}\n")
-    body.append("export func []<- table:vector[E,I] in O value:const E in S id:I -> void (val) E I owner O const owner S\n{\ndiscard [(table.cells[id]<-value)]:void\n}\n")
+    body.append("export func [] table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\n")
+    vector_bounds(body)
+    body.append("return access{table.cells[id]}:ref const E in O\n}\n")
+    body.append("export func [] table:const vector[E,I] in O id:I -> ptr const E in O (ptr) E I const owner O\n{\n")
+    vector_bounds(body)
+    body.append("return access{table.cells[id]}:ptr const E in O\n}\n")
+    body.append("export func []<- table:vector[E,I] in O value:const E in S id:I -> void (val) E I owner O const owner S\n{\n")
+    vector_bounds(body)
+    body.append("discard [(table.cells[id]<-value)]:void\n}\n")
     body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n{\n")
     body.append("val next (self.length+1:UInt64)\nval slot self.length:I\nif (next>self.cells.size:UInt64)\n{\n")
     body.append("val capacity if(((self.length==0:UInt64)||(self.length>9223372036854775807:UInt64))){next}else{(self.length*2:UInt64)}\n")
@@ -1233,6 +1243,7 @@ export proc missing_operands() -> void {
     own region views:SyntaxTree <- new_tree(32)
     own region brackets:SyntaxTree <- new_tree(64)
     own region braces:SyntaxTree <- new_tree(32)
+    own region thrown:SyntaxTree <- new_tree(64)
     try {
         observe("types", "Outer.cod", "installed", false,
             "Outer.cod:1:33: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\nOuter.cod:1:41: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\n", outer.root)
@@ -1245,6 +1256,8 @@ export proc missing_operands() -> void {
             "DamagedApply.cod:4:13: error\n      view a: := x()\n  unexpected \":=\"\n  expected label \"view contract\"\nDamagedApply.cod:5:13: error\n      view b: := ;\n  unexpected \":=\"\n  expected label \"view contract\"\nDamagedApply.cod:5:16: error\n      view b: := ;\n  unexpected \";\"\n  expected label \"initializer\"\n", views.root)
         observe("types", "Brackets.cod", "installed", false,
             "Brackets.cod:2:40: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \",\"\n  expected label \"operand\"\nBrackets.cod:2:60: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \"]\"\n  expected label \"operand\"\nBrackets.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", brackets.root)
+        observe("types", "Thrown.cod", "installed", false,
+            "Thrown.cod:2:31: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"expression\"\nThrown.cod:2:41: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"operand\"\nThrown.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", thrown.root)
         observe("types", "Braces.cod", "installed", false,
             "Braces.cod:1:29: error\n  proc init() -> T { val v <- }\n  unexpected \"}\"\n  expected label \"initializer\"\nBraces.cod:2:29: error\n  proc transfer() -> T { x <- }\n  unexpected \"}\"\n  expected label \"transfer source\"\nBraces.cod:3:26: error\n  proc assign() -> T { x = }\n  unexpected \"}\"\n  expected label \"assignment source\"\n", braces.root)
     } catch (failure:const IOException) { assert false }
@@ -1260,6 +1273,8 @@ export proc missing_operands() -> void {
         "apply action x:[->A] with M in G ∃[arg P,A->P] action k:[P->B] with M in G -> B cap M view A view B const owner G\n{\nview a:? := x()\nview b:? := ?\nview c := x()\nreturn k(a)\n}\n")
     compiler_routines(brackets.root, 2, 0, 2,
         "first -> T\n{\nreturn source[(at+<operand>),g(i),(token.first+<operand>)]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(thrown.root, 2, 0, 2,
+        "fail -> void\n{\nthrow E(?,f(x),(i+<operand>),size)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(braces.root, 4, 0, 4,
         "init -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
 }

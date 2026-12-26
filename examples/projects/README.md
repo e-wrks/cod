@@ -498,7 +498,7 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 [Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
 through the [indexed transfer](../../bundled/containers/vector/__modu__.cod#L181),
-omitting the three configuration blocks. It adds the complete
+omitting only the three pairs of configuration wrapper lines. It adds the complete
 [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
 It preserves both relative siblings. The
 excerpt and [selecting client](vector/Client.cod) are project entries.
@@ -549,8 +549,8 @@ and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.
 The [project reader](Read.cod) follows `len` with the complete
 [`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
 the [four copy loops](#read-the-access-on-an-indexed-operand),
-both `grow_unfilled` bodies, the three indexed bodies outside their
-configuration blocks and the pointer append.
+both `grow_unfilled` bodies, the three indexed bodies including
+their [bounds checks](#read-a-positional-throw) and the pointer append.
 The observer distinguishes `(val) E` calling
 `reserve_values` from `(ref) E` calling `reserve_targets`, and checks
 `(ptr) E` through the indexed assignment. The following `I` and
@@ -623,11 +623,28 @@ and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8
 On the intact file the four comparisons at lines 53, 78, 108 and 133
 lack a visible `(>)`. The reader stops at the opening quote of
 [`'unless`](../../bundled/containers/vector/__modu__.cod#L163) at 163:5.
-Removing only the configuration delimiters and selecting `(>=)` still
-leaves a positional throw outside the supported grammar. The prepared
-project omits those guarded statements and selects `(+)`, `(>)`, `(==)`
-and `(*)` privately for its twelve routines. The installed checks and
-public selections stay unchanged.
+The prepared project keeps the guarded statements and selects `(+)`,
+`(>)`, `(>=)`, `(==)` and `(*)` privately for its twelve routines.
+The installed checks and public selections stay unchanged.
+
+## Read a positional throw
+
+Each [bounds check](../../bundled/containers/vector/__modu__.cod#L166)
+compares `index >= length` before the indexed operation. The observer
+checks the two arguments of `throw IndexOutOfBoundsError(index, length)`
+in order. The expression starts at the exception name and ends just
+after `)`. Its kind distinguishes even `throw E()` from `throw E {}`.
+
+In [Thrown.cod](types/Thrown.cod), the first comma holds a missing
+argument. The comma after `i +` holds a missing operand. Each gap has
+zero width, and each diagnostic covers its comma. The nested call,
+final argument, later initializer error and `return 42` survive.
+
+Immediately after a module path, `throw E()` can already select
+`throw` and then call `E`. Likewise `X as throw E()` completes an alias.
+Terminate the request or close its selector group before a positional
+throw. An ordinary call `throw(42)` still names its callee.
+See CoD v0.8.8 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#exception-construction-and-propagation).
 
 ## Read the two fixed extent requests
 

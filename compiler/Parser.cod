@@ -2201,6 +2201,21 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind) || kind == (ActionBinding:StatementKind)
 }
 
+# The exception constructor owns each gap immediately. Unlike an
+# ordinary call it cannot become a callback header after the close.
+proc exception_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, ",")) {
+        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
+        argument(args, gap)
+        return
+    }
+    const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
+    report_operand(value, source, run, issue)
+    argument(args, value)
+}
+
 proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -2208,14 +2223,24 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
         val ty <- type_name(source, run, issue, token)
         const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        expect("{", source, run, issue, token)
-        while (!spells(source, token, "}")) {
-            initializer(args, draft, source, run, issue, token)
-        }
+        val form <- ExceptionConstruction:ExpressionKind
         val past <- token.past
-        expect("}", source, run, issue, token)
+        if (spells(source, token, "(")) {
+            form <- PositionalException:ExpressionKind
+            val extent <- round_list(source, run, issue, token) {{
+                exception_argument(args, draft, source, run, issue, token)
+            }}
+            past <- extent.past
+        } else {
+            expect("{", source, run, issue, token)
+            while (!spells(source, token, "}")) {
+                initializer(args, draft, source, run, issue, token)
+            }
+            past <- token.past
+            expect("}", source, run, issue, token)
+        }
         const ref exception = make Expression in N {
-            kind <- ExceptionConstruction:ExpressionKind; first <- ty.first; past <- past
+            kind <- form; first <- ty.first; past <- past
             label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
             alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
@@ -2624,12 +2649,12 @@ func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:co
     return identifier(source, next)
 }
 
-enum BindingSite:UInt8 { InStatement, BesideSelector }
+enum HeadSite:UInt8 { InStatement, BesideSelector }
 
 # At a selector boundary even a contextual mode can still be a name.
 # In a statement let the binding reader diagnose a missing marker.
 # Otherwise leave the operand to the ordinary transfer reader.
-func binding_or_transfer(site:BindingSite, source:const SourceBytes in I, token:const Lexeme in L)
+func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     val fixed <- spells(source, token, "const")
     val raw <- spells(source, token, "raw")
@@ -2651,7 +2676,7 @@ func binding_or_transfer(site:BindingSite, source:const SourceBytes in I, token:
     }
     # Only const ref and const val statements commit before the name.
     # A const ptr needs the colon even in statement position.
-    val need_marker <- site == (BesideSelector:BindingSite) || kind == (FixedPointer:StatementKind)
+    val need_marker <- site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
     if (!need_marker && fixed) return kind
     if (!identifier(source, next)) return ValueTransfer:StatementKind
     if (!need_marker) return kind
@@ -2670,17 +2695,19 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     # A selector named action can still precede x = value.
     return action_head(source, token) == (PlacedAction:ActionHead) ||
-        binding_or_transfer(BesideSelector:BindingSite, source, token) != (ValueTransfer:StatementKind)
+        binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
-func throw_head(source:const SourceBytes in I, token:const Lexeme in L)
+# After a path or as, throw can finish the selector before a call T().
+# In a statement, throw T() constructs a positional exception.
+func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "throw")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return spells(source, next, "{")
+    return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))
 }
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2691,7 +2718,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (form == (LocalAction:NameForm) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
-    if (throw_head(source, token)) return Throw:StatementKind
+    if (throw_head(InStatement:HeadSite, source, token)) return Throw:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
@@ -2721,7 +2748,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
             }
         }
     }
-    return binding_or_transfer(InStatement:BindingSite, source, token)
+    return binding_or_transfer(InStatement:HeadSite, source, token)
 }
 
 # Immediately after a handler or deferred group, a catch input and
@@ -3053,7 +3080,7 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
+    if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
     if (variable_symbol(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
@@ -3211,7 +3238,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # "as val" can finish before a bare symbol declaration or a
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
-            throw_head(source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
+            throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
             accessor_head(source, token) || declaration_after_as(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
@@ -3263,7 +3290,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
-    if (view_head(source, next, false) || begins_binding(source, next) || throw_head(source, next) ||
+    if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
         symbol_statement(source, next, "effect")) return false
     if (variable_symbol(source, next)) return spells(source, token, "export")
     if (spells(source, next, "using") || spells(source, next, "behave")) {

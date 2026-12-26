@@ -430,9 +430,14 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     val acquire <- kind == (HandleAcquisition:ExpressionKind)
-    val raising <- kind == (ExceptionConstruction:ExpressionKind)
+    val raised_args <- kind == (PositionalException:ExpressionKind)
+    val raising <- raised_args || kind == (ExceptionConstruction:ExpressionKind)
+    if (raising) {
+        val close <- byte_at(text, value.past - 1:ByteLength)
+        if (raised_args) { assert close == 41 } else { assert close == 125 }
+    }
     if (raising || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
-        val positional <- kind == (Positional:ExpressionKind) || acquire
+        val positional <- kind == (Positional:ExpressionKind) || acquire || raised_args
         if (!raising) { out.append("make ") }
         if (acquire) { out.append("own handle ") }
         case value.label of {
@@ -499,7 +504,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         null -> { case item.label of { null -> {}; _ -> { assert false } } };
                         ref marker:const ByteSpan in N -> { append_written(out, text, marker.first, marker.past) }
                     }
-                    show(out, text, item.value)
+                    if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                        assert raised_args && item.value.first == item.value.past
+                        assert byte_at(text, item.value.first) == 44
+                        out.append("?")
+                    } else { show(out, text, item.value) }
                     fields = item.next
                     case fields of {
                         null -> {};
