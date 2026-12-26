@@ -74,6 +74,7 @@ export proc match_word(ref session:ParseSession in P, source:const SourceBytes i
     case read_rune(source, past, source.size) of {
         Decoded { val value <-, val end <- past, } | following(value) -> {
             diagnostic.unexpected_failure(source, past, end - past)
+            include_continuation(session, diagnostic)
             session.error.offset <- past
             session.outcome <- EmptyFailure:ParseOutcome
             return false
@@ -98,6 +99,7 @@ export proc match_keyword(continues_name:func(UInt8)->bool,
     val past <- first + count;
     if (past < source.size && continues_name(source[past])) {
         diagnostic.unexpected_failure(source, past, 1:UInt64);
+        include_continuation(session, diagnostic);
         session.error.offset <- past;
         session.outcome <- EmptyFailure:ParseOutcome;
         return false

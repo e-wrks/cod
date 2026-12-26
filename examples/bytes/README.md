@@ -12,7 +12,9 @@ let x9:ABC # ok
 let z:XY
 ```
 
-- The byte predicate rejects `le` before t. The [guarded case](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control)
+- At byte 0, an empty keyword before l fails with the preceding optional
+  `!` still expected. Both deeper rejections exclude that earlier hint.
+  The byte predicate rejects `le` before t. The [guarded case](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control)
   in `match_word` rejects `let` before 界 and reports the full scalar at
   [3, 6). Recovery registers that finding and resumes after LF at 7.
 - The span form of `take_byte_run` captures x9. At the colon, a missing
