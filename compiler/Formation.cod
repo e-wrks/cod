@@ -2330,6 +2330,7 @@ func rule_arguments(left:const KnowhowNames in N, right:const KnowhowNames in N,
 
 func mapped_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> ptr const Binding in N ∀[const owner N, const owner I, owner P] {
+    if (first == past) return null in N
     ptr slot:const Binding in N = operation_slot(head, first, past, source)
     case slot of {
         null -> {
