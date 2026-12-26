@@ -5,7 +5,7 @@ work=$1
 # Keep the deque declarations and both relative sibling paths intact.
 mkdir -p "$work/queue/containers/deque"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/queue/containers/"
-sed '/^func deque()/,/^}/ { /^}/q; }' bundled/containers/deque/__modu__.cod > "$work/queue/containers/deque/__modu__.cod"
+sed '/^func prepare_link(/,/^}/ { /^}/q; }' bundled/containers/deque/__modu__.cod > "$work/queue/containers/deque/__modu__.cod"
 echo 'using "containers/deque" { QueueStore, deque }' > "$work/queue/Client.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \

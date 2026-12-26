@@ -215,8 +215,15 @@ export proc queue_prefix() -> void {
     types.append("data deque type T owner O:DequeStore const ref reuser:Reuse ptr first:Link[T] ptr last:Link[T] length:UInt64\n")
     const ref expected = make String(types)
     check_declarations(tree.root, expected)
-    compiler_routines(tree.root, 1, 0, 1,
-        "deque -> ref deque[T] in R T owner R\n{\ndiscard [(first=null in R)]:void\ndiscard [(last=null in R)]:void\ndiscard [(length<-0:UInt64)]:void\n}\n")
+    const ref body = make StringBuilder()
+    body.append("deque -> ref deque[T] in R T owner R\n{\ndiscard [(first=null in R)]:void\ndiscard [(last=null in R)]:void\ndiscard [(length<-0:UInt64)]:void\n}\n")
+    body.append("claim_fixed\nprepare_link_release\nprepare_link queue:deque[T] in O item:const T in I ptr previous:Link[T] in O ptr next:Link[T] in O -> ref Link[T] in O T owner O const owner I\n{\n")
+    body.append("const ref stored make ItemSlot[T] in O{value<-item}\nconst ref link make Link[T] in O by queue.reuser{item=stored;previous=previous;next=next;release=null}\n")
+    body.append("case queue.reuser\nref policy:SizeClassReuse in O ->\n{\ncall prepare_link_release(link,policy)\n}\n_ ->\n{\n}\nreturn link\n}\n")
+    const ref methods = make String(body)
+    const ref prepare = make BodyRange { first <- 3; past <- 4; next = null }
+    const ref construct = make BodyRange { first <- 0; past <- 1; next = prepare }
+    selected_routines(tree.root, 4, construct, methods)
 }
 
 export proc backing_source() -> void {

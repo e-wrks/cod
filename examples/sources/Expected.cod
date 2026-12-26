@@ -5,7 +5,7 @@ using "string/Builder.cod" StringBuilder
 
 export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum ExpressionKind:UInt8 Name AppliedType SymbolRead PlacedNull Integer Text Conditional CaseValue Callback Immediate Group Call MissingInitializer MissingInstallation MissingArgument MissingTypeArgument MissingOperand Ungrouped Binary Positive Negative Bang Not Brackets Field Annotation Erasure NamedReturn MissingSource MissingGuard MissingArmResult Construction BareMake Positional HandleAcquisition ExceptionConstruction Discard\n")
-    expected.append("data ManagerClause keyword:ByteSpan name:ByteSpan\n")
+    expected.append("data ManagerField dot:ByteSpan name:ByteSpan\ndata ManagerClause keyword:ByteSpan name:ByteSpan ptr field:const ManagerField\n")
     expected.append("data ErasureSite colon:ByteSpan const ref words:const RawPointer target:ByteSpan keyword:ByteSpan owner:ByteSpan\n")
     expected.append("data Expression kind:ExpressionKind first:UInt64 past:UInt64 ptr label:const ByteSpan ptr placement:const ByteSpan ptr manager:const ManagerClause ptr erasure:const ErasureSite ptr child:const Expression ptr arguments:const Argument ptr clause:const CallClause ptr operation:const Operation ptr alternatives:const Alternatives ptr arms:const CaseArm ptr qualification:const Qualification ptr literal:const CallbackLiteral ptr options:const RegionOptions ptr type_arguments:const Argument\n")
     expected.append("data CallbackParameter name:ByteSpan ptr next:CallbackParameter\n")

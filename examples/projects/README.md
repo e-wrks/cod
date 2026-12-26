@@ -564,7 +564,7 @@ See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrk
 
 The prepared `queue` project uses the opening declarations of the
 [deque module](../../bundled/containers/deque/__modu__.cod) through
-`func deque()`. Project copies of Reuse and Backing preserve the
+`prepare_link`. Project copies of Reuse and Backing preserve the
 two relative requests. The client selects `QueueStore` and `deque`
 and gets one warning for the project entry shadowing the installed one.
 
@@ -581,8 +581,9 @@ written initializations. At collection the zero-input function with
 this explicit applied reference result and owner is associated with
 the same-named local general product. Both declarations survive.
 The product remains the selectable name. Deciding constructor versus
-factory, structural matching and the later manager field selection
-remain open. See CoD v0.8.6 [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#stable-uuid-derivation)
+factory and checking the schema remain open. The later
+[manager field](#keep-the-manager-with-its-construction) belongs to the
+construction in `prepare_link`. See CoD v0.8.6 [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#stable-uuid-derivation)
 for the ordinary constructor family under its type.
 
 See CoD v0.8.6 [Structural roots on general owners](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#structural-roots-on-general-owners)
@@ -629,8 +630,11 @@ The positional `make VectorCells` keeps `capacity` and `null in O`
 inside its argument list. Placement follows the close. The two
 braced constructions place `in O by manager` before their field
 writes. The observer checks the owner's span and the separate
-`by` and manager spans. A qualified manager such as `by self.reuser`
-is outside this slice. Registration, allocation and manager checking
+`by` and manager spans. In the [deque prefix](#read-the-deque-placement-owner),
+`make Link[T] in O by queue.reuser` records the dot and field name
+before the four initializer writes. The following case reads
+`queue.reuser` independently. A further dot, index, qualification or
+call stops at that suffix. Registration, allocation and manager checking
 remain open. See CoD v0.8.6 [Manager selection and field policy](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#manager-selection-and-field-policy).
 
 ## Read the raw pointer annotation
