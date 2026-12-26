@@ -272,7 +272,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let x := (input.map scalar).getD "0"
         s!"uint64_t bits{i} = 0;\n" ++
         checked pending s!"run_action(active, {operand action.operand}, {x}, &bits{i})" ++
-        s!"{cType action.shape.result} v{i} = bits{i};\n"
+        s!"{cType action.shape.result} v{i} = bits{i};\n(void)v{i};\n"
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
       | .product i link fields =>

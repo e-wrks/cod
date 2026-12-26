@@ -67,8 +67,32 @@ proc check(here before() -> void, action request:[-> bool] with Parsing in G,
     assert delivered && run.session.outcome == (ConsumedSuccess:ParseOutcome)
 }
 
+# Validate two lines without keeping the grants. The first returns false.
+# The second rejects at the closing quote of its empty name.
+proc validate(action request:[-> bool] with Parsing in G) -> void ∀[const owner G] {
+    const ref source = make SourceBytes(18, 0)
+    { val count <- } := copy_source(UInt8[
+        117,115,105,110,103,32,34,97,34,10,
+        117,115,105,110,103,32,34,34], source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(64)
+    during(source, lines, run.session, run.issue) {{
+        item() {{
+            request():void
+            assert offset() == 9
+            token("\n")
+            request():void
+            assert false
+        }}
+    }}
+    assert run.session.outcome == (ConsumedFailure:ParseOutcome)
+    assert run.session.state.offset == 17 && run.issue.offset == 17
+}
+
 export proc requests() -> void {
     const ref rules = prepare() where [here -> G]
+    validate(rules.head)
     # Suspend using "a" at zero. Run import "b" and using "" at that same
     # offset on two other inputs before returning to the original session.
     check(() => {
