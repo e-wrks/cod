@@ -1,0 +1,8 @@
+using "os/path" { FsRoot, SubPath, FullPath, (/) as (⊘) }
+using "cod/operators" (/)
+using "os/path/__modu__.cod" (/)
+
+func join(root:const FsRoot in R, a:const SubPath in S, b:const SubPath in S)
+    -> ref const FullPath in D ∀[const owner R, const owner S, owner D] {
+    return root ⊘ a / b
+}
