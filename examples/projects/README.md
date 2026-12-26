@@ -30,8 +30,22 @@ for the two-root checks. Only bundled `cod/operators/__modu__.cod` has
 the catalog role. It is read on demand.
 
 A logical request tries the project first. Only absence permits fallback.
-A relative request stays in the selecting package. When a project file
-wins a logical lookup, a [regular-file presence check](../files/README.md#delivery-and-cleanup)
+A relative request stays in the selecting package. The reader first
+recognizes the written `./`, then removes one directory from the
+requester's path for each immediately following `../`. A request can
+return to the package root. Going above it or starting with bare
+`../` produces a finding at the written path. Later embedded dot
+segments remain unsupported. See CoD v0.8.6
+[Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-a-module).
+
+The installed [deque](../../bundled/containers/deque/__modu__.cod)
+selects `./../Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagnostics/__modu__.cod)
+select `./../PathComponents.cod`. These paths now reach their actual
+dependencies. Reading all declarations of either library remains open.
+The prepared `writers/Facade.cod` reaches the installed builder via
+`./../string/Builder.cod` while the project has its own `string/Builder.cod`.
+
+When a project file wins a logical lookup, a [regular-file presence check](../files/README.md#delivery-and-cleanup)
 can establish a shadow without reading or parsing the hidden file.
 A checked failure propagates. If a bundled sibling later needs those
 bytes, its relative request loads the file once. In reverse order the
