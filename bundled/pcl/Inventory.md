@@ -6,12 +6,12 @@
 
 The [public entry](__modu__.cod) exports **84 names**. The second column
 lists those names by child. The same name can appear on several rows
-through re-export. The third column adds 40 names available directly
+through re-export. The third column adds 41 names available directly
 from children, two operator spellings and 19 methods listed where they
 are declared. Methods travel with the selected type. For example,
 `ParseSession` at the entry includes `finish_diagnostics`.
 
-The 24 children have 175 direct top-level selections counting repeated
+The 24 children have 176 direct top-level selections counting repeated
 paths and operators. A name counts once per child, including the two
 heads of `take_byte_run`, the three each of `token` and `lexeme`, and
 the two of `byte_count`. The cap `Parsing` publishes `@reject` and
@@ -20,7 +20,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 
 | Child under `pcl/` | Also at the public entry | Additional selections and declared methods |
 | --- | --- | --- |
-| [ByteInput](ByteInput.cod) | `match_chunk`, `reject_token`, `expect_chunk`, `match_keyword`, `take_byte_run`, `line_trivia_end`, `skip_line_trivia`, `take_line_trivia`, `take_bounded_bytes`, `skip_line`, `recover_line`, `with_line_recovery` | `match_word` |
+| [ByteInput](ByteInput.cod) | `match_chunk`, `reject_token`, `expect_chunk`, `match_keyword`, `take_byte_run`, `line_trivia_end`, `skip_line_trivia`, `take_line_trivia`, `take_bounded_bytes`, `skip_line`, `recover_line`, `with_line_recovery` | `match_word`, `reject_with_hints` |
 | [ByteStream](ByteStream.cod) | `match_chunk`, `reject_token`, `expect_chunk`, `match_keyword`, `take_byte_run`, `line_trivia_end`, `skip_line_trivia`, `take_line_trivia`, `take_bounded_bytes`, `skip_line`, `recover_line`, `with_line_recovery`, `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after`, `counted_line_bytes` | `match_word`, `read_byte_count` |
 | [CharacterData](CharacterData.cod) | — | `character_class` |
 | [Characters](Characters.cod) | — | `initial`, `following`, `symbol` |
@@ -48,9 +48,9 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 ## From source to native calls
 
 The seed reads all 25 sources and forms their declarations. The [client
-suite](../../examples/positions/check.sh) exercises **229 separately
+suite](../../examples/positions/check.sh) exercises **230 separately
 emitted pcl callable bodies**. This count includes private helpers.
-Of these, 227 are ordinary declarations, including the 12 generic
+Of these, 228 are ordinary declarations, including the 12 generic
 expression bodies below. The other two are the call methods of `Bound`
 and `Branch`. The two Rules constructors and the two operation bodies
 are translated at the uses into allocation, field initialization and
@@ -134,9 +134,11 @@ programs above required only libc. The quota reader printed `5 4 4 2 0`.
 The [root instructions](../../README.md#run-the-first-caller) list the
 other expected outputs.
 
-For the coverage count, a disposable build associated each selected link
+Before the shared token failure helper, a disposable build associated each selected link
 with its source declaration. Its C matched the normal build before adding
 a trace at each selected C function entry. The unchanged examples reached
 228 distinct bodies. The missing-leaf edit also reached `missing_result`.
+The [context client](../../examples/context/README.md) now also reaches
+`reject_with_hints` directly after a missing optional suffix.
 These observations establish that the calls ran. They do not exhaust
 possible inputs, type arguments, failures or branches.

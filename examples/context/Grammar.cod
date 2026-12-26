@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession, ParseOutcome,
-    Diagnostic, Parsing, during, cut,
+    Diagnostic, Expectation, ExpectedItem, Parsing, during, cut,
 }
 using "pcl/Parsing.cod" {
     item, combine, token, lexeme, optional_token, initial, following, symbol, offset, space,
@@ -62,6 +62,29 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[owner P
         combine(() => { token("4") }, () => { token("3") })
     }}
     assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9
+    # At the colon a missing suffix and the required name both explain
+    # the failure. Neither expectation belongs to the next item.
+    item() {{
+        assert !optional_token("!")
+        lexeme(initial, following, "name"):void
+        assert false
+    }}
+    assert run.outcome == (EmptyFailure:ParseOutcome) && offset() == 9
+    assert issue.offset == 9 && issue.unexpected_past == 10
+    case run.continuation of { null -> {}; _ -> { assert false } }
+    case issue.expected of {
+        null -> { assert false };
+        ref a:const ExpectedItem in P -> {
+            case a.next of {
+                null -> { assert false };
+                ref b:const ExpectedItem in P -> {
+                    assert (a.kind == (Token:Expectation) && b.kind == (Label:Expectation)) ||
+                        (b.kind == (Token:Expectation) && a.kind == (Label:Expectation))
+                    case b.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
     item() {{
         combine(() => {{ cut(); token("!") }}, () => { assert false })
         assert false

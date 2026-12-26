@@ -11,9 +11,10 @@ using "./Choice.cod" {
     continue_with, optional, OptionalMatch,
     resume_result, RuleReturn, ordered_result, ordered_choice, sequence_with_diagnostics, label, repeat_to_end, succeed, end_of_input,
 }
+using "./ByteInput.cod" reject_with_hints
 using "./ByteStream.cod" {
     expect_chunk, match_word, read_byte_count, skip_line_trivia, take_bounded_bytes,
-    reject_token, with_line_recovery,
+    with_line_recovery,
 }
 
 export initial
@@ -174,8 +175,8 @@ export proc token(head:func(Rune) -> bool, tail:func(Rune) -> bool, label:const 
         _ -> {}
     }
     if (past == first) {
-        reject_token(Parsing::@active.run, Parsing::@active.source, Parsing::@active.issue,
-                     width, Label:Expectation, label)
+        reject_with_hints(Parsing::@active.run, Parsing::@active.source, Parsing::@active.issue,
+                          width, Label:Expectation, label)
         behave Parsing::@reject()
     }
     Parsing::@active.run.move_cursor(past);
