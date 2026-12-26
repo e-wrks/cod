@@ -440,7 +440,7 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 
-The [vector prefix](../examples/projects/README.md#read-the-vector-declaration-through-len)
+The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
 On an ordinary named `func` or `proc` or a free bracket overload with `->`, the first
@@ -459,10 +459,17 @@ The [free bracket families](../examples/projects/README.md#select-the-free-brack
 `([])`, `([]<-)` and `([]=)` retain their inner spellings. They can be
 declared, selected and published without a fixity. Internal trivia,
 renaming, indexed methods and resolution of indexed uses remain open.
-The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
-lacks a visible `(>)` at lines 53, 78, 108 and 133 and `(>=)` at lines
-166, 176 and 186. The first terminal stop is the `item` after explicit
-`val` at [191:44](../bundled/containers/vector/__modu__.cod#L191).
+The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
+distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
+The formal marker also works on a published routine named `func` or `proc`.
+A parameter named `val` followed by a colon stays unmarked. The existing
+`init val var` place has its own three sites. Combining that place as the
+first input with a published routine named `func` or `proc` can still
+be misread as a standalone publication.
+
+The intact [vector entry](../bundled/containers/vector/__modu__.cod)
+now reaches the end with 22 visibility findings. The prepared project
+adds five private operator selections and retains all 14 routines.
 All three [quoted guards](../examples/projects/README.md#keep-the-quoted-bounds-guards)
 retain their [positional throws](../examples/projects/README.md#read-a-positional-throw).
 The reader admits the juxtaposition `'unless (opt "name") {'` statements

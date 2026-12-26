@@ -321,6 +321,7 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     case item.mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
+            assert mode.past < item.name.first
             append_written(out, text, mode.first, mode.past)
             out.append(" ")
         }

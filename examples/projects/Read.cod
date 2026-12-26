@@ -269,6 +269,17 @@ func vector_copy(out:StringBuilder in D, table:const String in T,
     out.append("ref ready:FreeExtent in O ->\n{\ncall publish_release(ready)\n}\n}\n}\n")
 }
 
+func vector_append(body:StringBuilder in D, reserve:const String in R, marker:const String in M)
+    -> void ∀[owner D, const owner R, const owner M] {
+    body.append("{\nval next (self.length+1:UInt64)\nval slot self.length:I\nif (next>self.cells.size:UInt64)\n{\n")
+    body.append("val capacity if(((self.length==0:UInt64)||(self.length>9223372036854775807:UInt64))){next}else{(self.length*2:UInt64)}\n")
+    body.append("call ")
+    body.append(reserve)
+    body.append("(self,capacity)\n}\ndiscard [(self.cells[slot]")
+    body.append(marker)
+    body.append("item)]:void\ndiscard [(self.length<-next)]:void\n}\n")
+}
+
 func vector_bounds(body:StringBuilder in D) -> void ∀[owner D] {
     body.append("'unless \"no-bounds-checks\" {'\n")
     body.append("val index id:UInt64\nval length table.length\nif (index>=length)\n{\nthrow IndexOutOfBoundsError(index,length)\n}\n")
@@ -338,12 +349,14 @@ export proc vector_source() -> void {
     body.append("export func []<- table:vector[E,I] in O value:const E in S id:I -> void (val) E I owner O const owner S\n{\n")
     vector_bounds(body)
     body.append("discard [(table.cells[id]<-value)]:void\n}\n")
-    body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n{\n")
-    body.append("val next (self.length+1:UInt64)\nval slot self.length:I\nif (next>self.cells.size:UInt64)\n{\n")
-    body.append("val capacity if(((self.length==0:UInt64)||(self.length>9223372036854775807:UInt64))){next}else{(self.length*2:UInt64)}\n")
-    body.append("call reserve_pointers(self,capacity)\n}\ndiscard [(self.cells[slot]=item)]:void\ndiscard [(self.length<-next)]:void\n}\n")
+    body.append("(vector[E,I] in O).append val item:E -> void (val) E I owner O\n")
+    vector_append(body, "reserve_values", "<-")
+    body.append("(vector[E,I] in O).append item:E in O -> void (ref) E I owner O\n")
+    vector_append(body, "reserve_targets", "=")
+    body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n")
+    vector_append(body, "reserve_pointers", "=")
     const ref expected = make String(body)
-    compiler_routines(tree.root, 12, 0, 12, expected)
+    compiler_routines(tree.root, 14, 0, 14, expected)
 }
 
 export proc backing_source() -> void {
