@@ -282,8 +282,9 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let w := scalar width
         failure pending s!"{w} != 32 && {w} != 64" site "unsupported region pointer width" ++
         s!"Frame v{i} = \{.wide = {w} == 64};\nattach(&frame, &v{i});\n"
+      | .writeView place j v => s!"{operand (.viewField place j)} = {scalar v};\n"
       | .returnView fields =>
-        let slots := fields.zipIdx.map fun (l, j) => s!"out->f{j} = {operand l.operand};\n"
+        let slots := fields.zipIdx.map fun (field, j) => s!"out->f{j} = {operand field};\n"
         String.join slots ++ success
       | .returnRegion i roots =>
         s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
@@ -452,7 +453,11 @@ private def header (sig : Signature) : String :=
   s!"static inline Departure call{n}({args})"
 
 private def viewType (shape : LexicalRecord) : String :=
-  let fields := shape.components.zipIdx.map fun (_, i) => s!"Ref f{i}; "
+  let fields := shape.components.zipIdx.map fun ((_, part), i) =>
+    let ty := match part with
+      | .fixed _ => "Ref"
+      | .bits kind => cType kind
+    s!"{ty} f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} view{shape.link.index};\n"
 
 private def prototype (sig : Signature) : String :=

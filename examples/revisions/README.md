@@ -58,7 +58,16 @@ and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.
 
 This slice covers named inputs with nonallocating owner roles and
 fixed references targeting records, named arrays or readonly strings.
-Mutable slots, allocating view inputs, capturing a whole view in a
+These records can also contain mutable `val` slots of type `bool` or
+`UInt64`. A write through one writable borrow reaches the original slot.
+Another borrow reads the new value even if the second path is readonly.
+An earlier read keeps its value. For example, in
+`changed(q.matches, reset(q))` the first argument has already been
+evaluated when the second argument resets the slot.
+
+The seed rejects such mutable slots in a view symbol. Its current
+installation copies the fixed references and could lose a slot update.
+Product slots, allocating view inputs, capturing a whole view in a
 supplier, generic view inputs and forwarding an entire result remain open.
 
 ## Which definitions does the caller see?

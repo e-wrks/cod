@@ -195,6 +195,14 @@ structure Function where
   raises : Option Token
   rule : Option Token := none
 
+inductive ViewField where
+  | fixed (target : Pattern)
+  | bits (slot ty : Token)
+
+def ViewField.name : ViewField → Token
+  | .fixed p => p.name
+  | .bits n _ => n
+
 inductive CapContract where
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
   | exit
@@ -251,7 +259,7 @@ inductive Item where
   | implementation (head cap : Token) (operation : Operation)
       (receiver : Token) (operands : List Token) (owner : Token)
   | cap (name : Token) (parent : Option Token) (members : List (Token × Bool × CapContract))
-  | lexical (name : Token) (roles : List Token) (components : List Pattern)
+  | lexical (name : Token) (roles : List Token) (components : List ViewField)
   | writer (symbol ty : Token)
   | conformance (name parent : Token)
   | contract (name : Token)

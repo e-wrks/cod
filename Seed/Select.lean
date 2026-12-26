@@ -26,7 +26,7 @@ private structure ViewLoan where
   identity : Link
   place : ViewPlace
   writable : Bool
-  components : List (String × Loan)
+  components : List (String × ViewPart Loan)
 
 private inductive Binding where
   | handle (identity : Link) (id : Nat)
@@ -258,10 +258,10 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
 private def activeComponent (view : View X) (cap sym label : Token) :
-    Build (CapSlot × Component × Nat × Owner) := do
+    Build (CapSlot × ViewTarget × Nat × Owner) := do
   let slot ← capSlot view cap sym
   let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
-  let some (part, index) := shape.components.zipIdx.find? (·.1.name == label.text)
+  let some ((_, .fixed part), index) := shape.components.zipIdx.find? (fun ((name, _), _) => name == label.text)
     | throw (label.error "unknown view component")
   let ctx ← get
   let owner ← if let some roles := ctx.associations.lookup slot.link then do
@@ -278,8 +278,17 @@ private def component? (view : View X) (env : Env) (base : Expr) (name : Token) 
     return some ⟨part.layout, owner, part.writable, .temporary id⟩
   let .atom n := base | return none
   let some (.lexical record) := env.lookup n.text | return none
-  let some l := record.components.lookup name.text | throw (name.error "unknown view component")
+  let some (.fixed l) := record.components.lookup name.text | throw (name.error "expected a fixed view reference")
   return some l
+
+private def valueSlot? (env : Env) (base : Expr) (name : Token) :
+    Build (Option (ViewLoan × Nat × ValueType)) := do
+  let .atom n := base | return none
+  let some (.lexical record) := env.lookup n.text | return none
+  let some ((_, part), i) := record.components.zipIdx.find? (fun ((key, _), _) => key == name.text)
+    | throw (name.error "unknown view component")
+  let .bits kind := part | return none
+  return some (record, i, kind)
 
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   match e with
@@ -373,9 +382,12 @@ private def bindOwner (owners : List (String × Owner)) (binder : String) (actua
 -- A fixed binding alone says nothing about access to the selected target.
 private def viewBinding (shape : LexicalRecord) (place : ViewPlace) (writable : Bool)
     (owner : String → Build Owner) : Build Binding := do
-  let fields ← shape.components.zipIdx.mapM fun (part, i) => do
-    let l := Loan.mk part.layout (← owner part.owner) (writable && part.writable) (.viewField place i)
-    return (part.name, l)
+  let fields ← shape.components.zipIdx.mapM fun ((name, part), i) => do
+    match part with
+    | .bits kind => return (name, ViewPart.bits kind)
+    | .fixed t =>
+      let l := Loan.mk t.layout (← owner t.owner) (writable && t.writable) (.viewField place i)
+      return (name, ViewPart.fixed l)
   return .lexical ⟨shape.link, place, writable, fields⟩
 
 private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (writable : Bool)
@@ -385,10 +397,12 @@ private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (wri
   if writable && !record.writable then throw (source.error "expected a writable view")
   -- The same declaration fixes field order. Owner names belong to the use.
   let mut roles := owners
-  for part in shape.components, (_, l) in record.components do
-    unless l.layout.sameType part.layout && (!(writable && part.writable) || l.writable) do
+  for (_, part) in shape.components, (_, actual) in record.components do
+    let .fixed t := part | continue
+    let .fixed l := actual | throw (source.error "expected a fixed view reference")
+    unless l.layout.sameType t.layout && (!(writable && t.writable) || l.writable) do
       throw (source.error "wrong view component or access")
-    roles ← bindOwner roles part.owner l.owner (.atom source)
+    roles ← bindOwner roles t.owner l.owner (.atom source)
   return (record, roles)
 
 private def placementOwner (actual : Token) : Build Owner := do
@@ -1089,6 +1103,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
+      if let some (record, i, kind) ← valueSlot? env n f then
+        -- A later argument can update the same record through a second borrow.
+        let id ← fresh fun id => .localVal id ⟨kind, .viewField record.place i⟩
+        return ← requireKind e ⟨kind, .temporary id⟩ expected
       if let .atom name := n then
         let product := match ← localBinding env name with
           | some (.slot (.product _ labels) _) | some (.bits ⟨.product _ labels, _⟩) => some labels
@@ -1146,6 +1164,11 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env e (some .boolean)))
     | _ => throw (n.error "expected a writable local")
     return
+  if let .field n f := dest then
+    if let some (record, i, kind) ← valueSlot? env n f then
+      unless record.writable do throw (f.error "readonly view slot")
+      emit (.writeView record.place i (← value view env e (some kind) true))
+      return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
     | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
@@ -1317,7 +1340,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       for role in grants do
         let some owner := roles.lookup role | throw (sym.error "unbound view role")
         requireAllocator sym owner
-      emit (.installRecord slot.link (record.components.map Prod.snd))
+      let refs ← record.components.mapM fun (_, part) => do
+        let .fixed l := part | throw (sym.error "expected fixed view references")
+        return l
+      emit (.installRecord slot.link refs)
       modify fun s =>
         { s with supplied := slot.link :: s.supplied, associations := (slot.link, roles) :: s.associations }
     | .installExit cap sym v =>
@@ -1519,21 +1545,24 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.deliverPointer none)
     | .returnView site items =>
       let some (.lexical shape) := result | throw (site.error "expected a view result")
-      -- Prepare each selection in source order. Publish only the complete
-      -- record, with its fixed bindings arranged by declared label.
+      -- Evaluate in source order and deliver the complete record by label.
       let mut saved := []
       for (e, label) in items do
-        let some part := shape.components.find? (·.name == label.text)
+        let some part := shape.components.lookup label.text
           | throw (label.error "unknown view component")
         if (saved.lookup label.text).isSome then throw (label.error "duplicate view component")
-        let l ← reference view env (fun e k => value view env e (some k)) e part.layout
-        unless l.layout.sameType part.layout && l.owner.shares (.parameter part.owner) &&
-            (!part.writable || l.writable) do
-          throw ((exprSite e).error "wrong view target, owner or access")
-        saved := (label.text, { l with writable := part.writable }) :: saved
-      let fields ← shape.components.mapM fun part => do
-        let some l := saved.lookup part.name | throw (site.error s!"missing view component '{part.name}'")
-        return l
+        let field ← match part with
+          | .bits k => do pure (← value view env e (some k)).operand
+          | .fixed t => do
+            let l ← reference view env (fun e k => value view env e (some k)) e t.layout
+            unless l.layout.sameType t.layout && l.owner.shares (.parameter t.owner) &&
+                (!t.writable || l.writable) do
+              throw ((exprSite e).error "wrong view target, owner or access")
+            pure l.operand
+        saved := (label.text, field) :: saved
+      let fields ← shape.components.mapM fun (name, _) => do
+        let some field := saved.lookup name | throw (site.error s!"missing view component '{name}'")
+        return field
       emit (.returnView fields)
     | .returnBlock site body e =>
       let ctx ← get
