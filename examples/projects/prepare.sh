@@ -60,15 +60,15 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-# Keep the three indexed heads, omitting only their guard delimiters,
+# Keep all three indexed heads and their quoted bounds guards,
 # then the pointer append. The five operator selections stay private.
 mkdir -p "$work/vector/containers/vector"
-sed "/^    'unless /d; /^    '}'$/d" bundled/containers/vector/__modu__.cod | sed -n '
+sed -n '
     /^using "std:exceptions"/i\
 using "cod/operators" { (+), (>), (>=), (==), (*) }
     1,/^export proc .*\.append(val / { /^export proc .*\.append(val /!p; }
     /^export proc .*\.append(ptr /,/^}/p
-' > "$work/vector/containers/vector/__modu__.cod"
+' bundled/containers/vector/__modu__.cod > "$work/vector/containers/vector/__modu__.cod"
 sed -n '/^using "\.\/vector"/p; /^export vector;/p; /^export (\[\]/p' \
     bundled/containers/__modu__.cod > "$work/vector/containers/__modu__.cod"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/vector/containers/"

@@ -1,0 +1,9 @@
+proc first() -> T {
+    'unless (opt "outer") {'
+        'unless (opt "inner") {' val x <- '}' # 界
+        ;
+        return 42
+    '}'
+    return 17
+}
+proc later() -> T { val y <- ; return 42 }

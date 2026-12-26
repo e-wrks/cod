@@ -270,7 +270,9 @@ func vector_copy(out:StringBuilder in D, table:const String in T,
 }
 
 func vector_bounds(body:StringBuilder in D) -> void ∀[owner D] {
+    body.append("'unless \"no-bounds-checks\" {'\n")
     body.append("val index id:UInt64\nval length table.length\nif (index>=length)\n{\nthrow IndexOutOfBoundsError(index,length)\n}\n")
+    body.append("'}'\n")
 }
 
 proc vector_returns() -> void {
@@ -882,9 +884,9 @@ func check_parser(doc:const Document in N, errors:UInt64, inherited:bool) -> voi
 
 func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/TokenReader.cod:21:17: error\n      behave not::@active()\n")
-    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\ncompiler/TokenReader.cod:64:25: error\n")
+    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\ncompiler/TokenReader.cod:65:25: error\n")
     failures.append("          behave Grammar::@active()\n  no visible member Grammar::@active from compiler/TokenReader.cod Grammar\n")
-    failures.append("compiler/TokenReader.cod:67:21: error\n      behave Grammar::@active()\n")
+    failures.append("compiler/TokenReader.cod:68:21: error\n      behave Grammar::@active()\n")
     failures.append("  no visible member Grammar::@active from compiler/TokenReader.cod Grammar\n")
 }
 
@@ -1244,6 +1246,7 @@ export proc missing_operands() -> void {
     own region brackets:SyntaxTree <- new_tree(64)
     own region braces:SyntaxTree <- new_tree(32)
     own region thrown:SyntaxTree <- new_tree(64)
+    own region guarded:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Outer.cod", "installed", false,
             "Outer.cod:1:33: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\nOuter.cod:1:41: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\n", outer.root)
@@ -1258,6 +1261,8 @@ export proc missing_operands() -> void {
             "Brackets.cod:2:40: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \",\"\n  expected label \"operand\"\nBrackets.cod:2:60: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \"]\"\n  expected label \"operand\"\nBrackets.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", brackets.root)
         observe("types", "Thrown.cod", "installed", false,
             "Thrown.cod:2:31: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"expression\"\nThrown.cod:2:41: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"operand\"\nThrown.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", thrown.root)
+        observe("types", "Guarded.cod", "installed", false,
+            "Guarded.cod:3:43: error\n          'unless (opt \\\"inner\\\") {' val x <- '}' # 界\n  unexpected \"'\"\n  expected label \"initializer\"\nGuarded.cod:9:30: error\n  proc later() -> T { val y <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", guarded.root)
         observe("types", "Braces.cod", "installed", false,
             "Braces.cod:1:29: error\n  proc init() -> T { val v <- }\n  unexpected \"}\"\n  expected label \"initializer\"\nBraces.cod:2:29: error\n  proc transfer() -> T { x <- }\n  unexpected \"}\"\n  expected label \"transfer source\"\nBraces.cod:3:26: error\n  proc assign() -> T { x = }\n  unexpected \"}\"\n  expected label \"assignment source\"\n", braces.root)
     } catch (failure:const IOException) { assert false }
@@ -1275,6 +1280,8 @@ export proc missing_operands() -> void {
         "first -> T\n{\nreturn source[(at+<operand>),g(i),(token.first+<operand>)]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(thrown.root, 2, 0, 2,
         "fail -> void\n{\nthrow E(?,f(x),(i+<operand>),size)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(guarded.root, 2, 0, 2,
+        "first -> T\n{\n'unless \"outer\" {'\n'unless \"inner\" {'\nval x ?\n'}';\nreturn 42\n'}'\nreturn 17\n}\nlater -> T\n{\nval y ?\nreturn 42\n}\n")
     compiler_routines(braces.root, 4, 0, 4,
         "init -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
 }

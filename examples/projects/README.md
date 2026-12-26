@@ -498,7 +498,7 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 [Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
 through the [indexed transfer](../../bundled/containers/vector/__modu__.cod#L181),
-omitting only the three pairs of configuration wrapper lines. It adds the complete
+including all three quoted bounds guards. It adds the complete
 [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
 It preserves both relative siblings. The
 excerpt and [selecting client](vector/Client.cod) are project entries.
@@ -621,11 +621,38 @@ See CoD v0.8.8 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
 
 On the intact file the four comparisons at lines 53, 78, 108 and 133
-lack a visible `(>)`. The reader stops at the opening quote of
-[`'unless`](../../bundled/containers/vector/__modu__.cod#L163) at 163:5.
+lack a visible `(>)`. The comparisons at lines 166, 176 and 186 lack
+`(>=)`. Collection stops at `item` in the explicit `val` parameter
+of [append](../../bundled/containers/vector/__modu__.cod#L191) at 191:44.
 The prepared project keeps the guarded statements and selects `(+)`,
 `(>)`, `(>=)`, `(==)` and `(*)` privately for its twelve routines.
 The installed checks and public selections stay unchanged.
+
+## Keep the quoted bounds guards
+
+In each [indexed body](../../bundled/containers/vector/__modu__.cod#L163),
+`UnlessOption` holds the quoted expression and the ordinary statements.
+The [observer](Results.cod) reads the first and last apostrophes from the
+`OptionGuard` extent, the `unless` word from its label and the quoted
+option name from its `Text` child. The statement's group is a `CodeBlock`
+with its own `{'` and `'}` delimiters. Its statements end before the
+indexed read or write. A code block here supplies an operand to the
+type-level expression and introduces no ordinary lexical scope.
+
+In [Guarded.cod](types/Guarded.cod) the inner expression ends before the
+comment containing `界`. Only its statement includes the semicolon.
+The initializer gap at the inner close has zero width. The diagnostic
+covers the first apostrophe of `'}`. Both enclosing returns, the later
+initializer error and the final return remain available.
+
+CoD v0.8.8 [selects ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements)
+by default when the option is absent. [An omitted block](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/TypeLevelProgramming.md#selecting-ordinary-statements-with-an-option)
+must retain syntax findings without requiring ordinary names used only
+inside it. This reader retains every occurrence and currently checks
+visibility in all of them. It makes no option decision. The specified
+bootstrap profile strips the wrapper and checks the statements at either
+setting. This example reads the file as data and exercises no such seed
+translation.
 
 ## Read a positional throw
 
@@ -1092,10 +1119,10 @@ The same project now reads [Lexer.cod](../../compiler/Lexer.cod)
 unchanged. The [return-site observer](Returns.cod) walks the retained
 blocks and case arms of all 13 routines, including the `byte_length`
 getter, after the parse sessions end. It reports the byte offset of each
-return and adds `+` for an operand. The 10,529-byte revision has eleven
+return and adds `+` for an operand. The 10,554-byte revision has eleven
 bare returns, two in `quoted` and nine in `scan`. The other 24 returns
 have operands. The walk reaches the final `return token.past` at byte
-10509 in `invalid_escape`.
+10534 in `invalid_escape`.
 
 A [separate syntax input](types/Returns.cod) keeps a semicolon on the
 return before an alternative and on a return followed by an independent

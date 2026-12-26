@@ -187,7 +187,7 @@ export func scan(source:const SourceBytes in I, first:ByteOffset, limit:ByteOffs
             if (same(value, "(":Rune) || same(value, ")":Rune) ||
                 same(value, "[":Rune) || same(value, "]":Rune) ||
                 same(value, "{":Rune) || same(value, "}":Rune) ||
-                same(value, ",":Rune) || same(value, ";":Rune)) {
+                same(value, ",":Rune) || same(value, ";":Rune) || same(value, "'":Rune)) {
                 token.kind <- Delimiter:TokenKind
                 return
             }
