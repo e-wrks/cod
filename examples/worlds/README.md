@@ -131,6 +131,28 @@ the spelling and the verb controls the grant.
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module).
 
+## Publish one operation through a head
+
+In [Score](Score.cod), Base publishes `Admission` with two private
+requirements. Offer imports the head and implements both for Key.
+The standalone `export accept` has the same effect as marking just
+that operation inside the block. The earlier body of `deny` can call
+`Admission::accept(k)` because formation resolves publication marks
+before checking qualified uses.
+
+Gate forwards the original and enriched heads under the same name.
+A client can call `Gate::accept(k)`. The sibling `Gate::deny` stays
+hidden, and a separate selection of the original head from Base
+still has no visible `accept`. Gate forwarded only the head and Key,
+so selecting a short `accept` directly from Gate fails.
+
+The matching head and operation keys determine which slot gains
+visibility. Each alias keeps its own grant and default. Detached
+publications meet local publications only in the outgoing copy.
+Checking signatures and choosing an implementation remain separate.
+See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families)
+and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations).
+
 ## Publish without a local binding
 
 [Score](Score.cod) supplies a private `answer` returning 2 in a façade

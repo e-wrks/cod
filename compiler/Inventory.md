@@ -226,9 +226,12 @@ has a further name before its marker or input list.
 Formation checks the named operation against the completed knowhow head
 under its selected spelling. Private requirements are callable within the
 defining source. Importing the head to implement one gives no direct
-access to that private operation. See CoD v0.8.6
-[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations)
-and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls).
+access to that private operation. An [export on its implementation](../examples/worlds/README.md#publish-one-operation-through-a-head)
+makes the matching slot visible through the enriched head. The original
+defining view stays private. Selecting the head alone binds no short
+name. See CoD v0.8.8
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations)
+and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#knowhow-operation-identity-and-calls).
 Type-qualified calls still fail at the qualifier and symbolic calls
 such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
 evidence are separate checking work.
