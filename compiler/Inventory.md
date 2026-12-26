@@ -138,6 +138,22 @@ Type-qualified calls still fail at the qualifier and symbolic calls
 such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
 evidence are separate checking work.
 
+The seed can translate a direct qualified call for one operation on a
+unary head. Its current signature is a nonthrowing void function with
+a borrowed view of the head argument, a readonly input in its own
+nonallocating owner and a UInt64. For example, the proposed input query
+can lend a token slot to the scanner. In the direct control the head
+publishes the operation. Only an implementation for that head and that
+nominal view supplies the call. A second path to the same body coalesces.
+A different body for that pair conflicts.
+
+This seed slice accepts owner-free view arguments and requires an
+explicit head selection across files. It refuses a short operation
+selector, even if a free function has that name in the same publication.
+Ordinary head aliases, separately publishing the body, and passing
+evidence to a generic caller remain open. No query interface is
+published by pcl.
+
 ## Change a local binding head
 
 After `using "./Names.cod"`, the line `const ptr current:Node in O = start`

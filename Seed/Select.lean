@@ -1442,6 +1442,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
       discard (invokeWith view env (fun e k => value view env e (some k)) callee sig args
         (prepareObserver view env callee))
+    | .qualifiedCall head callee args =>
+      let .viewHead family ← ofExcept (resolve view head) | throw (head.error "expected a view operation head")
+      unless family.callable && family.name == callee.text do
+        throw (callee.error "no visible operation on this head")
+      let .expression (.atom n) :: _ := args | throw (callee.error "expected a named view argument")
+      let some (.lexical record) ← localBinding env n | throw (n.error "expected a live view")
+      let some sig := family.implementations.lookup record.identity
+        | throw (callee.error "missing implementation for this view")
+      discard (invokeWith view env (fun e k => value view env e (some k)) callee
+        { sig with family := [sig.link] } args (prepareObserver view env callee))
     | .invoke receiver callee args =>
       let read := fun e k => value view env e (some k)
       let (sig, actuals) ← if let some base := receiver then do

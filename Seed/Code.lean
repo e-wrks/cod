@@ -333,7 +333,19 @@ def ActionFamily.implementation? (family : ActionFamily) (actual : Capability) :
   (actual.link :: actual.ancestors).findSome? fun cap =>
     family.implementations.find? (·.cap.link == cap)
 
+/-- One ordinary operation on a lexical argument. The implementation block
+    binds the requirement even if direct qualification is unavailable. -/
+structure ViewFamily where
+  head : Link
+  operation : Link
+  name : String
+  callable : Bool
+  writable : Bool
+  input : Layout
+  implementations : List (Link × Signature) := []
+
 inductive Fact where
+  | viewHead (family : ViewFamily)
   | ioException
   | handle (identity : Link)
   | template (heads : List (Link × TemplateHead))
