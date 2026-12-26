@@ -122,10 +122,10 @@ export proc missing_guard(expected:const String in E) -> void ∀[const owner E]
     own region broken:SyntaxTree <- new_tree(32)
     try {
         observe("types", "pcl/MissingGuard.cod", "installed", false,
-            "pcl/MissingGuard.cod:76:54: error\n          Decoded { val value <-, val end <- past, } | -> {\n  unexpected \"->\"\n  expected label \"case guard\"\n",
+            "pcl/MissingGuard.cod:81:54: error\n          Decoded { val value <-, val end <- past, } | -> {\n  unexpected \"->\"\n  expected label \"case guard\"\n",
             broken.root)
     } catch (failure:const IOException) { assert false }
-    compiler_routines(broken.root, 17, 4, 5, expected)
+    compiler_routines(broken.root, 18, 5, 6, expected)
 }
 
 export proc missing_history(expected:const String in E) -> void ∀[const owner E] {
@@ -607,7 +607,7 @@ export proc fields_source() -> void {
 func check_keyword(doc:const Document in N, first:const String in F, offset:const String in O)
     -> void ∀[const owner N, const owner F, const owner O] {
     const ref out = make StringBuilder()
-    out.append("matches_chunk_at\nmatch_chunk\nreject_token\nexpect_chunk\nmatch_word\n")
+    out.append("matches_chunk_at\nmatch_chunk\nreject_token\nreject_with_hints\nexpect_chunk\nmatch_word\n")
     out.append("match_keyword continues_name:func(UInt8)->bool ref session:ParseSession in P ref source:const SourceBytes in S ref diagnostic:Diagnostic in P spelling:const String in T -> bool owner P const owner S const owner T\n{\n")
     out.append("val first session.state.offset\nval count utf8_size(spelling)\nif !{matches_chunk_at(source,first,spelling,count)}\n{\n")
     out.append("call reject_token(session,source,diagnostic,count,Token:Expectation,spelling)\nreturn false\n}\nval past (first+")
@@ -619,7 +619,7 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
     out.append("byte_run_end\ntake_byte_run\ntake_byte_run\nline_comment_end\nline_trivia_end\nskip_line_trivia\ntake_line_trivia\ntake_bounded_bytes\nskip_line\nrecover_line\n")
     out.append("with_line_recovery here parser()->void ref source:const SourceBytes in S ref lines:const SourceLines in S ref session:ParseSession in P ref issue:Diagnostic in P -> void const owner S owner P\n")
     const ref expected = make String(out)
-    compiler_routines(doc, 17, 5, 6, expected)
+    compiler_routines(doc, 18, 6, 7, expected)
 }
 
 export proc keyword_operands() -> void {
@@ -627,7 +627,7 @@ export proc keyword_operands() -> void {
     own region repaired:SyntaxTree <- new_tree(64)
     try {
         observe("types", "pcl/MissingOperands.cod", "installed", false,
-            "pcl/MissingOperands.cod:99:25: error\n      val past <- first + ;\n  unexpected \";\"\n  expected label \"operand\"\npcl/MissingOperands.cod:102:40: error\n          session.error.offset <- past + ;\n  unexpected \";\"\n  expected label \"operand\"\n", damaged.root)
+            "pcl/MissingOperands.cod:104:25: error\n      val past <- first + ;\n  unexpected \";\"\n  expected label \"operand\"\npcl/MissingOperands.cod:107:40: error\n          session.error.offset <- past + ;\n  unexpected \";\"\n  expected label \"operand\"\n", damaged.root)
         observe("types", "pcl/ByteInput.cod", "installed", true, "", repaired.root)
     } catch (failure:const IOException) { assert false }
     check_keyword(repaired.root, "count", "past")

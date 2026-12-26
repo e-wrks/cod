@@ -12,7 +12,12 @@ item consumes the complete line.
 Two live calls to `accepted` install [the same rejection symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#bottom-returning-here-symbols).
 The inner rejection runs deferred diagnostic construction at byte 5
 before returning false. The outer call continues and returns true.
-A later alternative retries at byte 8. At the colon, [cut](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#committing-to-a-production)
+A later alternative retries at byte 8. At the colon,
+a missing optional `!` and a predicate lexeme expecting
+a name contribute [both expectations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+at byte 9. The [lexeme](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+leaves that colon in the input and the continuation empty. A new item
+then starts at that byte, where [cut](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#committing-to-a-production)
 commits the failing arm. The grammar prints the retained position `9`
 after both sessions have restored their enclosing cut counts.
 
