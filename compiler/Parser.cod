@@ -3197,6 +3197,9 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (transfer_marker(source, next)) return true
     if (variable_symbol(source, token) || begins_binding(source, token)) return true
     if (!following_item(source, token, true)) return false
+    # In export using::functor Read(...) the cap belongs to the
+    # published head. It cannot start a separate using request.
+    if (spells(source, token, "export") && qualified_head(source, next) == (OwnedRule:QualifiedHead)) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(source, next) ||

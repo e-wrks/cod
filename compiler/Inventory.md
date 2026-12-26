@@ -88,8 +88,11 @@ procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
 full ceiling, including private and unused symbols. These checks do not
 establish production checking, owned receiver construction, cap inheritance
-or the plain function form. Qualified calls such as `T::functor()` and
-`T::other()` still stop at `::`.
+or the plain function form. Give clients the explicit selection `Read`
+for `export G::functor Read()`. The reader stops at `export` in
+`default export G::functor Read()`, and formation reports an unsupported
+default entry at `Read` in `default { Read }`, as for ordinary products.
+Qualified calls such as `T::functor()` and `T::other()` still stop at `::`.
 
 ## Change a local binding head
 
