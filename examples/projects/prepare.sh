@@ -10,7 +10,7 @@ sed -n '/^export data TreeNode\[/,/^}/p; /^export data TreeIndex\[/,/^}/p; /^fun
 sed -n '/^using "\.\/Backing.cod"/p; /^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^export data HashIndex\[/,/^}/p; /^func claim_fixed(/,/^}/p' bundled/containers/HashIndex.cod > "$work/claims/HashIndex.cod"
 {
     echo 'using "cod/operators" { (%), (+) }'
-    sed -n '/^using "\.\/Backing.cod"/p; /^export data Entry\[/,/^}/p; /^func empty_slot(/,/^}/p; /^func index_entry(/,/^}/p' bundled/containers/HashIndex.cod
+    sed -n '/^using "cod\/operators"/p; /^using "cod\/operators\/Vocabulary.cod"/p; /^using "\.\/Backing.cod"/p; /^export data Entry\[/,/^}/p; /^func find_slot(/,/^}/p; /^func empty_slot(/,/^}/p; /^func index_entry(/,/^}/p' bundled/containers/HashIndex.cod
 } > "$work/claims/Slots.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \

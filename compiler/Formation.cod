@@ -2886,6 +2886,66 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
     }
 }
 
+# Check the written head once all selections and local heads are known.
+# A routine demand neither adds a binder nor selects an implementation.
+func routine_demand(scope:const Bindings in N, role:const Binder in N, args:const KnowhowNames in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val start <- role.name.first
+    val past <- role.name.past
+    ptr found:const Binding in N = lookup(scope, source, start, past)
+    case found of {
+        null -> {};
+        ref head:const Binding in N -> {
+            if (head.kind == (Constraint:Head) && !head.cap_parameter && !head.binary) {
+                check_type_name(source, args.first.first, args.first.past, run, issue)
+                case args.second of {
+                    null -> {};
+                    ref extra:const ByteSpan in N -> {
+                        const ref count = make StringBuilder()
+                        count.append("single type argument")
+                        append_rename(count, head)
+                        const ref reason = make String(count)
+                        issue.expected_failure(source, extra.first, extra.past - extra.first, Label:Expectation, reason)
+                        run.register_diagnostic(issue)
+                    }
+                }
+                return
+            }
+        }
+    }
+    const ref message = make StringBuilder()
+    message.append("visible unary type knowhow")
+    case found of {
+        null -> {};
+        ref other:const Binding in N -> {
+            message.append(", found ")
+            identify(message, other)
+        }
+    }
+    const ref label = make String(message)
+    issue.expected_failure(source, start, past - start, Label:Expectation, label)
+    run.register_diagnostic(issue)
+}
+
+func routine_demands(scope:const Bindings in N, routine:const Routine in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const Binder in N = routine.binders
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const Binder in N -> {
+                case role.demand of {
+                    null -> {};
+                    ref args:const KnowhowNames in N -> { routine_demand(scope, role, args, source, run, issue) }
+                }
+                cursor = role.next
+            }
+        }
+    }
+}
+
 export func form(here request_file(ref query:const FileRequest in N) -> void,
     sources:Sources in D, path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -3084,6 +3144,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             null -> { more <- false };
             ref routine:const Routine in N -> {
                 executable <- true
+                routine_demands(scope, routine, source, run, issue)
                 case routine.receiver of {
                     null -> {
                         if (routine.operator_name) { operator_body(scope, routine, source, run, issue) }
