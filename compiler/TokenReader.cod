@@ -58,7 +58,8 @@ export proc reject(source:const SourceBytes in I, run:ParseSession in P, issue:D
     if (token.kind == (Unclosed:TokenKind)) {
         fail_at(run, issue, token.first, "unterminated quoted token")
     }
-    if (token.kind == (Unexpected:TokenKind)) {
+    # Outside its quoted guard an apostrophe keeps the token denial.
+    if (token.kind == (Unexpected:TokenKind) || spells(source, token, "'")) {
         reject_token(run, source, issue, token.byte_length, Label:Expectation, "CoD token")
         behave Parsing::@reject()
     }

@@ -967,8 +967,54 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
     }
 }
 
+func show_guard(out:StringBuilder in D, text:const String in S, item:const Statement in N, expr:const Expression in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert expr.kind == (OptionGuard:ExpressionKind)
+    assert expr.first == item.first && expr.past <= item.past
+    val past <- expr.first + 1:ByteLength
+    append_written(out, text, expr.first, past)
+    case expr.label of {
+        null -> { assert false };
+        ref word:const ByteSpan in N -> {
+            assert past <= word.first
+            append_written(out, text, word.first, word.past)
+            past <- word.past
+        }
+    }
+    case expr.child of {
+        null -> { assert false };
+        ref option:const Expression in N -> {
+            assert option.kind == (Text:ExpressionKind) && past < option.first
+            out.append(" ")
+            append_written(out, text, option.first, option.past)
+            past <- option.past
+        }
+    }
+    case item.group of {
+        null -> { assert false };
+        ref code:const Block in N -> {
+            assert code.form == (CodeBlock:BlockForm) && past < code.first && code.past < expr.past
+            out.append(" ")
+            statements(out, text, code)
+        }
+    }
+    append_written(out, text, expr.past - 1:ByteLength, expr.past)
+    if (expr.past < item.past) {
+        append_written(out, text, item.past - 1:ByteLength, item.past)
+    }
+    out.append("\n")
+}
+
+func at_close(text:const String in S, at:ByteOffset) -> bool ∀[const owner S] {
+    return byte_at(text, at) == 125 || (byte_at(text, at) == 39 && byte_at(text, at + 1:ByteLength) == 125)
+}
+
 func inspect(out:StringBuilder in D, text:const String in S, item:const Statement in N, expr:const Expression in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    if (item.kind == (UnlessOption:StatementKind)) {
+        show_guard(out, text, item, expr)
+        return
+    }
     if (item.kind == (Match:StatementKind)) {
         arms(out, text, item, expr)
         return
@@ -1094,7 +1140,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         assert installation_gap == (item.kind == (Installation:StatementKind))
         case item.transfer of { null -> {}; _ -> { assert false } }
         assert expr.first == expr.past
-        if (byte_at(text, expr.first) == 125) { assert item.past == expr.first }
+        if (at_close(text, expr.first)) { assert item.past == expr.first }
         else { assert item.past == expr.first + 1:ByteLength && byte_at(text, expr.first) == 59 }
         out.append("?")
         out.append("\n")
@@ -1102,7 +1148,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
     if (expr.kind == (MissingSource:ExpressionKind)) {
         case item.transfer of { null -> { assert false }; _ -> {} }
-        if (byte_at(text, expr.first) == 125) {
+        if (at_close(text, expr.first)) {
             assert expr.first == expr.past && item.past == expr.first
             out.append("?\n")
             return
@@ -1134,7 +1180,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
 
 func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    val width <- if (block.form == (FullScope:BlockForm)) { 2:ByteLength } else { 1:ByteLength }
+    val width <- if (block.form == (FullScope:BlockForm) || block.form == (CodeBlock:BlockForm)) { 2:ByteLength } else { 1:ByteLength }
     if (block.form != (SingleReturn:BlockForm)) {
         append_written(out, text, block.first, block.first + width)
         out.append("\n")
@@ -1171,7 +1217,7 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
     }
     if (block.form != (SingleReturn:BlockForm)) {
         append_written(out, text, block.past - width, block.past)
-        out.append("\n")
+        if (block.form != (CodeBlock:BlockForm)) { out.append("\n") }
     }
 }
 

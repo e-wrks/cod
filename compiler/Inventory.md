@@ -460,10 +460,24 @@ The [free bracket families](../examples/projects/README.md#select-the-free-brack
 declared, selected and published without a fixity. Internal trivia,
 renaming, indexed methods and resolution of indexed uses remain open.
 The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
-lacks a visible `(>)` at lines 53, 78, 108 and 133. Its first terminal
-stop is the [configuration guard at 163:5](../bundled/containers/vector/__modu__.cod#L163).
-The [positional throw](../examples/projects/README.md#read-a-positional-throw)
-inside that guard reads in isolation. The reader preserves a completed
+lacks a visible `(>)` at lines 53, 78, 108 and 133 and `(>=)` at lines
+166, 176 and 186. The first terminal stop is the `item` after explicit
+`val` at [191:44](../bundled/containers/vector/__modu__.cod#L191).
+All three [quoted guards](../examples/projects/README.md#keep-the-quoted-bounds-guards)
+retain their [positional throws](../examples/projects/README.md#read-a-positional-throw).
+The reader admits the juxtaposition `'unless (opt "name") {'` statements
+`'}'` inside a block. The name is ordinary quoted text. Both `{'` and
+`'}` require adjacent tokens. An apostrophe outside this syntax keeps
+the unexpected-token diagnostic. A missing initializer, assignment,
+transfer or installation payload can recover at `'}`. A missing operator
+operand directly before that close still stops collection.
+
+This is syntax only. All written blocks still participate in grouping
+and visibility checks. Effective options, excluding ordinary demands from
+an omitted block and general type-level application remain open. See
+CoD v0.8.8 [Compile-time selection of ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements).
+
+The reader preserves a completed
 selector or alias named `throw` before an ordinary call. Explicit causes,
 rethrow and propagation of existing exceptions remain open.
 

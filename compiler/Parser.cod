@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span }
 using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
-using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, indexed_family }
+using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -1657,7 +1657,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
     if (spells(source, token, "=")) { advance(source, run, token) }
     else { expect("<-", source, run, issue, token) }
-    const ref value = payload(ValueBinding:StatementKind, true, draft, source, run, issue, token)
+    const ref value = payload(ValueBinding:StatementKind, GroupItem:StatementSite, draft, source, run, issue, token)
     const ref item = make Argument in N { ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
     link(args, item)
     if (spells(source, token, ";")) { advance(source, run, token) }
@@ -2216,7 +2216,18 @@ proc exception_argument(args:Arguments in N, draft:Draft in N, source:const Sour
     argument(args, value)
 }
 
-proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const SourceBytes in I,
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement, CodeItem }
+
+# A direct CodeBlock item ends at the adjacent quote and brace. Ordinary
+# nested groups still own their own closing brace.
+func ends_statement(site:StatementSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, token, ";")) return true
+    if (site == (CodeItem:StatementSite)) return starts_with(source, token.first, source.size, "'}")
+    return site != (ModulePrefix:StatementSite) && spells(source, token, "}")
+}
+
+proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind == (Throw:StatementKind)) {
@@ -2250,7 +2261,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     val write <- assignment || kind == (ValueTransfer:StatementKind)
     val install <- kind == (Installation:StatementKind)
     if ((initialized_binding(kind) || write || install) &&
-        (spells(source, token, ";") || (enclosed && spells(source, token, "}")))) {
+        ends_statement(site, source, token)) {
         if (install) {
             const ref gap = missing_expression(MissingInstallation:ExpressionKind, "installation payload", source, run, issue, token) where [N -> N]
             return gap
@@ -2267,6 +2278,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
         return gap
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
+        val enclosed <- site != (ModulePrefix:StatementSite)
         val edge <- if (enclosed) { BracedItem:Edge } else { ModuleItem:Edge }
         if (write) { edge <- if (enclosed) { Source:Edge } else { ModuleSource:Edge } }
         if (kind == (Behavior:StatementKind)) { edge <- Invocation:Edge }
@@ -2427,8 +2439,6 @@ proc read_group(site:StatementSite, draft:Draft in N, source:const SourceBytes i
     expect("}", source, run, issue, token)
     return block
 }
-
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement }
 
 proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -2809,9 +2819,78 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     return clause
 }
 
+# An apostrophe can also return from a CodeBlock to its enclosing guard.
+func option_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind != (Delimiter:TokenKind) || !spells(source, token, "'")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "unless")
+}
+
+proc code_block(draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
+    require("{", source, run, issue, token)
+    val open <- take(source, run, token)
+    require("'", source, run, issue, token)
+    if (token.first != open.past) {
+        reject_span(source, run, issue, token.first, token.past, "adjacent {'")
+    }
+    advance(source, run, token)
+    const ref block = make Block in N {
+        form <- CodeBlock:BlockForm; first <- open.first; past <- open.past; body = null; last = null
+    }
+    while (token.kind != (End:TokenKind) && !spells(source, token, "}") &&
+        (!spells(source, token, "'") || option_head(source, token))) {
+        statement(CodeItem:StatementSite, block, draft, source, run, issue, token)
+    }
+    require("'", source, run, issue, token)
+    val close <- take(source, run, token)
+    require("}", source, run, issue, token)
+    if (token.first != close.past) {
+        reject_span(source, run, issue, token.first, token.past, "adjacent '}")
+    }
+    block.past <- token.past
+    advance(source, run, token)
+    return block
+}
+
+# Keep both the quoted expression and the ordinary statements before
+# any artifact option has selected or omitted this block.
+proc option_statement(draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    advance(source, run, token)
+    const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
+    expect("unless", source, run, issue, token)
+    expect("(", source, run, issue, token)
+    expect("opt", source, run, issue, token)
+    if (token.kind != (Quoted:TokenKind)) { reject(source, run, issue, token, Label:Expectation, "quoted option name") }
+    const ref option = primary(draft, source, run, issue, token)
+    expect(")", source, run, issue, token)
+    const ref block = code_block(draft, source, run, issue, token)
+    val past <- token.past
+    expect("'", source, run, issue, token)
+    const ref guard = make Expression in N {
+        kind <- OptionGuard:ExpressionKind; first <- first; past <- past; label = word; child = option
+        placement = null; manager = null; access = null; arguments = null; clause = null; operation = null
+        alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+    return make Statement in N {
+        kind <- UnlessOption:StatementKind; first <- first; past <- past; group = block; value = guard
+        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null
+        placement = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+    }
+}
+
 proc read_statement(context:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (context != (ModulePrefix:StatementSite) && option_head(source, token)) {
+        return option_statement(draft, source, run, issue, token)
+    }
     val kind <- statement_kind(source, token)
     if (kind == (Deferred:StatementKind) || kind == (Try:StatementKind)) {
         val start <- token.first
@@ -2914,7 +2993,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (Return:StatementKind) || kind == (Throw:StatementKind) || kind == (Behavior:StatementKind) || kind == (Assertion:StatementKind)) {
         val end <- token.past
         advance(source, run, token)
-        if (kind == (Return:StatementKind) && ((context != (ModulePrefix:StatementSite) && spells(source, token, "}")) || spells(source, token, ";"))) {
+        if (kind == (Return:StatementKind) && ends_statement(context, source, token)) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
                 binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; placement = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
@@ -2964,7 +3043,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         advance(source, run, token)
         transfer = target
     }
-    const ref expr = payload(kind, context != (ModulePrefix:StatementSite), draft, source, run, issue, token)
+    const ref expr = payload(kind, context, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
         target = ty; receipt = receivers; raw = raw; transfer = transfer; installation = installation; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
@@ -3276,7 +3355,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (token.kind == (End:TokenKind) || spells(source, token, ";")) return true
     if (token.kind == (TripleQuoted:TokenKind) || token.kind == (Malformed:TokenKind) ||
-        token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind)) return true
+        token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind) || spells(source, token, "'")) return true
     if (spells(source, token, "knowhow") || spells(source, token, "while")) return true
     if (!identifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
