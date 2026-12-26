@@ -1791,12 +1791,24 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     return leaf
 }
 
+# A destination or a qualified name may start the next statement.
+# None of these suffixes starts an operand after a Boolean word.
+func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, next, ".") || spells(source, next, "[") ||
+        spells(source, next, "::") || spells(source, next, ":") || transfer_marker(source, next)
+}
+
 func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     -> ExpressionKind ∀[const owner I, const owner L] {
     if (spells(source, token, "-")) return Negative:ExpressionKind
     if (spells(source, token, "+")) return Positive:ExpressionKind
     if (spells(source, token, "!")) return Bang:ExpressionKind
-    if (spells(source, token, "not") && qualified_head(source, token) == (Neither:QualifiedHead)) return Not:ExpressionKind
+    if (spells(source, token, "not")) {
+        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, token.past, source.size, next)
+        if (!name_suffix(source, next)) return Not:ExpressionKind
+    }
     return Ungrouped:ExpressionKind
 }
 
@@ -1836,7 +1848,7 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
 proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
+    if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
         spells(source, token, "..") || transfer_marker(source, token)) {
         append_operator(chain, Binary:ExpressionKind, token.first, token.past)
         advance(source, run, token)
@@ -1856,6 +1868,17 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     -> bool ∀[const owner I, const owner L] {
     if (token.kind == (Symbolic:TokenKind)) {
         return !spells(source, token, "->") && (edge == (Parenthesized:Edge) || !transfer_marker(source, token))
+    }
+    if (token.kind == (Word:TokenKind)) {
+        if (!spells(source, token, "and") && !spells(source, token, "or")) return false
+        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, token.past, source.size, next)
+        # A guard already owns its arrow. After a direct result a label
+        # can start the next arm with an arrow, guard or receipt.
+        if (spells(source, next, "->")) return edge == (GuardItem:Edge)
+        if (spells(source, next, "|")) return false
+        if (spells(source, next, "{")) return opens_scope(source, next)
+        return !name_suffix(source, next)
     }
     return spells(source, token, "(") || spells(source, token, "[")
 }
@@ -1894,7 +1917,8 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         _ -> {}
     }
     while (continues(source, token, edge)) {
-        if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ".") && !spells(source, token, ":")) {
+        if (token.kind == (Word:TokenKind) ||
+            (token.kind == (Symbolic:TokenKind) && !spells(source, token, ".") && !spells(source, token, ":"))) {
             continuation(chain, draft, source, run, issue, token)
         } else {
             postfix(chain, draft, source, run, issue, token)

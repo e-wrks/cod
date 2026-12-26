@@ -1,0 +1,8 @@
+default {}
+
+func and(b:bool) -> void {}
+
+export func verdict() -> bool {
+    val flag <- true and (false)
+    return flag or true && not(true)
+}

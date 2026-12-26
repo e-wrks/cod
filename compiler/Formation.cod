@@ -2481,6 +2481,8 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         fixed(scope, "<-", "100", Rightward:Associativity)
         fixed(scope, "<-:+", "100", Rightward:Associativity)
         fixed(scope, "||", "1000", Leftward:Associativity)
+        fixed(scope, "or", "1000", Leftward:Associativity)
+        fixed(scope, "and", "1100", Leftward:Associativity)
         fixed(scope, "&&", "1100", Leftward:Associativity)
         fixed(scope, "!=", "1200", Leftward:Associativity)
         fixed(scope, "..", "1400", Nonassociative:Associativity)

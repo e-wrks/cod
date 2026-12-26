@@ -1493,6 +1493,22 @@ at a semicolon or closing brace. A written block keeps its own
 statements. A statement case implies no required result here. See
 CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
+## Group Boolean words at the operator site
+
+[Logic.cod](types/Logic.cod) declares a function named `and`. The
+[client](__main__.cod) runs its verdict and separately reads the file.
+The initializer `true and (false)` yields false. A split at `and` would
+leave the flag true and call the function. A written semicolon makes
+that split explicit. A line break alone does not.
+
+The retained return groups `flag or (true && not(true))`. Each binary
+node carries the written operator's byte range. The grouping table
+gives `or` and `||` rank 1000, and `and` and `&&` rank 1100. Prefix
+`not` keeps its spelling at the same rank as `!`. The Lean seed
+executes this caller. Production grouping leaves evaluation to later
+stages. See CoD v0.8.6 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+
 ## Keep the rest of a routine after an incomplete expression
 
 The [project client](Read.cod) reads a [two-site edit](prepare.sh)
