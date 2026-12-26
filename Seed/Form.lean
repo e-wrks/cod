@@ -379,9 +379,9 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
-    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false, false, none⟩
+    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false, false, none, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
-    some (.bits last), [], [], [], false⟩
+    some (.bits last), [], [], [], false, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
 private structure SourceTemplate where
@@ -771,12 +771,22 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | .sum shape => return .bits (.sum shape.link)
         | .enumeration id _ => return .bits (.enumeration id)
         | _ => throw (t.error "unsupported scalar result"))
-    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single allocators [] parameters fn.raises.isSome
+    let rule ← fn.rule.mapM fun name => do
+      let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
+      pure (fn.name, cap)
+    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
+      allocators [] parameters fn.raises.isSome rule
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")
     else definitions := (fn, sig) :: definitions
-    if let some receiver := fn.receiver then
+    if rule.isSome then
+      let key := fn.name.text
+      if (bindings.lookup key).isSome || (families.lookup key).isSome then
+        throw (fn.name.error "duplicate name")
+      if publicHead then publish := fn.name :: publish
+      bindings := (key, .owned sig) :: bindings
+    else if let some receiver := fn.receiver then
       let ty ← ofExcept (layout types receiver)
       if !publicHead && publish.any (fun name => match types.lookup name.text with
           | some (.type other _) => ty.sameType other
@@ -840,6 +850,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x, .lexical _ y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
+  | .owned f, .owned g => f.link == g.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
