@@ -2094,20 +2094,52 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
 proc receiver(list:Receipt in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
-    expect("val", source, run, issue, token)
-    val local <- name(source, run, issue, token)
-    const ref item = make Receiver in N {
-        first <- first; past <- token.past
-        name <- make ByteSpan { first <- local.first; past <- local.past }
-        marker <- make ByteSpan { first <- token.first; past <- token.past }
-        label = null; next = null
+    val ignored <- spells(source, token, "_")
+    val fixed <- spells(source, token, "const")
+    ptr qualifier:const ByteSpan in N = null
+    ptr mode:const ByteSpan in N = null
+    if (fixed) {
+        const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
+        qualifier = word
+        advance(source, run, token)
     }
-    expect("<-", source, run, issue, token)
-    if (identifier(source, token)) {
-        val label <- name(source, run, issue, token)
-        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-        item.label = span
-        item.past <- label.past
+    if (!ignored) {
+        const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
+        mode = word
+        if (fixed) { expect("ref", source, run, issue, token) }
+        else { expect("val", source, run, issue, token) }
+    }
+    val local <- name(source, run, issue, token)
+    val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
+    case list.items of {
+        null -> {};
+        ref prior:Receiver in N -> {
+            case prior.marker of {
+                null -> { if (labeled) { reject(source, run, issue, token, Label:Expectation, "positional receiver") } };
+                _ -> { if (!labeled) { reject_span(source, run, issue, first, local.past, "labeled receiver") } }
+            }
+        }
+    }
+    ptr marker:const ByteSpan in N = null
+    ptr label:const ByteSpan in N = null
+    val past <- local.past
+    if (labeled) {
+        const ref write = make ByteSpan in N { first <- token.first; past <- token.past }
+        marker = write
+        past <- token.past
+        if (fixed) { expect("=", source, run, issue, token) }
+        else { expect("<-", source, run, issue, token) }
+        if (identifier(source, token)) {
+            val field <- name(source, run, issue, token)
+            const ref span = make ByteSpan in N { first <- field.first; past <- field.past }
+            label = span
+            past <- field.past
+        }
+    }
+    const ref item = make Receiver in N {
+        first <- first; past <- past; qualifier = qualifier; mode = mode
+        name <- make ByteSpan { first <- local.first; past <- local.past }
+        marker = marker; label = label; next = null
     }
     case list.last of {
         null -> { list.items = item };
@@ -2147,15 +2179,24 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    if (spells(source, next, "val")) {
+    val fixed <- spells(source, next, "const")
+    if (fixed) {
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "ref")) return false
+    }
+    if (fixed || spells(source, next, "val")) {
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return false
         scan(source, next.past, source.size, next)
-        if (!spells(source, next, "<-")) return false
-        scan(source, next.past, source.size, next)
-        if (identifier(source, next)) { scan(source, next.past, source.size, next) }
-        if (spells(source, next, ",")) return true
+        if ((fixed && spells(source, next, "=")) || (!fixed && spells(source, next, "<-"))) {
+            scan(source, next.past, source.size, next)
+            if (identifier(source, next)) { scan(source, next.past, source.size, next) }
+        }
+    } else {
+        if (!spells(source, next, "_") && !spells(source, next, "}")) return false
+        if (spells(source, next, "_")) { scan(source, next.past, source.size, next) }
     }
+    if (spells(source, next, ",")) return true
     if (!spells(source, next, "}")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, ":=")

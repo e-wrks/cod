@@ -14,7 +14,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data Operation first:UInt64 past:UInt64 const ref left:const Expression const ref right:const Expression\n")
     expected.append("data RegionOptions first:UInt64 past:UInt64 ptr entries:const Argument\n")
     expected.append("data Argument ptr mode:const ByteSpan const ref value:const Expression ptr label:const ByteSpan ptr marker:const ByteSpan ptr ellipsis:const ByteSpan ptr next:Argument\n")
-    expected.append("data Receiver first:UInt64 past:UInt64 name:ByteSpan marker:ByteSpan ptr label:const ByteSpan ptr next:Receiver\n")
+    expected.append("data Receiver first:UInt64 past:UInt64 ptr qualifier:const ByteSpan ptr mode:const ByteSpan name:ByteSpan ptr marker:const ByteSpan ptr label:const ByteSpan ptr next:Receiver\n")
     expected.append("data Receipt first:UInt64 past:UInt64 marker:ByteSpan ptr items:Receiver ptr last:Receiver\n")
     expected.append("enum BlockForm:UInt8 SingleReturn Group FullScope\n")
     expected.append("data Block form:BlockForm first:UInt64 past:UInt64 ptr body:Statement ptr last:Statement\n")

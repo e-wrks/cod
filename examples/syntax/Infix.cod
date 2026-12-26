@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -127,8 +127,69 @@ func show_tail(out:StringBuilder in D, text:const String in T, body:const Block 
     out.append(utf8_slice(text, body.past - width, body.past))
 }
 
-export func show_guard(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N)
+export func show_receivers(out:StringBuilder in D, text:const String in S, list:const Receipt in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert utf8_byte(text, list.first) == 123 && utf8_byte(text, list.past - 1) == 125
+    ptr cursor:const Receiver in N = list.items
+    val start <- list.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Receiver in N -> {
+                assert list.first < item.first && item.past < list.past
+                start <- item.first
+                case item.qualifier of {
+                    null -> {};
+                    ref word:const ByteSpan in N -> {
+                        assert word.first == start && word.past <= item.name.first
+                        out.append(utf8_slice(text, word.first, word.past))
+                        out.append(" ")
+                        start <- word.past
+                    }
+                }
+                case item.mode of {
+                    null -> { assert item.first == item.name.first && utf8_byte(text, item.first) == 95 };
+                    ref word:const ByteSpan in N -> {
+                        assert start <= word.first && word.past <= item.name.first
+                        out.append(utf8_slice(text, word.first, word.past))
+                        out.append(" ")
+                    }
+                }
+                out.append(utf8_slice(text, item.name.first, item.name.past))
+                case item.marker of {
+                    null -> { assert item.past == item.name.past };
+                    ref write:const ByteSpan in N -> {
+                        assert item.name.past <= write.first && write.past <= item.past
+                        out.append(utf8_slice(text, write.first, write.past))
+                        case item.label of {
+                            null -> { assert item.past == write.past };
+                            ref label:const ByteSpan in N -> {
+                                assert write.past <= label.first && item.past == label.past
+                                out.append(utf8_slice(text, label.first, label.past))
+                            }
+                        }
+                    }
+                }
+                out.append(" ")
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N)
     -> void ∀[owner D, const owner T, const owner N] {
+    case arm.receipt of {
+        null -> {};
+        ref list:const Receipt in N -> {
+            assert arm.head.past <= list.first && list.past <= arm.arrow.first
+            assert list.marker.first == arm.arrow.first && list.marker.past == arm.arrow.past
+            out.append("{")
+            show_receivers(out, text, list)
+            out.append("}")
+        }
+    }
     case arm.guard of {
         null -> {};
         ref guard:const CaseGuard in N -> {
@@ -434,7 +495,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                     }
                                 }
                             }
-                            show_guard(out, text, arm)
+                            show_arm_suffix(out, text, arm)
                             out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                             case arm.value of {
                                 null -> {

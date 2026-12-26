@@ -586,8 +586,9 @@ See CoD v0.8.5 [case heads and control](https://github.com/e-wrks/cod-lang/blob/
 and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
 The supported case statement starts its subject with a name and uses
 direct named or wildcard heads. This path handles labeled `val`
-receipts. Guards, more general patterns, exhaustiveness checking and
-value-producing cases remain open. Function types here have one
+receipts. The [subpath caller](#read-the-installed-subpath-arms)
+also exercises value-producing cases and reference receipts.
+General patterns and exhaustiveness checking remain open. Function types here have one
 simple named input and a named result.
 
 ## Read the compiler lexer
@@ -882,6 +883,32 @@ uses a bits value here. See [Declaring a symbol by kind or by type](https://gith
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
 General type-based classification, installation checking, restoration
 and execution remain open.
+
+## Read the installed subpath arms
+
+[PathGraph.cod](types/PathGraph.cod) selects the same installed entry
+through `os/path` and `os/path/__modu__.cod`. A separate [source
+read](Read.cod) supplies its actual children and retains all twelve
+routines. The [observer](Results.cod) reads both matches in `subpath`
+after the session ends. The first computes the byte count. The second
+has statement blocks, including a loop using the received name and an
+empty block for the invalid component with no receipt.
+
+In the value arm for `InvalidPathComponent`, `const ref text = spelling`
+precedes `val why <- reason` and `val offset <- byte_offset`. The
+[shared observer](../syntax/Infix.cod) reads each mode word, local
+name, marker and source label at its own span. A positional name or
+`_` has no marker. A written marker with no label records the shorthand.
+A final comma adds no item. See CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control),
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
+and [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
+
+The entry privately selects seven ordinary families from the operator
+catalog. Removing them exposes 18 uses of `==`, ten of `+`, five of
+`-`, four of `<` and one each of `<=`, `>` and `>=`. The grammar
+handles `!=`, Boolean operators and the two range spellings separately.
+Publication of the extended `(/)` family, wider receiving destinations,
+payload checks and execution remain open.
 
 ## Read the installed reuse policy
 

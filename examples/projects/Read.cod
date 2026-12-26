@@ -288,6 +288,34 @@ proc path_diagnostics(sources:Sources in D) -> void ∀[owner D] {
     out.append("call emit(\" at byte \")\ncall self.byte_offset.emitStr()\ncall emit(\" in \")\ncall self.spelling.emitRepr()\n}\n")
     const ref expected = make String(out)
     results(adapter.root, expected)
+    path_entry(sources)
+}
+
+proc path_entry(sources:Sources in D) -> void ∀[owner D] {
+    own region storage:SyntaxTree <- new_tree(32)
+    own region primitives:SyntaxTree <- new_tree(64)
+    own region composition:SyntaxTree <- new_tree(32)
+    own region tree:SyntaxTree <- new_tree(64)
+    try {
+        supplied(sources, "os/path/PathStorage.cod", BundledFile:SourceRole, storage.root)
+        supplied(sources, "os/path/PathPrimitives.cod", BundledFile:SourceRole, primitives.root)
+        supplied(sources, "os/path/PathComposition.cod", BundledFile:SourceRole, composition.root)
+        supplied(sources, "os/path/__modu__.cod", BundledFile:SourceRole, tree.root)
+    } catch (failure:const IOException) { assert false }
+    executable_prefix(tree.root, "effect @fs_root_parent <- [FollowHost:RootParentMode]\n", 0, true)
+    const ref out = make StringBuilder()
+    out.append("\nexport symbol @fs_root_parent:RootParentMode;\npath_separator\nparent_character\nlink_observed\nparent_crossing\nwalk_suffix\nwalk_rooted_path\n")
+    out.append("resolved_root_past handle lookup:HostPathLookup in H snapshot:PathBytes in S -> UInt64 throws IOException owner H owner S\n")
+    out.append("(const FullPath in I).canonicalize -> ref const FullPath in D throws IOException const owner I owner D\n")
+    out.append("subpath ref component:const PathComponent in S -> ref const SubPath in D throws InvalidPathComponentException const owner S owner D\n{\n")
+    out.append("val length case(component){CurrentDir->1:UInt64;ParentDir->2:UInt64;PathName{const ref name=spelling }->utf8_size(name);")
+    out.append("InvalidPathComponent{const ref text=spelling val why<-reason val offset<-byte_offset }->reject_component(text,why,offset)}\n")
+    out.append("ref spelling_bytes make PathBytes(length,0:UInt8) in D\ncase component\nCurrentDir ->\n{\ndiscard [(spelling_bytes[0:UInt64]<-parent_character())]:void\n}\n")
+    out.append("ParentDir ->\n{\nspelling_bytes[0:UInt64]<-parent_character()\ndiscard [(spelling_bytes[1:UInt64]<-parent_character())]:void\n}\n")
+    out.append("PathName {const ref valid_name=spelling }->\n{\nfor at (0:UInt64..length)\n{\nspelling_bytes[at]<-utf8_byte(valid_name,at)\n}\n}\n")
+    out.append("InvalidPathComponent ->\n{\n}\nconst ref result make SubPath in D{bytes=spelling_bytes}\nreturn result\n}\n/\n/\n/\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 12, 8, 9, expected)
 }
 
 export proc format_bounds() -> void {
@@ -754,7 +782,7 @@ export proc fields_source() -> void {
     out.append("const (Enabled).(()) -> bool\nconst (Disabled).(()) -> bool\nconst (Quota).(()) enabled:bool -> UInt64\n")
     out.append("const (Legacy).(()) -> UInt64\nconst (Check).(()) amount:UInt64 -> bool\nread\n")
     out.append("quota input:const array[UInt8,UInt64] in B expected:UInt64 commit:bool recognized:bool width:UInt64 -> UInt64 const owner B\n")
-    out.append("{\nconst ref source make SourceBytes(input.size,0)\ncount<- := copy_source(input,source)\nconst ref lines make SourceLines(count,0)\n")
+    out.append("{\nconst ref source make SourceBytes(input.size,0)\nval count<- := copy_source(input,source)\nconst ref lines make SourceLines(count,0)\n")
     out.append("call index_lines(source,lines)\nown region run:ParseRun fresh_run(width)\n")
     out.append("Ordinary::action initial make DefaultQuota{value<-64}\nOrdinary::action cap_value make Ceiling{limit<-42}\n")
     out.append("action bounded (initial>>=cap_value)\nval maximum bounded()\n")
