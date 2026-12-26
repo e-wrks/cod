@@ -425,7 +425,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
         advance(source, run, token)
-        type_arguments(args, source, run, issue, token)
+        type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
         current.arguments = args.first
         current.past <- token.past
         expect("]", source, run, issue, token)
@@ -1158,9 +1158,12 @@ func argument(args:Arguments in N, value:const Expression in N) -> void ∀[owne
     link(args, current)
 }
 
-proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in I,
+enum ArgumentSite:UInt8 { FlatArgument, FieldArgument, ForwardedName }
+
+proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val expand <- site == (ForwardedName:ArgumentSite)
     ptr mode:const ByteSpan in N = null
     # Only a committed type application reaches this branch. The
     # surrounding list consumes its own comma or closing bracket.
@@ -1170,19 +1173,30 @@ proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in
         argument(args, gap)
         return
     }
-    if (!expand && element_mode(source, token) && followed_by_name(source, token)) {
+    val pointer <- site == (FieldArgument:ArgumentSite) && spells(source, token, "ptr")
+    val marked <- !expand && (pointer || element_mode(source, token)) && followed_by_name(source, token)
+    if (marked) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = mark
         advance(source, run, token)
     }
     val ty <- name(source, run, issue, token)
-    case mode of {
-        null -> {};
-        _ -> { check_type_name(source, ty.first, ty.past, run, issue) }
-    }
+    val applied <- site == (FieldArgument:ArgumentSite) && spells(source, token, "[")
+    if (marked || applied) { check_type_name(source, ty.first, ty.past, run, issue) }
     const ref item = make Expression in N {
         kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
         label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+    if (applied) {
+        const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
+        const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
+        advance(source, run, token)
+        type_arguments(site, inner, source, run, issue, token)
+        item.kind <- AppliedType:ExpressionKind
+        item.label = head
+        item.type_arguments = inner.first
+        item.past <- token.past
+        expect("]", source, run, issue, token)
     }
     const ref written = make Argument in N { ellipsis = null; mode = mode; value = item; label = null; marker = null; next = null }
     if (expand) {
@@ -1194,12 +1208,12 @@ proc name_argument(expand:bool, args:Arguments in N, source:const SourceBytes in
 }
 
 # A bracket immediately after the type name belongs to that type.
-proc type_arguments(args:Arguments in N, source:const SourceBytes in I,
+proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    name_argument(false, args, source, run, issue, token)
+    name_argument(site, args, source, run, issue, token)
     while (another("]", source, run, token)) {
-        name_argument(false, args, source, run, issue, token)
+        name_argument(site, args, source, run, issue, token)
     }
 }
 
@@ -1388,7 +1402,7 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         return true
     }
     if (forwarding(source, token)) {
-        name_argument(true, args, source, run, issue, token)
+        name_argument(ForwardedName:ArgumentSite, args, source, run, issue, token)
         return false
     }
     const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
@@ -1501,7 +1515,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     }
     advance(source, run, token)
     if (kind == (Annotation:ExpressionKind)) {
-        type_arguments(args, source, run, issue, token)
+        type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
     } else {
         bracket_argument(args, draft, source, run, issue, token)
         while (another("]", source, run, token)) {
@@ -1569,7 +1583,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     ptr types:const Argument in N = null
     if (spells(source, token, "[")) {
         advance(source, run, token)
-        type_arguments(args, source, run, issue, token)
+        type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
         types = args.first
         args.first = null
         args.last = null
@@ -3210,7 +3224,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     const ref entry = make Member in N {
         first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        field_type = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
+        field_type = null; brackets = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
     }
     if (!product && spells(source, token, "=")) {
         const ref code = enum_code(source, run, issue, token) where [N -> N]
@@ -3248,8 +3262,11 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             } else {
                 if (spells(source, token, "[")) {
                     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
+                    val opening <- token.first
                     advance(source, run, token)
-                    type_arguments(args, source, run, issue, token)
+                    type_arguments(FieldArgument:ArgumentSite, args, source, run, issue, token)
+                    const ref extent = make ByteSpan in N { first <- opening; past <- token.past }
+                    entry.brackets = extent
                     entry.type_arguments = args.first
                     expect("]", source, run, issue, token)
                 }
@@ -3426,7 +3443,7 @@ proc type_declaration(source:const SourceBytes in I,
         if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
             advance(source, run, token)
-            type_arguments(args, source, run, issue, token)
+            type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
             decl.arguments = args.first
             decl.past <- token.past
             expect("]", source, run, issue, token)

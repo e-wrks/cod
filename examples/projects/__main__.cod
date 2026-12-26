@@ -247,8 +247,10 @@ join.append("val prefix write_path_prefix(output,base,first,past)\ncall write_pa
 const ref writes = make String(join)
 path_source(writes)
 
-claim_source("TreeIndex.cod", "TreeNode")
-claim_source("HashIndex.cod", "Entry")
+claim_source("TreeIndex.cod", "TreeNode",
+    "data TreeNode type K type V const ref key:const K value:V ptr left:TreeNode[K,V] ptr right:TreeNode[K,V] ptr parent:TreeNode[K,V] height:UInt64 right_child:bool\ndata TreeIndex type K type V ptr root:TreeNode[K,V] length:UInt64\n")
+claim_source("HashIndex.cod", "Entry",
+    "data Entry type K type V const ref key:const K value:V hash:UInt64 linked:bool ptr previous:Entry[K,V] ptr next:Entry[K,V]\ndata HashIndex type K type V ptr buckets:VectorCells[ptr Entry[K,V],UInt64] ptr first:Entry[K,V] ptr last:Entry[K,V] length:UInt64\n")
 in_roots("types", "ExtentClient.cod", "bundled", true, "")
 const ref extents = make StringBuilder()
 extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")
