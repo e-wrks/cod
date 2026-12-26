@@ -2,21 +2,21 @@ namespace Seed.Emit
 
 /-- C11 support for lexical owners, 32- and 64-bit graphs and static byte literals.
     No operation returns a managed address. Only reservation grows the backing. -/
-def runtime : String := r#"#include <inttypes.h>
+def runtime (types : String) : String := r#"#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+"# ++ types ++ r#"
 typedef struct Frame {
     unsigned char *data;
     uint64_t used;
     bool wide;
     uint64_t root, rules;
     struct Frame *owned, *next;
-    bool *delivery;
-    uint64_t *word_delivery;
+    Delivery delivery;
     void *handle;
     void (*dispose)(void *);
 } Frame;
@@ -57,8 +57,11 @@ static inline Departure finish(Frame *frame, Departure status) {
     free(frame->data);
     if (status.io_error && status.target == frame) status.target = NULL;
     if (!status.failed && status.target == frame) {
-        if (frame->word_delivery) *frame->word_delivery = status.value;
-        else *frame->delivery = status.value;
+        /* Products have already been copied into the invocation's private
+           storage. Only scalar departures carry their payload here. */
+        if (frame->delivery.kind == WORD_RESULT) *frame->delivery.word = status.value;
+        else if (frame->delivery.kind == BOOL_RESULT) *frame->delivery.flag = status.value;
+        else if (frame->delivery.kind != PRODUCT_RESULT) return (Departure){.failed = true};
         return (Departure){0};
     }
     return status;

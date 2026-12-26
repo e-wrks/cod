@@ -1,0 +1,35 @@
+"""Keep both written names in a rename from a symbol to an identifier."""
+default {}
+
+using "cod/operators" (==)
+using "monad" { Alternative, (<|>) }
+using "pcl/Rules.cod" Alternative
+using "pcl" { Parsing, ByteSpan, during, SourceBytes, SourceLines, ParseRun, ParseSession, Diagnostic, ParseOutcome, fresh_run }
+using "pcl/Parsing.cod" { initial, following, symbol, lexeme, keyword, item, offset }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+Parsing::functor symbolic() -> val ByteSpan { return lexeme(symbol, "operator") }
+Parsing::functor identifier() -> val ByteSpan { return lexeme(initial, following, "identifier") }
+
+export proc names() -> void {
+    action name in here = symbolic <|> identifier
+
+    # ⊗ as mul with a trailing space
+    const ref source = make SourceBytes(11, 0)
+    { val count <- } := copy_source(UInt8[226,138,151,32,97,115,32,109,117,108,32], source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(32)
+    during(source, lines, run.session, run.issue) {{
+        item() {{
+            val original <- name()
+            assert offset() == 4
+            keyword("as")
+            val alias <- name()
+            assert offset() == 11
+            assert original.first == 0 && original.past == 3
+            assert alias.first == 7 && alias.past == 10
+        }}
+    }}
+    assert run.session.outcome == (ConsumedSuccess:ParseOutcome)
+}

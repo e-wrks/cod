@@ -33,6 +33,20 @@ false. The caller reads the newline at byte 9. On the second line,
 and the [explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
 These checks run silently before the printed quota results.
 
+## Keep the spans of two names
+
+[Names.cod](Names.cod) uses a small rename grammar for `⊗ as mul` with a
+trailing space. Either name can be a symbol or an identifier.
+
+```cod
+action name in here = symbolic <|> identifier
+```
+
+The first call returns the three bytes of `⊗` at [0,3) and leaves the
+cursor at 4. After `as`, the same action returns [7,10) and leaves the
+cursor at 11. The caller checks **both** spans after the second call.
+Neither cursor alone gives the end of a lexeme.
+
 ## Read a quota
 
 [Fields.cod](Fields.cod) reads two switch spellings. A modern field ends
@@ -89,11 +103,24 @@ The seed reads both complete requirements and their implementations.
 It checks the same-owner action constructor initializers in written
 order and carries the prepared operands in the typed operations.
 The three generic call bodies use their defining world's operations.
-Each has one native body for the supported scalar presentations.
+Each has one native body for its scalar presentations.
 An invocation uses its selected target's delivery slot. A delivered
 false or zero still completes its [parser choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing).
 
-This example admits nonthrowing, ready Boolean and UInt64 actions. The
+[Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#scalar-result-reception)
+also keeps each bits product independent. Sharing one output slot
+would lose an earlier result when a callback invokes another action.
+The seed checks the generic body once. For each selected receiver and
+presented product it emits that body and its callbacks with typed
+locals for the result binder. Repeated uses share this code. A pending
+result belongs to its invocation through cleanup. Only a normal exit
+delivers it to the caller. This trades additional code for keeping a
+large product out of unrelated scalar frames.
+
+The example uses nonthrowing Boolean, UInt64 and ByteSpan actions.
+Named rules can deliver flat products of words and enum tags.
+Product inputs, nested products and explicit product action fields
+remain outside this seed subset. The
 supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
 passes one matching scalar to a private formal. The declared pack and
 independent result remain part of the receiver contract. Other modes,
