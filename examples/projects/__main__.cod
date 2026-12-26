@@ -467,7 +467,7 @@ const ref spelling_text = make String(spellings)
 fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
-lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nconst ref scope make Bindings in B{first=null;fresh=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nconst ref scope make Bindings in B{first=null;fresh=null;forwarded=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:UInt64 past:UInt64 -> ref const SourceBytes in W owner W const owner I\n{\nconst ref bytes make SourceBytes((past-first),0) in W\nfor i (0:UInt64..bytes.size)\n{\nbytes[i]<-source[(first+i)]\n}\nreturn bytes\n}\n")
 lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I first:UInt64 past:UInt64 -> ptr const Binding in N const owner N const owner I\n{\nptr cursor:const Binding in N scope.first\nval more true\nwhile more\n{\ncase cursor\nnull ->\n{\nmore<-false\n}\nref item:const Binding in N ->\n{\nif matches(item.spelling,source,first,past)\nsingle return item\ncursor=item.next\n}\n}\nreturn null in N\n}\n")
 lookup.append("operator_row visible:bool dest:Bindings in W name:const SourceBytes in W digits:const SourceBytes in W direction:Associativity -> ref const Operator in W owner W\n{\n")

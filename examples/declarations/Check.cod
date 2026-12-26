@@ -7,7 +7,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, SelectedMember, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
@@ -541,7 +541,8 @@ func requests(out:StringBuilder in D, source:const SourceBytes in N, request:con
     }
     if (symbol_only) { out.append("symbol from ") }
     else {
-        if (request.extend) { out.append("import ") } else { out.append("using ") }
+        if (publication_only(request)) { out.append("from ") }
+        else { if (request.extend) { out.append("import ") } else { out.append("using ") } }
     }
     append(out, source, request.path.first, request.path.past)
     ptr cursor:const Selection in N = request.first

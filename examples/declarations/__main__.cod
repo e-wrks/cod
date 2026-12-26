@@ -10,6 +10,9 @@ outline_of("using \"pcl\" { ByteSpan as Span, SourceBytes }\nexport import \"./O
 outline_of("using \"./RuneDecode.cod\" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }",
     "using ./RuneDecode.cod RuneRead { AtEnd InvalidUtf8 Decoded } read_rune\n")
 
+outline_of("export from \"./Parsing.cod\" { InputQuery, inspect, }",
+    "export from ./Parsing.cod InputQuery inspect\n")
+
 # No dependency acquisition or vocabulary is needed for this request.
 outline_of("using \"./Absent.cod\" Source\nproc compute() -> T { return a ⊗ b + c }\ndata Later { n:UInt64 }",
     "using ./Absent.cod Source\nprivate data Later n:UInt64\n")

@@ -102,6 +102,28 @@ damaged byte, it sees the comma at 21 and the first malformed byte at 25.
 Both inputs discard the whole request. The scanner keeps the quote opaque
 through its unescaped closing delimiter, physical line end or input limit.
 
+## Publish without a local binding
+
+[Score](Score.cod) supplies a private `answer` returning 2 in a façade
+that publishes the original `answer` returning 1 under two spellings.
+The client brings the default, the alias and the direct selection
+together under one name. A local publication of the other definition
+must conflict in the façade itself, even without that client. This
+checks the binding identities. Execution of those two routines is
+separate work.
+
+For a visible consequence in the trees, the façade publishes
+`export from "cod/operators" (+)`. Its own binary use still needs
+a local family. With a private one at rank 1700, the observer scores
+`a + b * c` as `(2 + 3) * 4`, giving 20. The client selects the published
+family and keeps the catalog's rank 1500, giving `2 + (3 * 4)` or 14.
+Both trees survive another client selecting the original and forwarded
+family together.
+
+See CoD v0.8.6 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors),
+[Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
+and [Publication-only re-export](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/ModuleWorlds.md#publication-only-re-export).
+
 ## Current limits
 
 This client supplies the bytes and dependency order. The separate
@@ -109,8 +131,8 @@ This client supplies the bytes and dependency order. The separate
 The [project reader](../projects/README.md) discovers operator and type dependencies.
 General project lookup, cycles, persistent declaration identifiers
 and delivery through `cod` and `cfe` remain open. This stage covers
-explicit operator selectors, grouping, renaming and `export import`.
+explicit operator selectors, grouping, renaming, `export import` and explicit `export from`.
 A damaged operator group can resume at a closing brace, explicit terminator
 or recognized following declaration. An [outline](../declarations/README.md#discover-requests-before-dependency-lookup)
-can retain unresolved ordinary names. Defaults, wildcards and general callable
+can retain unresolved ordinary names. Wider default and wildcard forms, general callable
 selection, broader grammar recovery and command reporting remain ahead.
