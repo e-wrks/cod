@@ -189,11 +189,35 @@ func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceByt
     parent.nested_names = item
 }
 
+# The first parent can arrive through a selection or a local contribution
+# under another spelling. Join only the receiving world's list.
+func share_parents(dest:Bindings in W, target:Binding in W) -> void ∀[owner W] {
+    ptr prior:Binding in W = dest.first
+    while (true) {
+        case prior of {
+            null -> { return };
+            ref item:Binding in W -> {
+                case item.parents of {
+                    null -> {};
+                    _ -> {
+                        if (same_head(item, target)) {
+                            target.parents = item.parents
+                            return
+                        }
+                    }
+                }
+                prior = item.next
+            }
+        }
+    }
+}
+
 # Parent keys here always denote public nominal declarations of installed
 # sources. Keep the receiving world's order within each contribution.
 func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes in O,
     original:const SourceBytes in O, argument:ParentArgument)
     -> void ∀[owner W, const owner O] {
+    case target.parents of { null -> { share_parents(dest, target) }; _ -> {} }
     ptr cursor:Parent in W = target.parents
     ptr last:Parent in W = null
     val more <- true
@@ -245,27 +269,11 @@ func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const own
     return false
 }
 
-# An alias sees this world's whole view, including contributions
-# arriving later through a different spelling. Only the keys cross worlds.
+# Only parent keys cross worlds.
 func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
     ptr cursor:const Parent in O = origin.parents
-    case cursor of { null -> { return }; _ -> {} }
-    ptr prior:Binding in W = dest.first
     val more <- true
-    while (more) {
-        case prior of {
-            null -> { more <- false };
-            ref item:Binding in W -> {
-                if (same_head(item, origin)) {
-                    target.parents = item.parents
-                    more <- false
-                }
-                prior = item.next
-            }
-        }
-    }
-    more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
