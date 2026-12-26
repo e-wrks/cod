@@ -101,7 +101,7 @@ export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit
     Parsing::action amount = make Quota { maximum <- maximum; permitted <- recognized }
     Parsing::action legacy = make Legacy { amount <- 17; permitted <- !commit }
     Parsing::action check = make Check { expected <- expected }
-    action modern = on <|> off >>= amount
+    action modern in here = on <|> off >>= amount
     action rule = modern <|> legacy >>= check
     return read(run.session, run.issue, source, lines, rule, expected, commit, recognized)
 }

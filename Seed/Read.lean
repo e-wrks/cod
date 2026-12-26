@@ -634,8 +634,9 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     checkDeclaration scope t
     discard pop
     let n ← name
+    let owner ← if ← accept "in" then pure (some (← name)) else pure none
     expect "="
-    return .bindAction n (← expression ops)
+    return .bindAction n owner (← expression ops)
   if ← accept "var" then
     checkDeclaration scope t
     let n ← name

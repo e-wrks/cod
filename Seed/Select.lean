@@ -1371,8 +1371,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let storage ← backing (placement.getD ty) owner
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
-    | .bindAction n source =>
-      env ← bind env n (.action (← compose view env source))
+    | .bindAction n placement source =>
+      let action ← compose view env source
+      if let some site := placement then
+        unless action.owner.shares (← placementOwner site) do
+          throw (site.error "expected the same action owner")
+      env ← bind env n (.action action)
     | .receiveView n callee args =>
       let sig ← signature view env callee args.length
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
