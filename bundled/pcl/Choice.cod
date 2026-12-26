@@ -371,6 +371,9 @@ export proc optional(here parser() -> void, ref session:ParseSession in P,
     session.state.visible <- visible;
     if (outcome == (ConsumedFailure:ParseOutcome)) return Failed:OptionalMatch;
 
+    # An exhausted choice can retry here even when its diagnostic is
+    # farther ahead. Check the child's cursor before restoring ours.
+    remember_entry(session, diagnostic, offset);
     session.state.offset <- offset;
     session.state.published <- published;
     session.state.registered <- registered;
@@ -378,7 +381,7 @@ export proc optional(here parser() -> void, ref session:ParseSession in P,
     session.hints.expected <- hint_expected;
     session.hints.offset <- hint_offset;
     session.continuation = hint;
-    add_failure_hints(session, diagnostic);
+    accept_hints(session, diagnostic);
     session.outcome <- EmptySuccess:ParseOutcome;
     return Absent:OptionalMatch
 }

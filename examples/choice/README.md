@@ -23,8 +23,12 @@ arm and a route arm under `ordered_choice`. The cursor rewinds to 0. The
 recovery rule starts at the deeper failure, overwrites the working issue
 and fails to find a semicolon before EOF.
 
-The only retry item is the token `route`. After `observing`, the continuation
-at 0 holds exactly those five bytes and the retry slot is empty. A subsequent
+The only retry item is the token `route`. Both `observing` after failed
+recovery and [optional](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state)
+on the exhausted choice succeed empty. In each case the continuation
+at 0 holds exactly those five bytes and the retry slot is empty. The
+[expectation at entry](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+survives alongside the farther frame diagnostic. After `observing`, a subsequent
 empty failure at 0 acquires the hint through `sequence_with_diagnostics`.
 The caller can still read the independent saved header and its original
 labels or custom message. The [edit](../positions/check.sh) adds a digit to

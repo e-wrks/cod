@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (==) }
 using "std:text-storage" { utf8_size, utf8_byte }
 using "pcl" {
     ParseRun, fresh_run, ParseSession, ParseOutcome, Diagnostic, SourceBytes,
-    ordered_choice, with_recovery, observing, sequence_with_diagnostics, take_byte_run, expect_chunk,
+    ordered_choice, with_recovery, observing, optional, OptionalMatch, sequence_with_diagnostics, take_byte_run, expect_chunk,
 }
 using "pcl" { Expectation, ExpectedItem, CustomMessage, UnexpectedKind }
 using "./Frame.cod" { frame, route }
@@ -113,11 +113,7 @@ export func check_saved(saved:const Diagnostic in P, source:const SourceBytes in
     }
 }
 
-# A later empty failure can use the hint without overwriting the saved header.
-proc observe(here parser() -> void, session:ParseSession in P, issue:Diagnostic in P,
-    source:const SourceBytes in S, ref offset:UInt64 in R)
-    -> void ∀[owner P, const owner S, const owner R] {
-    ptr result:const Diagnostic in P = observing(parser, session, issue)
+func route_at_entry(session:const ParseSession in P) -> void ∀[const owner P] {
     assert session.outcome == (EmptySuccess:ParseOutcome)
     assert session.state.offset == 0 && session.state.visible:UInt64 == 0
     assert session.hints.offset == 0
@@ -126,6 +122,14 @@ proc observe(here parser() -> void, session:ParseSession in P, issue:Diagnostic 
         ref hint:const ExpectedItem in P -> { sole_route(hint) }
     }
     case session.retry of { null -> {}; _ -> { assert false } }
+}
+
+# A later empty failure can use the hint without overwriting the saved header.
+proc observe(here parser() -> void, session:ParseSession in P, issue:Diagnostic in P,
+    source:const SourceBytes in S, ref offset:UInt64 in R)
+    -> void ∀[owner P, const owner S, const owner R] {
+    ptr result:const Diagnostic in P = observing(parser, session, issue)
+    route_at_entry(session)
     case result of {
         null -> { assert false };
         ref saved:const Diagnostic in P -> {
@@ -174,6 +178,10 @@ proc inspect(session:ParseSession in P, issue:Diagnostic in P, source:const Sour
         }},
         session, issue, source
     )
+    # Absence also succeeds at entry despite the farther frame diagnostic.
+    val header <- optional(() => { select_header(session, issue, source) }, session, issue)
+    assert header == (Absent:OptionalMatch) && issue.offset == offset
+    route_at_entry(session)
     resume(session, issue, source)
     return offset
 }
