@@ -13,7 +13,7 @@ private def operand : Operand → String
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedAction i => s!"self->actions[{i}]"
-  | .capturedBits i => s!"self->values[{i}]"
+  | .capturedBits i => s!"self->values[{i}].word"
   | .captured i => s!"self->refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
   | .parameter i => s!"p{i}"
@@ -76,6 +76,35 @@ private def cType : ValueType → String
   | .rune | .u32 => "uint32_t"
   | .product link _ => s!"product{link.index}"
   | .sum link => s!"sum{link.index}"
+
+/-- Instantiate only the result variable of a selected receiver. A separate
+    input binder can still denote a scalar in the same invocation. -/
+private structure ProductResult where
+  binder : Link
+  product : Link
+
+-- Direct calls and the common scalar body need no substitution.
+private abbrev Specialization := Option ProductResult
+
+private def suffix (s : Specialization) := match s with
+  | some ⟨_, product⟩ => s!"_p{product.index}"
+  | none => ""
+
+private def productOf (s : Specialization) (kind : ValueType) : Option Link :=
+  match s, kind with
+  | _, .product link _ => some link
+  | some ⟨binder, link⟩, .variable formal => if binder == formal then some link else none
+  | _, _ => none
+
+private def concrete (s : Specialization) (kind : ValueType) :=
+  match productOf s kind with
+  | some link => s!"product{link.index}"
+  | none => cType kind
+
+private def readValue (s : Specialization) (v : Value) : String :=
+  match productOf s v.kind, v.operand with
+  | some link, .capturedBits i => s!"(*self->values[{i}].p{link.index})"
+  | _, _ => scalar v
 
 private def location (site : Site) : String :=
   -- C11 replaces trigraphs before it recognizes string literals.
@@ -159,8 +188,9 @@ private def callback : Callback → String
 private def carriesBindings (sig : Signature) : Bool :=
   sig.kind == .procedure || sig.params.any (· matches .observer _)
 
-private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
+private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
     (destination : Option Backing) (handler : IOExit) : String :=
+  let scalar := readValue spec
   let n := sig.link.index
   let params := args.map fun
     | .constrained (.selected place target) => s!"{viewAddress place}, evidence{target.index}"
@@ -187,8 +217,15 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
       let nested := if callbacks.isEmpty then "NULL" else
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
       let bits := if values.isEmpty then "NULL" else
-        "(uint64_t[]){ " ++ String.intercalate ", " (values.map scalar) ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}, {saved}, {references loans}, {nested}, {bits}, {selections}, {backings}, {destination} }"
+        let items := values.map fun v =>
+          -- The immutable receipt lives in the synchronous supplier. Forward
+          -- its address directly through any further nested callbacks.
+          match productOf spec v.kind, v.operand with
+          | some _, .capturedBits j => s!"self->values[{j}]"
+          | some link, _ => s!"\{.p{link.index} = &{scalar v}}"
+          | none, _ => s!"\{.word = {scalar v}}"
+        "(Saved[]){ " ++ String.intercalate ", " items ++ " }"
+      s!"(Observer)\{ observe{supplier.index}_{i}{suffix spec}, {saved}, {references loans}, {nested}, {bits}, {selections}, {backings}, {destination} }"
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
@@ -238,7 +275,10 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
   s!"NativeStatus status = cod_native_{name}(p0{input}{arg});\n" ++
   "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
 
-private partial def steps (ops : Array Step) (pending := false) : String := Id.run do
+private partial def steps (spec : Specialization) (ops : Array Step) (pending := false) : String := Id.run do
+  let steps := @steps spec
+  let scalar := readValue spec
+  let cType := concrete spec
   let mut code := ""
   for op in ops do
     code := code ++ match op with
@@ -270,9 +310,13 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         s!"Action v{i} = \{{operand receiver.operand}, {target.index}};\n(void)v{i};\n"
       | .runAction i action input =>
         let x := (input.map scalar).getD "0"
-        s!"uint64_t bits{i} = 0;\n" ++
-        checked pending s!"run_action(active, {operand action.operand}, {x}, &bits{i})" ++
-        s!"{cType action.shape.result} v{i} = bits{i};\n(void)v{i};\n"
+        if let some link := productOf spec action.shape.result then
+          s!"product{link.index} v{i} = \{0};\n" ++
+          checked pending s!"run_p{link.index}(active, {operand action.operand}, {x}, &v{i})"
+        else
+          s!"uint64_t bits{i} = 0;\n" ++
+          checked pending s!"run_action(active, {operand action.operand}, {x}, &bits{i})" ++
+          s!"{cType action.shape.result} v{i} = bits{i};\n(void)v{i};\n"
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
       | .product i link fields =>
@@ -311,7 +355,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
       | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
       | .outward v =>
-        leave pending s!"(Departure)\{.target = self->supplier, .value = {scalar v}}" ++ "\n"
+        if let some id := productOf spec v.kind then
+          s!"*self->supplier->delivery.p{id.index} = {scalar v};\n" ++
+          leave pending "(Departure){.target = self->supplier}" ++ "\n"
+        else leave pending s!"(Departure)\{.target = self->supplier, .value = {scalar v}}" ++ "\n"
       | .deliver v => s!"*out = {scalar v};\n" ++ success
       | .payload i v tag field k =>
         s!"{cType k} v{i} = {scalar v}.data.a{tag}.f{field};\n(void)v{i};\n"
@@ -413,7 +460,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .installRecord sym fields =>
         String.join (fields.zipIdx.map fun (l, i) => s!"active.s{sym.index}[{i}] = {operand l.operand};\n")
       | .installExit sym v =>
-        s!"frame.delivery = out;\nactive.s{sym.index} = (ReturnSite)\{&frame, {v}};\n"
+        s!"frame.delivery = (Delivery)\{.kind = BOOL_RESULT, .flag = out};\nactive.s{sym.index} = (ReturnSite)\{&frame, {v}};\n"
       | .exit sym =>
         let target := s!"active.s{sym.index}"
         leave pending s!"(Departure)\{.target = {target}.frame, .value = {target}.value}" ++ "\n"
@@ -442,7 +489,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         checked pending s!"{f}.call(&{f}, {args}, active)"
       | .invokeEvidence i source offset =>
         checked pending s!"operation{i}(p{i}, {operand source.operand}, {scalar offset})"
-      | .invoke i sig args dest handler => invoke pending i sig args dest handler
+      | .invoke i sig args dest handler => invoke spec pending i sig args dest handler
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
   return code
@@ -450,7 +497,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
 private def borrowedView (writable : Bool) : String :=
   if writable then "void *" else "const void *"
 
-private def header (sig : Signature) : String :=
+private def header (spec : Specialization) (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
     match param with
     | .handle .. => s!"void *p{i}"
@@ -467,11 +514,12 @@ private def header (sig : Signature) : String :=
   let n := sig.link.index
   let params := if carriesBindings sig then "Bindings active" :: params else params
   let params := if sig.needsBacking then params ++ ["Frame *destination"] else params
-  let params := match resultType sig with
-    | some ty => params ++ [s!"{ty} *out"]
-    | none => params
+  let params := match spec, resultType sig with
+    | some ⟨_, link⟩, _ => params ++ [s!"product{link.index} *out"]
+    | none, some ty => params ++ [s!"{ty} *out"]
+    | none, none => params
   let args := if params.isEmpty then "void" else String.intercalate ", " params
-  s!"static inline Departure call{n}({args})"
+  s!"static inline Departure call{n}{suffix spec}({args})"
 
 private def viewType (shape : LexicalRecord) : String :=
   let fields := shape.components.zipIdx.map fun ((_, part), i) =>
@@ -512,9 +560,9 @@ private def prototype (sig : Signature) : String :=
     | some op =>
       s!"static inline Departure evidence{sig.link.index}({borrowedView op.writable}q, Ref input, uint64_t offset) \{\n" ++
       s!"    return call{sig.link.index}(q, input, offset);\n}\n"
-  decl ++ header sig ++ ";\n" ++ adapter ++ evidence
+  decl ++ header none sig ++ ";\n" ++ adapter ++ evidence
 
-private def definition (fn : Definition) : String :=
+private def definition (spec : Specialization) (fn : Definition) : String :=
   let result := if fn.outputs.isEmpty then "" else
     let outputs := String.intercalate ", " (fn.outputs.map scalar)
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
@@ -522,31 +570,32 @@ private def definition (fn : Definition) : String :=
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
       | .word => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
-    s!"static Departure observe{fn.signature.link.index}_{i}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
+    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps spec body.steps) ++
     indent success ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (param, i) =>
     s!"    (void)p{i};\n" ++ (if param matches .constrained _ then s!"    (void)operation{i};\n" else "")
   let params := if fn.signature.needsBacking then "    (void)destination;\n" :: params else params
   let run := match fn.drain with
     | none =>
-      indent (steps fn.steps) ++ result ++
+      indent (steps spec fn.steps) ++ result ++
       (if fn.signature.single.isSome then "" else indent success)
     | some drain =>
       "    bool registered = false;\n    Departure status = {0};\n" ++
-      indent (steps fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
-      indent (indent (steps drain)) ++ "    }\n    return finish(&frame, status);\n"
+      indent (steps spec fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
+      indent (indent (steps spec drain)) ++ "    }\n    return finish(&frame, status);\n"
   -- A bottom call may be the only exit, leaving the normal result unused.
   let receipt := if (resultType fn.signature).isSome then "    (void)out;\n" else ""
-  let destination := if fn.observers.isEmpty then "" else match fn.signature.single with
-    | some (.bits .boolean) => "    frame.delivery = out;\n"
-    | some (.bits .word) | some (.bits (.variable _)) => "    frame.word_delivery = out;\n"
-    | _ => ""
+  let destination := if fn.observers.isEmpty then "" else match spec, fn.signature.single with
+    | some r, _ => s!"    frame.delivery = (Delivery)\{.kind = PRODUCT_RESULT, .p{r.product.index} = out};\n"
+    | _, some (.bits .boolean) => "    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n"
+    | _, some (.bits .word) | _, some (.bits (.variable _)) => "    frame.delivery = (Delivery){.kind = WORD_RESULT, .word = out};\n"
+    | _, _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
     -- With no incoming here parameter a function can only supply its own
     -- function-authored callbacks. None has procedural permissions.
     else if !fn.observers.isEmpty then "    Bindings active = {0};\n" else ""
-  String.join observers ++ header fn.signature ++ " {\n    Frame frame = {0};\n" ++
+  String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
   receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
 private def bindingType (writers : List Writer) (slots : List CapSlot) : String :=
@@ -583,7 +632,7 @@ struct Observer {
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
-    const uint64_t *values;
+    const Saved *values;
     const Action *actions;
     Frame *const *allocators;
     Frame *supplier;
@@ -594,24 +643,55 @@ private def productType (shape : Link × List ProductField) : String :=
   let fields := shape.2.zipIdx.map fun (field, i) => s!"{cType field.kind.valueType} f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
 
-private def dispatchActions (targets : List (Link × ActionEntry)) : String :=
-  let cases := targets.map fun (target, shape) =>
+-- Keep ordinary captures one word wide. Neither a direct-only result nor
+-- the largest presented product sets the size of any other receipt.
+private def deliveryTypes (products : List Link) : String :=
+  let fields := products.map fun p => s!"product{p.index} *p{p.index}; "
+  "typedef union { uint64_t word; " ++ String.join (fields.map ("const " ++ ·)) ++ "} Saved;\n" ++
+  "typedef struct { enum { NO_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
+  "    union { bool *flag; uint64_t *word; " ++ String.join fields ++ "}; } Delivery;\n"
+
+private def specialize (entry : ActionEntry) : Specialization :=
+  match entry.result, entry.product with
+  | .variable binder, some product => some ⟨binder, product⟩
+  | _, _ => none
+
+-- The dispatcher's result lives through completion of the selected body
+-- and its intervening drains. An abnormal exit never updates the caller.
+private def dispatchActions (targets : List (Link × ActionEntry)) (product : Option Link) : String :=
+  let (name, output) := match product with
+    | none => ("run_action", "uint64_t")
+    | some id => (s!"run_p{id.index}", s!"product{id.index}")
+  let cases := targets.filterMap fun (target, shape) =>
+    if shape.product != product then none else
+    let spec := specialize shape
     let receiver := if shape.receiver then ", action.receiver" else ""
     let input := if shape.input then ", input" else ""
-    s!"    case {target.index}: \{\n        {cType shape.result} result = 0;\n" ++
-    s!"        Departure d = call{target.index}(active{receiver}{input}, &result);\n" ++
-    "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n"
-  "static inline Departure run_action(Bindings active, Action action, uint64_t input, uint64_t *out) {\n" ++
+    some (s!"    case {target.index}: \{\n        {concrete spec shape.result} result = \{0};\n" ++
+      s!"        Departure d = call{target.index}{suffix spec}(active{receiver}{input}, &result);\n" ++
+      "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n")
+  s!"static inline Departure {name}(Bindings active, Action action, uint64_t input, {output} *out) \{\n" ++
   "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
   String.join cases ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
 
 def program (p : Program) : String :=
-  runtime ++ bindingType p.writers p.slots ++ observerTypes ++
-  String.join (p.products.map productType) ++ String.join (p.records.map viewType) ++
+  -- Supply has checked every use and coalesced equal (target, product)
+  -- pairs. Emit from the same definition, including its own here bodies.
+  let products := (p.actions.filterMap (·.2.product)).eraseDups
+  let extra := p.definitions.flatMap fun fn =>
+    p.actions.filterMap fun (target, shape) =>
+      if target != fn.signature.link then none else
+      (specialize shape).map fun result => (some result, fn)
+  let types := String.join (p.products.map productType) ++ deliveryTypes products
+  runtime types ++ bindingType p.writers p.slots ++ observerTypes ++
+  String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
-  dispatchActions p.actions ++ String.join (p.definitions.map definition) ++
-  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++
+  String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
+  dispatchActions p.actions none ++ String.join (products.map fun id => dispatchActions p.actions (some id)) ++
+  String.join (p.definitions.map (definition none)) ++
+  String.join (extra.map fun (spec, fn) => definition spec fn) ++
+  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps none p.entry) ++
   indent success ++ "}\n\n" ++
   "int main(void) {\n    Departure d = start();\n" ++
   "    return d.failed || d.target || fflush(stdout) != 0 ? EXIT_FAILURE : EXIT_SUCCESS;\n}\n"

@@ -71,6 +71,8 @@ out-of-line calls.
 - The [request reader](../../examples/rules/Requests.cod) binds the
   Boolean from a choice of two named rules to another named rule and
   delivers a Boolean. It uses one prepared request across nested sessions.
+  The [rename reader](../../examples/rules/Names.cod) uses the same
+  choice operation at ByteSpan and keeps both results across two calls.
   The [quota reader](../../examples/rules/README.md) invokes
   `Alternative[Parsing]` at bool and UInt64. It invokes `Monad[Parsing]`
   from bool to UInt64 and from UInt64 to bool. It uses the same bind
@@ -115,7 +117,7 @@ For example, a grammar that records a trace on successful reception
 can require its own trace in addition to the current parse session.
 The ordinary example needs only `Parsing`.
 
-For the seed's two scalar action operations, first select the operation
+For the seed's bind and choice operations, first select the operation
 family. Within that family an implementation on the actual cap wins.
 Otherwise follow the single declared `extends` chain to the first
 applicable definition. The seed admits only one unconditional
@@ -128,7 +130,8 @@ implementation. The [composition](../../Seed/Select.lean) keeps the
 actual cap of its two operands. Its private fields store their original
 receiver edges and invocation tags. The template's fresh result types
 prevent handing a field to an independently fixed scalar action parameter.
-The shared native body forwards the current bindings. Invoking the
+Each [native result variant](../../examples/rules/README.md#translation-boundary)
+forwards the current bindings. Invoking the
 composed action still requires the whole child cap, even when a branch
 will never run. See CoD v0.8.6 [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
 

@@ -317,7 +317,7 @@ inductive HereSource where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
-  | present (site : Token) (declared : Capability) (target : Link)
+  | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
   | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
   | call (site : Token) (family supplied : List Link)
@@ -676,6 +676,9 @@ structure Definition where
 
 /-- The body of a named rule has no receiver parameter. -/
 structure ActionEntry where
+  /-- Concrete product at presentation, if any. The declared result below
+      retains the receiver's binder for emission of the selected body. -/
+  product : Option Link
   receiver : Bool
   input : Bool
   result : ValueType

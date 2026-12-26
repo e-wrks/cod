@@ -545,7 +545,7 @@ private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : B
   unless (result :: input.toList).all (· matches .word | .boolean) && head.kind == .procedure do
     throw (ty.error "expected a bool or UInt64 procedure")
   let shape : ActionType := ⟨contract, input, result⟩
-  modify fun s => { s with demands := .present cap contract head.link :: s.demands }
+  modify fun s => { s with demands := .present cap contract head.link result :: s.demands }
   let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
   return ⟨shape, receiver.owner, .temporary id⟩
 
@@ -902,7 +902,7 @@ private def combineActions (op : Token) (family : ActionFamily) (a b : Action) :
     emit (.writeAction receiver offset [a, b][i]!)
   -- Check the body against its defining cap. The stored actions keep
   -- their selections and invoking the result still needs the actual cap.
-  modify fun s => { s with demands := .present op build.cap build.target :: s.demands }
+  modify fun s => { s with demands := .present op build.cap build.target b.shape.result :: s.demands }
   let shape : ActionType := ⟨cap, none, b.shape.result⟩
   let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
   return ⟨shape, a.owner, .temporary id⟩
@@ -916,10 +916,10 @@ private structure ActionPlan where
 -- Preparation uses the declared cap but does not invoke the rule.
 private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
   let some (_, cap) := sig.rule | throw (name.error "expected an owned rule")
-  let some (.bits result) := sig.single | throw (name.error "expected a scalar action")
-  unless (result matches .word | .boolean) && sig.parameters.isEmpty &&
+  let some (.bits result) := sig.single | throw (name.error "expected a bits result")
+  unless (result matches .word | .boolean | .product ..) && sig.parameters.isEmpty &&
       sig.allocators.isEmpty && !sig.throwsIO do
-    throw (name.error "expected a bool or UInt64 rule")
+    throw (name.error "expected a nonthrowing bool, UInt64 or flat bits product rule")
   let input ← match sig.params with
     | [] => pure none
     | [.bits kind] => pure (some kind)
@@ -927,7 +927,7 @@ private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
   let shape : ActionType := ⟨cap, input, result⟩
   return ⟨none, fun owner => do
     let storage ← backing name owner
-    modify fun s => { s with demands := .present name cap sig.link :: s.demands }
+    modify fun s => { s with demands := .present name cap sig.link result :: s.demands }
     let id ← fresh fun i => .ruleAction i name.site storage sig.link
     return ⟨shape, owner, .temporary id⟩⟩
 
