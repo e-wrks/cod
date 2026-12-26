@@ -1040,6 +1040,22 @@ proc parameter_types(later:const String in S) -> void ∀[const owner S] {
     compiler_routines(broken.root, 2, 0, 2, "first a:? here visit(ref x:?,y:T,z:?)->void -> T\n{\nreturn a\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
 }
 
+export proc missing_local_types() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("LocalTypes.cod:2:18: error\n      ref current: = start;\n  unexpected \"=\"\n  expected label \"binding type\"\n")
+    messages.append("LocalTypes.cod:3:26: error\n      const ref successor: = leftmost(right, tree.length);\n  unexpected \"=\"\n  expected label \"binding type\"\n")
+    messages.append("LocalTypes.cod:4:22: error\n      ptr repair_from: = successor;\n  unexpected \"=\"\n  expected label \"binding type\"\n")
+    messages.append("LocalTypes.cod:5:22: error\n      raw ptr request: = null;\n  unexpected \"=\"\n  expected label \"binding type\"\n")
+    messages.append("LocalTypes.cod:8:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "LocalTypes.cod", "bundled", false, expected, damaged.root) }
+    catch (failure:const IOException) { assert false }
+    executable_prefix(damaged.root, "", 5, true)
+    compiler_routines(damaged.root, 2, 0, 2,
+        "links -> void\n{\nref current:? start\nconst ref successor:? leftmost(right,tree.length)\nptr repair_from:? successor\nraw ptr request:? null\nref inferred current\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 export proc missing_signature_parts() -> void {
     own region both:SyntaxTree <- new_tree(64)
     own region broken:SyntaxTree <- new_tree(32)
