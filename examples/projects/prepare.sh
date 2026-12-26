@@ -149,7 +149,7 @@ sed '
     s/^    Parsing, during/    Parsing as not, during/
     s/Parsing::/not::/g
     /^proc reject(/,/^}/s/not::/Grammar::/
-    /^not::functor read_dots(/ {
+    /^not::functor member_wildcard(/ {
         i\
 cap Grammar extends not {}
         s/not::/Grammar::/
