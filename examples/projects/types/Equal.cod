@@ -1,4 +1,4 @@
-using "./Equality.cod" { Eq, (==) as (⊜) }
+using "cod/operators/Vocabulary.cod" { Eq, (==) as (⊜) }
 using "cod/operators" { (==) as (⊜), (==), (+) }
 
 proc same() -> T { return a + b ⊜ c }
