@@ -198,5 +198,6 @@ transfer source at a semicolon retains the next assignment.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)
-follows explicit operator, type and free family selections. General literal syntax, labeled arguments, wider recovery and
-delivery through `cod` and `cfe` remain ahead.
+follows explicit operator, type and free family selections. Explicit
+default requests, argument matching, general literal syntax, wider
+recovery and delivery through `cod` and `cfe` remain ahead.
