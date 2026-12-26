@@ -670,7 +670,9 @@ or implementation dependency on the bootstrap compiler.
 The [installed string entry](../../bundled/string/__modu__.cod) imports
 `String` from its output library and selects `Iterable` from the collection
 interfaces. Formation checks the grant on that spelling of the builtin
-and resolves the parent by its original bundled declaration. Only the
+and resolves the parent by its original bundled declaration, including
+through a [transparent synonym](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#values-and-member-types).
+A local synonym for `String` gains no import grant. Only the
 installed string entry can add this [traversal capability](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#traversal-capabilities).
 The parent key includes the builtin `Rune` argument. Aliases and re-exports
 keep that application alongside the two rendering parents and, when also

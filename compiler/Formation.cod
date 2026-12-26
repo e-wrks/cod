@@ -1758,7 +1758,13 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         run.register_diagnostic(issue)
         return
     }
+    # A resolved non-type still has an origin for the denial. Local
+    # synonyms have been collected but have no binding of their own yet.
     ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    case selected of {
+        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
+        _ -> {}
+    }
     case selected of {
         null -> {
             issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "installed Iterable")
@@ -1788,7 +1794,18 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
             if (role == (StringLibrary:SourceRole) && !decl.published) {
                 ptr selected:Binding in N = local_entry(scope, source, first, past)
                 case selected of {
-                    null -> {};
+                    null -> {
+                        # A local synonym explains a denial but cannot borrow
+                        # the selected spelling's extension permission.
+                        ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+                        case alias of {
+                            null -> {};
+                            ref original:const Binding in N -> {
+                                type_denial("imported builtin String", original, source, first, past, run, issue)
+                                return
+                            }
+                        }
+                    };
                     ref target:Binding in N -> {
                         if (target.package == (Builtin:Package) && target.filename.size == 0 &&
                             named(target.original, 0, target.original.size, "String") && target.extend) {
