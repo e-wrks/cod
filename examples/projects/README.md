@@ -665,6 +665,22 @@ identifies `result_in_scope` and `prepare_display_operands` as text linkage
 `std:text-storage` during formation. They add no public string operations
 or implementation dependency on the bootstrap compiler.
 
+## Keep the marker of a missing bound
+
+[Preparation](prepare.sh) edits [Format.pair](writers/Format.cod) to
+leave one `<:` before a comma and another before the closing bracket.
+The [reader](../../compiler/Parser.cod) keeps each marker and inserts
+an empty target span at the delimiter. The binder list still owns both
+delimiters. A parameter with no bound has no such marker or target.
+This recovery covers simple routine bounds used for
+[rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/String.md#building-and-rendering)
+under CoD v0.8.6. It leaves type defaults and other bound forms separate.
+
+The damaged read fails with both findings followed by the missing
+initializer in the body. After a fresh read of the original file,
+[the observer](Results.cod) checks both sets of binders, including the
+owners between the damaged bounds, and the original grouped return.
+
 ## Read the string iterator
 
 The [installed string entry](../../bundled/string/__modu__.cod) imports

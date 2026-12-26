@@ -509,7 +509,10 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                         assert bound.name.past == role.past
                         case role.fallback of { null -> {}; _ -> { assert false } }
                         out.append(utf8_slice(text, bound.marker.first, bound.marker.past))
-                        out.append(utf8_slice(text, bound.name.first, bound.name.past))
+                        if (bound.name.first == bound.name.past) {
+                            assert utf8_byte(text, bound.name.first) == 44 || utf8_byte(text, bound.name.first) == 93
+                            out.append("?")
+                        } else { out.append(utf8_slice(text, bound.name.first, bound.name.past)) }
                     }
                 }
                 case role.pack of {

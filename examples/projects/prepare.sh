@@ -86,6 +86,9 @@ cp bundled/pcl/*.cod "$work/streams/pcl/"
 
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
+sed 's/L <: DisplayRenderable, R <: DiagnosticRenderable, const owner A, const owner B, owner D/L <: , const owner A, const owner B, owner D, R <: /
+    /return str(a)/i\
+    val missing <- ;' examples/projects/writers/Format.cod > "$work/writers/MissingBounds.cod"
 cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"
 
 sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"
