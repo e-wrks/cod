@@ -2287,6 +2287,16 @@ func has_second(list:const KnowhowNames in N) -> bool ∀[const owner N] {
     return true
 }
 
+func invalid_names(list:const KnowhowNames in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (forbidden_type(source, list.first.first, list.first.past)) return true
+    case list.second of {
+        null -> {};
+        ref other:const ByteSpan in N -> { return forbidden_type(source, other.first, other.past) }
+    }
+    return false
+}
+
 func second_is(list:const KnowhowNames in N, source:const SourceBytes in I, start:UInt64, end:UInt64)
     -> bool ∀[const owner N, const owner I] {
     case list.second of {
@@ -2395,6 +2405,10 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
         return false
     }
     if (head.binary != has_second(decl.arguments) || !rule_arguments(decl.arguments, rule.arguments, rule.binders, diagonal, source)) {
+        # The reader has already diagnosed forbidden type names at
+        # their own sites. A pattern mismatch here would blame a binder.
+        if (invalid_names(decl.arguments, source) || invalid_names(rule.arguments, source) ||
+            invalid_names(rule.binders, source)) return false
         val first <- rule.binders.first.first
         val length <- rule.binders.first.past - first
         if (diagonal) {
@@ -2440,8 +2454,11 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
     if (head.binary || has_second(decl.arguments)) {
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
-            Label:Expectation, "unary implementation in this reader")
+        const ref message = make StringBuilder()
+        message.append("unary implementation in this reader")
+        append_rename(message, head)
+        const ref reason = make String(message)
+        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, reason)
         run.register_diagnostic(issue)
         return false
     }

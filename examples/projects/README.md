@@ -1136,8 +1136,9 @@ Vocabulary and its relative sibling Scalar. The installed Eq dependency
 also asks for Scalar by logical name. The observer checks that one
 shadow warning. The installed client has no project copy or warning.
 
-The reader retains ordered names in both applications and the outer
-clause. Each reduction has one written mapping with separate left,
+The two parameters of a binary head declaration must be distinct.
+The reader retains repeated uses in applications and keeps the outer
+binder order. Each reduction has one written mapping with separate left,
 equals and right sites. Formation looks up each side on its own head,
 even without a short binding. CrossComparable maps to the fresh
 `Comparable::cmp` family. CrossEq maps to the shared catalog `(==)`

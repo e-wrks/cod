@@ -3687,6 +3687,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     const ref params = knowhow_names(!cap_parameter, source, run, issue, token) where [N -> N]
     ptr relation:const KnowhowRelation in N = null
     if (!cap_parameter && !published && (spells(source, token, "defaults") || spells(source, token, "reduces"))) {
+        type_parameters(params, source, run, issue)
         const ref rule = knowhow_relation(source, run, issue, token) where [N -> N]
         relation = rule
     } else { expect("{", source, run, issue, token) }
@@ -3710,6 +3711,17 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     require("}", source, run, issue, token)
     if (!cap_parameter && !head.implementation) {
         type_parameters(params, source, run, issue)
+        case params.second of {
+            null -> {};
+            ref other:const ByteSpan in N -> {
+                if (same_word(source, params.first.first, params.first.past, other.first, other.past) &&
+                    !forbidden_type(source, other.first, other.past)) {
+                    issue.expected_failure(source, other.first, other.past - other.first,
+                        Label:Expectation, "distinct knowhow type parameter")
+                    run.register_diagnostic(issue)
+                }
+            }
+        }
     }
     pending.latest = draft.latest
     head.past <- token.past
