@@ -216,6 +216,9 @@ proc public_operation() -> void {
     supply(sources, "Offer.cod", "import \"./Base.cod\" Admission\nexport data Key { ready:bool }\nexport accept;\nexport knowhow Admission[Key] {\nfunc deny(k:const Key in S) -> bool ∀[const owner S] { return !Admission::accept(k) }\nfunc accept(k:const Key in S) -> bool ∀[const owner S] { return k.ready }\n}")
     supply(sources, "Gate.cod", "export from \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" { Admission as Gate, Key }")
     supply(sources, "Call.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::accept(k) }")
+    supply(sources, "Selected.cod", "using \"./Offer.cod\" Admission { accept }; export accept;")
+    rejected(sources, "NotOffered.cod", "using \"./Gate.cod\" Gate { accept }",
+        26:ByteOffset, 32:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
     rejected(sources, "Hidden.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::deny(k) }",
         103:ByteOffset, 107:ByteOffset, "no visible member Gate::deny from Base.cod Admission")
     rejected(sources, "Short.cod", "using \"./Gate.cod\" accept",
