@@ -2181,6 +2181,26 @@ can still enter expression parsing before the reader commits to a
 declaration. The `export proc` and `proc (const V[O,,P] in S)` forms have
 already committed and retain the gap.
 
+## Keep the result arrow after a missing parameter list
+
+In the [damaged input](prepare.sh), `export func first` is followed by a
+comment, then `-> T { return 1 }`. The [reader](../../compiler/Parser.cod)
+reports the two bytes of `->` as unexpected and records a zero-width
+`Routine.inputs` at the start of that token. The ordinary result reader
+takes the arrow. The [observer](Results.cod) shows `first (?) -> T` and
+checks the written marker, result and body. The repaired list `()`
+occupies two bytes. Both forms have an empty parameter chain.
+
+The [client](Read.cod) retains the damaged and repaired trees together.
+It checks a later initializer gap and `return 42` in the damaged tree.
+A separate selection fails even when the missing list is the dependency's
+only finding. Restoring the parentheses makes the same selection usable.
+
+This recovery needs a named ordinary `func` or `proc` and an intact arrow.
+An input name after a missing opening parenthesis can still stop the
+read. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
+
 ## Keep the delimiter after a missing parameter type
 
 In `proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T` each

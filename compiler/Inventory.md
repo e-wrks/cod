@@ -409,6 +409,15 @@ The baseline is [CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 [The installed collection interfaces](../examples/projects/README.md#read-the-collection-interfaces), `string/Output.cod` and the complete [string entry](../examples/projects/README.md#read-the-string-iterator) supply the supported builtin parent declarations. A selected builtin keeps its key while the receiving world combines those public contributions under all aliases, including a selection that precedes the first local contribution. The [path diagnostics adapter](../examples/projects/README.md#add-the-path-diagnostic-to-a-selected-product) extends an imported plain product with a plain abstract parent. The parent key includes its package, original filename and name, keeping project and bundled definitions distinct. Only `Iterable[Rune]` carries an argument. The string entry needs an import grant on its spelling of `String` and the original installed `Iterable`. Its `Utf8WriteError` declaration selects the `std:exceptions` head `Error`. General inheritance order and implementation checks remain open.
 
+[Routine](Syntax.cod) keeps the whole input list and the result marker.
+`Routine.inputs` also covers native inputs, formerly on `NativeHead`.
+`marker_kind` distinguishes an arrow, `yields` and a native constructor
+without a marker. `result_marker` is the written span, empty at
+`inputs.past` for that constructor. Only an ordinary named function or
+procedure immediately followed by `->` can recover a
+[missing parameter list](../examples/projects/README.md#keep-the-result-arrow-after-a-missing-parameter-list).
+A missing opener before actual parameters remains terminal.
+
 [The four installed zip overloads](../examples/projects/README.md#read-all-four-zip-generators)
 retain a written `yields` group and flat applied routine bounds.
 Explicit feedback and other handoff forms remain open.

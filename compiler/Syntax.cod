@@ -139,18 +139,23 @@ export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultFie
 
 # An empty result extent on the native constructor candidate records
 # the absence of an arrow. Formation still has to find the local handle.
-export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
+export data NativeHead { linkage:ByteSpan, constructor:bool }
 export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
 # Both functor forms declare a nominal type. Only a procedure has M::.
 export data RulePrefix { cap_name:ByteSpan, separator:ByteSpan }
 export data OwnedHead { ptr prefix:const RulePrefix, keyword:ByteSpan }
 
+export enum ResultMarker:UInt8 { NoMarker, ResultArrow, Yields }
+
 export data Routine {
     ptr owned:const OwnedHead,
     # The symbol keyword marks a bodyless procedure family.
-    ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr yields:const ByteSpan, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
+    ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
+    # A missing parameter list is empty at the arrow. Written () has both delimiters.
+    # A native constructor has no marker and an empty result at inputs.past.
+    inputs:ByteSpan, marker_kind:ResultMarker, result_marker:ByteSpan,
     # In T.@label the accessor marks @ and name covers label.
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,

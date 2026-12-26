@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -451,33 +451,45 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
+    assert routine.name.past <= routine.inputs.first && routine.inputs.past <= routine.result_marker.first
+    assert routine.result_marker.past <= routine.result.first
+    val missing <- routine.inputs.first == routine.inputs.past
+    if (missing) {
+        assert routine.inputs.first == routine.result_marker.first && routine.marker_kind == (ResultArrow:ResultMarker)
+        case routine.parameters of { null -> {}; _ -> { assert false } }
+    } else {
+        assert routine.inputs.first < routine.inputs.past
+        assert byte_at(text, routine.inputs.first) == 40 && byte_at(text, routine.inputs.past - 1:ByteLength) == 41
+    }
     case routine.native of {
         null -> {};
         ref native:const NativeHead in N -> {
             assert routine.first < native.linkage.first && native.linkage.past <= routine.name.first
-            assert routine.name.past <= native.inputs.first && native.inputs.past <= routine.result.first
-            assert byte_at(text, native.inputs.first) == 40 && byte_at(text, native.inputs.past - 1:ByteLength) == 41
             if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
             append_written(out, text, native.linkage.first, native.linkage.past)
             out.append(" ")
             if (native.constructor) {
-                assert routine.result.first == routine.result.past && !routine.procedure
+                assert routine.marker_kind == (NoMarker:ResultMarker)
+                assert routine.inputs.past == routine.result_marker.first && routine.inputs.past == routine.result_marker.past
+                assert routine.inputs.past == routine.result.first && routine.result.first == routine.result.past && !routine.procedure
                 append_written(out, text, routine.name.first, routine.name.past)
-                append_written(out, text, native.inputs.first, native.inputs.past)
+                append_written(out, text, routine.inputs.first, routine.inputs.past)
                 throws_clause(out, text, routine)
                 out.append("\n")
                 return
             }
         }
     }
-    case routine.yields of {
-        null -> {};
-        _ -> {
-            if (routine.published) { out.append("export ") }
-            if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
-        }
+    if (routine.marker_kind == (Yields:ResultMarker)) {
+        if (routine.published) { out.append("export ") }
+        if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
+    } else {
+        assert routine.marker_kind == (ResultArrow:ResultMarker)
+        assert routine.result_marker.past == routine.result_marker.first + 2:ByteLength
+        assert byte_at(text, routine.result_marker.first) == 45 && byte_at(text, routine.result_marker.first + 1:ByteLength) == 62
     }
     append_written(out, text, routine.name.first, routine.name.past)
+    if (missing) { out.append(" (?)") }
     ptr input:const Parameter in N = routine.parameters
     val more <- true
     while (more) {
@@ -490,15 +502,9 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
-    case routine.yields of {
-        null -> { out.append(" -> ") };
-        ref word:const ByteSpan in N -> {
-            assert routine.name.past < word.first && word.past <= routine.result.first
-            out.append(" ")
-            append_written(out, text, word.first, word.past)
-            out.append(" ")
-        }
-    }
+    out.append(" ")
+    append_written(out, text, routine.result_marker.first, routine.result_marker.past)
+    out.append(" ")
     case routine.result_mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
@@ -1434,7 +1440,7 @@ export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt6
     selected_routines(doc, count, bodies, expected)
 }
 
-# Only these four compiler fixtures. At column one, the optional export
+# Only the compiler fixtures checked here. At column one, the optional export
 # and the introducer each end in one space. A qualified head has no gaps.
 func fixture_name(source:const SourceBytes in N, start:ByteOffset) -> ByteOffset ∀[const owner N] {
     val head <- start
