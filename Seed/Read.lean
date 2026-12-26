@@ -263,11 +263,15 @@ private def initializerFields (read : Parser α) : Parser (List (Token × α)) :
     discard (accept ";")
   return fields.reverse
 
-private def typeArguments : Parser (List Token) := do
-  if (← peek).text != "[" then return []
-  let args ← commaList "[" "]" name
-  if args.isEmpty then throw ((← peek).error "expected a type argument")
+private def optionalArguments (item : Parser Token) (expected : String) : Parser (List Token) := do
+  let start ← peek
+  if start.text != "[" then return []
+  let args ← commaList "[" "]" item
+  if args.isEmpty then throw (start.error expected)
   return args
+
+private def typeArguments : Parser (List Token) :=
+  optionalArguments name "expected a type argument"
 
 private def pointerPattern : Parser Pattern := do
   let n ← name
@@ -341,7 +345,7 @@ private def parameter : Parser (Token × ParamType) := do
     expect ":"
     let readonly ← accept "const"
     let ty ← name
-    return (n, .lexical ty (← commaList "[" "]" name) (!readonly))
+    return (n, .lexical ty (← typeArguments) (!readonly))
   if let some p ← actionParameter? then return p
   if ← accept "here" then
     let n ← name
@@ -920,7 +924,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
 end
 
 private def binders : Parser (List Token × List (Token × Bool)) := do
-  expect "∀"
+  unless ← accept "∀" do return ([], [])
   let entries ← commaList "[" "]" do
     let readonly ← accept "const"
     if readonly || (← peek).text == "owner" then
@@ -974,15 +978,15 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     else if (← peek).isName && (← peek).text != "void" then
       let byValue ← accept "val"
       let ty ← name
-      if !byValue && (← peek).text == "[" then pure (some (.lexical ty (← commaList "[" "]" name)))
-      else pure (some (.scalar ty byValue))
+      if byValue then pure (some (.byValue ty))
+      else pure (some (.named ty (← typeArguments)))
     else pure none
   let fields ← if single.isSome || (← accept "void") then pure [] else do
     let fields ← commaList "{" "}" scalar
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
-  let (parameters, owners) ← if (← peek).text == "∀" then binders else pure ([], [])
+  let (parameters, owners) ← binders
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" then
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none⟩
@@ -1313,7 +1317,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         let sym ← symbolName
         expect ":"
         let ty ← name
-        let roles ← commaList "[" "]" name
+        let roles ← typeArguments
         let (parameters, owners) ← binders
         unless parameters.isEmpty do throw (ty.error "expected owner roles")
         return (sym, visible, CapContract.lexical ty roles owners)
@@ -1377,7 +1381,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .function (← function ops .procedure)
   if ← accept "view" then
     let n ← name
-    let roles ← commaList "[" "]" (expect "owner" *> name)
+    let roles ← optionalArguments (expect "owner" *> name) "expected a view owner"
     let components ← commaList "{" "}" do
       if ← accept "val" then
         let slot ← name

@@ -73,6 +73,15 @@ that scans another token preserves all three earlier fields. Initializers
 run in written order. The seed uses the declared fields to place the
 results, including when an enum tag comes between the two offsets.
 
+A view containing just these values can omit owner parameters.
+For example, `view NextToken { val token:Lexeme }` needs no storage
+argument on `view q:NextToken` or on a result `-> NextToken`.
+The seed resolves that result against the declared view, even when the
+factory precedes the declaration. Passing the reception through another
+helper still lends the same slot. Omitting the owner on `Revision` here
+would lose the source and index role and is refused. Writing empty
+brackets supplies no argument and is rejected at the bracket.
+
 The seed rejects such mutable slots in a view symbol. Its current
 installation copies the fixed references and could lose a slot update.
 Nested product values, allocating view inputs, capturing a whole view in

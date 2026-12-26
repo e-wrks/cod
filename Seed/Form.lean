@@ -93,6 +93,18 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
     return (name, .fixed { target with owner := role.text })
   return { shape with components }
 
+private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String Single := do
+  if t.text == "UInt64" then return .bits .word
+  if t.text == "bool" then return .bits .boolean
+  match ← layout types t with
+  | .record row =>
+    let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
+    unless byValue do throw (t.error "expected val for a record result")
+    return .bits kind
+  | .sum shape => return .bits (.sum shape.link)
+  | .enumeration id _ => return .bits (.enumeration id)
+  | _ => throw (t.error "unsupported scalar result")
+
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     Except String Formal := do
   let owner := fun (o : Token) => do
@@ -413,7 +425,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
-    [], [(owner,false)], [], some (.scalar app.result false), app.body, [], false, false, none, none⟩
+    [], [(owner,false)], [], some (.named app.result []), app.body, [], false, false, none, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
     some (.bits last), [], [], [], false, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
@@ -825,8 +837,6 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let allocators ← ofExcept (allocationInputs fn params)
     let single ← ofExcept (fn.single.mapM fun result => do
       match result with
-      | .lexical t args =>
-        return .lexical (← applyView localTypes owners t args)
       | .bottom => return .bottom
       | .region t =>
         let .region roots ← layout localTypes t | throw (t.error "expected a region schema")
@@ -842,17 +852,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         let ty ← layout localTypes t
         if ty matches .parameter _ then throw (t.error "unsupported type parameter result")
         return .borrow ty o.text writable
-      | .scalar t byValue =>
-        if t.text == "UInt64" then return .bits .word
-        if t.text == "bool" then return .bits .boolean
-        match ← layout localTypes t with
-        | .record row =>
-          let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
-          unless byValue do throw (t.error "expected val for a record result")
-          return .bits kind
-        | .sum shape => return .bits (.sum shape.link)
-        | .enumeration id _ => return .bits (.enumeration id)
-        | _ => throw (t.error "unsupported scalar result"))
+      | .byValue t => bitsResult localTypes t true
+      | .named t args =>
+        -- An owner-free view has no brackets to distinguish it from a bits result.
+        if !args.isEmpty || (localTypes.lookup t.text matches some (.lexical ..)) then
+          return .lexical (← applyView localTypes owners t args)
+        bitsResult localTypes t false)
     let rule ← fn.rule.mapM fun name => do
       let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
       unless params matches [] | [.bits .boolean] do
