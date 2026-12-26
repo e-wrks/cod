@@ -1318,6 +1318,14 @@ func inspect_body(fixture:Fixture, source:const SourceBytes in N, first:UInt64, 
         named(source, first, past, "operator_row") || named(source, first, past, "fixed")
 }
 
+# Choose the contract by its source name even if the callback was lost.
+func inspect_signature(fixture:Fixture, source:const SourceBytes in N, first:UInt64, past:UInt64)
+    -> bool ∀[const owner N] {
+    if (fixture == (GrammarSource:Fixture)) return named(source, first, past, "comma_list")
+    return named(source, first, past, "obtain") || named(source, first, past, "select_source") ||
+        named(source, first, past, "form")
+}
+
 func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String in S, source:const SourceBytes in N,
     routine:const Routine in N) -> void ∀[owner D, const owner S, const owner N] {
     val published <- starts_with(source, routine.first, source.size, "export ")
@@ -1330,7 +1338,7 @@ func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String 
     assert routine.name.first == first && routine.name.past == past
     assert past <= routine.result.first && routine.result.first <= routine.result.past
     val check_body <- inspect_body(fixture, source, first, past)
-    if (check_body || starts_with_supplier(routine)) { signature(out, text, routine) }
+    if (check_body || inspect_signature(fixture, source, first, past)) { signature(out, text, routine) }
     case routine.block of {
         null -> { assert false };
         ref body:const Block in N -> {

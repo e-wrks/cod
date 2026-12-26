@@ -1135,8 +1135,10 @@ The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
 The observer uses the [same source-line convention](#read-the-compilers-parser)
-for every routine. It checks signatures beginning with a `here` input
-and selects eight bodies by name, from `bindings` through `fixed`.
+for every routine. It checks the supplier signatures of `obtain`,
+`select_source` and `form` and selects eight bodies by name, from
+`bindings` through `fixed`. A new helper can take a callback in any
+position without changing these expectations.
 In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
 the `ref item:const Binding in N` receiver, and the advance to the next
