@@ -5,6 +5,7 @@ using "cod/operators" { (+), (-), (==), (<=), (<) }
 using "std:text-storage" { utf8_slice, try_append_utf8_span, utf8_size, utf8_byte }
 using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
+using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
@@ -1296,6 +1297,72 @@ export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt6
     expected:const String in E) -> void ∀[const owner N, const owner E] {
     const ref bodies = make BodyRange { first <- first; past <- past; next = null }
     selected_routines(doc, count, bodies, expected)
+}
+
+# Parser.cod fixture convention only. At column one, [export ]func or
+# [export ]proc introduces a routine whose name ends at the opening "(".
+func parser_head(source:const SourceBytes in N, start:UInt64) -> bool ∀[const owner N] {
+    return starts_with(source, start, source.size, "func ") || starts_with(source, start, source.size, "proc ") ||
+        starts_with(source, start, source.size, "export func ") || starts_with(source, start, source.size, "export proc ")
+}
+
+func parser_routine(out:StringBuilder in D, text:const String in S, source:const SourceBytes in N,
+    routine:const Routine in N) -> void ∀[owner D, const owner S, const owner N] {
+    val published <- starts_with(source, routine.first, source.size, "export ")
+    val head <- if (published) { routine.first + utf8_size("export ") } else { routine.first }
+    val first <- head + utf8_size("func ")
+    val past <- first
+    while (past < source.size && !starts_with(source, past, source.size, "(")) { past <-:+ 1 }
+    assert first < past && past < source.size
+    assert routine.published == published && routine.procedure == starts_with(source, head, source.size, "proc ")
+    assert routine.name.first == first && routine.name.past == past
+    assert past <= routine.result.first && routine.result.first <= routine.result.past
+    val check_body <- named(source, first, past, "fail_at")
+    if (check_body || named(source, first, past, "comma_list")) { signature(out, text, routine) }
+    case routine.block of {
+        null -> { assert false };
+        ref body:const Block in N -> {
+            assert routine.result.past <= body.first && body.first + 1 < body.past
+            assert body.past == routine.past && body.past <= source.size
+            assert starts_with(source, body.first, body.past, "{") && named(source, body.past - 1, body.past, "}")
+            # A close away from column one is valid only for a one-line body.
+            if (source[body.past - 2] != 10) {
+                for (at in body.first .. body.past) { assert source[at] != 10 }
+            }
+            if (check_body) { statements(out, text, body) }
+        }
+    }
+}
+
+export func parser_routines(rev:const Revision in N, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    const ref copy = make StringBuilder()
+    assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
+    const ref text = make String(copy)
+    const ref out = make StringBuilder()
+    ptr cursor:const Routine in N = rev.syntax.first
+    val past <- 0:UInt64
+    for (line in 0:UInt64 .. rev.lines.size) {
+        # A column-one closing brace in a routine ends that routine.
+        # Later declarations, including Outline, have their own braces.
+        if (rev.lines[line] < past && starts_with(rev.source, rev.lines[line], past, "}")) {
+            assert rev.lines[line] + 1 == past
+        }
+        if (parser_head(rev.source, rev.lines[line])) {
+            case cursor of {
+                null -> { assert false };
+                ref routine:const Routine in N -> {
+                    assert past <= routine.first && routine.first == rev.lines[line]
+                    parser_routine(out, text, rev.source, routine)
+                    past <- routine.past
+                    cursor = routine.next
+                }
+            }
+        }
+    }
+    case cursor of { null -> {}; _ -> { assert false } }
+    assert named(rev.source, past, rev.source.size, "\n") || named(rev.source, past, rev.source.size, "\r\n")
+    compare(out, expected)
 }
 
 # Inspect written module statements without manufacturing a routine or braces.

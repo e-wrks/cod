@@ -1399,9 +1399,20 @@ introduce a prefix expression. See CoD v0.8.5
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members)
 and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module).
 
-After all three requests finish, the observer checks the routines in
-written order through `read_outline`, their extents, the leading callback
-signatures and the grouped body of `fail_at` in each tree, newest first.
+After all three requests finish, [parser_routines](Results.cod) walks
+each revision's line starts and routine chain together, newest tree
+first. For this fixture, routine headers start in column one with
+`func ` or `proc `, optionally preceded by `export `. The name abuts
+the opening parenthesis. A multiline body ends at its first column-one
+closing brace. A one-line body can close on the same line as its opening
+brace. These are conventions of Parser.cod alone.
+
+The observer checks each header start including any `export`, both name
+endpoints, result and body bounds, and the end of the chain. Intervening
+declarations such as `Outline` have separate extents. Inserting or renaming
+a private helper needs no matching name list. The explicit expectations
+cover the `comma_list` supplier signature and the grouped body and changed
+symbol in `fail_at`. Moving a reported error still changes its expected site.
 This is a syntax and formation check. The native reader is still built
 with the Lean seed.
 
