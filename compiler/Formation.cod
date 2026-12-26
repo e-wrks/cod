@@ -1001,10 +1001,10 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
 # Resolve it before synonyms or public copies can carry the type away.
 data PendingRule { const ref head:Binding, const ref written:const OwnedHead, ptr next:PendingRule }
 
-func resolve_rule(rule:PendingRule in N, scope:Bindings in N, source:const SourceBytes in I,
+func resolve_rule(target:Binding in N, name:ByteSpan, scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    val first <- rule.written.cap_name.first
-    val past <- rule.written.cap_name.past
+    val first <- name.first
+    val past <- name.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> { issue.expected_failure(source, first, past - first, Label:Expectation, "cap name") };
@@ -1013,7 +1013,7 @@ func resolve_rule(rule:PendingRule in N, scope:Bindings in N, source:const Sourc
                 const ref key = make DefinitionKey in N {
                     package <- head.package; filename = head.filename; original = head.original
                 }
-                rule.head.rule_cap = key
+                target.rule_cap = key
                 return
             }
             const ref out = make StringBuilder()
@@ -2975,7 +2975,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         case pending.rules of {
             null -> { more <- false };
             ref rule:PendingRule in N -> {
-                resolve_rule(rule, scope, source, run, issue)
+                resolve_rule(rule.head, rule.written.cap_name, scope, source, run, issue)
                 pending.rules = rule.next
             }
         }
