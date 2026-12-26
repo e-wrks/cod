@@ -6,6 +6,8 @@ Respond in English unless the user explicitly requests another language. Use the
 
 Find the affected operation in the [decision index](design/README.md). Identify the outcome its caller needs and an implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. For each additional pass, proof or gate, explain which obligation the simplest faithful implementation would miss.
 
+Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-compiler-in-cod) to improve the language, libraries and tools. For correct implementations within the same order of magnitude as hand-optimized code on equivalent work, prioritize how easily humans and agents can read, write, review and maintain the code. Show the trade-off through a real change.
+
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
 - Follow the [bootstrap decision](design/Bootstrap.md). Write the [seed](design/LeanSeed.md) from scratch in Lean 4 and the production compiler in idiomatic CoD. Apply the same engineering principles and prohibitions to both. Limit trusted-source translation to what the production sources need. Production owns full soundness checks, diagnostics, execution preparation and native code generation.
 - Do not extract the booter or depend on `cod-seed` to build either implementation. Use `cod-seed/design/` only to spot missing questions. Historical results cannot authorize production decisions.
