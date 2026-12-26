@@ -38,8 +38,8 @@ The [file path](Files.cod) lends the same named array through the
 `FileBytes` and `SourceBytes` synonyms. The line index uses ordinary
 line numbers to find branded starts. The [lexer](Lexer.cod) keeps both
 endpoints and computes `token.byte_length` when a finding needs a width.
-[Parser](Parser.cod) allocates a fresh scratch lexeme in the requested
-owner at each lookahead site. A recovered node can have zero length
+[Parser](Parser.cod) uses [TokenReader](TokenReader.cod) to allocate
+a fresh scratch lexeme in the requested owner at each lookahead site. A recovered node can have zero length
 while its unexpected token occupies several bytes.
 
 For example, [Spelling.matches](Spelling.cod) uses a displacement from
@@ -107,15 +107,19 @@ exponents at the numeral. See the [grouping examples](../examples/syntax/README.
 [Parser](Parser.cod) gives [combine](../bundled/pcl/Parsing.cod) two
 explicit alternatives. The first checks the whole `..` lexeme.
 `described("")` hides this tentative expectation so an empty list
-reports `member name`. On success `take` saves the accepted token's
+reports `member name`. On success [take](TokenReader.cod) saves the accepted token's
 `ByteSpan` and advances through trivia. Ordinary names, symbol names and
 operators share this operation. For `( <- )` the family name covers
 just `<-`. A call method's `(())` retains both pairs of parentheses.
 Both member alternatives leave the close to `member_list`. See the
 [failed request](../examples/worlds/README.md) with `X, ..`.
 
-On re-entry, compare the cached token with the session cursor. A restored
-checkpoint leaves ordinary writes to the lexeme and member list intact.
+TokenReader keeps the scratch token aligned with the significant byte
+in one source. It recognizes reserved words. Parser decides which part
+of an accessor name to check, when to retry and when to append a member.
+On re-entry after a retry in the same source, refresh the token if the
+session cursor moved. Restoring a checkpoint leaves ordinary writes to
+the lexeme and member list intact.
 
 In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
 member list. The comma after its close belongs to the enclosing group.
@@ -436,9 +440,9 @@ avoids that reader limit.
 
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)
 
-Use the [project command](../examples/projects/README.md) with the prepared roots. [input_sources](../examples/projects/Read.cod) reads `compiler/Project.cod` three times. The first root is unchanged. In the second, [the edit](../examples/projects/prepare.sh) selects `Parsing` as `not` and changes three legal `@reject` uses in Parser to private `@active`. The repair keeps the alias and restores the three members. The client checks all nine entry routines and the body of `analyze` in each tree after the repair.
+At this revision the [project command](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/README.md) uses the prepared roots. [input_sources](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/Read.cod) reads `compiler/Project.cod` three times. The first root is unchanged. In the second, [the edit](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/prepare.sh) selects `Parsing` as `not` and changes three legal `@reject` uses in Parser to private `@active`. The repair keeps the alias and restores the three members. The client checks all nine entry routines and the body of `analyze` in each tree after the repair.
 
-The damaged graph reports three private uses in Parser, one failed request in Revision, one in Files and two in Project, in that order. It reads Revision once despite the two incoming requests. The [direct Parser reads](../examples/projects/README.md#read-the-compilers-parser) separately check the earlier and later qualifications. They are different requests.
+The damaged graph reports three private uses in Parser, one failed request in Revision, one in Files and two in Project, in that order. It reads Revision once despite the two incoming requests. The [direct Parser reads](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/README.md#read-the-compilers-parser) separately check the earlier and later qualifications. They are different requests.
 
 Each graph opened 41 distinct source files once each. All ten compiler sources, 24 pcl files including the public entry, the operator catalog, byte storage, path storage, two file sources and two string sources participated. [Rules](../bundled/pcl/Rules.cod) and [monad](../bundled/monad/__modu__.cod) are exercised separately by the [Fields client](../examples/projects/README.md#read-the-field-rules).
 

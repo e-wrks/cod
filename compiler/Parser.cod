@@ -5,98 +5,19 @@ using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
-    Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
+    Parsing, during, cut, GrammarMark, with_recovery, end_of_input,
 }
 using "pcl/Parsing.cod" { item, combine, described, separated, FirstItem, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
+using "./TokenReader.cod" {
+    new_lexeme, look, advance, take, fail_at, reject, require, expect,
+    reserved, identifier, name, symbol_name,
+}
 using "./Syntax.cod" { Unit, Routine, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
-
-proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:ByteOffset, message:const String in T)
-    -> ⊥ ∀[owner P, const owner T] {
-    issue.custom_failure(at, message)
-    run.error.offset <- at
-    run.outcome <- EmptyFailure:ParseOutcome
-    behave Parsing::@reject()
-}
-
-func new_lexeme() -> ref Lexeme in L ∀[owner L] {
-    return make Lexeme in L { first <- 0:ByteOffset; past <- 0:ByteOffset; kind <- End:TokenKind }
-}
-
-# Keep the session on the first significant byte. This scratch spelling
-# belongs only to this invocation and contains no vocabulary decisions.
-func look(source:const SourceBytes in I, run:ParseSession in P,
-    token:Lexeme in L) -> void ∀[const owner I, const owner P, const owner L] {
-    scan(source, run.state.offset, source.size, token)
-    if (token.first != run.state.offset) { run.move_cursor(token.first) }
-}
-
-func advance(source:const SourceBytes in I, run:ParseSession in P,
-    token:Lexeme in L) -> void ∀[const owner I, const owner P, const owner L] {
-    run.move_cursor(token.past)
-    look(source, run, token)
-}
-
-# Save the accepted token before advance replaces it and skips trivia.
-func take(source:const SourceBytes in I, run:ParseSession in P,
-    token:Lexeme in L) -> val ByteSpan ∀[const owner I, const owner P, const owner L] {
-    val span <- make ByteSpan { first <- token.first; past <- token.past }
-    advance(source, run, token)
-    return span
-}
-
-# A bad lookahead belongs to the next required item. Finish a closed
-# selector or declaration before reporting damage in its successor.
-proc reject(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:const Lexeme in L, kind:Expectation, text:const String in T)
-    -> ⊥ ∀[const owner I, owner P, const owner L, const owner T] {
-    if (token.kind == (Malformed:TokenKind)) {
-        fail_at(run, issue, token.first, "malformed UTF-8")
-    }
-    if (token.kind == (Unclosed:TokenKind)) {
-        fail_at(run, issue, token.first, "unterminated quoted token")
-    }
-    if (token.kind == (Unexpected:TokenKind)) {
-        reject_token(run, source, issue, token.byte_length, Label:Expectation, "CoD token")
-        behave Parsing::@reject()
-    }
-    reject_token(run, source, issue, token.byte_length, kind, text)
-    behave Parsing::@reject()
-}
-
-proc require(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
-    if (!spells(source, token, text)) {
-        reject(source, run, issue, token, Token:Expectation, text)
-    }
-}
-
-proc expect(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
-    require(text, source, run, issue, token)
-    advance(source, run, token)
-}
-
-func reserved(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner I] {
-    return named(source, first, past, "while") || named(source, first, past, "knowhow")
-}
-
-func identifier(source:const SourceBytes in I, token:const Lexeme in L) -> bool
-    ∀[const owner I, const owner L] {
-    return token.kind == (Word:TokenKind) && !reserved(source, token.first, token.past)
-}
-
-proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (!identifier(source, token)) {
-        reject(source, run, issue, token, Label:Expectation, "identifier")
-    }
-    return take(source, run, token)
-}
 
 proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
@@ -199,14 +120,6 @@ func symbol_statement(source:const SourceBytes in I, token:const Lexeme in L, wo
     if (!spells(source, token, "effect")) return true
     scan(source, next.past, source.size, next)
     return spells(source, next, "=") || spells(source, next, "<-")
-}
-
-proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (token.kind != (SymbolName:TokenKind)) {
-        reject(source, run, issue, token, Label:Expectation, "symbol name")
-    }
-    return take(source, run, token)
 }
 
 data Pending {
