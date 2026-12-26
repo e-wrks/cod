@@ -448,7 +448,13 @@ can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.
 The [indexed copy loops](../examples/projects/README.md#read-the-access-on-an-indexed-operand)
 use rank-1900 annotations with `ref` or `ptr`, optional `const`, a plain
-type name and an explicit owner. The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
+type name and an explicit owner. A target followed by `in` requires an
+owner even when the target is a contextual word. Without `in`, a name
+inside an argument or parenthesized expression can still reveal a missing
+`in`. At statement boundaries the reader keeps the ordinary type-name
+finding on a bare mode and leaves the next statement or value tail alone.
+An isolated `x:ref T` in a return can still stop at a missing transfer marker.
+The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
 lacks a visible `(>)` at lines 53, 78, 108 and 133. Its first terminal
 stop is the opening bracket in [`([])` at 161:14](../bundled/containers/vector/__modu__.cod#L161).
 

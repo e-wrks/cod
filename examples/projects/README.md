@@ -584,7 +584,9 @@ the right side of `=` is a group containing the indexed operand with
 from lines [168](../../bundled/containers/vector/__modu__.cod#L168) and
 [178](../../bundled/containers/vector/__modu__.cod#L178) under ordinary
 names. A forbidden target spelling leaves its type-name finding ahead
-of the independent binder and initializer errors.
+of the independent binder and initializer errors. In `f(x:ref, y:ptr and z)`
+both modes occupy ordinary type positions. The reader reports both names,
+keeps the two arguments and groups `and` with its operands.
 
 [AccessSite](../../compiler/Syntax.cod) retains the colon, mode, optional
 `const`, plain target name, `in` and owner separately. The

@@ -1486,6 +1486,25 @@ func erasure_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "in")
 }
 
+# Before a statement or value tail only the target's own in commits.
+# Within an argument or group a separate name cannot start a statement.
+# Leave word operators with the expression even there.
+func access_head(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "ref") && !spells(source, token, "ptr")) return false
+    const ref target = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, target)
+    if (spells(source, target, "const") && target_follows(FlatArgument:ArgumentSite, source, target)) {
+        scan(source, target.past, source.size, target)
+    }
+    if (!identifier(source, target)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, target.past, source.size, next)
+    if (spells(source, next, "in")) return true
+    return (edge == (CallItem:Edge) || edge == (BracketItem:Edge) || edge == (Parenthesized:Edge)) &&
+        !continues(source, target, edge)
+}
+
 # Keep the written mode, target access and explicit owner together.
 # This suffix has a plain target and requires the complete in-clause.
 proc access_site(colon:ByteSpan, source:const SourceBytes in I, run:ParseSession in P,
@@ -1592,7 +1611,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         val marker <- take(source, run, token)
         if (kind == (Annotation:ExpressionKind)) {
             val erase <- erasure_head(source, token)
-            if (erase || spells(source, token, "ref") || spells(source, token, "ptr")) {
+            if (erase || access_head(chain.edge, source, token)) {
                 const ref site = access_site(marker, source, run, issue, token) where [N -> N]
                 args.access = site
                 kind <- if (erase) { Erasure:ExpressionKind } else { AccessAnnotation:ExpressionKind }

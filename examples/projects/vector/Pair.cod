@@ -4,5 +4,6 @@ func element(table:const vector[E, I] in O, id:I) -> const E in O
 func link(table:const vector[E, I] in O, id:I) -> ptr const E in O
     ∀[(ptr) E, I, const owner O] { return table.cells[id] : ptr const E in O }
 func broken() -> T { return x : ref val in O }
+func keep() -> T { return f(x:ref, y:ptr and z) }
 func bad() -> T ∀[(ptr) ref, I, owner O] { return 1 }
 proc later() -> T { val x <- ; return 42 }
