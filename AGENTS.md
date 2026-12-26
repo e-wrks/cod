@@ -8,6 +8,8 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 
 Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-compiler-in-cod) to improve the language, libraries and tools. For correct implementations within the same order of magnitude as hand-optimized code on equivalent work, prioritize how easily humans and agents can read, write, review and maintain the code. Show the trade-off through a real change.
 
+Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
+
 Give each major reusable namespace a [`__modu__.cod` interface](design/Parsing.md#design-the-namespace-interface) for its clients. Keep implementation details in ordinary `.cod` files. Document their narrower interfaces with a module doclet and `default { ... }` when other modules select them. Check that a typical client can work through the namespace even when the implementation is split further.
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.

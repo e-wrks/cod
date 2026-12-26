@@ -122,15 +122,24 @@ For a member wildcard, accept exactly `..`. In the current
 Matching the prefix with `token("..")` alone would consume two bytes
 of `..=` or `...`. Preserve that boundary when composing the rule.
 
-CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
+**Current compiler baseline.** CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
 and requires the [longest symbolic run](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations).
-A lexer can distinguish exact `.`, `..`, `..=` and `...` after finding
-the end. In `1..=3` the middle token covers bytes [1,4). In `a.+b`,
-`.+` is one spelling even when unavailable. The same applies to `+.`
-and `..=+`. Removing dot from the predicate or splitting off a known
-prefix would change the language. A decimal point and exponent sign
-belong to their numeric literal. The current digit reader handles
-integers only. Decimal scanning remains a separate gap.
+At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d31b3599d/compiler/Lexer.cod#L94-L133),
+`a.+b` has a single `.+` between the names and `1..=-3` has a single
+`..=-` between the digits. The digit reader handles integers only.
+
+**When adopting [CoD v0.8.7](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.7).**
+Align the [seed reader](../Seed/Read.lean), [production lexer](../compiler/Lexer.cod)
+and [pcl character predicates](../bundled/pcl/Characters.cod) with the
+[dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens).
+Dropping dot from the operator alphabet alone would split the wildcard.
+Recognize the longest of `.`, `..`, `..=` and `...` outside numerals.
+In `1..=-3` the inclusive marker occupies bytes [1,4) and leaves the sign.
+Keep each decimal point in `1.5..=2.5` with its numeral. A reader lacking
+decimal support must diagnose an unsupported use. Check `.+` and `+.`
+in both operator declarations and expressions, and preserve the middle
+dot in `a·b`. Check the [pcl predicate and literal parser](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+independently. A retried wildcard must still see the complete token.
 
 ### Separate the compiler modules
 
