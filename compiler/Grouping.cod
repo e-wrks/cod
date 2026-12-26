@@ -16,7 +16,7 @@ data Step {
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
-export enum Edge:UInt8 { Free, Parenthesized, CallItem, BracketItem, GuardItem, ArmItem, Destination, Source, Standalone, Invocation, TailItem }
+export enum Edge:UInt8 { Free, Parenthesized, CallItem, BracketItem, GuardItem, BracedItem, ModuleItem, Destination, Source, ModuleSource, Standalone, Invocation, TailItem }
 
 export data Chain {
     edge:Edge,
