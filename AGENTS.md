@@ -17,7 +17,7 @@ Give each major reusable namespace a [`__modu__.cod` interface](design/Parsing.m
 
 ## Improve pcl through the production compiler
 
-Use [pcl combinators in production grammar rules](design/Parsing.md#compose-production-rules). When an ordinary rule is awkward to express, improve pcl and show the revised compiler caller. Explain any procedural choice with the actual rule or measured cost. Keep [grammar, world formation and coordination](design/Parsing.md#separate-the-compiler-modules) independently changeable. Review [authoring effort, behavior and resource use](design/Parsing.md#accept-an-architecture-change) together.
+Use [pcl combinators in production grammar rules](design/Parsing.md#compose-production-rules). [Keep grammar decisions in the rules](design/Parsing.md#keep-grammar-decisions-in-the-rules). Reject per-decision records and flags that reproduce choice, retry or commitment. When an ordinary rule is awkward to express, improve pcl and show the revised compiler caller. Explain any procedural choice with the actual rule or measured cost. Keep [grammar, world formation and coordination](design/Parsing.md#separate-the-compiler-modules) independently changeable. Review [authoring effort, behavior and resource use](design/Parsing.md#accept-an-architecture-change) together.
 
 ## Enforce invariants at the operation that needs them
 

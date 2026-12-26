@@ -62,42 +62,29 @@ These records can also contain mutable `val` slots of type `bool`,
 `UInt64` or a flat product of UInt64 and enum fields.
 A write through one writable borrow reaches the original slot.
 Another borrow reads the new value even if the second path is readonly.
-An earlier read keeps its value. For example, in
-`changed(q.matches, reset(q))` the first argument has already been
-evaluated when the second argument resets the slot.
-
-The [compiler's Lexeme](../../compiler/Lexer.cod) is one such product.
-A value read preserves the nominal type, the `TokenKind` identity of
-its tag and both byte offsets. Passing that value before an argument
-that scans another token preserves all three earlier fields. Initializers
-run in written order. The seed uses the declared fields to place the
-results, including when an enum tag comes between the two offsets.
-
-A view containing just these values can omit owner parameters.
-For example, `view NextToken { val token:Lexeme }` needs no storage
-argument on `view q:NextToken` or on a result `-> NextToken`.
-The seed resolves that result against the declared view, even when the
-factory precedes the declaration. Passing the reception through another
-helper still lends the same slot. Omitting the owner on `Revision` here
-would lose the source and index role and is refused. Writing empty
-brackets supplies no argument and is rejected at the bracket.
+An earlier read keeps its value even if another argument in the
+same call updates the slot. Product reads preserve field order,
+nominal identity and enum tags. Initializers run in written order.
+A view holding only values needs no owner argument. The seed resolves
+a view result against the declaration even when the factory appears
+first. Writing empty brackets is rejected at the bracket. Omitting
+the owner of `Revision` would lose the shared source and index role
+and is refused.
 
 The seed rejects such mutable slots in a view symbol. Its current
 installation copies the fixed references and could lose a slot update.
 Nested product values, allocating view inputs, capturing a whole view in
 a supplier and forwarding an entire result remain open. The seed can
-[pass an owner-free view to a constrained helper](../../compiler/Inventory.md#pass-a-borrowed-query-to-a-helper).
-That subset does not cover the owner parameter of `Revision`.
+[pass a borrowed view to a constrained helper](../../compiler/Inventory.md#borrow-a-lexical-record-through-a-knowhow-constraint).
 
 ### Lend a product slot
 
-An ordinary call such as `scan(source, at, source.size, q.token)` can
-lend a lexical record's product slot directly. A readonly borrow can
-read the change through that same slot. Its physical backing supplies
-no evidence about sharing with the source owner, the text owner or
-other slots. For a shared role, the seed can establish repeated use
-of the very same slot. It refuses an unproved owner match, a demand
-for allocation, or a result that could carry that role past the call.
+An ordinary synchronous call can borrow a lexical record’s product slot
+directly. A readonly borrow sees changes to the same slot. Its backing
+supplies no evidence about sharing with fixed references or other slots.
+For a shared role the seed can establish repeated use of the same slot.
+It refuses an unproved owner match, a demand for allocation or a result
+that could carry that role past the call.
 
 The generated C lends the automatic reception for this call. A
 writable borrow uses a temporary descriptor. A readonly borrow uses

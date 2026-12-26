@@ -77,6 +77,61 @@ inside the grammar as well as at its entry.
   A byte scan or reduction under a selected vocabulary can have such a reason.
   Preserve the same session, commitment and diagnostic behavior.
 
+### Keep grammar decisions in the rules
+
+**Anti-pattern.** The withdrawn `InputQuery` experiment needed a mutable
+record, an initializer and a knowhow implementation for each new kind of
+grammar observation. The caller then interpreted the output flags.
+Using those flags to manage choice, retry or commitment would duplicate
+pcl's work and spread one decision across several declarations.
+A failed arm could leave an ordinary write visible to the next arm.
+An offset of zero can even refer to a different input in a nested parse.
+Reject this design under any name, including as a private compiler layer.
+There is no such pcl interface.
+
+Start with the result a caller needs. In [Requests](../examples/rules/Requests.cod)
+the two rules return the extension grant. Both succeed on their own keyword.
+
+```cod
+action request in G = (using_ <|> import_) >>= module_name
+```
+
+The `false` from `using_` reaches `module_name`. A missing quote then fails
+at the name. Moving the name read inside both arms would let the choice
+retry the other verb. The [quota example](../examples/rules/Fields.cod)
+needs a different boundary. On `on?`, retry can find the legacy form.
+A `cut()` after the two letters commits the quota form when the policy
+requires it. No caller needs to interpret a flag to restore a checkpoint.
+
+For a grammar edit, write the lexical and grammar functors and their
+composition first. Use `look_ahead` when success should leave the input
+for another rule. Leave retry to choice and commit only on distinguishing
+evidence in the relevant recovery item. In [selection](../compiler/Parser.cod)
+the opening brace after a path commits a grouped selection. Keep the
+request private through its closing brace. On damage, check the offending
+span, absence of an abandoned dependency and the next independent finding.
+Ordinary lexical records, knowhow dispatch and scanners remain useful
+for their own jobs. A [revision](../examples/revisions/Compare.cod) pairs
+bytes with their line index for a location lookup.
+
+### Recognize the complete dot spelling
+
+For a member wildcard, accept exactly `..`. In the current
+[reader](../compiler/Parser.cod), `member_list` checks the complete
+[lexeme](../compiler/Lexer.cod) before calling `member_wildcard`.
+Matching the prefix with `token("..")` alone would consume two bytes
+of `..=` or `...`. Preserve that boundary when composing the rule.
+
+CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
+and requires the [longest symbolic run](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations).
+A lexer can distinguish exact `.`, `..`, `..=` and `...` after finding
+the end. In `1..=3` the middle token covers bytes [1,4). In `a.+b`,
+`.+` is one spelling even when unavailable. The same applies to `+.`
+and `..=+`. Removing dot from the predicate or splitting off a known
+prefix would change the language. A decimal point and exponent sign
+belong to their numeric literal. The current digit reader handles
+integers only. Decimal scanning remains a separate gap.
+
 ### Separate the compiler modules
 
 Split by responsibility and restrict each module's selections and
@@ -130,11 +185,13 @@ independent of the entry that publishes them.
 
 ### Accept an architecture change
 
-Before the next syntax expansion, start with separated lists in calls,
-binders and applications. Compare the existing pcl operations on those
-callers. Follow through on the module split and the shared decision between
-a selector and a binding. Review working increments through the production
-reader. Apply the [compiler-wide maintenance priority](Bootstrap.md#maintaining-the-compiler-in-cod)
+Start with an edit to a working rule. Show the result, the point of
+commitment and the recovery path in the proposed CoD before changing
+the seed or pcl. Reject [mutable flags that reimplement parser choice](#keep-grammar-decisions-in-the-rules).
+Continue the module split before expanding syntax. Check the shared
+list rules and the selector versus binding decision through the production
+reader as their callers change.
+Apply the [compiler-wide maintenance priority](Bootstrap.md#maintaining-the-compiler-in-cod)
 to these three questions.
 
 1. **Can an author change a rule locally?** Compare a real edit before and
