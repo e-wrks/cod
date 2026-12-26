@@ -1,7 +1,8 @@
 """Probe the first malformed length in a manifest header."""
 default {}
 
-using "cod/operators" { (+), (<), (>), (==) }
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" { (<), (>), (==) }
 using "std:text-storage" utf8_byte
 using "pcl" { ParseSession, ParseOutcome, GrammarMark, Diagnostic, SourceBytes, continue_with, reject_token }
 using "pcl/ByteStream.cod" read_byte_count
@@ -12,20 +13,20 @@ using "pcl/Characters.cod" { initial, following }
 # These probes have a frame keyword, an identifier, one space and '['.
 export proc frame(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[owner P, const owner S] {
-    assert session.state.offset == 0
-    for (i in 0:UInt64 .. 6:UInt64) { assert source[i] == utf8_byte("frame ", i) }
-    val name_end <- rune_end(initial, following, source, 6, source.size)
-    assert name_end > 6 && source[name_end] == 32 && source[name_end + 1] == 91
+    assert session.state.offset == 0:ByteOffset
+    for (i in 0:ByteOffset .. 6:ByteOffset) { assert source[i] == utf8_byte("frame ", i:UInt64) }
+    val name_end <- rune_end(initial, following, source, 6:ByteOffset, source.size)
+    assert name_end > 6:ByteOffset && source[name_end] == 32 && source[name_end + 1:ByteLength] == 91
     session.state.visible <- 1:GrammarMark
-    session.move_cursor(name_end + 2)
-    val size <- 0:UInt64
-    if (read_byte_count(session, source, issue, size, 65535, "payload length", "payload length")) {
+    session.move_cursor(name_end + 2:ByteLength)
+    val size <- 0:ByteLength
+    if (read_byte_count(session, source, issue, size, 65535:ByteLength, "payload length", "payload length")) {
         while (session.state.offset < source.size && source[session.state.offset] == 32) {
-            session.move_cursor(session.state.offset + 1)
+            session.move_cursor(session.state.offset + 1:ByteLength)
         }
         assert session.state.offset < source.size && source[session.state.offset] != 93
         continue_with(() => {
-            reject_token(session, source, issue, 1, Label:Expectation, "closing payload bracket")
+            reject_token(session, source, issue, 1:ByteLength, Label:Expectation, "closing payload bracket")
         }, session, issue):void
     }
     session.finish_error(1:UInt8, session.state.offset)
@@ -34,9 +35,9 @@ export proc frame(session:ParseSession in P, issue:Diagnostic in P, source:const
 
 export proc route(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[owner P, const owner S] {
-    assert session.state.offset == 0 && session.state.visible:UInt64 == 0
-    assert source[0] != utf8_byte("route", 0)
-    issue.expected_failure(source, 0, 5, Token:Expectation, "route")
-    session.error.offset <- 0
+    assert session.state.offset == 0:ByteOffset && session.state.visible:UInt64 == 0
+    assert source[0:ByteOffset] != utf8_byte("route", 0)
+    issue.expected_failure(source, 0:ByteOffset, 5:ByteLength, Token:Expectation, "route")
+    session.error.offset <- 0:ByteOffset
     session.outcome <- EmptyFailure:ParseOutcome
 }

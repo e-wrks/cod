@@ -1,6 +1,7 @@
 """Save a diagnostic message before extending the writer for the next report."""
 default {}
 
+using "bytes" { Bytes, ByteOffset, ByteLength }
 using "cod/operators" { (==) }
 using "std:text-storage" { utf8_size, utf8_byte }
 using "string/Builder.cod" StringBuilder
@@ -34,13 +35,13 @@ proc message(issue:Diagnostic in P) -> { saved:UInt64, extended:UInt64 } ∀[own
     assert utf8_size(empty) == 0
     assert equal_bytes(original, "a\0界🚀a\0界🚀")
     assert equal_bytes(latest, "a\0界🚀a\0界🚀\"")
-    issue.custom_failure(0, original)
+    issue.custom_failure(0:ByteOffset, original)
     case issue.custom of {
         null -> { assert false };
         ref note:const CustomMessage in P -> {
-            assert note.bytes.size == utf8_size(original)
-            for (i in 0:UInt64 .. note.bytes.size) {
-                assert note.bytes[i] == utf8_byte(original, i)
+            assert note.bytes.byte_length == utf8_size(original):ByteLength
+            for (i in 0:ByteOffset .. note.bytes.size) {
+                assert note.bytes[i] == utf8_byte(original, i:UInt64)
             }
         }
     }

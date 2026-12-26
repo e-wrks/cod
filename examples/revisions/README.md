@@ -47,7 +47,7 @@ in each `make SourcePosition { ... }` use executable statement boundaries.
 Omitting the semicolon between `line` and `byte_column` still gives the
 same positions. The observer replaces it with a comma and requires the
 seed to stop at line 5, byte column 50 before emitting C. The two
-positional arguments of `make SourceBytes(input.size, 0)` retain their
+positional arguments of `make SourceBytes(input.size:ByteOffset, 0)` retain their
 comma.
 
 The seed gives each fresh reception its own automatic storage.

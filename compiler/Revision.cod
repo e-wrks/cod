@@ -1,6 +1,7 @@
 """Retain the source, line index and located unit together after the parse run retires."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
@@ -61,9 +62,9 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
 export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[const owner B, owner N, owner P] {
-    const ref source = make SourceBytes(input.size, 0) in N
+    const ref source = make SourceBytes(input.size:ByteOffset, 0) in N
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0) in N
+    const ref lines = make SourceLines(count, 0:ByteOffset) in N
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
     parse_unit(unit, source, lines, run, issue)

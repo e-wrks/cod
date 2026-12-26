@@ -1,10 +1,12 @@
 """Observe the root operator and both operands after the parse session ends."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
 using "examples/syntax/Body.cod" first_statement
 
-using "cod/operators" { (+), (-), (<), (<=), (==) }
-using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
+using "cod/operators" { (<), (<=), (==) }
+using "examples/syntax/Written.cod" { byte_at, append_written }
+using "std:text-storage" { utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
@@ -12,7 +14,7 @@ using "compiler/Revision.cod" parse_unit
 using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ManagerField, ErasureSite, RawMode }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
-func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
+func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
     assert value.kind == (Binary:ExpressionKind)
     case value.operation of {
         null -> { assert false };
@@ -22,10 +24,10 @@ func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
             return op.first
         }
     }
-    return 0:UInt64
+    return 0:ByteOffset
 }
 
-func root(unit:const Unit in N) -> UInt64 ∀[const owner N] {
+func root(unit:const Unit in N) -> ByteOffset ∀[const owner N] {
     case unit.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
@@ -41,11 +43,11 @@ func root(unit:const Unit in N) -> UInt64 ∀[const owner N] {
             }
         }
     }
-    return 0:UInt64
+    return 0:ByteOffset
 }
 
 proc parse(unit:Unit in N, bytes:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P, expected:UInt64, first:UInt64, past:UInt64)
+    run:ParseSession in P, issue:Diagnostic in P, expected:UInt64, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner N, const owner I, owner P] {
     parse_unit(unit, bytes, lines, run, issue)
     const ref reports = run.finish_diagnostics(issue)
@@ -56,40 +58,40 @@ proc parse(unit:Unit in N, bytes:const SourceBytes in I, lines:const SourceLines
     if (expected == 0) { assert run.state.offset == bytes.size }
 }
 
-proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:UInt64, past:UInt64)
+proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner N, const owner T] {
-    const ref bytes = make SourceBytes(utf8_size(text), 0)
+    const ref bytes = make SourceBytes(utf8_size(text):ByteOffset, 0)
     val count <- 1:UInt64
-    for (i in 0:UInt64 .. bytes.size) {
-        bytes[i] <- utf8_byte(text, i)
+    for (i in 0:ByteOffset .. bytes.size) {
+        bytes[i] <- utf8_byte(text, i:UInt64)
         if (bytes[i] == 10) { count <- count + 1 }
     }
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(bytes, lines)
     own region run:ParseRun <- fresh_run(64)
     parse(unit, bytes, lines, run.session, run.issue, expected, first, past)
 }
 
-export proc grouped_at(text:const String in T) -> UInt64 ∀[const owner T] {
+export proc grouped_at(text:const String in T) -> ByteOffset ∀[const owner T] {
     const ref unit = new_unit() where [here -> N]
-    read(unit, text, 0, 0, 0)
+    read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
     return root(unit)
 }
 
-export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
+export proc rejected_at(text:const String in T, first:ByteOffset, past:ByteOffset)
     -> void ∀[const owner T] {
     const ref unit = new_unit() where [here -> N]
     read(unit, text, 1, first, past)
 }
 
-export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:UInt64)
+export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:ByteOffset)
     -> void ∀[owner D, const owner T, const owner N] {
     case arm.parentheses of {
         null -> {};
         ref pair:const ByteSpan in N -> {
             assert past <= pair.first && pair.first < arm.head.first
             assert arm.head.past < pair.past && pair.past <= arm.arrow.first
-            assert utf8_byte(text, pair.first) == 40 && utf8_byte(text, pair.past - 1) == 41
+            assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
             case arm.raw of { null -> {}; ref word:const ByteSpan in N -> { assert pair.first < word.first } }
             case arm.binding of { null -> {}; ref label:const ByteSpan in N -> { assert label.past < pair.past } }
             case arm.target of { null -> {}; ref ty:const TypeUse in N -> { assert ty.past < pair.past } }
@@ -107,7 +109,7 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
                 null -> { assert false };
                 ref label:const ByteSpan in N -> { assert arm.head.past < label.first && label.past <= arm.arrow.first }
             }
-            out.append(utf8_slice(text, word.first, word.past))
+            append_written(out, text, word.first, word.past)
             out.append(" ")
         }
     }
@@ -116,9 +118,9 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
 # The bytes arms each have a single written tail or explicit return.
 func show_tail(out:StringBuilder in D, text:const String in T, body:const Block in N)
     -> void ∀[owner D, const owner T, const owner N] {
-    val width <- if (body.form == (FullScope:BlockForm)) { 2:UInt64 } else { 1:UInt64 }
+    val width <- if (body.form == (FullScope:BlockForm)) { 2:ByteLength } else { 1:ByteLength }
     assert body.form == (Group:BlockForm) || body.form == (FullScope:BlockForm)
-    out.append(utf8_slice(text, body.first, body.first + width))
+    append_written(out, text, body.first, body.first + width)
     case body.body of {
         null -> { assert false };
         ref item:const Statement in N -> {
@@ -132,19 +134,19 @@ func show_tail(out:StringBuilder in D, text:const String in T, body:const Block 
                     assert item.first <= value.first && value.past <= item.past
                     show(out, text, value)
                     if (value.past < item.past) {
-                        assert utf8_byte(text, item.past - 1) == 59
+                        assert byte_at(text, item.past - 1:ByteLength) == 59
                         out.append(";")
                     }
                 }
             }
         }
     }
-    out.append(utf8_slice(text, body.past - width, body.past))
+    append_written(out, text, body.past - width, body.past)
 }
 
 export func show_receivers(out:StringBuilder in D, text:const String in S, list:const Receipt in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    assert utf8_byte(text, list.first) == 123 && utf8_byte(text, list.past - 1) == 125
+    assert byte_at(text, list.first) == 123 && byte_at(text, list.past - 1:ByteLength) == 125
     ptr cursor:const Receiver in N = list.items
     val start <- list.first
     val more <- true
@@ -158,30 +160,30 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                     null -> {};
                     ref word:const ByteSpan in N -> {
                         assert word.first == start && word.past <= item.name.first
-                        out.append(utf8_slice(text, word.first, word.past))
+                        append_written(out, text, word.first, word.past)
                         out.append(" ")
                         start <- word.past
                     }
                 }
                 case item.mode of {
-                    null -> { assert item.first == item.name.first && utf8_byte(text, item.first) == 95 };
+                    null -> { assert item.first == item.name.first && byte_at(text, item.first) == 95 };
                     ref word:const ByteSpan in N -> {
                         assert start <= word.first && word.past <= item.name.first
-                        out.append(utf8_slice(text, word.first, word.past))
+                        append_written(out, text, word.first, word.past)
                         out.append(" ")
                     }
                 }
-                out.append(utf8_slice(text, item.name.first, item.name.past))
+                append_written(out, text, item.name.first, item.name.past)
                 case item.marker of {
                     null -> { assert item.past == item.name.past };
                     ref write:const ByteSpan in N -> {
                         assert item.name.past <= write.first && write.past <= item.past
-                        out.append(utf8_slice(text, write.first, write.past))
+                        append_written(out, text, write.first, write.past)
                         case item.label of {
                             null -> { assert item.past == write.past };
                             ref label:const ByteSpan in N -> {
                                 assert write.past <= label.first && item.past == label.past
-                                out.append(utf8_slice(text, label.first, label.past))
+                                append_written(out, text, label.first, label.past)
                             }
                         }
                     }
@@ -215,13 +217,13 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
     case arm.guard of {
         null -> {};
         ref guard:const CaseGuard in N -> {
-            assert arm.head.past <= guard.bar.first && guard.bar.first + 1 == guard.bar.past
+            assert arm.head.past <= guard.bar.first && guard.bar.first + 1:ByteLength == guard.bar.past
             case arm.receipt of {
                 null -> {};
                 ref list:const Receipt in N -> { assert list.past <= guard.bar.first }
             }
             assert guard.bar.past <= guard.test.first && guard.test.past <= arm.arrow.first
-            out.append(utf8_slice(text, guard.bar.first, guard.bar.past))
+            append_written(out, text, guard.bar.first, guard.bar.past)
             if (guard.test.kind == (MissingGuard:ExpressionKind)) {
                 assert guard.test.first == arm.arrow.first && guard.test.past == arm.arrow.first
                 out.append("<missing>")
@@ -232,7 +234,7 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
 }
 
 export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
-    past:UInt64) -> void ∀[owner D, const owner S, const owner N] {
+    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
     ptr args:const Argument in N = first
     out.append("[")
     val more <- true
@@ -246,7 +248,7 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
                     null -> {};
                     ref mode:const ByteSpan in N -> {
                         assert mode.past < item.value.first
-                        out.append(utf8_slice(text, mode.first, mode.past))
+                        append_written(out, text, mode.first, mode.past)
                         out.append(" ")
                     }
                 }
@@ -261,11 +263,11 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
                             null -> { assert false };
                             ref head:const ByteSpan in N -> {
                                 assert head.first == item.value.first && head.past < inner.value.first
-                                out.append(utf8_slice(text, head.first, head.past))
+                                append_written(out, text, head.first, head.past)
                             }
                         }
-                        assert utf8_byte(text, item.value.past - 1) == 93
-                        show_types(out, text, inner, item.value.past - 1)
+                        assert byte_at(text, item.value.past - 1:ByteLength) == 93
+                        show_types(out, text, inner, item.value.past - 1:ByteLength)
                     }
                 }
                 args = item.next
@@ -276,7 +278,7 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
 }
 
 func supplier(out:StringBuilder in D, text:const String in T, literal:const CallbackLiteral in N,
-    first:UInt64, past:UInt64, inline:bool) -> void ∀[owner D, const owner T, const owner N] {
+    first:ByteOffset, past:ByteOffset, inline:bool) -> void ∀[owner D, const owner T, const owner N] {
     assert first <= literal.body.first && literal.body.past == past
     case literal.head of {
         null -> { assert !inline };
@@ -284,7 +286,7 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
             assert first <= head.parameters.first && head.parameters.past <= head.arrow.first
             if (inline) { assert head.parameters.first == first }
             else { out.append(" ") }
-            assert utf8_byte(text, head.parameters.first) == 40 && utf8_byte(text, head.parameters.past - 1) == 41
+            assert byte_at(text, head.parameters.first) == 40 && byte_at(text, head.parameters.past - 1:ByteLength) == 41
             out.append("(")
             ptr names:const CallbackParameter in N = head.first
             val previous <- head.parameters.first
@@ -295,7 +297,7 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
                     ref item:const CallbackParameter in N -> {
                         assert previous < item.name.first && item.name.first < item.name.past && item.name.past < head.parameters.past
                         if (head.parameters.first < previous) { out.append(",") }
-                        out.append(utf8_slice(text, item.name.first, item.name.past))
+                        append_written(out, text, item.name.first, item.name.past)
                         previous <- item.name.past
                         names = item.next
                     }
@@ -303,12 +305,12 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
             }
             out.append(")")
             assert head.arrow.past <= literal.body.first
-            out.append(utf8_slice(text, head.arrow.first, head.arrow.past))
+            append_written(out, text, head.arrow.first, head.arrow.past)
         }
     }
     if (literal.body.form == (Group:BlockForm)) { out.append(" group ") }
     else { assert literal.body.form == (FullScope:BlockForm) out.append(" full ") }
-    out.append(utf8_slice(text, literal.body.first, literal.body.past))
+    append_written(out, text, literal.body.first, literal.body.past)
 }
 
 func show_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N, final:bool)
@@ -317,23 +319,23 @@ func show_placement(out:StringBuilder in D, text:const String in T, value:const 
         null -> { case value.manager of { null -> {}; _ -> { assert false } } };
         ref role:const ByteSpan in N -> {
             out.append(" in ")
-            out.append(utf8_slice(text, role.first, role.past))
+            append_written(out, text, role.first, role.past)
             val past <- role.past
             case value.manager of {
                 null -> {};
                 ref clause:const ManagerClause in N -> {
                     assert past < clause.keyword.first && clause.keyword.past < clause.name.first
                     out.append(" ")
-                    out.append(utf8_slice(text, clause.keyword.first, clause.keyword.past))
+                    append_written(out, text, clause.keyword.first, clause.keyword.past)
                     out.append(" ")
-                    out.append(utf8_slice(text, clause.name.first, clause.name.past))
+                    append_written(out, text, clause.name.first, clause.name.past)
                     past <- clause.name.past
                     case clause.field of {
                         null -> {};
                         ref field:const ManagerField in N -> {
                             assert past <= field.dot.first && field.dot.past <= field.name.first
-                            out.append(utf8_slice(text, field.dot.first, field.dot.past))
-                            out.append(utf8_slice(text, field.name.first, field.name.past))
+                            append_written(out, text, field.dot.first, field.dot.past)
+                            append_written(out, text, field.name.first, field.name.past)
                             past <- field.name.past
                         }
                     }
@@ -353,28 +355,28 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     if (kind == (Ungrouped:ExpressionKind)) {
         case value.operation of { null -> {}; _ -> { assert false } }
         out.append("<ungrouped ")
-        out.append(utf8_slice(text, value.first, value.past))
+        append_written(out, text, value.first, value.past)
         out.append(">")
         return
     }
     if (kind == (MissingInitializer:ExpressionKind)) {
         assert value.first == value.past
-        val close <- utf8_byte(text, value.first)
+        val close <- byte_at(text, value.first)
         assert close == 59 || close == 125
         out.append("?")
         return
     }
     if (kind == (MissingTypeArgument:ExpressionKind)) {
         assert value.first == value.past
-        val close <- utf8_byte(text, value.first)
+        val close <- byte_at(text, value.first)
         assert close == 44 || close == 93
         out.append("<argument>")
         return
     }
     if (kind == (MissingOperand:ExpressionKind)) {
         assert value.first == value.past
-        val close <- utf8_byte(text, value.first)
-        if (close == 45) { assert utf8_byte(text, value.first + 1) == 62 }
+        val close <- byte_at(text, value.first)
+        if (close == 45) { assert byte_at(text, value.first + 1:ByteLength) == 62 }
         else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 }
         out.append("<operand>")
         return
@@ -393,38 +395,38 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     if (kind == (PlacedNull:ExpressionKind)) {
-        out.append(utf8_slice(text, value.first, value.first + 4))
+        append_written(out, text, value.first, value.first + 4:ByteLength)
         out.append(" in ")
         case value.placement of {
             null -> { assert false };
             ref role:const ByteSpan in N -> {
                 assert role.past == value.past
-                out.append(utf8_slice(text, role.first, role.past))
+                append_written(out, text, role.first, role.past)
             }
         }
         return
     }
     if (kind == (SymbolRead:ExpressionKind) || kind == (QualifiedName:ExpressionKind)) {
         case value.qualification of {
-            null -> { assert kind == (SymbolRead:ExpressionKind) && utf8_byte(text, value.first) == 64 };
+            null -> { assert kind == (SymbolRead:ExpressionKind) && byte_at(text, value.first) == 64 };
             ref use:const Qualification in N -> {
                 assert use.qualifier.first == value.first && use.suffix.past == value.past
                 assert use.qualifier.past <= use.separator.first && use.separator.past <= use.suffix.first
-                assert use.separator.past == use.separator.first + 2
-                assert utf8_byte(text, use.separator.first) == 58 && utf8_byte(text, use.separator.first + 1) == 58
+                assert use.separator.past == use.separator.first + 2:ByteLength
+                assert byte_at(text, use.separator.first) == 58 && byte_at(text, use.separator.first + 1:ByteLength) == 58
                 if (kind == (SymbolRead:ExpressionKind)) {
-                    assert use.kind == (SymbolAccess:QualificationKind) && utf8_byte(text, use.suffix.first) == 64
+                    assert use.kind == (SymbolAccess:QualificationKind) && byte_at(text, use.suffix.first) == 64
                 } else {
-                    assert use.kind == (NamedCall:QualificationKind) && utf8_byte(text, use.suffix.first) != 64
+                    assert use.kind == (NamedCall:QualificationKind) && byte_at(text, use.suffix.first) != 64
                 }
             }
         }
-        out.append(utf8_slice(text, value.first, value.past))
+        append_written(out, text, value.first, value.past)
         return
     }
     if (kind == (Integer:ExpressionKind) || kind == (Decimal:ExpressionKind) ||
         kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
-        out.append(utf8_slice(text, value.first, value.past))
+        append_written(out, text, value.first, value.past)
         return
     }
     val acquire <- kind == (HandleAcquisition:ExpressionKind)
@@ -435,7 +437,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         if (acquire) { out.append("own handle ") }
         case value.label of {
             null -> { assert false };
-            ref ty:const ByteSpan in N -> { out.append(utf8_slice(text, ty.first, ty.past)) }
+            ref ty:const ByteSpan in N -> { append_written(out, text, ty.first, ty.past) }
         }
         case value.type_arguments of {
             null -> {};
@@ -445,11 +447,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             null -> {};
             ref settings:const RegionOptions in N -> {
                 assert !positional && settings.past < value.past
-                assert utf8_byte(text, settings.first) == 40 && utf8_byte(text, settings.past - 1) == 41
+                assert byte_at(text, settings.first) == 40 && byte_at(text, settings.past - 1:ByteLength) == 41
                 out.append("(")
                 ptr entries:const Argument in N = settings.entries
                 val more <- true
-                val past <- settings.first + 1
+                val past <- settings.first + 1:ByteLength
                 while (more) {
                     case entries of {
                         null -> { more <- false };
@@ -460,7 +462,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 null -> { assert false };
                                 ref arrow:const ByteSpan in N -> {
                                     assert item.value.past <= arrow.first
-                                    out.append(utf8_slice(text, arrow.first, arrow.past))
+                                    append_written(out, text, arrow.first, arrow.past)
                                     past <- arrow.past
                                 }
                             }
@@ -468,7 +470,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 null -> { assert false };
                                 ref label:const ByteSpan in N -> {
                                     assert past <= label.first && label.past < settings.past
-                                    out.append(utf8_slice(text, label.first, label.past))
+                                    append_written(out, text, label.first, label.past)
                                     past <- label.past
                                 }
                             }
@@ -491,11 +493,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 ref item:const Argument in N -> {
                     case item.label of {
                         null -> { case item.marker of { null -> {}; _ -> { assert false } } };
-                        ref name:const ByteSpan in N -> { out.append(utf8_slice(text, name.first, name.past)) }
+                        ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
                     }
                     case item.marker of {
                         null -> { case item.label of { null -> {}; _ -> { assert false } } };
-                        ref marker:const ByteSpan in N -> { out.append(utf8_slice(text, marker.first, marker.past)) }
+                        ref marker:const ByteSpan in N -> { append_written(out, text, marker.first, marker.past) }
                     }
                     show(out, text, item.value)
                     fields = item.next
@@ -516,7 +518,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             val at <- operation(value)
             out.append("(")
             show(out, text, op.left)
-            out.append(utf8_slice(text, at, op.past))
+            append_written(out, text, at, op.past)
             show(out, text, op.right)
             out.append(")")
             return
@@ -538,7 +540,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         ref arm:const CaseArm in N -> {
                             show_arm_prefix(out, text, arm, past)
                             assert past <= arm.head.first && arm.head.past <= arm.arrow.first
-                            out.append(utf8_slice(text, arm.head.first, arm.head.past))
+                            append_written(out, text, arm.head.first, arm.head.past)
                             case arm.binding of {
                                 null -> {};
                                 ref name:const ByteSpan in N -> {
@@ -546,18 +548,18 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                         null -> {
                                             case arm.raw of { null -> { assert false }; _ -> {} }
                                             out.append(" ")
-                                            out.append(utf8_slice(text, name.first, name.past))
+                                            append_written(out, text, name.first, name.past)
                                         };
                                         ref ty:const TypeUse in N -> {
                                             assert arm.head.past <= name.first && name.past <= ty.type_name.first && ty.past <= arm.arrow.first
                                             out.append(" ")
-                                            out.append(utf8_slice(text, name.first, ty.past))
+                                            append_written(out, text, name.first, ty.past)
                                         }
                                     }
                                 }
                             }
                             show_arm_suffix(out, text, arm, false)
-                            out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
+                            append_written(out, text, arm.arrow.first, arm.arrow.past)
                             case arm.value of {
                                 null -> {
                                     case arm.body of {
@@ -574,7 +576,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                     assert arm.arrow.past <= result.first && result.past <= value.past
                                     if (result.kind == (MissingArmResult:ExpressionKind)) {
                                         assert result.first == result.past
-                                        assert utf8_byte(text, result.first) == 59 || utf8_byte(text, result.first) == 125
+                                        assert byte_at(text, result.first) == 59 || byte_at(text, result.first) == 125
                                         out.append("<case result>")
                                     } else { show(out, text, result) }
                                     past <- result.past
@@ -592,11 +594,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 case value.alternatives of {
                     null -> { assert false };
                     ref arms:const Alternatives in N -> {
-                        assert utf8_byte(text, arms.then_span.first) == 123 && utf8_byte(text, arms.then_span.past - 1) == 125
-                        assert utf8_byte(text, arms.else_span.first) == 123 && utf8_byte(text, arms.else_span.past - 1) == 125
+                        assert byte_at(text, arms.then_span.first) == 123 && byte_at(text, arms.then_span.past - 1:ByteLength) == 125
+                        assert byte_at(text, arms.else_span.first) == 123 && byte_at(text, arms.else_span.past - 1:ByteLength) == 125
                         assert child.past <= arms.then_span.first && arms.then_span.past <= arms.else_span.first
-                        assert arms.then_span.first + 1 <= arms.yes.first && arms.yes.past + 1 <= arms.then_span.past
-                        assert arms.else_span.first + 1 <= arms.no.first && arms.no.past + 1 <= arms.else_span.past
+                        assert arms.then_span.first + 1:ByteLength <= arms.yes.first && arms.yes.past + 1:ByteLength <= arms.then_span.past
+                        assert arms.else_span.first + 1:ByteLength <= arms.no.first && arms.no.past + 1:ByteLength <= arms.else_span.past
                         assert arms.else_span.past == value.past
                         out.append("if(")
                         show(out, text, child)
@@ -626,16 +628,16 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         out.append("erase{")
                         show(out, text, child)
                         out.append("}")
-                        out.append(utf8_slice(text, site.colon.first, site.colon.past))
-                        out.append(utf8_slice(text, site.words.qualifier.first, site.words.qualifier.past))
+                        append_written(out, text, site.colon.first, site.colon.past)
+                        append_written(out, text, site.words.qualifier.first, site.words.qualifier.past)
                         out.append(" ")
-                        out.append(utf8_slice(text, site.words.marker.first, site.words.marker.past))
+                        append_written(out, text, site.words.marker.first, site.words.marker.past)
                         out.append(" ")
-                        out.append(utf8_slice(text, site.target.first, site.target.past))
+                        append_written(out, text, site.target.first, site.target.past)
                         out.append(" ")
-                        out.append(utf8_slice(text, site.keyword.first, site.keyword.past))
+                        append_written(out, text, site.keyword.first, site.keyword.past)
                         out.append(" ")
-                        out.append(utf8_slice(text, site.owner.first, site.owner.past))
+                        append_written(out, text, site.owner.first, site.owner.past)
                     }
                 }
                 return
@@ -650,7 +652,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         assert child.past <= label.first && label.past <= value.past
                         if (kind == (Field:ExpressionKind)) { out.append(".") }
                         else { assert kind == (Annotation:ExpressionKind) || kind == (Discard:ExpressionKind) out.append(":") }
-                        out.append(utf8_slice(text, label.first, label.past))
+                        append_written(out, text, label.first, label.past)
                         case value.arguments of {
                             null -> { assert label.past == value.past return };
                             _ -> { assert kind == (Annotation:ExpressionKind) }
@@ -671,7 +673,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             if (arg.value.kind == (MissingArgument:ExpressionKind)) {
                                 assert kind == (Call:ExpressionKind) && arg.value.first == arg.value.past
                                 assert value.first < arg.value.first && arg.value.past < value.past
-                                assert utf8_byte(text, arg.value.first) == 44
+                                assert byte_at(text, arg.value.first) == 44
                                 out.append("?")
                             } else { show(out, text, arg.value) }
                             case arg.marker of {
@@ -682,8 +684,8 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                         null -> { assert false };
                                         ref name:const ByteSpan in N -> {
                                             assert arrow.past <= name.first && name.past < value.past
-                                            out.append(utf8_slice(text, arrow.first, arrow.past))
-                                            out.append(utf8_slice(text, name.first, name.past))
+                                            append_written(out, text, arrow.first, arrow.past)
+                                            append_written(out, text, name.first, name.past)
                                         }
                                     }
                                 }
@@ -692,7 +694,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 null -> {};
                                 ref mark:const ByteSpan in N -> {
                                     assert kind == (Call:ExpressionKind) && arg.value.past <= mark.first && mark.past < value.past
-                                    out.append(utf8_slice(text, mark.first, mark.past))
+                                    append_written(out, text, mark.first, mark.past)
                                 }
                             }
                             cursor = arg.next
@@ -711,9 +713,9 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             assert clause.first <= clause.actual.first && clause.actual.past <= clause.arrow.first
                             assert clause.arrow.past <= clause.label.first && clause.label.past <= clause.past
                             out.append(" where [")
-                            out.append(utf8_slice(text, clause.actual.first, clause.actual.past))
-                            out.append(utf8_slice(text, clause.arrow.first, clause.arrow.past))
-                            out.append(utf8_slice(text, clause.label.first, clause.label.past))
+                            append_written(out, text, clause.actual.first, clause.actual.past)
+                            append_written(out, text, clause.arrow.first, clause.arrow.past)
+                            append_written(out, text, clause.label.first, clause.label.past)
                             out.append("]")
                         }
                     }
@@ -771,7 +773,7 @@ export proc mixed(rank:const String in R, input:const String in I, expected:cons
     code.append(" (⊗) func (⊗)(a:T,b:T)->T { return a }")
     const ref text = make String(code)
     const ref unit = new_unit() where [here -> N]
-    read(unit, text, 0, 0, 0)
+    read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
     const ref out = make StringBuilder()
     show_first(out, text, unit)
     const ref actual = make String(out)

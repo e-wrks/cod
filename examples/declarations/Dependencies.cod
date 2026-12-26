@@ -1,0 +1,35 @@
+"""Supply State.cod's byte types before reading each independent revision."""
+default {}
+
+using "cod/operators" (==)
+using "std:exceptions" IOException
+using "compiler" { SyntaxTree, Document, new_tree }
+using "compiler/Discovery.cod" { Sources, SourceRole }
+using "compiler/Files.cod" read_file
+using "pcl" { ParseSession, Diagnostic, ParseRun, fresh_run, DiagnosticBundle }
+
+# Only the completed publication in sources survives this call.
+proc supply(sources:Sources in D, filename:const String in F, path:const String in T, role:SourceRole)
+    -> void throws IOException ∀[owner D, const owner F, const owner T] {
+    own region tree:SyntaxTree <- new_tree(64)
+    own region run:ParseRun <- fresh_run(32)
+    load(sources, filename, path, role, tree.root, run.session, run.issue)
+}
+
+proc load(sources:Sources in D, filename:const String in F, path:const String in T, role:SourceRole,
+    doc:Document in N, session:ParseSession in P, issue:Diagnostic in P)
+    -> void throws IOException ∀[owner D, const owner F, const owner T, owner N, owner P] {
+    ptr bundle:const DiagnosticBundle in P = read_file(filename, path, role, doc, session, issue, sources)
+    case bundle of {
+        null -> { assert false };
+        ref reports:const DiagnosticBundle in P -> { assert reports.size == 0 }
+    }
+}
+
+export proc checkpoint_dependencies(sources:Sources in D) -> void ∀[owner D] {
+    try {
+        supply(sources, "bundled/cod/operators/__modu__.cod", "cod/operators/__modu__.cod", OperatorCatalog:SourceRole)
+        supply(sources, "bundled/bytes/Storage.cod", "bytes/Storage.cod", BundledFile:SourceRole)
+        supply(sources, "bundled/bytes/__modu__.cod", "bytes/__modu__.cod", BundledFile:SourceRole)
+    } catch (failure:const IOException) { assert false }
+}

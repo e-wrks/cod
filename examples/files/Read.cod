@@ -2,6 +2,7 @@
 default {}
 
 using "cod/operators" (==)
+using "bytes" { ByteOffset, ByteLength }
 using "std:text-storage" { utf8_size, utf8_byte }
 using "std:exceptions" IOException
 using "os/path/PathStorage.cod" PathBytes
@@ -14,8 +15,8 @@ proc compare(path:const PathBytes in P, expected:const String in E)
     case found of {
         null -> { return 1:UInt64 };
         ref bytes:const FileBytes in here -> {
-            assert bytes.size == utf8_size(expected)
-            for (i in 0:UInt64 .. bytes.size) { assert bytes[i] == utf8_byte(expected, i) }
+            assert bytes.byte_length == utf8_size(expected):ByteLength
+            for (i in 0:ByteOffset .. bytes.size) { assert bytes[i] == utf8_byte(expected, i:UInt64) }
             return 0:UInt64
         }
     }

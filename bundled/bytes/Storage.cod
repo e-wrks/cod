@@ -1,1 +1,28 @@
-export array Bytes[UInt64]:UInt8
+"""Index a byte buffer by offsets and measure lengths between them."""
+default {}
+
+import "cod/operators" { (+), (-) }
+using "cod/operators" (<=)
+
+export type ByteOffset =: UInt64
+export type ByteLength =: UInt64
+export array Bytes[ByteOffset]:UInt8
+
+export const func Bytes.@byte_length() -> ByteLength {
+    return byte_distance(0:ByteOffset, self.size)
+}
+
+export func byte_distance(first:ByteOffset, past:ByteOffset) -> ByteLength {
+    assert first <= past
+    return ((past - first):UInt64):ByteLength
+}
+
+export func (+)(first:ByteOffset, count:ByteLength) -> ByteOffset {
+    assert count <= byte_distance(first, 18446744073709551615:ByteOffset)
+    return (first:UInt64 + count:UInt64):ByteOffset
+}
+
+export func (-)(past:ByteOffset, count:ByteLength) -> ByteOffset {
+    assert count <= byte_distance(0:ByteOffset, past)
+    return (past:UInt64 - count:UInt64):ByteOffset
+}

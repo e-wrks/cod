@@ -1,3 +1,6 @@
-using "bytes/Storage.cod" Bytes
+"""File contents share the byte buffer and index type of parser input."""
+default {}
+
+using "bytes" Bytes
 
 export type FileBytes = Bytes

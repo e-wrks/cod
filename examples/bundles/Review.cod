@@ -1,12 +1,13 @@
 """Observe a completed parse and the earlier branch it can restore."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (+), (*), (==) }
 using "pcl/Session.cod" { ParseSession, RegisteredDiagnostic }
 using "pcl" { ParseSession, DiagnosticBundle, GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
 using "pcl/DiagnosticStorage.cod" { Diagnostic, UnexpectedKind }
 
-func mark(issue:Diagnostic in P, start:UInt64, past:UInt64) -> void ∀[const owner P] {
+func mark(issue:Diagnostic in P, start:ByteOffset, past:ByteOffset) -> void ∀[const owner P] {
     issue.offset <- start
     issue.unexpected_past <- past
 }
@@ -18,8 +19,8 @@ proc endpoints(bundle:const DiagnosticBundle in P)
     val ends <- 0:UInt64
     val seen <- 0:UInt64
     bundle.visit() (finding) => {
-        starts <- starts * 10 + finding.offset
-        ends <- ends * 10 + finding.unexpected_past
+        starts <- starts * 10 + finding.offset:UInt64
+        ends <- ends * 10 + finding.unexpected_past:UInt64
         seen <- seen + 1
     }
     assert seen == bundle.size
@@ -31,7 +32,7 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
     const ref empty = session.finish_diagnostics(issue)
     empty.visit() (finding) => { assert false }
 
-    mark(issue, 4:UInt64, 5:UInt64)
+    mark(issue, 4:ByteOffset, 5:ByteOffset)
     session.register_diagnostic(issue)
     val checkpoint <- session.state.registered
     val count <- 0:UInt64
@@ -40,14 +41,14 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
     case session.history of {
         null -> { assert false };
         ref head:const RegisteredDiagnostic in P -> {
-            mark(issue, 1:UInt64, 2:UInt64)
+            mark(issue, 1:ByteOffset, 2:ByteOffset)
             session.register_diagnostic(issue)
-            mark(issue, 4:UInt64, 6:UInt64)
+            mark(issue, 4:ByteOffset, 6:ByteOffset)
             session.register_diagnostic(issue)
             session.register_diagnostic(issue)
-            mark(issue, 7:UInt64, 8:UInt64)
+            mark(issue, 7:ByteOffset, 8:ByteOffset)
             session.register_diagnostic(issue)
-            mark(issue, 4:UInt64, 7:UInt64)
+            mark(issue, 4:ByteOffset, 7:ByteOffset)
             session.outcome <- ConsumedFailure:ParseOutcome
             const ref bundle = session.finish_diagnostics(issue)
             assert session.state.registered == 5
@@ -55,7 +56,7 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
             session.history = head
             session.state.registered <- checkpoint
             session.outcome <- EmptySuccess:ParseOutcome
-            mark(issue, 0:UInt64, 1:UInt64)
+            mark(issue, 0:ByteOffset, 1:ByteOffset)
             { val firsts <- starts, val limits <- ends } := endpoints(bundle)
             count <- bundle.size
             starts <- firsts
@@ -72,16 +73,16 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
 export proc review() -> { empty:UInt64, count:UInt64, starts:UInt64, ends:UInt64, saved:UInt64 } {
     const ref session = make ParseSession {
         cuts <- 0
-        state <- make ParseState { visible <- 0:GrammarMark; offset <- 0; published <- 0; registered <- 0 }
+        state <- make ParseState { visible <- 0:GrammarMark; offset <- 0:ByteOffset; published <- 0; registered <- 0 }
         history = null
-        hints <- make Hints { expected <- 0:UInt8; offset <- 0 }
+        hints <- make Hints { expected <- 0:UInt8; offset <- 0:ByteOffset }
         retry = null
         continuation = null
-        error <- make ParseError { recovery <- 0; offset <- 0; expected <- 0:UInt8 }
+        error <- make ParseError { recovery <- 0:ByteOffset; offset <- 0:ByteOffset; expected <- 0:UInt8 }
         outcome <- EmptySuccess:ParseOutcome
     }
     const ref issue = make Diagnostic {
-        offset <- 0; unexpected <- UnexpectedBytes:UnexpectedKind; unexpected_past <- 1
+        offset <- 0:ByteOffset; unexpected <- UnexpectedBytes:UnexpectedKind; unexpected_past <- 1:ByteOffset
         expected = null; custom = null
     }
     { val empty <-, val count <-, val starts <-, val ends <-, val saved <- } := record(session, issue)

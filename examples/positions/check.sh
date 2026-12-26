@@ -157,11 +157,11 @@ for build in first second; do
     run_case "$build-syntax" "$syntax"
     printf '%s\n' 14 10 > "$work/expected"
     run_case "$build-worlds" "$worlds"
-    printf '%s\n' 437 426 437 > "$work/expected"
-    run_case "$build-declarations" "$declarations"
+    printf '%s\n' 478 467 478 > "$work/expected"
+    run_file_case declarations "$work"
     printf '%s\n' 0 0 1 2 2 2 > "$work/expected"
     run_file_case files "$work/input"
-    printf '%s\n' 437 "$(wc -c < compiler/Syntax.cod | tr -d ' ')" > "$work/expected"
+    printf '%s\n' 478 "$(wc -c < compiler/Syntax.cod | tr -d ' ')" > "$work/expected"
     run_file_case sources "$work"
     echo 10 > "$work/expected"
     run_file_case projects "$work"
@@ -270,7 +270,7 @@ leaves=examples/slots/Leaves.cod
 sed 's/publish(name, key)/publish(name, value)/' "$leaves" > "$work/$leaves"
 expect_status 1 "$seed" "$work" "$slots" > "$work/mismatch.c" 2> "$work/actual"
 test ! -s "$work/mismatch.c"
-printf "%s\n" "$leaves:39:19: incompatible type argument, found 'value'" > "$work/expected"
+printf "%s\n" "$leaves:40:19: incompatible type argument, found 'value'" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 cp "$leaves" "$work/$leaves"
 
@@ -349,13 +349,13 @@ sed 's|{ (+), (==) }|{ (+), (==), (/) }|;s|rows\[1\]\.rank <- 41|rows[3].rank <-
 compile_case bad_row "$fixities"
 expect_status 1 "$work/bad_row" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-echo "$lookup:34:5: IndexOutOfBoundsError: 3 outside [0, 3)" > "$work/expected"
+echo "$lookup:35:5: IndexOutOfBoundsError: 3 outside [0, 3)" > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 cp "$lookup" "$work/$lookup"
 
 # The second distinct custom message now duplicates the first.
 choose=examples/failures/Choose.cod
-sed 's/left.custom_failure(1, "🚀")/left.custom_failure(1, "界")/' "$choose" > "$work/$choose"
+sed 's/left.custom_failure(1:ByteOffset, "🚀")/left.custom_failure(1:ByteOffset, "界")/' "$choose" > "$work/$choose"
 printf '%s\n' 4 5 3 9 4 5 3 9 > "$work/expected"
 run_case same_message "$failures"
 cp "$choose" "$work/$choose"
@@ -372,13 +372,13 @@ sed 's/fresh_run(64:UInt64)/fresh_run(48:UInt64)/' "$parse" > "$work/$parse"
 compile_case bad_width "$runs"
 expect_status 1 "$work/bad_width" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-printf 'bundled/pcl/Run.cod:9:5: unsupported region pointer width\n' > "$work/expected"
+printf 'bundled/pcl/Run.cod:10:5: unsupported region pointer width\n' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 cp "$parse" "$work/$parse"
 
 # Move just the terminal failure before the tied registrations.
 review=examples/bundles/Review.cod
-sed 's/mark(issue, 4:UInt64, 7:UInt64)/mark(issue, 3:UInt64, 7:UInt64)/' "$review" > "$work/$review"
+sed 's/mark(issue, 4:ByteOffset, 7:ByteOffset)/mark(issue, 3:ByteOffset, 7:ByteOffset)/' "$review" > "$work/$review"
 printf '%s\n' 0 6 134447 276658 45 > "$work/expected"
 run_case earlier_terminal "$bundles"
 cp "$review" "$work/$review"
@@ -408,16 +408,16 @@ run_case no_items "$expectations"
 cp "$report" "$work/$report"
 
 # Change only the enclosing mark, then give the speculative operator a name.
-sed 's/], 2, 4)/], 6, 4)/' "$state" > "$work/$state"
+sed 's/], 2, 4:ByteOffset)/], 6, 4:ByteOffset)/' "$state" > "$work/$state"
 printf '%s\n' 7 6 4 4 11 1 4 8 > "$work/expected"
 run_case mark_changed "$state"
-sed 's/32\], 2, 4)/120], 2, 4)/' "$state" > "$work/$state"
+sed 's/32\], 2, 4:ByteOffset)/120], 2, 4:ByteOffset)/' "$state" > "$work/$state"
 printf '%s\n' 3 3 12 4 4 2 11 0 > "$work/expected"
 run_case named "$state"
 
 # The next start, the empty final line and a miss beyond EOF.
 line_at() {
-    sed "s/], 4)/], $1)/" "$lines" > "$work/$lines"
+    sed "s/], 4:ByteOffset)/], $1:ByteOffset)/" "$lines" > "$work/$lines"
     shift
     printf '%s\n' "$@" > "$work/expected"
     run_case excerpt "$lines"
@@ -428,7 +428,7 @@ line_at 12 0 0 12 12 12
 
 # A miss in the forwarded lookup leaves the first end in the same slot.
 excerpt=examples/lines/Excerpt.cod
-sed 's/end + 1, end/source.size + 1, end/; s/assert extended/assert !extended/' "$excerpt" > "$work/$excerpt"
+sed 's/end + 1:ByteLength, end/source.size + 1:ByteLength, end/; s/assert extended/assert !extended/' "$excerpt" > "$work/$excerpt"
 line_at 4 1 5 0 4 4
 cp "$excerpt" "$work/$excerpt"
 
@@ -467,7 +467,7 @@ run_case arguments examples/predicates/order/__main__.cod
 # The predicate fails if reached. Only a decoded scalar can reach it.
 spelling=examples/predicates/Spelling.cod
 scan_range() {
-    sed "s/], 1, 15)/], $1, $2)/" "$predicates" > "$work/$predicates"
+    sed "s/], 1:ByteOffset, 15:ByteOffset)/], $1:ByteOffset, $2:ByteOffset)/" "$predicates" > "$work/$predicates"
     echo "$3" > "$work/expected"
     run_case scan "$predicates"
 }
@@ -487,13 +487,13 @@ cp "$predicates" "$work/$predicates"
 compile_case tail_failure "$predicates"
 expect_status 1 "$work/tail_failure" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-printf '%s\n' "$spelling:14:5: assertion failed" > "$work/expected"
+printf '%s\n' "$spelling:15:5: assertion failed" > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 cp "$spelling" "$work/$spelling"
 
 # An exclusive bound inside the rocket leaves a truncated first scalar.
 probe() {
-    sed "s/], 1, 6)/], $1, $2)/" "$runes" > "$work/$runes"
+    sed "s/], 1:ByteOffset, 6:ByteOffset)/], $1:ByteOffset, $2:ByteOffset)/" "$runes" > "$work/$runes"
     printf '%s\n' "$3" "$4" "$5" > "$work/expected"
     run_case probe "$runes"
 }
@@ -511,11 +511,11 @@ for bytes in '192, 128, 128, 128' '237, 160, 128, 128' '244, 144, 128, 128'; do
 done
 
 # An invalid range fails in the CoD caller before decoding.
-sed 's/], 1, 6)/], 1, 7)/' "$runes" > "$work/$runes"
+sed 's/], 1:ByteOffset, 6:ByteOffset)/], 1:ByteOffset, 7:ByteOffset)/' "$runes" > "$work/$runes"
 compile_case bad_limit "$runes"
 expect_status 1 "$work/bad_limit" > "$work/actual" 2> "$work/diagnostic"
 test ! -s "$work/actual"
-printf '%s\n' 'bundled/pcl/RuneDecode.cod:10:5: assertion failed' > "$work/expected"
+printf '%s\n' 'bundled/pcl/RuneDecode.cod:11:5: assertion failed' > "$work/expected"
 diff -u "$work/expected" "$work/diagnostic"
 
 # Executable field writes can be adjacent. A positional comma is an error here.
@@ -560,9 +560,9 @@ sed 's/bytes:const SourceBytes/bytes:SourceBytes/; s/source:const SourceBytes/so
     /^using "pcl"/i\
 using "cod/operators" (==)
     /    locate_span(revision/i\
-    revision.bytes[0] <- 98:UInt8
+    revision.bytes[0:ByteOffset] <- 98:UInt8
     /    locate(revision, 4/a\
-    assert source[0] == 98
+    assert source[0:ByteOffset] == 98
 ' "$client" > "$work/readonly"
 cp "$work/readonly" "$work/$client"
 expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
@@ -609,19 +609,37 @@ printf '1\n5\n1\n14\n2\n1\n2\n8\n' > "$work/expected"
 run_case joined "$indexed"
 
 # Move the mark from after 界🚀 to after 界, four bytes earlier.
-sed 's/1, 6, 13/1, 6, 9/' "$entry" > "$work/$entry"
+sed 's/1, 6:ByteOffset, 13:ByteOffset/1, 6:ByteOffset, 9:ByteOffset/' "$entry" > "$work/$entry"
 printf '1\n5\n2\n4\n' > "$work/expected"
 run_case edited
 
-# C11 must preserve the selected filename when the second subtraction fails.
-cp bundled/pcl/SourceStorage.cod "$work/compiler/Mark??=v2.cod"
-sed 's/SourcePosition/Mark??=v2/;s/1, 6, 13/1, 6, 1/' "$entry" > "$work/$entry"
-compile_case range
-expect_status 1 "$work/range" > "$work/actual" 2> "$work/diagnostic"
-printf '1\n5\n' > "$work/expected"
-diff -u "$work/expected" "$work/actual"
-printf 'compiler/Mark??=v2.cod:11:45: UInt64 - out of range\n' > "$work/expected"
-diff -u "$work/expected" "$work/diagnostic"
+# The pcl entry republishes the same offset. A length with the same bits cannot replace it.
+sed 's/using "bytes" ByteOffset/using "pcl" { ByteOffset, ByteLength }/' "$entry" > "$work/$entry"
+printf '1\n5\n2\n8\n' > "$work/expected"
+run_case from_pcl
+sed 's/13:ByteOffset/13:ByteLength/' "$work/$entry" > "$work/length"
+cp "$work/length" "$work/$entry"
+expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "incompatible value type, found 'ByteLength'" "$work/actual"
+
+# A reversed pair reaches the ordered-distance assertion. Keep the first two results.
+sed 's/1, 6:ByteOffset, 13:ByteOffset/1, 6:ByteOffset, 1:ByteOffset/' "$entry" > "$work/$entry"
+check_distance() {
+    compile_case range
+    expect_status 1 "$work/range" > "$work/actual" 2> "$work/diagnostic"
+    printf '1\n5\n' > "$work/expected"
+    diff -u "$work/expected" "$work/actual"
+    echo "bundled/bytes/$1:16:5: assertion failed" > "$work/expected"
+    diff -u "$work/expected" "$work/diagnostic"
+}
+check_distance Storage.cod
+
+# Preserve the selected filename under C11 even when it contains a trigraph.
+cp bundled/bytes/Storage.cod "$work/bundled/bytes/Mark??=v2.cod"
+sed 's|./Storage.cod|./Mark??=v2.cod|' bundled/bytes/__modu__.cod > "$work/bundled/bytes/__modu__.cod"
+check_distance 'Mark??=v2.cod'
+cp bundled/bytes/__modu__.cod "$work/bundled/bytes/__modu__.cod"
 
 # The second line contains two three-byte characters before the unsupported alias.
 cp compiler/SourcePosition.cod "$work/compiler/位置.cod"

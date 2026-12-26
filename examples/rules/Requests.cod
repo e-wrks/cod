@@ -1,6 +1,7 @@
 """Read the grant and name span from using or import followed by a quoted identifier."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" (==)
 using "monad" { Monad, Alternative, (>>=), (<|>) }
 using "pcl/Rules.cod" { Monad, Alternative }
@@ -39,23 +40,23 @@ enum Reading:UInt8 { Selection, Extension, BadVerb, MissingName }
 proc check(here before() -> void, action request:[-> ModuleHead] with Parsing in G,
     input:const array[UInt8, UInt64] in I, expected:Reading)
     -> void ∀[const owner G, const owner I] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(64)
     val delivered <- false
     during(source, lines, run.session, run.issue) {{
         item() {{
-            assert offset() == 0
+            assert offset() == 0:ByteOffset
             before()
-            assert offset() == 0
+            assert offset() == 0:ByteOffset
             val head <- request()
             assert head.extend == (expected == (Extension:Reading))
             if (head.extend) {
-                assert head.path.first == 8 && head.path.past == 10
+                assert head.path.first == 8:ByteOffset && head.path.past == 10:ByteOffset
             } else {
-                assert head.path.first == 7 && head.path.past == 8
+                assert head.path.first == 7:ByteOffset && head.path.past == 8:ByteOffset
             }
             assert offset() == source.size
             delivered <- true
@@ -63,12 +64,12 @@ proc check(here before() -> void, action request:[-> ModuleHead] with Parsing in
     }}
     if (expected == (BadVerb:Reading)) {
         assert !delivered && run.session.outcome == (EmptyFailure:ParseOutcome)
-        assert run.session.state.offset == 0 && run.issue.offset == 5
+        assert run.session.state.offset == 0:ByteOffset && run.issue.offset == 5:ByteOffset
         return
     }
     if (expected == (MissingName:Reading)) {
         assert !delivered && run.session.outcome == (ConsumedFailure:ParseOutcome)
-        assert run.session.state.offset == 7 && run.issue.offset == 7
+        assert run.session.state.offset == 7:ByteOffset && run.issue.offset == 7:ByteOffset
         return
     }
     assert delivered && run.session.outcome == (ConsumedSuccess:ParseOutcome)
@@ -77,24 +78,24 @@ proc check(here before() -> void, action request:[-> ModuleHead] with Parsing in
 # Validate two lines without keeping the results. The first selects a name.
 # The second rejects at the closing quote of its empty name.
 proc validate(action request:[-> ModuleHead] with Parsing in G) -> void ∀[const owner G] {
-    const ref source = make SourceBytes(18, 0)
+    const ref source = make SourceBytes(18:ByteOffset, 0)
     { val count <- } := copy_source(UInt8[
         117,115,105,110,103,32,34,97,34,10,
         117,115,105,110,103,32,34,34], source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     own region run:ParseRun <- fresh_run(64)
     during(source, lines, run.session, run.issue) {{
         item() {{
             request():void
-            assert offset() == 9
+            assert offset() == 9:ByteOffset
             token("\n")
             request():void
             assert false
         }}
     }}
     assert run.session.outcome == (ConsumedFailure:ParseOutcome)
-    assert run.session.state.offset == 17 && run.issue.offset == 17
+    assert run.session.state.offset == 17:ByteOffset && run.issue.offset == 17:ByteOffset
 }
 
 export proc requests() -> void {

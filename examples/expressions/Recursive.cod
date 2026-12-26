@@ -1,6 +1,7 @@
 """Parse a line of names, groups, calls and infix expressions."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" { (==), (<) }
 using "pcl" {
     SourceBytes, ParseSession, ParseOutcome, Diagnostic, Expectation, OperatorSpan, InfixTable, ResultSlot,
@@ -25,7 +26,7 @@ export proc identifier(session:ParseSession in P, issue:Diagnostic in P, source:
     val first <- session.state.offset
     val past <- rune_end(initial, following, source, first, source.size)
     if (first == past) {
-        reject_token(session, source, issue, 1, Label:Expectation, "name")
+        reject_token(session, source, issue, 1:ByteLength, Label:Expectation, "name")
         return false
     }
     session.move_cursor(past)
@@ -78,12 +79,12 @@ proc argument(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Dia
         (slot) => { term(slot, session, issue, token, table, source) },
         (op, rules) => { scan(source, op, rules) },
         (left, right, op, slot) => { binary(left, right, op, slot) },
-        output, session, issue, token, table, source, exit, false, 0, "line end"
+        output, session, issue, token, table, source, exit, false, 0:ByteOffset, "line end"
     )
 }
 
 export proc line(output:ResultSlot[Node] in N, session:ParseSession in P, issue:Diagnostic in P,
-    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:UInt64)
+    token:OperatorSpan in P, table:const InfixTable in G, source:const SourceBytes in S, past:ByteOffset)
     -> bool ∀[owner N, owner P, const owner G, const owner S] {
     return infix_expression_line(
         (slot) => { term(slot, session, issue, token, table, source) },

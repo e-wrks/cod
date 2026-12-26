@@ -1,6 +1,6 @@
 # Parsing and reporting damage
 
-[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.7 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md)
+[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.8 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md)
 
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
@@ -128,7 +128,8 @@ At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d
 `a.+b` has a single `.+` between the names and `1..=-3` has a single
 `..=-` between the digits. The digit reader handles integers only.
 
-**Current compiler baseline.** [CoD v0.8.7](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.7) defines the
+**Current compiler baseline.** [CoD v0.8.8](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.8)
+retains the v0.8.7
 [dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens).
 Keep the [seed reader](../Seed/Read.lean), [production lexer](../compiler/Lexer.cod)
 and [pcl character predicates](../bundled/pcl/Characters.cod) aligned.
@@ -244,6 +245,18 @@ Read the original bytes through the [bundled file API](Native.md#reading-compile
 **File-backed acceptance.** Read a real file containing `a界!\r\n界🚀!` through the compiler's bundled API path. The CR and LF occupy bytes 5 and 6. The second line starts at 7 and the final `!` at byte 14 is at (2, 8). Check the original span as well as the coordinates. A reader that drops the CR can report the same coordinates for a different byte offset. Check that a read failure releases acquired resources and reports the input failure.
 
 **Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root during formation. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects still exercise ordinary shadowing and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
+
+**Byte roles.** The compiler and pcl share the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md).
+The [reader inventory](../compiler/Inventory.md#trace-a-byte-position)
+traces the offset axis and shows where a consumer needs a length.
+On the fixed 43-file compiler graph at `bee88bc`, including its damaged
+and repaired variants, the checked operations increased median CPU time
+per read by about 30% over `906907c` with GCC at `-O1`. Six alternating
+batches of ten reads per revision took 106–107 ms before and 139–140 ms
+after. Peak live regional backing stayed at 3,863,386 bytes across the
+three retained revisions. This comparison includes file input and
+formation. It measures the same source bytes in both readers. Keep
+the checks when evaluating ways to reduce generated call overhead.
 
 ## Group with the selected vocabulary
 

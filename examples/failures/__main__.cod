@@ -3,14 +3,14 @@ symbol from "std:io" @print
 
 { val past <-, val tokens <-, val custom <-, val farthest <- } :=
     check_failures(UInt8[97, 231, 149, 140, 240, 159, 154, 128, 33], 32:UInt64)
-behave @print(past)
-behave @print(tokens)
-behave @print(custom)
-behave @print(farthest)
+behave @print(past:UInt64)
+behave @print(tokens:UInt64)
+behave @print(custom:UInt64)
+behave @print(farthest:UInt64)
 
 { val span <- past, val expected <- tokens, val messages <- custom, val offset <- farthest } :=
     check_failures(UInt8[97, 231, 149, 140, 240, 159, 154, 128, 33], 64:UInt64)
-behave @print(span)
-behave @print(expected)
-behave @print(messages)
-behave @print(offset)
+behave @print(span:UInt64)
+behave @print(expected:UInt64)
+behave @print(messages:UInt64)
+behave @print(offset:UInt64)

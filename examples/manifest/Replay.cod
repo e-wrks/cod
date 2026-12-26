@@ -1,7 +1,8 @@
 """Observe failed recovery at entry and then recover each line of the same revision."""
 default {}
 
-using "cod/operators" { (+), (-), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
+using "cod/operators" (==)
 using "std:text-storage" { utf8_size, utf8_byte }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
@@ -14,29 +15,29 @@ using "examples/choice/Recover.cod" { probe, check_saved }
 using "./Declarations.cod" { Route, declaration, route }
 
 proc inspect(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
-    lines:const SourceLines in S, output:Route in R, first:UInt64)
+    lines:const SourceLines in S, output:Route in R, first:ByteOffset)
     -> void ∀[owner P, const owner S, const owner R] {
     val alternatives <- 0:UInt64
     during(source, lines, session, issue) {{
         val failure <- probe(
             () => { item(() => { declaration(output, false, alternatives) }) },
             () => {{
-                assert session.state.offset == first && output.past == 0
+                assert session.state.offset == first && output.past == 0:ByteOffset
                 item(() => { route(output) })
                 assert session.outcome == (EmptyFailure:ParseOutcome)
                 assert session.state.offset == first && session.error.offset == first
                 assert issue.offset == first && issue.expects_only(Token:Expectation, "route")
-                assert output.past == 0
+                assert output.past == 0:ByteOffset
             }},
             session, issue, source
         )
-        assert failure == first && output.past == 0
+        assert failure == first && output.past == 0:ByteOffset
     }}
     assert session.cuts == 0 && session.state.registered == 0 && alternatives == 1
 }
 
 proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S,
-    lines:const SourceLines in S, output:Route in R, text:StringBuilder in O, first:UInt64)
+    lines:const SourceLines in S, output:Route in R, text:StringBuilder in O, first:ByteOffset)
     -> void ∀[owner P, const owner S, const owner R, owner O] {
     val recovered <- 0:UInt64
     val alternatives <- 0:UInt64
@@ -57,9 +58,9 @@ proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const Source
             assert saved.offset == first
             check_saved(saved, source)
         } else {
-            if (index == 1) { assert saved.offset == 39 }
-            if (index == 2) { assert saved.offset == 54 }
-            if (index == 3) { assert saved.offset == 55 }
+            if (index == 1) { assert saved.offset == 39:ByteOffset }
+            if (index == 2) { assert saved.offset == 54:ByteOffset }
+            if (index == 3) { assert saved.offset == 55:ByteOffset }
         }
         assert render_diagnostic(text, saved, source, lines)
         index <- index + 1
@@ -72,7 +73,7 @@ proc parse(session:ParseSession in P, issue:Diagnostic in P, source:const Source
 }
 
 proc run(source:const SourceBytes in S, lines:const SourceLines in S, output:Route in R,
-    text:StringBuilder in O, first:UInt64, width:UInt64)
+    text:StringBuilder in O, first:ByteOffset, width:UInt64)
     -> void ∀[const owner S, const owner R, owner O] {
     own region trial:ParseRun <- fresh_run(width)
     inspect(trial.session, trial.issue, source, lines, output, first)
@@ -80,25 +81,25 @@ proc run(source:const SourceBytes in S, lines:const SourceLines in S, output:Rou
     parse(reader.session, reader.issue, source, lines, output, text, first)
 }
 
-func check_span(source:const SourceBytes in S, first:UInt64, past:UInt64, expected:const String in T)
+func check_span(source:const SourceBytes in S, first:ByteOffset, past:ByteOffset, expected:const String in T)
     -> void ∀[const owner S, const owner T] {
-    assert past - first == utf8_size(expected)
-    for (i in 0:UInt64 .. utf8_size(expected)) { assert source[first + i] == utf8_byte(expected, i) }
+    assert byte_distance(first, past) == utf8_size(expected):ByteLength
+    for (i in 0:UInt64 .. utf8_size(expected)) { assert source[first + i:ByteLength] == utf8_byte(expected, i) }
 }
 
 export proc replay(input:const array[UInt8, UInt64] in B, width:UInt64,
-    first:UInt64, start:UInt64, target:const String in T, expected:const String in E)
-    -> UInt64 ∀[const owner B, const owner T, const owner E] {
-    const ref source = make SourceBytes(input.size, 0)
+    first:ByteOffset, start:ByteOffset, target:const String in T, expected:const String in E)
+    -> ByteLength ∀[const owner B, const owner T, const owner E] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     { val count <- } := copy_source(input, source)
-    const ref lines = make SourceLines(count, 0)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
     index_lines(source, lines)
     const ref output = make Route {
-        first <- 0; past <- 0; name_first <- 0; name_past <- 0; target_first <- 0; target_past <- 0
+        first <- 0:ByteOffset; past <- 0:ByteOffset; name_first <- 0:ByteOffset; name_past <- 0:ByteOffset; target_first <- 0:ByteOffset; target_past <- 0:ByteOffset
     }
     const ref text = make StringBuilder()
     run(source, lines, output, text, first, width)
-    assert output.first == start && output.past + 1 == source.size
+    assert output.first == start && output.past + 1:ByteLength == source.size
     check_span(source, output.first, output.name_first, "route ")
     check_span(source, output.name_first, output.name_past, "daily")
     check_span(source, output.name_past, output.target_first, " -> ")
@@ -107,5 +108,5 @@ export proc replay(input:const array[UInt8, UInt64] in B, width:UInt64,
     const ref message = make String(text)
     assert utf8_size(message) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(expected)) { assert utf8_byte(message, i) == utf8_byte(expected, i) }
-    return utf8_size(message)
+    return utf8_size(message):ByteLength
 }

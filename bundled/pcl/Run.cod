@@ -1,3 +1,4 @@
+using "bytes" ByteOffset
 using "./Session.cod" { GrammarMark, Hints, ParseError, ParseOutcome, ParseState };
 using "./DiagnosticStorage.cod" { Diagnostic, UnexpectedKind };
 using "./DiagnosticBundles.cod" { DiagnosticBundle, ParseSession };
@@ -9,16 +10,16 @@ export func fresh_run(width:UInt64) -> own region :ParseRun {
     return make region(width -> ptr_bits) {
         session = make ParseSession {
             cuts <- 0
-            state <- make ParseState { visible <- 0:GrammarMark; offset <- 0:UInt64; published <- 0:UInt64; registered <- 0:UInt64 }
+            state <- make ParseState { visible <- 0:GrammarMark; offset <- 0:ByteOffset; published <- 0:UInt64; registered <- 0:UInt64 }
             history = null
-            hints <- make Hints { expected <- 0:UInt8; offset <- 0:UInt64 }
+            hints <- make Hints { expected <- 0:UInt8; offset <- 0:ByteOffset }
             retry = null
             continuation = null
-            error <- make ParseError { recovery <- 0; offset <- 0:UInt64; expected <- 0:UInt8 }
+            error <- make ParseError { recovery <- 0:ByteOffset; offset <- 0:ByteOffset; expected <- 0:UInt8 }
             outcome <- EmptySuccess:ParseOutcome
         }
         issue = make Diagnostic {
-            offset <- 0:UInt64; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:UInt64
+            offset <- 0:ByteOffset; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:ByteOffset
             expected = null; custom = null
         }
     }

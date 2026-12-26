@@ -1,3 +1,4 @@
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" { (<), (<=), (>), (==) }
 using "./Checkpoint.cod" { attempt, look_ahead, succeed }
 using "std:text-storage" utf8_size;
@@ -133,7 +134,7 @@ export proc end_of_input(ref session:ParseSession in P, ref diagnostic:Diagnosti
         session.outcome <- EmptySuccess:ParseOutcome;
         return
     };
-    diagnostic.expected_failure(source, offset, 1:UInt64, EndOfInput:Expectation, "");
+    diagnostic.expected_failure(source, offset, 1:ByteLength, EndOfInput:Expectation, "");
     include_continuation(session, diagnostic)
     session.error.offset <- offset;
     session.outcome <- EmptyFailure:ParseOutcome
@@ -231,12 +232,12 @@ export proc observing(here parser() -> void, ref session:ParseSession in P,
 
 # Ordinary failures can return a retry cursor before the recovery point.
 # A primitive that simply sets its cursor has no saved recovery point.
-func recovery_cursor(ref session:const ParseSession in P) -> UInt64 ∀[const owner P] {
+func recovery_cursor(ref session:const ParseSession in P) -> ByteOffset ∀[const owner P] {
     if (session.error.recovery > session.state.offset) return session.error.recovery;
     return session.state.offset
 }
 
-func remember_entry(ref session:ParseSession in P, ref issue:const Diagnostic in P, entry:UInt64)
+func remember_entry(ref session:ParseSession in P, ref issue:const Diagnostic in P, entry:ByteOffset)
     -> void ∀[const owner P] {
     if (session.state.offset != entry) { (session.retry = null):void }
     if (issue.offset == entry) {
@@ -249,7 +250,7 @@ func remember_entry(ref session:ParseSession in P, ref issue:const Diagnostic in
 
 # The retry list was saved at entry. On empty success elsewhere,
 # only the saved diagnostic can contribute at that new cursor.
-func choice_hints(ref session:ParseSession in P, ref failure:const Diagnostic in P, entry:UInt64)
+func choice_hints(ref session:ParseSession in P, ref failure:const Diagnostic in P, entry:ByteOffset)
     -> void ∀[owner P] {
     if (session.state.offset == entry) {
         accept_hints(session, failure)
@@ -497,7 +498,7 @@ export proc repeat_to_end(here item() -> void, ref source:const SourceBytes in S
 }
 
 proc repeat_until_step(here closer() -> void, here item() -> void,
-    ref session:ParseSession in P, ref diagnostic:Diagnostic in P, start:UInt64, limit:UInt64)
+    ref session:ParseSession in P, ref diagnostic:Diagnostic in P, start:ByteOffset, limit:ByteOffset)
     -> bool ∀[owner P] {
     val first <- session.state.offset;
     val visible <- session.state.visible;

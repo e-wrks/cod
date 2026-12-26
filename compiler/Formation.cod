@@ -1,7 +1,8 @@
 """Form type and family bindings in one world. Only copied publications cross owners."""
 default {}
 
-using "cod/operators" { (+), (-), (<), (<=), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
@@ -120,14 +121,15 @@ func bindings() -> ref Bindings in B ∀[owner B] {
     return scope
 }
 
-func copy(anchor:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func copy(anchor:Bindings in W, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> ref const SourceBytes in W ∀[owner W, const owner I] {
-    const ref bytes = make SourceBytes(past - first, 0) in W
-    for (i in 0:UInt64 .. bytes.size) { bytes[i] <- source[first + i] }
+    val length <- byte_distance(first, past)
+    const ref bytes = make SourceBytes(0:ByteOffset + length, 0) in W
+    for (delta in 0:ByteLength .. length) { bytes[0:ByteOffset + delta] <- source[first + delta] }
     return bytes
 }
 
-func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> ptr const Binding in N ∀[const owner N, const owner I] {
     ptr cursor:const Binding in N = scope.first
     val more <- true
@@ -166,12 +168,12 @@ func fixed(scope:Bindings in W, spelling:const String in T, rank:const String in
 
 func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row:const Operator in O)
     -> ref const Operator in W ∀[owner W, const owner O] {
-    const ref digits = copy(dest, row.digits, 0, row.digits.size)
+    const ref digits = copy(dest, row.digits, 0:ByteOffset, row.digits.size)
     return operator_row(visible, dest, name, digits, row.direction)
 }
 
 func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, defaulted:bool) -> void ∀[owner W, const owner I] {
+    first:ByteOffset, past:ByteOffset, defaulted:bool) -> void ∀[owner W, const owner I] {
     const ref label = copy(scope, source, first, past)
     const ref item = make NestedName in W { name = label; defaulted <- defaulted; exposed <- false; next = parent.nested_names }
     parent.nested_names = item
@@ -235,8 +237,8 @@ func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:c
         }
     }
     const ref parent = make Parent in W {
-        package <- package; filename = copy(dest, file, 0, file.size)
-        original = copy(dest, original, 0, original.size)
+        package <- package; filename = copy(dest, file, 0:ByteOffset, file.size)
+        original = copy(dest, original, 0:ByteOffset, original.size)
         argument <- argument; next = null
     }
     case last of {
@@ -292,16 +294,16 @@ func copy_key(dest:Bindings in W, key:const DefinitionKey in O) -> ref const Def
     ∀[owner W, const owner O] {
     const ref result = make DefinitionKey in W {
         package <- key.package
-        filename = copy(dest, key.filename, 0, key.filename.size)
-        original = copy(dest, key.original, 0, key.original.size)
+        filename = copy(dest, key.filename, 0:ByteOffset, key.filename.size)
+        original = copy(dest, key.original, 0:ByteOffset, key.original.size)
     }
     return result
 }
 
 func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> ref Binding in W ∀[owner W, const owner O] {
-    const ref original = copy(dest, origin.original, 0, origin.original.size)
-    const ref filename = copy(dest, origin.filename, 0, origin.filename.size)
+    const ref original = copy(dest, origin.original, 0:ByteOffset, origin.original.size)
+    const ref filename = copy(dest, origin.filename, 0:ByteOffset, origin.filename.size)
     ptr fixity:const Operator in W = null
     case origin.fixity of {
         null -> {};
@@ -329,7 +331,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
             ptr parent:const SourceBytes in W = null
             case rule.declaring of {
                 null -> {};
-                ref parent_name:const SourceBytes in O -> { parent = copy(dest, parent_name, 0, parent_name.size) }
+                ref parent_name:const SourceBytes in O -> { parent = copy(dest, parent_name, 0:ByteOffset, parent_name.size) }
             }
             const ref relation = make Reduction in W {
                 head = copy_key(dest, rule.head); family = copy_key(dest, rule.family); declaring = parent
@@ -341,7 +343,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr declaring:const SourceBytes in W = null
     case origin.declaring of {
         null -> {};
-        ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0, owner.size) }
+        ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0:ByteOffset, owner.size) }
     }
     const ref item = make Binding in W {
         declaring = declaring; operator_name <- origin.operator_name; operations = null
@@ -378,7 +380,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         case names of {
             null -> { more <- false };
             ref arm:const NestedName in O -> {
-                add_nested(dest, item, arm.name, 0, arm.name.size, publication && arm.defaulted)
+                add_nested(dest, item, arm.name, 0:ByteOffset, arm.name.size, publication && arm.defaulted)
                 names = arm.next
             }
         }
@@ -401,7 +403,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
 
 func copy_requirement(dest:Bindings in W, head:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
-    const ref name = copy(dest, origin.spelling, 0, origin.spelling.size)
+    const ref name = copy(dest, origin.spelling, 0:ByteOffset, origin.spelling.size)
     const ref op = copy_binding(false, dest, name, origin, origin.published, false)
     op.next = head.operations
     head.operations = op
@@ -458,7 +460,7 @@ func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner
 # Merge only in the public copy. The local spelling may be private,
 # or it may publish a different contribution to the same type.
 func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
-    ptr prior:Binding in D = local_entry(entries, item.spelling, 0, item.spelling.size)
+    ptr prior:Binding in D = local_entry(entries, item.spelling, 0:ByteOffset, item.spelling.size)
     case prior of {
         null -> {};
         ref published:Binding in D -> {
@@ -472,12 +474,12 @@ func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void �
 }
 
 func publish_item(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
-    const ref name = copy(entries, item.spelling, 0, item.spelling.size)
+    const ref name = copy(entries, item.spelling, 0:ByteOffset, item.spelling.size)
     const ref published = add(entries, name, item, true, false, true)
 }
 
 func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[owner O, const owner B] {
-    val ok <- try_append_utf8_span(out, bytes, 0, bytes.size)
+    val ok <- try_append_utf8_span(out, bytes, 0:ByteOffset, bytes.size)
     assert ok
 }
 
@@ -486,8 +488,8 @@ func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[ow
 func append_filename(out:StringBuilder in O, path:const SourceBytes in T, package:Package)
     -> void ∀[owner O, const owner T] {
     if (package == (Bundled:Package)) { out.append("bundled/") }
-    if (package == (Project:Package) && (starts_with(path, 0, path.size, "bundled/") ||
-        starts_with(path, 0, path.size, "project/"))) { out.append("project/") }
+    if (package == (Project:Package) && (starts_with(path, 0:ByteOffset, path.size, "bundled/") ||
+        starts_with(path, 0:ByteOffset, path.size, "project/"))) { out.append("project/") }
     append(out, path)
 }
 
@@ -499,7 +501,7 @@ export func report_path(out:StringBuilder in O, path:const String in T, installe
 }
 
 func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[owner O, const owner W] {
-    if (family.package == (Builtin:Package) && family.filename.size == 0) { out.append("builtin") }
+    if (family.package == (Builtin:Package) && family.filename.size == 0:ByteOffset) { out.append("builtin") }
     else { append_filename(out, family.filename, family.package) }
     out.append(" ")
     case family.declaring of {
@@ -524,7 +526,7 @@ func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[own
     }
 }
 
-func conflict(existing:const Binding in W, other:const Binding in D, source:const SourceBytes in I, at:UInt64, past:UInt64,
+func conflict(existing:const Binding in W, other:const Binding in D, source:const SourceBytes in I, at:ByteOffset, past:ByteOffset,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
     if (existing.kind != other.kind) {
@@ -552,12 +554,12 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     }
     const ref message = make String(out)
     issue.custom_failure(at, message)
-    issue.unexpected_at(source, at, past - at)
+    issue.unexpected_at(source, at, byte_distance(at, past))
     run.register_diagnostic(issue)
 }
 
 # Only the receiving world can update a binding's publication or permission.
-func local_entry(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func local_entry(scope:Bindings in W, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> ptr Binding in W ∀[const owner W, const owner I] {
     ptr cursor:Binding in W = scope.first
     val more <- true
@@ -575,8 +577,8 @@ func local_entry(scope:Bindings in W, source:const SourceBytes in I, first:UInt6
 
 # An omitted selector uses the published spelling. Keep the path in
 # the caller's input for a conflict, even when no name was written.
-func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64,
-    spelling:const SourceBytes in S, start:UInt64, stop:UInt64, published:bool, extend:bool,
+func merge(scope:Bindings in W, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
+    spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset, published:bool, extend:bool,
     other:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Binding in W ∀[owner W, const owner I, const owner S, const owner D, owner P] {
     ptr prior:Binding in W = local_entry(scope, spelling, start, stop)
@@ -599,7 +601,7 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, pas
 }
 
 func nested(parent:Binding in D, source:const SourceBytes in I,
-    first:UInt64, past:UInt64) -> ptr NestedName in D ∀[const owner D, const owner I] {
+    first:ByteOffset, past:ByteOffset) -> ptr NestedName in D ∀[const owner D, const owner I] {
     ptr cursor:NestedName in D = parent.nested_names
     val more <- true
     while (more) {
@@ -615,7 +617,7 @@ func nested(parent:Binding in D, source:const SourceBytes in I,
 }
 
 func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
     if (parent.enumeration) { out.append("expected a public enum member of ") }
@@ -625,7 +627,7 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
     identify(out, parent)
     const ref message = make String(out)
     issue.custom_failure(first, message)
-    issue.unexpected_at(source, first, past - first)
+    issue.unexpected_at(source, first, byte_distance(first, past))
     run.register_diagnostic(issue)
 }
 
@@ -672,7 +674,7 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
 # A transparent synonym can resolve to a binding with a different
 # spelling. Report the use site even through a chain of local aliases.
 func append_alias(out:StringBuilder in B, item:const Binding in D, source:const SourceBytes in I,
-    first:UInt64, past:UInt64) -> void ∀[owner B, const owner D, const owner I] {
+    first:ByteOffset, past:ByteOffset) -> void ∀[owner B, const owner D, const owner I] {
     if (!matches(item.original, source, first, past)) {
         out.append(" for ")
         val ok <- try_append_utf8_span(out, source, first, past)
@@ -683,22 +685,22 @@ func append_alias(out:StringBuilder in B, item:const Binding in D, source:const 
 }
 
 func append_rename(out:StringBuilder in B, item:const Binding in D) -> void ∀[owner B, const owner D] {
-    append_alias(out, item, item.spelling, 0, item.spelling.size)
+    append_alias(out, item, item.spelling, 0:ByteOffset, item.spelling.size)
 }
 
 func type_denial(label:const String in T, item:const Binding in N, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner T, const owner N, const owner I, owner P] {
     const ref out = make StringBuilder()
     out.append(label)
     append_alias(out, item, source, first, past)
     const ref message = make String(out)
-    issue.expected_failure(source, first, past - first, Label:Expectation, message)
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, message)
     run.register_diagnostic(issue)
 }
 
 func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
-    source:const SourceBytes in I, first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
     if (kind == (SymbolFrom:SelectionKind)) return true
     val procedure <- item.kind == (ProcedureSymbol:Head)
@@ -712,12 +714,12 @@ func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     if (publication) { out.append("publication") } else { out.append("selector") }
     append_rename(out, item)
     const ref label = make String(out)
-    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
 
-func forwarded(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func forwarded(scope:Bindings in W, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> ptr Binding in W ∀[const owner W, const owner I] {
     ptr cursor:Forwarded in W = scope.forwarded
     val more <- true
@@ -741,7 +743,7 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Se
     case item.declaring of {
         null -> {};
         _ -> {
-            issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+            issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
                 Label:Expectation, "standalone public name")
             run.register_diagnostic(issue)
             return
@@ -799,7 +801,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 out.append(") from ")
                 identify(out, item)
                 const ref message = make String(out)
-                issue.expected_failure(source, select.local.first, select.local.past - select.local.first,
+                issue.expected_failure(source, select.local.first, byte_distance(select.local.first, select.local.past),
                     Label:Expectation, message)
                 run.register_diagnostic(issue)
                 return
@@ -827,10 +829,10 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
         }
     }
     if (select.kind == (OperatorName:SelectionKind)) {
-        issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+        issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
             Label:Expectation, "published operator")
     } else {
-        issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+        issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
             Label:Expectation, "published name")
     }
     run.register_diagnostic(issue)
@@ -843,7 +845,7 @@ func take_defaults(item:const Binding in D, scope:Bindings in N, source:const So
     -> bool ∀[const owner D, owner N, const owner I, owner P] {
     if (!item.defaulted) return false
     ptr target:Binding in N = merge(scope, source, request.path.first, request.path.past,
-        item.spelling, 0, item.spelling.size, request.published, request.extend, item, run, issue)
+        item.spelling, 0:ByteOffset, item.spelling.size, request.published, request.extend, item, run, issue)
     ptr cursor:const NestedName in D = item.nested_names
     ptr chosen:NestedName in N = null
     val more <- true
@@ -855,7 +857,7 @@ func take_defaults(item:const Binding in D, scope:Bindings in N, source:const So
                     case target of {
                         null -> { return true };
                         ref parent:Binding in N -> {
-                            chosen = nested(parent, name.name, 0, name.name.size)
+                            chosen = nested(parent, name.name, 0:ByteOffset, name.name.size)
                             case chosen of {
                                 null -> { assert false };
                                 ref arm:NestedName in N -> { arm.exposed <- true }
@@ -886,7 +888,7 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
         }
     }
     if (!any) {
-        issue.expected_failure(source, request.path.first, request.path.past - request.path.first,
+        issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
             Label:Expectation, "explicit selector for a module without defaults")
         run.register_diagnostic(issue)
     }
@@ -917,7 +919,7 @@ export func select_group(entries:const Bindings in D, scope:Bindings in N, sourc
 func resource_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
     kind:Head) -> void ∀[owner D, const owner T] {
     const ref name = text_bytes(text) where [here -> W]
-    const ref head = define_head(entries, resource, Builtin:Package, name, 0, name.size, kind, true)
+    const ref head = define_head(entries, resource, Builtin:Package, name, 0:ByteOffset, name.size, kind, true)
 }
 
 func select_resource(scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
@@ -925,7 +927,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     val first <- request.path.first
     val past <- request.path.past
     if (publication_only(request)) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "file selection")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "file selection")
         run.register_diagnostic(issue)
         return
     }
@@ -955,7 +957,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     }
     const ref resource = text_bytes("std:text-storage") where [here -> W]
     if (!matches(resource, source, first, past)) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "supported catalog resource")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "supported catalog resource")
         run.register_diagnostic(issue)
         return
     }
@@ -983,7 +985,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     case existing of {
         null -> {};
         _ -> {
-            issue.expected_failure(source, first, past - first, Label:Expectation, "unique infix declaration")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique infix declaration")
             run.register_diagnostic(issue)
             return
         }
@@ -1008,20 +1010,20 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     ptr operation:Binding in W = fresh_family(scope, source, first, past, run, issue, !found, false, "local operator family")
     val start <- decl.digits.first
-    while (start < decl.digits.past && source[start] == 48) { start <- start + 1 }
+    while (start < decl.digits.past && source[start] == 48) { start <- start + 1:ByteLength }
     const ref digits = copy(scope, source, start, decl.digits.past)
     case operation of {
         null -> { if (!found) { return } };
         ref family:Binding in W -> {
             if (found) {
-                issue.expected_failure(source, first, past - first, Label:Expectation, "unambiguous local operator family")
+                issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unambiguous local operator family")
                 run.register_diagnostic(issue)
                 return
             }
             case family.fixity of {
                 null -> { family.fixity = operator_row(false, scope, spelling, digits, decl.direction) };
                 _ -> {
-                    issue.expected_failure(source, first, past - first, Label:Expectation, "unique infix declaration")
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique infix declaration")
                     run.register_diagnostic(issue)
                 }
             }
@@ -1053,7 +1055,7 @@ data SynonymHead {
 # Local heads precede selection. Overloads share a family spelling,
 # while a second nominal declaration cannot reuse the first name.
 func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, kind:Head, published:bool)
+    first:ByteOffset, past:ByteOffset, kind:Head, published:bool)
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
@@ -1067,7 +1069,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
 }
 
 func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, kind:Head, published:bool)
+    first:ByteOffset, past:ByteOffset, kind:Head, published:bool)
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref item = new_head(scope, file, package, source, first, past, kind, published)
     item.next = scope.first
@@ -1076,7 +1078,7 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
 }
 
 func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
@@ -1085,7 +1087,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
             if (kind == (Family:Head) && existing.kind == (Family:Head)) {
                 existing.published <- existing.published || published
             } else {
-                issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
+                issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique declaration name")
                 run.register_diagnostic(issue)
             }
             return
@@ -1125,7 +1127,7 @@ func resolve_cap(use:PendingCap in N, scope:Bindings in N, source:const SourceBy
     val past <- use.name.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
-        null -> { issue.expected_failure(source, first, past - first, Label:Expectation, "cap name") };
+        null -> { issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name") };
         ref head:Binding in N -> {
             case head.ceiling of {
                 null -> {
@@ -1133,14 +1135,14 @@ func resolve_cap(use:PendingCap in N, scope:Bindings in N, source:const SourceBy
                     out.append("cap name")
                     append_rename(out, head)
                     const ref label = make String(out)
-                    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
                 };
                 ref base:const CapLayer in N -> {
                     case use.head.ceiling of {
                         null -> { use.head.rule_cap = base.key; return };
                         ref child:CapLayer in N -> {
                             if (!reaches(base, child.key)) { child.parent = base; return }
-                            issue.expected_failure(source, first, past - first, Label:Expectation, "acyclic cap inheritance")
+                            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "acyclic cap inheritance")
                         }
                     }
                 }
@@ -1150,7 +1152,7 @@ func resolve_cap(use:PendingCap in N, scope:Bindings in N, source:const SourceBy
     run.register_diagnostic(issue)
 }
 
-func operation_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I)
+func operation_slot(head:Binding in N, first:ByteOffset, past:ByteOffset, source:const SourceBytes in I)
     -> ptr Binding in N ∀[const owner N, const owner I] {
     ptr cursor:Binding in N = head.operations
     val more <- true
@@ -1246,12 +1248,12 @@ func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOpe
             out.append("), found ")
             identify(out, family)
             const ref label = make String(out)
-            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
             run.register_diagnostic(issue)
             return
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "visible free operator family")
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "visible free operator family")
     run.register_diagnostic(issue)
 }
 
@@ -1264,7 +1266,7 @@ func collect_knowhow(scope:Bindings in N, pending:PendingUses in N, file:const S
     case prior of {
         null -> {};
         _ -> {
-            issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique declaration name")
             run.register_diagnostic(issue)
             return
         }
@@ -1288,7 +1290,7 @@ func collect_knowhow(scope:Bindings in N, pending:PendingUses in N, file:const S
 
 # A fixity or a separate publication mark must identify one local family.
 # A default group instead sees only public spellings, including re-exports.
-func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt64, past:UInt64,
+func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
     run:ParseSession in P, issue:Diagnostic in P, required:bool, public_only:bool, missing:const String in S)
     -> ptr Binding in N ∀[const owner N, const owner I, owner P, const owner S] {
     ptr found:Binding in N = null
@@ -1327,7 +1329,7 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
     case found of {
         null -> {
             if (required) {
-                issue.expected_failure(source, first, past - first, Label:Expectation, missing)
+                issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, missing)
                 run.register_diagnostic(issue)
             }
         };
@@ -1377,12 +1379,12 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
     val callable <- modes.parameter.kind == (CallableParameter:BinderKind)
     if ((!left && !right) || (!callable && slot.kind != (NarrowMode:BinderKind)) ||
         (callable && slot.past != slot.name.past)) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "declared product alternative")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "declared product alternative")
         run.register_diagnostic(issue)
         return
     }
     if (callable && member_slots(slot) != member_slots(modes.parameter)) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "same number of member arguments")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "same number of member arguments")
         run.register_diagnostic(issue)
         return
     }
@@ -1397,9 +1399,9 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
         return
     }
     if (callable) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "distinct callable kind")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "distinct callable kind")
     } else {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "distinct element mode")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "distinct element mode")
     }
     run.register_diagnostic(issue)
 }
@@ -1427,13 +1429,13 @@ func relate_product(aliases:Synonyms in N, scope:Bindings in N, file:const Sourc
         collect_type(aliases, scope, file, package, source, decl, run, issue)
         return
     }
-    issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
+    issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past),
         Label:Expectation, "local product with element modes")
     run.register_diagnostic(issue)
 }
 
 func collect_nested(scope:Bindings in N, parent:Binding in N, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr found:NestedName in N = nested(parent, source, first, past)
     case found of {
@@ -1441,9 +1443,9 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
         _ -> {}
     }
     if (parent.enumeration) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "unique enum member name")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique enum member name")
     } else {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "unique constructor name")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique constructor name")
     }
     run.register_diagnostic(issue)
 }
@@ -1480,7 +1482,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         case prior of {
             null -> {};
             _ -> {
-                issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
+                issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past),
                     Label:Expectation, "unique declaration name")
                 run.register_diagnostic(issue)
                 return
@@ -1578,7 +1580,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
 }
 
 func nominal(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
     ptr cursor:SynonymHead in N = aliases.first
     val more <- true
@@ -1629,7 +1631,7 @@ func plain_argument(argument:const Argument in N, label:const String in T, sourc
         null -> {};
         ref extra:const Argument in N -> {
             if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) return false;
-            issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
+            issue.expected_failure(source, extra.value.first, byte_distance(extra.value.first, extra.value.past),
                 Label:Expectation, label)
             run.register_diagnostic(issue)
             return false
@@ -1638,7 +1640,7 @@ func plain_argument(argument:const Argument in N, label:const String in T, sourc
     case argument.mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
-            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "plain type argument")
+            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "plain type argument")
             run.register_diagnostic(issue)
             return false
         }
@@ -1661,7 +1663,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
     ptr base:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
     case base of {
         null -> {
-            issue.expected_failure(source, first, past - first, Label:Expectation, "declared or selected nominal type")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "declared or selected nominal type")
             run.register_diagnostic(issue)
         };
         ref family:const Binding in N -> {
@@ -1692,7 +1694,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                             return head.target
                         }
                     }
-                    issue.expected_failure(source, first, past - first, Label:Expectation, "plain named product")
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "plain named product")
                     run.register_diagnostic(issue)
                 }
             }
@@ -1782,20 +1784,20 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         }
     }
     if (!named(source, first, past, "Rune")) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "builtin Rune")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "builtin Rune")
         run.register_diagnostic(issue)
         return
     }
     ptr selected:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
     case selected of {
         null -> {
-            issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "installed Iterable")
+            issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "installed Iterable")
             run.register_diagnostic(issue)
         };
         ref family:const Binding in N -> {
             if (family.nominal_form != (AbstractFamily:NominalForm) || family.package != (Bundled:Package) ||
-                !named(family.filename, 0, family.filename.size, "containers/interfaces/__modu__.cod") ||
-                !named(family.original, 0, family.original.size, "Iterable")) {
+                !named(family.filename, 0:ByteOffset, family.filename.size, "containers/interfaces/__modu__.cod") ||
+                !named(family.original, 0:ByteOffset, family.original.size, "Iterable")) {
                 type_denial("installed Iterable", family, source, parent.first, parent.past, run, issue)
                 return
             }
@@ -1807,7 +1809,7 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
 # The product spelling supplies the extension grant. The parent only
 # needs to be visible and can be named through a transparent synonym.
 func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
-    source:const SourceBytes in I, first:UInt64, past:UInt64, parent:const ByteSpan in N,
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, parent:const ByteSpan in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr selected:Binding in N = local_entry(scope, source, first, past)
     case selected of {
@@ -1815,7 +1817,7 @@ func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const Source
             ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
             case alias of {
                 null -> {
-                    issue.expected_failure(source, first, past - first, Label:Expectation, "imported plain product")
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "imported plain product")
                     run.register_diagnostic(issue)
                 };
                 ref original:const Binding in N -> {
@@ -1832,7 +1834,7 @@ func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const Source
             ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
             case resolved of {
                 null -> {
-                    issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "plain abstract parent")
+                    issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "plain abstract parent")
                     run.register_diagnostic(issue)
                 };
                 ref capability:const Binding in N -> {
@@ -1872,15 +1874,15 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
                         }
                     };
                     ref target:Binding in N -> {
-                        if (target.package == (Builtin:Package) && target.filename.size == 0 &&
-                            named(target.original, 0, target.original.size, "String") && target.extend) {
+                        if (target.package == (Builtin:Package) && target.filename.size == 0:ByteOffset &&
+                            named(target.original, 0:ByteOffset, target.original.size, "String") && target.extend) {
                             iterable_parent(aliases, scope, target, source, parent, argument, run, issue)
                         } else { type_denial("imported builtin String", target, source, first, past, run, issue) }
                         return
                     }
                 }
             }
-            issue.expected_failure(source, first, past - first, Label:Expectation, "imported String in its defining library")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "imported String in its defining library")
             run.register_diagnostic(issue)
             return
         }
@@ -1894,7 +1896,7 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
         return
     }
     if (decl.published) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "builtin of the defining capability library")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "builtin of the defining capability library")
         run.register_diagnostic(issue)
         return
     }
@@ -1911,16 +1913,16 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
                 case prior of {
                     null -> {
                         # The builtin key has no source filename. Its parent does.
-                        const ref empty = make SourceBytes(0, 0) in N
+                        const ref empty = make SourceBytes(0:ByteOffset, 0) in N
                         const ref target = define_head(scope, empty, Builtin:Package, source, first, past, Nominal:Head, false)
                         add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                     };
                     ref existing:Binding in N -> {
-                        if (existing.package == (Builtin:Package) && existing.filename.size == 0 &&
+                        if (existing.package == (Builtin:Package) && existing.filename.size == 0:ByteOffset &&
                             matches(existing.original, source, first, past)) {
                             add_parent(scope, existing, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                         } else {
-                            issue.expected_failure(source, first, past - first, Label:Expectation, "unshadowed builtin")
+                            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unshadowed builtin")
                             run.register_diagnostic(issue)
                         }
                     }
@@ -1929,7 +1931,7 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
             }
         }
     }
-    issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation,
+    issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation,
         "public local abstract capability of the defining library")
     run.register_diagnostic(issue)
 }
@@ -1950,7 +1952,7 @@ func family_arguments(owners:bool, first:const Argument in N, source:const Sourc
                     };
                     ref mode:const ByteSpan in N -> {
                         if (owners) {
-                            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "owner name")
+                            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "owner name")
                             run.register_diagnostic(issue)
                         }
                     }
@@ -1961,7 +1963,7 @@ func family_arguments(owners:bool, first:const Argument in N, source:const Sourc
     }
 }
 
-func abstract_arguments(left:UInt64, right:UInt64, first:const Argument in N,
+func abstract_arguments(left:ByteOffset, right:ByteOffset, first:const Argument in N,
     aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     if (left == right) { return }
@@ -2054,7 +2056,7 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
             return
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "nominal receiver declared here or imported")
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "nominal receiver declared here or imported")
     run.register_diagnostic(issue)
 }
 
@@ -2112,7 +2114,7 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
                 }
             }
             if (!eligible) {
-                issue.expected_failure(source, entry.name.first, entry.name.past - entry.name.first,
+                issue.expected_failure(source, entry.name.first, byte_distance(entry.name.first, entry.name.past),
                     Label:Expectation, "supported default entry")
                 run.register_diagnostic(issue)
                 return
@@ -2176,7 +2178,7 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
 
 func copy_contract(dest:Bindings in W, member:Requirement in W, source:const ViewContract in O)
     -> void ∀[owner W, const owner O] {
-    const ref original = copy(dest, source.original, 0, source.original.size)
+    const ref original = copy(dest, source.original, 0:ByteOffset, source.original.size)
     const ref roles = make Roles(source.roles.size, 0:OwnerIndex) in W
     for (i in 0:ParameterIndex .. roles.size) { roles[i] <- source.roles[i] }
     const ref readonly = make Restrictions(source.readonly.size, 0) in W
@@ -2187,7 +2189,7 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
 
 func copy_member(dest:Bindings in W, target:CapLayer in W, member:const Requirement in O)
     -> void ∀[owner W, const owner O] {
-    const ref name = copy(dest, member.name, 0, member.name.size)
+    const ref name = copy(dest, member.name, 0:ByteOffset, member.name.size)
     const ref entry = make Requirement in W {
         name = name; published <- member.published; view_type = null; next = target.members
     }
@@ -2271,7 +2273,7 @@ func record_roles(readonly:Restrictions in W, member:const CapMember in N)
 
 # A miss reaches the binder count. Compare each declaration's first
 # occurrence with its own position before resolving any argument.
-func role_index(member:const CapMember in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func role_index(member:const CapMember in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> OwnerIndex ∀[const owner N, const owner I] {
     ptr cursor:const Binder in N = member.owners
     val index <- 0:OwnerIndex
@@ -2366,7 +2368,7 @@ func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMem
     return false
 }
 
-func member_named(head:const CapLayer in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
+func member_named(head:const CapLayer in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> ptr const Requirement in N ∀[const owner N, const owner I] {
     ptr cursor:const Requirement in N = head.members
     val more <- true
@@ -2391,7 +2393,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     case prior of {
         null -> {};
         _ -> {
-            issue.expected_failure(source, first, past - first, Label:Expectation, "unique cap member")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique cap member")
             run.register_diagnostic(issue)
             return
         }
@@ -2407,7 +2409,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
             case duplicate of {
                 null -> {};
                 ref role:const Binder in N -> {
-                    issue.expected_failure(source, role.name.first, role.name.past - role.name.first,
+                    issue.expected_failure(source, role.name.first, byte_distance(role.name.first, role.name.past),
                         Label:Expectation, "unique cap owner binder")
                     run.register_diagnostic(issue)
                     return
@@ -2426,7 +2428,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                         }
                     }
                 }
-                issue.expected_failure(source, ty.type_name.first, ty.past - ty.type_name.first,
+                issue.expected_failure(source, ty.type_name.first, byte_distance(ty.type_name.first, ty.past),
                     Label:Expectation, "local lexical record with bound owner arguments")
                 run.register_diagnostic(issue)
                 return
@@ -2443,7 +2445,7 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     case prior of {
         null -> {};
         _ -> {
-            issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, "unique declaration name")
+            issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, "unique declaration name")
             run.register_diagnostic(issue)
             return
         }
@@ -2481,7 +2483,7 @@ func symbol_origin(out:StringBuilder in O, key:const DefinitionKey in N, name:co
 }
 
 func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:const DefinitionKey in N,
-    name:const SourceBytes in N, first:UInt64, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    name:const SourceBytes in N, first:ByteOffset, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     const ref out = make StringBuilder()
     out.append("conflicting member ")
@@ -2494,12 +2496,12 @@ func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:cons
     symbol_origin(out, b, name)
     const ref text = make String(out)
     issue.custom_failure(first, text)
-    issue.unexpected_at(source, first, name.size)
+    issue.unexpected_at(source, first, name.byte_length)
     run.register_diagnostic(issue)
 }
 
 func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, package:Package,
-    source:const SourceBytes in I, first:UInt64, past:UInt64) -> ptr const Requirement in N ∀[const owner N, const owner I] {
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> ptr const Requirement in N ∀[const owner N, const owner I] {
     ptr found:const Requirement in N = member_named(layer, source, first, past)
     case found of {
         null -> {};
@@ -2544,7 +2546,7 @@ func qualify_member(head:const Binding in N, file:const SourceBytes in N, packag
     missing_member(head, source, first, past, run, issue)
 }
 
-func missing_member(head:const Binding in N, source:const SourceBytes in I, first:UInt64, past:UInt64,
+func missing_member(head:const Binding in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     const ref out = make StringBuilder()
     out.append("no visible member ")
@@ -2556,7 +2558,7 @@ func missing_member(head:const Binding in N, source:const SourceBytes in I, firs
     identify(out, head)
     const ref text = make String(out)
     issue.custom_failure(first, text)
-    issue.unexpected_at(source, first, past - first)
+    issue.unexpected_at(source, first, byte_distance(first, past))
     run.register_diagnostic(issue)
 }
 
@@ -2610,9 +2612,9 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
         }
     }
     if (call) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "knowhow head")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "knowhow head")
     } else {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "cap name")
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
     }
     run.register_diagnostic(issue)
 }
@@ -2631,7 +2633,7 @@ func native_constructor(scope:Bindings in N, source:const SourceBytes in I, rout
                     case resource.constructor of {
                         null -> { resource.constructor = routine return };
                         _ -> {
-                            issue.expected_failure(source, first, past - first, Label:Expectation, "unique handle constructor")
+                            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique handle constructor")
                             run.register_diagnostic(issue)
                             return
                         }
@@ -2640,7 +2642,7 @@ func native_constructor(scope:Bindings in N, source:const SourceBytes in I, rout
             }
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "local handle type")
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "local handle type")
     run.register_diagnostic(issue)
 }
 
@@ -2710,7 +2712,7 @@ func operator_body(scope:Bindings in N, routine:const Routine in N, source:const
             out.append(") from ")
             identify(out, family)
             const ref label = make String(out)
-            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
             run.register_diagnostic(issue)
         }
     }
@@ -2767,7 +2769,7 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
                         out.append("permission to extend ")
                         identify(out, slot)
                         const ref label = make String(out)
-                        issue.expected_failure(source, op.name.first, op.name.past - op.name.first,
+                        issue.expected_failure(source, op.name.first, byte_distance(op.name.first, op.name.past),
                             Label:Expectation, label)
                         run.register_diagnostic(issue)
                         return
@@ -2784,7 +2786,7 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
             return
         }
     }
-    issue.expected_failure(source, op.name.first, op.name.past - op.name.first,
+    issue.expected_failure(source, op.name.first, byte_distance(op.name.first, op.name.past),
         Label:Expectation, "operation of this knowhow")
     run.register_diagnostic(issue)
 }
@@ -2806,7 +2808,7 @@ func invalid_names(list:const KnowhowNames in N, source:const SourceBytes in I)
     return false
 }
 
-func second_is(list:const KnowhowNames in N, source:const SourceBytes in I, start:UInt64, end:UInt64)
+func second_is(list:const KnowhowNames in N, source:const SourceBytes in I, start:ByteOffset, end:ByteOffset)
     -> bool ∀[const owner N, const owner I] {
     case list.second of {
         null -> {};
@@ -2837,7 +2839,7 @@ func rule_arguments(left:const KnowhowNames in N, right:const KnowhowNames in N,
     return false
 }
 
-func mapped_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I,
+func mapped_slot(head:Binding in N, first:ByteOffset, past:ByteOffset, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> ptr const Binding in N ∀[const owner N, const owner I, owner P] {
     if (first == past) return null in N
     ptr slot:const Binding in N = operation_slot(head, first, past, source)
@@ -2851,7 +2853,7 @@ func mapped_slot(head:Binding in N, first:UInt64, past:UInt64, source:const Sour
             }
             identify(out, head)
             const ref label = make String(out)
-            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
             run.register_diagnostic(issue)
         };
         _ -> {}
@@ -2871,7 +2873,7 @@ func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey 
         ref first:const Binding in N -> { case first.next of { null -> { single <- true }; _ -> {} } }
     }
     if (!single) {
-        issue.expected_failure(source, mapping.left.first, mapping.left.past - mapping.left.first,
+        issue.expected_failure(source, mapping.left.first, byte_distance(mapping.left.first, mapping.left.past),
             Label:Expectation, "single left requirement for this reduction")
         run.register_diagnostic(issue)
         return false
@@ -2910,7 +2912,7 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
         else { out.append("local type knowhow without a previous fallback") }
         append_rename(out, head)
         const ref label = make String(out)
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, label)
+        issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
         run.register_diagnostic(issue)
         return false
     }
@@ -2920,7 +2922,7 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
         if (invalid_names(decl.arguments, source) || invalid_names(rule.arguments, source) ||
             invalid_names(rule.binders, source)) return false
         val first <- rule.binders.first.first
-        val length <- rule.binders.first.past - first
+        val length <- byte_distance(first, rule.binders.first.past)
         if (diagonal) {
             issue.expected_failure(source, first, length, Label:Expectation, "one common binder for a diagonal reduction")
         } else {
@@ -2955,7 +2957,7 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
     else { out.append("visible unary type knowhow") }
     case target of { null -> {}; ref right:const Binding in N -> { append_rename(out, right) } }
     const ref label = make String(out)
-    issue.expected_failure(source, rule.head.first, rule.head.past - rule.head.first, Label:Expectation, label)
+    issue.expected_failure(source, rule.head.first, byte_distance(rule.head.first, rule.head.past), Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
@@ -2968,7 +2970,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
         message.append("unary implementation in this reader")
         append_rename(message, head)
         const ref reason = make String(message)
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, reason)
+        issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, reason)
         run.register_diagnostic(issue)
         return false
     }
@@ -3013,7 +3015,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     if (head.cap_parameter) { out.append("cap argument") } else { out.append("type argument") }
     case actual of { null -> {}; ref item:const Binding in N -> { append_rename(out, item) } }
     const ref label = make String(out)
-    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
@@ -3047,7 +3049,7 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
         out.append("extendible knowhow binding")
         case target of { null -> {}; ref head:const Binding in N -> { append_rename(out, head) } }
         const ref label = make String(out)
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, label)
+        issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
         run.register_diagnostic(issue)
     }
     ptr cursor:const KnowhowOperation in N = decl.operations
@@ -3092,7 +3094,7 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
                         count.append("single type argument")
                         append_rename(count, head)
                         const ref reason = make String(count)
-                        issue.expected_failure(source, extra.first, extra.past - extra.first, Label:Expectation, reason)
+                        issue.expected_failure(source, extra.first, byte_distance(extra.first, extra.past), Label:Expectation, reason)
                         run.register_diagnostic(issue)
                     }
                 }
@@ -3110,7 +3112,7 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
         }
     }
     const ref label = make String(message)
-    issue.expected_failure(source, start, past - start, Label:Expectation, label)
+    issue.expected_failure(source, start, byte_distance(start, past), Label:Expectation, label)
     run.register_diagnostic(issue)
 }
 
@@ -3126,7 +3128,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             case prior of {
                 null -> {};
                 _ -> {
-                    issue.expected_failure(source, first, past - first, Label:Expectation, "unique declaration name")
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique declaration name")
                     run.register_diagnostic(issue)
                     return
                 }

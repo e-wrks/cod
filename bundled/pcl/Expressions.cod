@@ -1,4 +1,5 @@
-using "cod/operators" { (+), (-), (<), (<=), (>), (>=), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
+using "cod/operators" { (<), (<=), (>), (>=), (==) }
 using "./IndexedSource.cod" { SourceBytes, ByteSpan };
 using "./Session.cod" { ParseOutcome, ParseSession };
 using "./ByteStream.cod" match_chunk;
@@ -56,10 +57,12 @@ func conflicts(ref token:const OperatorSpan in P, minimum:UInt64, mode:UInt64,
         (last_mode != 1:UInt64 || token.associativity != (Leftward:Associativity))
 }
 
-func remaining(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.limit }
-func operator_first(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.first }
-func operator_past(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.past }
-func operator_next(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.next }
+func operator_bound(ref token:const OperatorSpan in P) -> ByteLength ∀[const owner P] {
+    return byte_distance(0:ByteOffset, token.limit)
+}
+func operator_first(ref token:const OperatorSpan in P) -> ByteOffset ∀[const owner P] { return token.first }
+func operator_past(ref token:const OperatorSpan in P) -> ByteOffset ∀[const owner P] { return token.past }
+func operator_next(ref token:const OperatorSpan in P) -> ByteOffset ∀[const owner P] { return token.next }
 func operator_row(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.row }
 func operator_rank(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] { return token.rank }
 func operator_mode(ref token:const OperatorSpan in P) -> UInt64 ∀[const owner P] {
@@ -72,7 +75,7 @@ proc consume_operator(ref session:ParseSession in P, ref token:const OperatorSpa
     session.move_cursor(token.next)
 }
 
-proc restore_operator(ref token:OperatorSpan in P, first:UInt64, past:UInt64, next:UInt64,
+proc restore_operator(ref token:OperatorSpan in P, first:ByteOffset, past:ByteOffset, next:ByteOffset,
     row:UInt64, rank:UInt64, mode:UInt64) -> void ∀[owner P] {
     token.first <- first;
     token.past <- past;
@@ -85,7 +88,7 @@ proc restore_operator(ref token:OperatorSpan in P, first:UInt64, past:UInt64, ne
     }):void
 }
 
-proc reset_exit(ref exit:Diagnostic in P, offset:UInt64) -> void ∀[owner P] {
+proc reset_exit(ref exit:Diagnostic in P, offset:ByteOffset) -> void ∀[owner P] {
     exit.offset <- offset;
     exit.unexpected_past <- offset;
     exit.unexpected <- NoUnexpected:UnexpectedKind;
@@ -128,11 +131,11 @@ proc stopped_at_conflict(ref exit:Diagnostic in P) -> bool ∀[owner P] {
 
 proc finish_stop(ref session:const ParseSession in P, ref token:const OperatorSpan in P, ref exit:Diagnostic in P,
     ref table:const InfixTable in G, minimum:UInt64, mode:UInt64, last_rank:UInt64, last_mode:UInt64,
-    line_stop:UInt64) -> void ∀[owner P, const owner G] {
+    line_stop:ByteOffset) -> void ∀[owner P, const owner G] {
     # The private line entry never offers this exit to its suppliers.
     # An available operator can still belong to a parent invocation.
     val offset <- session.state.offset;
-    if (line_stop != 0:UInt64 && offset == line_stop - 1:UInt64 && !token.available &&
+    if (line_stop != 0:ByteOffset && offset == line_stop - 1:ByteLength && !token.available &&
         token.first == offset && token.past == offset && !stopped_at_conflict(exit)) {
         reset_exit(exit, offset);
         return
@@ -172,8 +175,8 @@ proc finish_expression(ref source:const SourceBytes in S, ref session:ParseSessi
     if (allow_eof && first == source.size) return true;
     if (match_chunk(session, source, spelling)) return true;
     val count <- if (exit.offset == first && exit.unexpected_past > first) {
-        exit.unexpected_past - first
-    } else { 1:UInt64 };
+        byte_distance(first, exit.unexpected_past)
+    } else { 1:ByteLength };
     issue.expected_failure(source, first, count, Label:Expectation, label);
     if (allow_comma) { issue.expect(Token:Expectation, ",") };
     if (exit.offset == first) { issue.union_expected(exit) };
@@ -189,7 +192,7 @@ export proc expression_end(ref source:const SourceBytes in S, ref session:ParseS
     return finish_expression(source, session, issue, exit, spelling, label, allow_eof, false)
 }
 
-func parse_offset(ref session:const ParseSession in P) -> UInt64 ∀[const owner P] {
+func parse_offset(ref session:const ParseSession in P) -> ByteOffset ∀[const owner P] {
     return session.state.offset
 }
 
@@ -209,7 +212,7 @@ proc close_parenthesis(ref source:const SourceBytes in S, ref session:ParseSessi
 export proc parenthesized_expression(
     here trivia() -> void,
     here inner(ref output:ResultSlot[T] in N, ref exit:Diagnostic in P) -> void,
-    here group(ref child:const T in N, first:UInt64, past:UInt64, ref output:ResultSlot[T] in N) -> void,
+    here group(ref child:const T in N, first:ByteOffset, past:ByteOffset, ref output:ResultSlot[T] in N) -> void,
     ref source:const SourceBytes in S, ref session:ParseSession in P, ref issue:Diagnostic in P,
     ref output:ResultSlot[T] in N, label:const String in L)
     -> bool ∀[T, const owner S, owner P, owner N, const owner L] {
@@ -250,12 +253,12 @@ func empty_failure(ref session:const ParseSession in P) -> bool ∀[const owner 
 }
 
 proc close_empty_arguments(ref source:const SourceBytes in S, ref session:ParseSession in P,
-    ref issue:Diagnostic in P, ref exit:Diagnostic in P, label:const String in L, first:UInt64) -> bool
+    ref issue:Diagnostic in P, ref exit:Diagnostic in P, label:const String in L, first:ByteOffset) -> bool
     ∀[const owner S, owner P, const owner L] {
     val eligible <- issue.offset == first && (case issue.custom of { null -> true; _ -> false });
     if (match_chunk(session, source, ")")) return true;
     if (eligible) { exit.copy_failure(issue) };
-    issue.expected_failure(source, first, 1:UInt64, Label:Expectation, label);
+    issue.expected_failure(source, first, 1:ByteLength, Label:Expectation, label);
     if (eligible) { issue.union_expected(exit) };
     session.error.offset <- first;
     commit(session);
@@ -268,7 +271,7 @@ func consume_comma(ref source:const SourceBytes in S, ref session:ParseSession i
     return offset < source.size && source[offset] == 44:UInt8 && match_chunk(session, source, ",")
 }
 
-proc require_argument_progress(ref session:ParseSession in P, ref issue:Diagnostic in P, first:UInt64, size:UInt64)
+proc require_argument_progress(ref session:ParseSession in P, ref issue:Diagnostic in P, first:ByteOffset, size:ByteOffset)
     -> bool ∀[owner P] {
     val past <- session.state.offset;
     if (past > first && past <= size) return true;
@@ -297,20 +300,20 @@ export proc expression_arguments(
     ref output:ResultSlot[T] in N, label:const String in L)
     -> bool ∀[T, const owner S, owner P, owner N, const owner L] {
     const ref exit = expression_exit(issue);
-    val bound <- source.size;
-    val first <- 0:UInt64;
+    val bound <- source.byte_length;
+    val first <- 0:ByteOffset;
     # The opener accounts for one byte. Each continuation consumes a comma.
-    for (iteration in 0:UInt64 .. bound) {
+    for (iteration in 0:ByteLength .. bound) {
         first <- parse_offset(session);
         (output.node = null in N):void;
         item(output, exit);
         if (expression_rejected(session)) {
             (output.node = null in N):void;
-            if (iteration == 0:UInt64 && empty_failure(session))
+            if (iteration == 0:ByteLength && empty_failure(session))
                 return close_empty_arguments(source, session, issue, exit, label, first);
             return finish_arguments(source, session, issue, exit, label)
         };
-        if (!require_argument_progress(session, issue, first, bound)) {
+        if (!require_argument_progress(session, issue, first, source.size)) {
             (output.node = null in N):void;
             return false
         };
@@ -334,7 +337,7 @@ proc climb(
         ref output:ResultSlot[T] in N) -> void,
     ref output:ResultSlot[T] in N, ref session:ParseSession in P, ref issue:Diagnostic in P,
     ref token:OperatorSpan in P, ref exit:Diagnostic in P, ref table:const InfixTable in G,
-    mode:UInt64, line_stop:UInt64) -> void ∀[T, owner N, owner P, const owner G] {
+    mode:UInt64, line_stop:ByteOffset) -> void ∀[T, owner N, owner P, const owner G] {
     # On an RHS, token still describes the consumed operator. Save its rank
     # before the term or scanner reuses it. Mode zero admits every rank.
     val minimum <- operator_rank(token);
@@ -346,15 +349,15 @@ proc climb(
         null -> { missing_result(session, issue); return };
         ref completed:const T in N -> {}
     };
-    val remaining_bytes <- remaining(token);
-    val first <- 0:UInt64;
-    val past <- 0:UInt64;
-    val next <- 0:UInt64;
+    val bound <- operator_bound(token);
+    val first <- 0:ByteOffset;
+    val past <- 0:ByteOffset;
+    val next <- 0:ByteOffset;
     val row <- 0:UInt64;
     val last_rank <- 0:UInt64;
     val last_mode <- 0:UInt64;
     ptr saved:const T in N = output.node;
-    for (unused in 0:UInt64 .. remaining_bytes) {
+    for (unused in 0:ByteLength .. bound) {
         start_scan(session, token);
         scan(token, table);
         if (!admits(token, minimum, mode)) {
@@ -415,16 +418,16 @@ export proc infix_expression(
     ref token:OperatorSpan in P, ref exit:Diagnostic in P, ref table:const InfixTable in G)
     -> void ∀[T, owner N, owner P, const owner G] {
     val mode <- 0:UInt64;
-    val eager <- 0:UInt64;
+    val eager <- 0:ByteOffset;
     climb(term, scan, binary, output, session, issue, token, exit, table, mode, eager)
 }
 
-func indexed_line_stop(ref source:const SourceBytes in S, ref session:const ParseSession in P, past:UInt64)
-    -> UInt64 ∀[const owner S, const owner P] {
+func indexed_line_stop(ref source:const SourceBytes in S, ref session:const ParseSession in P, past:ByteOffset)
+    -> ByteOffset ∀[const owner S, const owner P] {
     # Zero keeps the eager path. Encode a confirmed stop as its offset plus one.
-    if (past == 18446744073709551615:UInt64 || past < session.state.offset || past > source.size) return 0:UInt64;
-    if (past == source.size || source[past] == 10:UInt8) return past + 1:UInt64;
-    return 0:UInt64
+    if (past == 18446744073709551615:ByteOffset || past < session.state.offset || past > source.size) return 0:ByteOffset;
+    if (past == source.size || source[past] == 10:UInt8) return past + 1:ByteLength;
+    return 0:ByteOffset
 }
 
 proc close_line(ref source:const SourceBytes in S, ref session:ParseSession in P,
@@ -443,7 +446,7 @@ export proc infix_expression_line(
         ref output:ResultSlot[T] in N) -> void,
     ref output:ResultSlot[T] in N, ref session:ParseSession in P, ref issue:Diagnostic in P,
     ref token:OperatorSpan in P, ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    line_past:UInt64, label:const String in L)
+    line_past:ByteOffset, label:const String in L)
     -> bool ∀[T, owner N, owner P, const owner G, const owner S, const owner L] {
     const ref exit = expression_exit(issue);
     val confirmed <- indexed_line_stop(source, session, line_past);
@@ -465,13 +468,13 @@ export proc infix_phrase(
         ref output:ResultSlot[T] in N) -> void,
     ref output:ResultSlot[T] in N, ref session:ParseSession in P, ref issue:Diagnostic in P,
     ref token:OperatorSpan in P, ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    ref exit:Diagnostic in P, complete_line:bool, line_past:UInt64, label:const String in L)
+    ref exit:Diagnostic in P, complete_line:bool, line_past:ByteOffset, label:const String in L)
     -> void ∀[T, owner N, owner P, const owner G, const owner S, const owner L] {
     if (complete_line) {
         infix_expression_line(term, scan, binary, output, session, issue, token, table, source, line_past, label):void
     } else {
         val mode <- 0:UInt64;
-        val eager <- 0:UInt64;
+        val eager <- 0:ByteOffset;
         climb(term, scan, binary, output, session, issue, token, exit, table, mode, eager)
     }
 }
@@ -482,7 +485,7 @@ enum Boundary:UInt8 { Outer, Operand, Grouped, Arguments }
 data Level {
     ptr parent:Level, ptr child:Level,
     boundary:Boundary,
-    first:UInt64, past:UInt64, next:UInt64, row:UInt64,
+    first:ByteOffset, past:ByteOffset, next:ByteOffset, row:UInt64,
     rank:UInt64, mode:UInt64,
     last_rank:UInt64, last_mode:UInt64,
     can_close:bool, trailing_comma:bool,
@@ -491,18 +494,18 @@ data Level {
 func root_level(ref session:ParseSession in P) -> ref Level in P ∀[owner P] {
     const ref root = make Level in P {
         parent = null; child = null; boundary <- Outer:Boundary;
-        first <- session.state.offset; past <- 0:UInt64; next <- 0:UInt64; row <- 0:UInt64;
+        first <- session.state.offset; past <- 0:ByteOffset; next <- 0:ByteOffset; row <- 0:UInt64;
         rank <- 0:UInt64; mode <- 0:UInt64; last_rank <- 0:UInt64; last_mode <- 0:UInt64;
         can_close <- true; trailing_comma <- false
     };
     return root
 }
 
-func new_level(ref outer:Level in P, boundary:Boundary, first:UInt64, past:UInt64)
+func new_level(ref outer:Level in P, boundary:Boundary, first:ByteOffset, past:ByteOffset)
     -> ref Level in P ∀[owner P] {
     const ref fresh = make Level in P {
         parent = outer; child = null; boundary <- boundary;
-        first <- first; past <- past; next <- 0:UInt64; row <- 0:UInt64;
+        first <- first; past <- past; next <- 0:ByteOffset; row <- 0:UInt64;
         rank <- 0:UInt64; mode <- 0:UInt64; last_rank <- 0:UInt64; last_mode <- 0:UInt64;
         can_close <- true; trailing_comma <- false
     };
@@ -510,7 +513,7 @@ func new_level(ref outer:Level in P, boundary:Boundary, first:UInt64, past:UInt6
     return fresh
 }
 
-func descend(ref outer:Level in P, boundary:Boundary, first:UInt64, past:UInt64)
+func descend(ref outer:Level in P, boundary:Boundary, first:ByteOffset, past:ByteOffset)
     -> ref Level in P ∀[owner P] {
     case outer.child of {
         null -> { return new_level(outer, boundary, first, past) };
@@ -536,7 +539,7 @@ enum ExpressionAction:UInt8 {
 # and name_past. The group and call spans exclude trailing trivia.
 export data ExpressionStep {
     action:ExpressionAction,
-    first:UInt64, past:UInt64, name_past:UInt64,
+    first:ByteOffset, past:ByteOffset, name_past:ByteOffset,
     call:bool, ready:bool, trailing_comma:bool,
 }
 
@@ -546,7 +549,7 @@ export func missing_argument(ref step:const ExpressionStep in P) -> bool ∀[con
     return step.action == (MissingArgument:ExpressionAction)
 }
 
-func argument_delimiter(ref source:const SourceBytes in S, first:UInt64, can_close:bool)
+func argument_delimiter(ref source:const SourceBytes in S, first:ByteOffset, can_close:bool)
     -> bool ∀[const owner S] {
     if (first >= source.size) return false;
     return source[first] == 44:UInt8 || (!can_close && source[first] == 41:UInt8)
@@ -554,7 +557,7 @@ func argument_delimiter(ref source:const SourceBytes in S, first:UInt64, can_clo
 
 # Select the list policy when the named opener succeeds. The default is
 # strict. Only an empty failure followed by the closer can end a list.
-export proc open_call(ref step:ExpressionStep in P, name_past:UInt64, allow_trailing:bool)
+export proc open_call(ref step:ExpressionStep in P, name_past:ByteOffset, allow_trailing:bool)
     -> void ∀[const owner P] {
     step.name_past <- name_past;
     step.call <- true;
@@ -605,13 +608,13 @@ export proc expression_phrase(
     here scan(ref token:OperatorSpan in P, ref table:const InfixTable in G) -> void,
     ref session:ParseSession in P, ref issue:Diagnostic in P, ref token:OperatorSpan in P,
     ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    ref exit:Diagnostic in P, complete_line:bool, line_past:UInt64, label:const String in L)
+    ref exit:Diagnostic in P, complete_line:bool, line_past:ByteOffset, label:const String in L)
     -> bool ∀[owner P, const owner G, const owner S, const owner L] {
     if (complete_line) {
         return expression_line(build, trivia, scan, session, issue, token, table, source, line_past, label)
     };
-    ref unused = make ByteSpan { first <- 0; past <- 0 };
-    expression_loop(build, trivia, scan, session, issue, token, table, source, exit, 0:UInt64, false, unused);
+    ref unused = make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset };
+    expression_loop(build, trivia, scan, session, issue, token, table, source, exit, 0:ByteOffset, false, unused);
     return !expression_rejected(session)
 }
 
@@ -621,9 +624,9 @@ export proc expression_line(
     here scan(ref token:OperatorSpan in P, ref table:const InfixTable in G) -> void,
     ref session:ParseSession in P, ref issue:Diagnostic in P, ref token:OperatorSpan in P,
     ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    line_past:UInt64, label:const String in L)
+    line_past:ByteOffset, label:const String in L)
     -> bool ∀[owner P, const owner G, const owner S, const owner L] {
-    ref unused = make ByteSpan { first <- 0; past <- 0 };
+    ref unused = make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset };
     return expression_line_sites(build, trivia, scan, session, issue, token, table, source, line_past, label, unused)
 }
 
@@ -636,10 +639,10 @@ export proc expression_line_sites(
     here scan(ref token:OperatorSpan in P, ref table:const InfixTable in G) -> void,
     ref session:ParseSession in P, ref issue:Diagnostic in P, ref token:OperatorSpan in P,
     ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    line_past:UInt64, label:const String in L, ref prior:ByteSpan in A)
+    line_past:ByteOffset, label:const String in L, ref prior:ByteSpan in A)
     -> bool ∀[owner P, const owner G, const owner S, const owner L, const owner A] {
-    prior.first <- 0:UInt64;
-    prior.past <- 0:UInt64;
+    prior.first <- 0:ByteOffset;
+    prior.past <- 0:ByteOffset;
     const ref exit = expression_exit(issue);
     val confirmed <- indexed_line_stop(source, session, line_past);
     expression_loop(build, trivia, scan, session, issue, token, table, source, exit, confirmed, true, prior);
@@ -671,13 +674,13 @@ proc expression_loop(
     here scan(ref token:OperatorSpan in P, ref table:const InfixTable in G) -> void,
     ref session:ParseSession in P, ref issue:Diagnostic in P, ref token:OperatorSpan in P,
     ref table:const InfixTable in G, ref source:const SourceBytes in S,
-    ref exit:Diagnostic in P, line_stop:UInt64, private_exit:bool, ref prior:ByteSpan in A)
+    ref exit:Diagnostic in P, line_stop:ByteOffset, private_exit:bool, ref prior:ByteSpan in A)
     -> void ∀[owner P, const owner G, const owner S, const owner A] {
     const ref root = root_level(session);
     ptr current:Level in P = root;
     const ref step = make ExpressionStep in P {
-        action <- ReadAtom:ExpressionAction; first <- 0:UInt64; past <- 0:UInt64;
-        name_past <- 0:UInt64; call <- false; ready <- false; trailing_comma <- false
+        action <- ReadAtom:ExpressionAction; first <- 0:ByteOffset; past <- 0:ByteOffset;
+        name_past <- 0:ByteOffset; call <- false; ready <- false; trailing_comma <- false
     };
     val want_term <- true;
     val cuts <- session.cuts;
@@ -697,7 +700,7 @@ proc expression_loop(
                         trivia()
                     } else {
                         step.action <- ReadAtom:ExpressionAction;
-                        step.name_past <- 0:UInt64;
+                        step.name_past <- 0:ByteOffset;
                         step.call <- false;
                         step.trailing_comma <- false;
                         step.ready <- false;
@@ -796,7 +799,7 @@ proc expression_loop(
                                 reset_exit(exit, token.first)
                             } else {
                                 finish_stop(session, token, exit, table, level.rank, level.mode,
-                                    level.last_rank, level.last_mode, if (delimiters == 0:UInt64) { line_stop } else { 0:UInt64 })
+                                    level.last_rank, level.last_mode, if (delimiters == 0:UInt64) { line_stop } else { 0:ByteOffset })
                             }
                         }
                     };

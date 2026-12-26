@@ -1,6 +1,7 @@
 """Located source syntax. All offsets refer to the unmodified UTF-8 revision."""
 default {}
 
+using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
@@ -10,7 +11,7 @@ export data ErasureSite {
     colon:ByteSpan, const ref words:const RawMode, target:ByteSpan, keyword:ByteSpan, owner:ByteSpan,
 }
 export data Expression {
-    kind:ExpressionKind, first:UInt64, past:UInt64,
+    kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.
     ptr label:const ByteSpan, ptr placement:const ByteSpan, ptr manager:const ManagerClause, ptr erasure:const ErasureSite,
@@ -28,7 +29,7 @@ export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParamete
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
 export data CallClause {
-    first:UInt64, past:UInt64, actual:ByteSpan, arrow:ByteSpan, label:ByteSpan,
+    first:ByteOffset, past:ByteOffset, actual:ByteSpan, arrow:ByteSpan, label:ByteSpan,
 }
 
 export data Alternatives {
@@ -37,12 +38,12 @@ export data Alternatives {
 }
 
 export data Operation {
-    first:UInt64, past:UInt64,
+    first:ByteOffset, past:ByteOffset,
     const ref left:const Expression, const ref right:const Expression,
 }
 
 # Present even for written (). The root writes stay on the construction.
-export data RegionOptions { first:UInt64, past:UInt64, ptr entries:const Argument }
+export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const Argument }
 
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
@@ -50,17 +51,17 @@ export data Argument { ptr mode:const ByteSpan, const ref value:const Expression
 # An ignored positional slot keeps its underscore. A named positional
 # slot has no marker. With a marker the source label can be omitted.
 export data Receiver {
-    first:UInt64, past:UInt64, ptr qualifier:const ByteSpan, ptr mode:const ByteSpan,
+    first:ByteOffset, past:ByteOffset, ptr qualifier:const ByteSpan, ptr mode:const ByteSpan,
     name:ByteSpan, ptr marker:const ByteSpan,
     ptr label:const ByteSpan, ptr next:Receiver,
 }
 
 export data Receipt {
-    first:UInt64, past:UInt64, marker:ByteSpan, ptr items:Receiver, ptr last:Receiver,
+    first:ByteOffset, past:ByteOffset, marker:ByteSpan, ptr items:Receiver, ptr last:Receiver,
 }
 
 export enum BlockForm:UInt8 { SingleReturn, Group, FullScope }
-export data Block { form:BlockForm, first:UInt64, past:UInt64, ptr body:Statement, ptr last:Statement }
+export data Block { form:BlockForm, first:ByteOffset, past:ByteOffset, ptr body:Statement, ptr last:Statement }
 export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 
 export data CaseGuard { bar:ByteSpan, const ref test:const Expression }
@@ -79,7 +80,7 @@ export data CatchClause {
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
 export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 export data Statement {
-    kind:StatementKind, first:UInt64, past:UInt64,
+    kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const ByteSpan, ptr placement:const ActionPlacement,
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
@@ -87,7 +88,7 @@ export data Statement {
 
 export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan, ptr exits:const ContractSet }
 export data TypeUse {
-    operator_name:bool, type_name:ByteSpan, past:UInt64, ptr brackets:const ByteSpan, ptr arguments:const Argument,
+    operator_name:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 
@@ -127,7 +128,7 @@ export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data TypeBound { marker:ByteSpan, name:ByteSpan, ptr brackets:const ByteSpan, ptr arguments:const Argument }
 export data OwnerSchema { colon:ByteSpan, name:ByteSpan }
 export data Binder {
-    first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
+    first:ByteOffset, past:ByteOffset, kind:BinderKind, name:ByteSpan,
     ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr bound:const TypeBound,
     ptr schema:const OwnerSchema,
     # A demand occupies a clause position without introducing a name.
@@ -149,7 +150,7 @@ export data Routine {
     ptr owned:const OwnedHead,
     # The symbol keyword marks a bodyless procedure family.
     ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr yields:const ByteSpan, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
-    ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
+    ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
     # In T.@label the accessor marks @ and name covers label.
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
@@ -158,7 +159,7 @@ export data Routine {
 }
 
 export data InfixDeclaration {
-    first:UInt64, past:UInt64, spelling:ByteSpan, digits:ByteSpan, direction:Associativity,
+    first:ByteOffset, past:ByteOffset, spelling:ByteSpan, digits:ByteSpan, direction:Associativity,
     ptr next:InfixDeclaration,
 }
 
@@ -195,27 +196,27 @@ export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
-    first:UInt64, mode:FieldMode, ptr raw:const RawMode, fixed:bool, readonly:bool,
+    first:ByteOffset, mode:FieldMode, ptr raw:const RawMode, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
 
 export data Variant {
-    name:ByteSpan, past:UInt64, ptr fields:Member, ptr next:Variant,
+    name:ByteSpan, past:ByteOffset, ptr fields:Member, ptr next:Variant,
 }
 
 export data TypeDeclaration {
-    form:TypeForm, operator_name:bool, published:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan, first:UInt64, past:UInt64,
+    form:TypeForm, operator_name:bool, published:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan, first:ByteOffset, past:ByteOffset,
     name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
 export data DefaultEntry { name:ByteSpan, ptr members:SelectedMember, ptr next:DefaultEntry }
 export data DefaultGroup {
-    first:UInt64, past:UInt64, ptr entries:DefaultEntry, ptr last:DefaultEntry, ptr next:DefaultGroup,
+    first:ByteOffset, past:ByteOffset, ptr entries:DefaultEntry, ptr last:DefaultEntry, ptr next:DefaultGroup,
 }
 
-export data ExportName { first:UInt64, kind:SelectionKind, name:ByteSpan, ptr next:ExportName }
+export data ExportName { first:ByteOffset, kind:SelectionKind, name:ByteSpan, ptr next:ExportName }
 
 export enum QualificationKind:UInt8 { SymbolAccess, CapAssertion, NamedCall }
 export data Qualification {
@@ -223,25 +224,25 @@ export data Qualification {
 }
 
 export data CapMember {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
+    first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,
 }
 
 export data SuperCap { keyword:ByteSpan, name:ByteSpan }
 export data Cap {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
+    first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     short:bool, ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
 export enum SymbolForm:UInt8 { ByType, ByValue, ByReference }
 export data VariableSymbol {
-    first:UInt64, past:UInt64, published:bool, form:SymbolForm,
+    first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
     ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }
 
 export data KnowhowOperation {
-    ptr doclet:const ByteSpan, first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, ptr sharing:const ByteSpan, introducer:ByteSpan, operator_name:bool, name:ByteSpan,
+    ptr doclet:const ByteSpan, first:ByteOffset, past:ByteOffset, published:bool, ptr default_export:const ByteSpan, ptr sharing:const ByteSpan, introducer:ByteSpan, operator_name:bool, name:ByteSpan,
     inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_name:ByteSpan,
     ptr action_result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:KnowhowOperation,
@@ -249,7 +250,7 @@ export data KnowhowOperation {
 
 # Unary and binary applications and the corresponding outer clauses.
 export data KnowhowNames {
-    first:ByteSpan, ptr second:const ByteSpan, past:UInt64,
+    first:ByteSpan, ptr second:const ByteSpan, past:ByteOffset,
 }
 
 # In H[Probe[T]] ∀[const owner T], the inner arguments belong to Probe.
@@ -268,7 +269,7 @@ export data KnowhowRelation {
 }
 
 export data Knowhow {
-    first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, implementation:bool, name:ByteSpan,
+    first:ByteOffset, past:ByteOffset, published:bool, ptr default_export:const ByteSpan, implementation:bool, name:ByteSpan,
     ptr cap_mode:const ByteSpan, brackets:ByteSpan, const ref arguments:const KnowhowNames,
     ptr application:const KnowhowApplication, ptr relation:const KnowhowRelation,
     ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,

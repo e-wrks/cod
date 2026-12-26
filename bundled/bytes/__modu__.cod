@@ -1,0 +1,11 @@
+"""Use offsets for byte positions and lengths for distances and counts."""
+default {}
+
+using "./Storage.cod" { Bytes, ByteOffset, ByteLength, byte_distance, (+), (-) }
+
+export Bytes
+export ByteOffset
+export ByteLength
+export byte_distance
+export (+)
+export (-)

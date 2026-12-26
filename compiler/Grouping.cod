@@ -1,7 +1,8 @@
 """Reduce a saved chain with the complete vocabulary. No reader state is needed."""
 default {}
 
-using "cod/operators" { (-), (<), (==) }
+using "bytes" { ByteOffset, byte_distance }
+using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, ErasureSite }
 
@@ -17,7 +18,7 @@ export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:A
 # Visit the written sites on next. Only pending prefixes and infixes
 # use below. A pending infix also retains its completed left operand.
 data Step {
-    kind:ExpressionKind, first:UInt64, past:UInt64, ptr next:Step,
+    kind:ExpressionKind, first:ByteOffset, past:ByteOffset, ptr next:Step,
     ptr operand:const Expression, ptr suffix:const Arguments,
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
@@ -25,7 +26,7 @@ data Step {
 export enum Edge:UInt8 { Free, Parenthesized, CallItem, BracketItem, GuardItem, BracedItem, ModuleItem, Destination, Source, ModuleSource, Standalone, Invocation, TailItem }
 
 # A lower rank may end this range before the contextual word.
-export data PossibleStep { range:UInt64, first:UInt64, past:UInt64 }
+export data PossibleStep { range:ByteOffset, first:ByteOffset, past:ByteOffset }
 
 export data Chain {
     edge:Edge, ptr following:const PossibleStep,
@@ -33,7 +34,7 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
 
-func append(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
+func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
     -> ref Step in N ∀[owner N] {
     const ref step = make Step in N {
         kind <- kind; first <- first; past <- past; next = null
@@ -48,7 +49,7 @@ func append(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
     return step
 }
 
-export func append_operator(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64)
+export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
 }
@@ -72,7 +73,7 @@ export func last_operand(chain:const Chain in N) -> ptr const Expression in N �
     return value
 }
 
-export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:UInt64, past:UInt64, suffix:const Arguments in N)
+export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset, suffix:const Arguments in N)
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
     step.suffix = suffix
@@ -226,13 +227,13 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                 if (step.kind == (Binary:ExpressionKind)) {
                     step.row <- table.infix_at(source, step.first, step.past)
                     if (step.row == table.count) {
-                        issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                        issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
                             "visible infix operator")
                         run.register_diagnostic(issue)
                         grouping <- false
                     }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
-                        issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
+                        issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
                             "explicit parentheses")
                         run.register_diagnostic(issue)
                         grouping <- false
@@ -265,7 +266,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                     null -> {};
                     ref word:const PossibleStep in N -> {
                         if (top.first == word.range) {
-                            issue.expected_failure(source, word.first, word.past - word.first,
+                            issue.expected_failure(source, word.first, byte_distance(word.first, word.past),
                                 Label:Expectation, "range without an explicit step")
                             run.register_diagnostic(issue)
                             return
@@ -275,7 +276,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                 case top.below of {
                     null -> {
                         if (!fits(chain.edge, top, table, ranks)) {
-                            issue.expected_failure(source, top.first, top.past - top.first, Label:Expectation,
+                            issue.expected_failure(source, top.first, byte_distance(top.first, top.past), Label:Expectation,
                                 "parenthesized transfer operand")
                             run.register_diagnostic(issue)
                             return
@@ -292,7 +293,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
         ref done:const Expression in N -> {
             if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) &&
                 done.kind != (Discard:ExpressionKind)) {
-                issue.expected_failure(source, done.first, done.past - done.first, Label:Expectation, "call or explicit discard")
+                issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "call or explicit discard")
                 run.register_diagnostic(issue)
                 return
             }

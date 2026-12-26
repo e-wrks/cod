@@ -1,6 +1,7 @@
 """Parser clients select the source types and operations used by their grammar."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength }
 using "./Parsing.cod" { Parsing, during, cut }
 using "./Choice.cod" {
     attempt, look_ahead, succeed, sequence, sequence_with_diagnostics, continue_with, end_of_input,
@@ -87,6 +88,8 @@ export UnexpectedKind
 export Hints
 export ParseError
 export ParseOutcome
+export ByteOffset
+export ByteLength
 export ByteSpan
 export try_line_past
 export match_chunk

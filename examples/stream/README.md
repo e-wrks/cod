@@ -16,15 +16,17 @@
   the exclamation mark fails without consuming input or changing the value.
 
 The [owner role](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#owner-qualified-construction)
-for the size is supplied through either an automatic slot or a reserved
-UInt64. The field reader allocates its span in that same owner and forwards
-the size through a synchronous callback. A reserved target keeps its
+for the decimal magnitude is supplied through an automatic slot or a
+reserved UInt64. The field reader allocates a span in that same owner.
+When passing the parsed number to `line_bytes_after`, it gives the
+magnitude its `ByteLength` role. `counted_line_bytes` already takes a
+`ByteLength` limit and keeps the conversion internal. The span ends
+at `5:ByteOffset`. A reserved target keeps its
 owner and offset across growth. An automatic slot keeps its address.
 The seed checks the allocation grant separately from access to the slot.
 
-The seed currently supports one UInt64 value input to a `here` body,
-or the existing reference inputs. It prepares the magnitude before
-invocation. The trailing body receives the count, remembers the cursor
+The separate `decimal_then` caller keeps the full UInt64 magnitude,
+including its maximum. It prepares that value before invocation. The trailing body receives the count, remembers the cursor
 and uses `continue_with` and `optional` to read the exclamation mark.
 The innermost body still sees the magnitude and the caller's live
 destination. The caller checks the `Present` result and the single

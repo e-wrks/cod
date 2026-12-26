@@ -1,6 +1,7 @@
 """Observe speculative visibility at a cursor with a farther diagnostic."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (+), (==), (<) }
 using "pcl" { GrammarMark, ParseState, ParseOutcome, Hints, ParseError, SourceBytes }
 using "pcl/Characters.cod" { symbol, initial, following }
@@ -8,11 +9,11 @@ using "pcl/RuneInput.cod" rune_end
 using "compiler/SourcePosition.cod" copy_source
 
 # One enclosing layer has already published its visible grammar rows.
-export func checkpoint(input:const array[UInt8, UInt64] in B, rows:UInt64, cursor:UInt64)
-    -> { tried:UInt64, visible:UInt64, offset:UInt64, recovery:UInt64,
-         diagnostic:UInt64, hint:UInt64, hint_at:UInt64, expected:UInt64 }
+export func checkpoint(input:const array[UInt8, UInt64] in B, rows:UInt64, cursor:ByteOffset)
+    -> { tried:UInt64, visible:UInt64, offset:ByteOffset, recovery:ByteOffset,
+         diagnostic:ByteOffset, hint:UInt64, hint_at:ByteOffset, expected:UInt64 }
     ∀[const owner B] {
-    const ref source = make SourceBytes(input.size, 0)
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
     {} := copy_source(input, source)
     const ref state = make ParseState {
         visible <- rows:GrammarMark; offset <- cursor; published <- 0; registered <- 0

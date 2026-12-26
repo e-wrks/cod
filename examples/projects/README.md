@@ -100,9 +100,9 @@ names, axes, element types and synonym target from retained byte spans.
 
 | File | Declaration | Observation |
 | --- | --- | --- |
-| [bytes/Storage.cod](../../bundled/bytes/Storage.cod) | `array Bytes[UInt64]:UInt8` | Original nominal type |
+| [bytes/Storage.cod](../../bundled/bytes/Storage.cod) | `array Bytes[ByteOffset]:UInt8` | Original nominal type |
 | [os/file/Storage.cod](../../bundled/os/file/Storage.cod) | `type FileBytes = Bytes` | Same type after selection |
-| [os/path/PathStorage.cod](../../bundled/os/path/PathStorage.cod) | `array PathBytes[UInt64]:UInt8` | Independent declaration with the same layout |
+| [os/path/PathStorage.cod](../../bundled/os/path/PathStorage.cod) | `array PathBytes[UInt64]:UInt8` | Independent declaration with a word axis |
 | [pcl/State.cod](../../bundled/pcl/State.cod) | `type GrammarMark =: UInt64` | Distinct from [another brand](types/Brand.cod) on UInt64 |
 
 [Forward.cod](types/Forward.cod) declares two synonyms before the selection
@@ -171,10 +171,10 @@ A right-associative operator at 100 can stay on the source side. Opposing
 ties need parentheses, and groupings that would nest the transfer inside
 another expression remain unsupported. An initializer has no such boundary.
 
-In both files `result.line` occupies bytes [1317,1328) and `<-` occupies
-[1329,1331). The original source `line` spans [1332,1336). The edit leaves
-a missing source at [1332,1332) and a diagnostic on the semicolon at
-line 38, byte column 20. The next transfer starts at 1338 and still writes
+In both files `result.line` occupies bytes [1373,1384) and `<-` occupies
+[1385,1387). The original source `line` spans [1388,1392). The edit leaves
+a missing source at [1388,1388) and a diagnostic on the semicolon at
+line 38, byte column 20. The next transfer starts at 1394 and still writes
 `byte_column` to `result.byte_column`. The project fails with that one
 finding. All three trees remain readable after their sessions end.
 
@@ -186,7 +186,7 @@ check access or establish that an expression is writable.
 
 ## Re-export the line locator
 
-[Preparation](prepare.sh) copies all 1,590 bytes of
+[Preparation](prepare.sh) copies all 1,787 bytes of
 [IndexedSource.cod](../../bundled/pcl/IndexedSource.cod) and its unchanged
 [SourceStorage.cod](../../bundled/pcl/SourceStorage.cod) dependency. The observer marks each retained export name with brackets
 and compares all four in written order. Formation resolves the marks
@@ -275,23 +275,23 @@ written order after the parser session ends. The input to `copy_source`
 has the two arguments `UInt8`, `UInt64` under owner `B`. Its output
 target has owner `S`. The [index builder](../../compiler/SourcePosition.cod)
 assigns to `lines[next]` before advancing `next` with `<-:+`. In
-`source_lines` the range runs from `0:UInt64` to `source.size`. Both
+`source_lines` the range runs from `0:ByteOffset` to `source.size`. Both
 the positional construction and the readonly result name owner `B`.
 The final routine uses named field writes for two position records.
 The observer checks the `LineNumber` and `ByteColumn` result types and the
 four explicit conversions from pcl fields. It also checks those types on
 the [forwarding routine](../revisions/Compare.cod).
 
-Replacing `0:UInt64 .. source.size` with `0:UInt64 .. 1 .. source.size`
-introduces a second range operator. The edit fails at line 50, byte
-column 29, on the entire second `..`. See CoD v0.8.5 [ranges](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#range-and-slice-values)
+Replacing `0:ByteOffset .. source.size` with `0:ByteOffset .. 1 .. source.size`
+introduces a second range operator in three loops. Each edit fails on the
+entire second `..` at byte column 33 of lines 21, 33 and 47. See CoD v0.8.5 [ranges](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#range-and-slice-values)
 and [standard ranks](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
 The range is nonassociative at 1400. The augmented transfer retains its
 own marker and follows the same rank-100 boundary as `<-`.
 
 ## Read the fixity table implementation
 
-[Preparation](prepare.sh) copies all 2,565 bytes of [Fixities.cod](../../bundled/pcl/Fixities.cod).
+[Preparation](prepare.sh) copies all 2,699 bytes of [Fixities.cod](../../bundled/pcl/Fixities.cod).
 It selects the real indexed source child. The [observer](Results.cod)
 walks all five routines after the parse session ends. The constructor
 places the table in G before its block of writes. It binds two references
@@ -326,7 +326,7 @@ checks each published type and member in source order. The
 [expected declarations](../sources/Expected.cod) also serve a separate
 [outline request](../sources/README.md). Neither request resumes the
 other. Changing the requested `Associativity` to `Associativit` fails
-at the selected spelling in `compiler/BadSyntax.cod`, line 4, byte column 38.
+at the selected spelling in `compiler/BadSyntax.cod`, line 5, byte column 38.
 
 [NamePosition.cod](types/NamePosition.cod) brings both compiler files
 into one project request. Its routine takes a `Routine` from the
@@ -1013,9 +1013,9 @@ keeps the assignment inside the group. The exact marker spans remain
 available to later checking.
 
 The [edit](prepare.sh) removes the source of the history assignment.
-The retained node has an empty source at byte 2209. Its semicolon
-produces the only finding at line 63, column 20. The transfer at
-2215 survives. See CoD v0.8.5 [reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#reference-assignment-and-swap)
+The retained node has an empty source at byte 2254. Its semicolon
+produces the only finding at line 64, column 20. The transfer at
+2260 survives. See CoD v0.8.5 [reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#reference-assignment-and-swap)
 and [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
 The supported standalone and parenthesized assignments share the
 right-associative rank 100 with transfers. General unparenthesized
@@ -1219,10 +1219,10 @@ each routine, adding `+` for a value and `;` for the written terminator
 of a bare return. It also visits deferred blocks and inline arguments
 of statement calls.
 
-In `choice_of_three`, `c1(14992)14994=>14995{{14998-15054` identifies
+In `choice_of_three`, `c1(15650)15652=>15653{{15656-15712` identifies
 the second argument. Its empty parameter list occupies bytes
-[14992, 14994), the arrow begins at 14995 and the full block occupies
-[14998, 15054). The callback in `repeat_until_step` is argument zero.
+[15650, 15652), the arrow begins at 15653 and the full block occupies
+[15656, 15712). The callback in `repeat_until_step` is argument zero.
 The three `d` entries give each deferred statement's start and block
 extent in source order. A single opening brace in this report denotes
 a group. Two denote a full scope.
@@ -1463,7 +1463,7 @@ three project roots supplies a local pcl file.
 with the unchanged source. The edited parser selects `Parsing as not`
 and declares `cap Grammar extends not {}` before `member_list`. In the two
 edited copies, that list reads its entry offset through the added
-`Grammar::functor cursor() -> UInt64 { return offset() }` rule.
+`Grammar::functor cursor() -> ByteOffset { return offset() }` rule.
 The child has its own identity and inherits the parent's requirements.
 In `fail_at`, `not::@reject` uses the parent alias directly. In `reject`,
 both uses of `Grammar::@reject` name the same inherited symbol.
@@ -1666,7 +1666,7 @@ A trailing supplier has no argument index.
 
 * In [Group](../groups/Group.cod), two nested full scopes enclose
   `grouped`. Its first callback binds `child`, `first`, `past` and
-  `result` in that order. The list occupies [1685, 1713).
+  `result` in that order. The list occupies [1734, 1762).
 * [Recursive](../expressions/Recursive.cod) binds `slot` and `exit`
   inside a condition. [Iterative](../expressions/Iterative.cod) binds
   `at` and `draft` in the first argument to `build_terms`.
@@ -1685,9 +1685,9 @@ against formal inputs belongs to checking. See CoD v0.8.5
 In [Setting](../results/Setting.cod), the two arms of `feature` and
 the continuation in `assignment` each contain `return {{ … value }}`.
 The [observer](Returns.cod) finds the three written returns at bytes
-995, 1141 and 1787. Each operand is an immediate invocation with its
-own full scope. The last items are name expressions at [1098, 1103),
-[1243, 1248) and [1880, 1885). A terminating semicolon belongs to
+1031, 1177 and 1823. Each operand is an immediate invocation with its
+own full scope. The last items are name expressions at [1134, 1139),
+[1279, 1284) and [1916, 1921). A terminating semicolon belongs to
 the statement span. It leaves the expression span unchanged.
 
 The final statement distinguishes a possible normal tail from an
@@ -1710,7 +1710,8 @@ The [frame reader](../actions/Frame.cod) selects `Parsing`
 from the installed pcl entry. After the read session closes,
 [frame_source](Read.cod) checks the five data and region declarations
 and eleven routines. It checks the owned `frame_length` rule, including
-its UInt64 parameter and the call to `byte_count`. The two `(())` names
+its `ByteLength` parameter and result and the call to `byte_count`.
+The payload reader receives that length and compares it with `span.byte_length`. The two `(())` names
 stay on `Fixed` and `Body`. They contribute no free operator or infix rank.
 
 The action inputs and stored fields retain a nullary or unary
@@ -2287,7 +2288,7 @@ and [Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/l
 
 The [file observer](../files/Read.cod) returns from both the protected
 group and its handler. In the [source observer](../sources/Read.cod),
-the return at byte 2222 follows the entire `try` statement. The
+the return at byte 2456 follows the entire `try` statement. The
 [retained sites](Returns.cod) show the protected block, the `catch`
 keyword, the input including its parentheses, the binding and type
 spans and the handler block. In `catch (failure:const IOException)`,
@@ -2442,7 +2443,7 @@ and `session.error.offset <- past + ;`. Both additions keep their left
 operand, operation and zero-width right operand. The cursor stays
 at the semicolon for the statement reader. Both findings prevent
 acceptance. The observer compares the remaining statements, all three
-returns and all 17 routine names in both trees.
+returns and all 18 routine names in both trees.
 
 A closing brace also works for an enclosed statement. At module level
 only the semicolon serves this purpose. A missing initializer or

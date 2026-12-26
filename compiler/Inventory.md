@@ -29,6 +29,26 @@ Both planned commands need this result. The [billing client](../examples/project
 * [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order, followed by that file's shadow advisories. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
 * An absent entry produces a missing-entry message, false and no revision. Only absence permits logical fallback. An installed sibling requested through `./` stays in its package. [Leading parent segments](../examples/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A present but failed candidate blocks fallback. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../examples/files/README.md#delivery-and-cleanup).
 
+## Trace a byte position
+
+[CoD v0.8.8](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md)
+distinguishes a `ByteOffset` within a revision from a `ByteLength`.
+[SourcePosition](SourcePosition.cod) converts at the raw array boundary.
+The [file path](Files.cod) lends the same named array through the
+`FileBytes` and `SourceBytes` synonyms. The line index uses ordinary
+line numbers to find branded starts. The [lexer](Lexer.cod) keeps both
+endpoints and computes `token.byte_length` when a finding needs a width.
+[Parser](Parser.cod) allocates a fresh scratch lexeme in the requested
+owner at each lookahead site. A recovered node can have zero length
+while its unexpected token occupies several bytes.
+
+For example, [Spelling.matches](Spelling.cod) uses a displacement from
+two separate origins. Passing the span's first offset as a length fails.
+Supplying the wrong offset as an origin still type checks. Exercise a
+nonzero start with different bytes at zero to distinguish them.
+The [syntax observers](../examples/syntax/Written.cod) keep the conversion
+to a String's native word index at the point of byte access.
+
 ## Change a list rule
 
 [Parser.cod](Parser.cod) passes the first-item policy and the closing Rune
@@ -152,9 +172,8 @@ nongeneric rules with zero or one scalar input, returning a scalar or
 a [bits product](../examples/rules/README.md#translation-boundary).
 Here a scalar can be `bool`, `UInt64` or a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands)
 backed by `UInt64`. [Frame](../examples/actions/Frame.cod) binds the
-current `settings.limit` to `frame_length` during preparation. It still
-uses raw counts. For a branded count, the seed retains the defining
-link in the saved field and in both stored action signatures. Giving
+current `settings.limit` to `frame_length` during preparation. The seed retains the defining
+`ByteLength` link in the saved field and in both stored action signatures. Giving
 the body a raw word or another module's distinct brand of the same
 name fails before C emission. Only delivery uses the shared word carrier.
 [Requests](../examples/rules/Requests.cod)
@@ -310,8 +329,9 @@ only a bits result leaves the call.
 This subset of [member selection](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#member-selection-and-receiver-access)
 covers flat receipts of words, numeric brands and enum tags. A nested
 product can supply a projected flat field. Lending the whole nested
-value, arbitrary receiver expressions, writable accessors and the
-public v0.8.8 byte operations remain open.
+value, arbitrary receiver expressions and writable accessors remain open.
+The two `byte_length` accessors on `Bytes` and `ByteSpan` exercise the
+borrowed array and flat value paths.
 
 For the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md#moving-between-endpoints),
 the seed can extend the selected catalog `(+)` and `(-)` with ordinary

@@ -7,7 +7,7 @@ symbol from "std:io" @print
     108,101,116,32,120,57,58,65,66,67,32,35,32,111,107,10,
     108,101,116,32,122,58,88,89,
 ], 32:UInt64)
-behave @print(first)
-behave @print(past)
-behave @print(invalid)
-behave @print(short)
+behave @print(first:UInt64)
+behave @print(past:UInt64)
+behave @print(invalid:UInt64)
+behave @print(short:UInt64)

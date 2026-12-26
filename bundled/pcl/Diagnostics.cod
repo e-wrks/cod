@@ -1,4 +1,5 @@
-using "cod/operators" { (+), (-), (/), (%), (<), (>), (>=), (==) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "cod/operators" { (-), (/), (%), (<), (>), (>=), (==) }
 using "std:text-storage" { try_append_utf8_span, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "./IndexedSource.cod" { SourceBytes, SourceLines, SourcePosition, try_locate_line }
@@ -40,28 +41,28 @@ func escape_byte(out:StringBuilder in O, byte:UInt8) -> void ∀[owner O] {
     append_hex_digit(out, value % 16:UInt64)
 }
 
-func utf8_width(byte:UInt8) -> UInt64 {
-    if (byte < 128:UInt8) return 1:UInt64;
-    if (byte < 194:UInt8 || byte >= 245:UInt8) return 0:UInt64;
-    if (byte < 224:UInt8) return 2:UInt64;
-    if (byte < 240:UInt8) return 3:UInt64;
-    return 4:UInt64
+func utf8_width(byte:UInt8) -> ByteLength {
+    if (byte < 128:UInt8) return 1:ByteLength;
+    if (byte < 194:UInt8 || byte >= 245:UInt8) return 0:ByteLength;
+    if (byte < 224:UInt8) return 2:ByteLength;
+    if (byte < 240:UInt8) return 3:ByteLength;
+    return 4:ByteLength
 }
 
 func append_visible_bytes(out:StringBuilder in O, ref bytes:const SourceBytes in S,
-    first:UInt64, past:UInt64) -> void ∀[owner O, const owner S] {
+    first:ByteOffset, past:ByteOffset) -> void ∀[owner O, const owner S] {
     val cursor <- first;
     for (index in first .. past) {{
         if (index >= cursor) {
             val byte <- bytes[index];
             val width <- utf8_width(byte);
             val control <- byte < 32:UInt8 || byte == 127:UInt8 ||
-                (byte == 194:UInt8 && past - index >= 2:UInt64 &&
-                 bytes[index + 1:UInt64] >= 128:UInt8 && bytes[index + 1:UInt64] < 160:UInt8);
-            if (control || byte == 34:UInt8 || byte == 92:UInt8 || width == 0:UInt64 ||
-                width > past - index || !try_append_utf8_span(out, bytes, index, index + width)) {
+                (byte == 194:UInt8 && byte_distance(index, past) >= 2:ByteLength &&
+                 bytes[index + 1:ByteLength] >= 128:UInt8 && bytes[index + 1:ByteLength] < 160:UInt8);
+            if (control || byte == 34:UInt8 || byte == 92:UInt8 || width == 0:ByteLength ||
+                width > byte_distance(index, past) || !try_append_utf8_span(out, bytes, index, index + width)) {
                 escape_byte(out, byte);
-                (cursor <- index + 1:UInt64):void
+                (cursor <- index + 1:ByteLength):void
             } else {
                 (cursor <- index + width):void
             }
@@ -99,7 +100,7 @@ func render_item(out:StringBuilder in O, ref item:const ExpectedItem in P) -> vo
     if (item.kind == (EndOfInput:Expectation)) { out.append("end of input"); return };
     if (item.kind == (Label:Expectation)) { out.append("label ") };
     out.append("\"");
-    append_visible_bytes(out, item.bytes, 0:UInt64, item.bytes.size);
+    append_visible_bytes(out, item.bytes, 0:ByteOffset, item.bytes.size);
     out.append("\"")
 }
 
@@ -189,7 +190,7 @@ func render_custom(out:StringBuilder in O, ref head:const CustomMessage in P) ->
             null -> { return };
             ref item:const CustomMessage in P -> {
                 out.append("  ");
-                append_visible_bytes(out, item.bytes, 0:UInt64, item.bytes.size);
+                append_visible_bytes(out, item.bytes, 0:ByteOffset, item.bytes.size);
                 out.append("\n");
                 (previous = item):void
             }
@@ -202,7 +203,7 @@ export func render_diagnostic(out:StringBuilder in O, ref issue:const Diagnostic
     ∀[owner O, const owner P, const owner S] {
     if (issue.unexpected_past < issue.offset || issue.unexpected_past > source.size) return false
     const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
-    val past <- 0:UInt64
+    val past <- 0:ByteOffset
     if (!try_locate_line(source, lines, issue.offset, position, past)) return false
     append_decimal(out, position.line);
     out.append(":");

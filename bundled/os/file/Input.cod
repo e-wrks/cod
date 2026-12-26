@@ -2,6 +2,7 @@
 default {}
 
 using "std:exceptions" IOException
+using "bytes" ByteOffset
 using "os/path/PathStorage.cod" PathBytes
 using "./Storage.cod" FileBytes
 
@@ -36,7 +37,7 @@ export proc read_if_present(path:const PathBytes in T)
     val present <- input_open(file, path)
     if (!present) { return null in B }
     val size <- input_size(file)
-    const ref bytes = make FileBytes(size, 0) in B
+    const ref bytes = make FileBytes(size:ByteOffset, 0) in B
     input_read_exact(file, bytes)
     input_finish(file)
     return bytes

@@ -1,9 +1,10 @@
 """Observe grouping for the two supplied operator meanings with a=2, b=3, c=4."""
 default {}
 
+using "bytes" { ByteOffset, ByteLength, (+) }
 using "examples/syntax/Body.cod" first_statement
 
-using "cod/operators" { (+), (*), (==) }
+using "cod/operators" { (*), (==) }
 using "pcl" SourceBytes
 using "compiler/Discovery.cod" Sources
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
@@ -12,7 +13,7 @@ using "./Read.cod" { load, supply, catalog, rejected, recover_group }
 
 func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
     if (expr.kind == (Name:ExpressionKind)) {
-        assert expr.past == expr.first + 1
+        assert expr.past == expr.first + 1:ByteLength
         if (bytes[expr.first] == 97) return 2:UInt64
         if (bytes[expr.first] == 98) return 3:UInt64
         assert bytes[expr.first] == 99
@@ -25,15 +26,15 @@ func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 �
             val left <- value(op.left, bytes)
             val right <- value(op.right, bytes)
             if (bytes[op.first] == 43) {
-                assert op.past == op.first + 1
+                assert op.past == op.first + 1:ByteLength
                 return left + right
             }
             if (bytes[op.first] == 42) {
-                assert op.past == op.first + 1
+                assert op.past == op.first + 1:ByteLength
                 return left * right
             }
-            assert op.past == op.first + 3 && bytes[op.first] == 226 &&
-                bytes[op.first + 1] == 138 && (bytes[op.first + 2] == 151 || bytes[op.first + 2] == 153)
+            assert op.past == op.first + 3:ByteLength && bytes[op.first] == 226 &&
+                bytes[op.first + 1:ByteLength] == 138 && (bytes[op.first + 2:ByteLength] == 151 || bytes[op.first + 2:ByteLength] == 153)
             return left * right
         }
     }
@@ -87,11 +88,11 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
             case rev.syntax.selections of {
                 null -> { assert false };
                 ref first:const Request in N -> {
-                    assert first.path.first == 7
+                    assert first.path.first == 7:ByteOffset
                     case first.next of {
                         null -> { assert false };
                         ref last:const Request in N -> {
-                            assert last.path.first == 158
+                            assert last.path.first == 158:ByteOffset
                             case rev.syntax.last_selection of {
                                 null -> { assert false };
                                 ref tail:const Request in N -> { assert tail.path.first == last.path.first }
@@ -108,19 +109,19 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
 proc conflicts(sources:Sources in D) -> void ∀[owner D] {
     # A wildcard cannot rescue a failed list after its first name.
     rejected(sources, "Members.cod", "using \"./Missing.cod\" { E { X, .. } }",
-        31, 33, "")
+        31:ByteOffset, 33:ByteOffset, "")
     rejected(sources, "Named.cod", "using \"low/Math.cod\" Item as Local",
-        21, 25, "")
+        21:ByteOffset, 25:ByteOffset, "")
     rejected(sources, "Conflict.cod", "using \"low\" (⊙) as (⊗)\nusing \"high/Math.cod\" (⊗)",
-        50, 53, "conflicting operator ⊗ from low/Math.cod (⊗) and high/Math.cod (⊗)")
+        50:ByteOffset, 53:ByteOffset, "conflicting operator ⊗ from low/Math.cod (⊗) and high/Math.cod (⊗)")
     rejected(sources, "Reverse.cod", "using \"high/Math.cod\" (⊗)\nusing \"low\" (⊙) as (⊗)",
-        50, 53, "conflicting operator ⊗ from high/Math.cod (⊗) and low/Math.cod (⊗)")
+        50:ByteOffset, 53:ByteOffset, "conflicting operator ⊗ from high/Math.cod (⊗) and low/Math.cod (⊗)")
     supply(sources, "other/Math.cod", "infix left 1450 (⊗)\nexport func (⊗)(a:T,b:T)->T { return a }")
     rejected(sources, "Equal.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗)",
-        51, 54, "conflicting operator ⊗ from low/Math.cod (⊗) and other/Math.cod (⊗)")
+        51:ByteOffset, 54:ByteOffset, "conflicting operator ⊗ from low/Math.cod (⊗) and other/Math.cod (⊗)")
     supply(sources, "Distinct.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗) as (⊙)")
     rejected(sources, "Whole.cod", "using \"low\" (⊙) as (⊗)\nusing \"cod/operators\" (+)\nfunc f(甲:T,乙:T)->T { return 甲⊗+乙 }",
-        88, 92, "")
+        88:ByteOffset, 92:ByteOffset, "")
 }
 
 func warnings(unit:const Unit in N) -> void ∀[const owner N] {
@@ -131,10 +132,10 @@ func warnings(unit:const Unit in N) -> void ∀[const owner N] {
             case relative.next of {
                 null -> { assert false };
                 ref logical:const Request in N -> {
-                    assert logical.path.first == 37 && logical.path.past == 50
+                    assert logical.path.first == 37:ByteOffset && logical.path.past == 50:ByteOffset
                     case logical.shadow of {
                         null -> { assert false };
-                        ref path:const SourceBytes in N -> { assert path.size == 26 }
+                        ref path:const SourceBytes in N -> { assert path.size == 26:ByteOffset }
                     }
                     case logical.next of { null -> {}; _ -> { assert false } }
                 }
@@ -156,9 +157,9 @@ func check_shadow(doc:const Document in N) -> void ∀[const owner N] {
 proc failed_shadow(operators:const String in S) -> void ∀[const owner S] {
     const ref sources = make Sources { first = null }
     catalog(sources, operators)
-    rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17, 18, "")
-    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7, 20, "")
-    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 7, 20, "")
+    rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17:ByteOffset, 18:ByteOffset, "")
+    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7:ByteOffset, 20:ByteOffset, "")
+    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 7:ByteOffset, 20:ByteOffset, "")
 }
 
 proc shadow(operators:const String in S) -> void ∀[const owner S] {
@@ -192,7 +193,7 @@ proc compare(operators:const String in S, reverse:bool)
     recover_group(sources, damaged.root)
     retained(damaged.root)
     conflicts(sources)
-    rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7, 22, "")
+    rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7:ByteOffset, 22:ByteOffset, "")
     assert result(helper.root) == 14
     return { result(a.root) -> loose, result(b.root) -> tight }
 }
@@ -203,11 +204,11 @@ proc publication(operators:const String in S) -> void ∀[const owner S] {
     supply(sources, "Core.cod", "export func answer()->UInt64 {return 1:UInt64}")
     supply(sources, "Facade.cod", "default { answer }\nfunc answer()->UInt64 {return 2:UInt64}\nexport from \"./Core.cod\" { answer, answer as original }")
     supply(sources, "Answers.cod", "using \"./Facade.cod\"; using \"./Facade.cod\" original as answer; using \"./Core.cod\" answer")
-    rejected(sources, "Collision.cod", "export from \"./Core.cod\" answer\nexport func answer()->UInt64 {return 2:UInt64}", 25, 31,
+    rejected(sources, "Collision.cod", "export from \"./Core.cod\" answer\nexport func answer()->UInt64 {return 2:UInt64}", 25:ByteOffset, 31:ByteOffset,
         "conflicting family answer from Collision.cod answer and Core.cod answer")
 
     catalog(sources, operators)
-    rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77, 78, "")
+    rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77:ByteOffset, 78:ByteOffset, "")
     own region facade:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
     load(sources, "Math.cod", "export from \"cod/operators\" (+)\nusing \"cod/operators\" (*)\ninfix left 1700 (+)\nfunc f(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a + b * c }\nfunc (+)(a:UInt64,b:UInt64)->UInt64 {return a}", facade.root)

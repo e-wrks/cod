@@ -1,3 +1,4 @@
+using "bytes" ByteOffset
 using "cod/operators" { (<), (==) }
 using "./SourceStorage.cod" SourceBytes
 using "./RuneDecode.cod" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
@@ -7,7 +8,7 @@ export read_rune
 # Exclusive end of the maximal run. No match, including malformed input
 # at entry, leaves first unchanged. The probe has no parse session.
 export func rune_end(head:func(Rune) -> bool, tail:func(Rune) -> bool,
-    source:const SourceBytes in S, first:UInt64, limit:UInt64) -> UInt64 ∀[const owner S] {
+    source:const SourceBytes in S, first:ByteOffset, limit:ByteOffset) -> ByteOffset ∀[const owner S] {
     val at <- first
     while (at < limit) {
         case read_rune(source, at, limit) of {

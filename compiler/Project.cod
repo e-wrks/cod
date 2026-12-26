@@ -1,6 +1,7 @@
 """Discover explicit dependencies of one entry while its collected syntax stays live."""
 default {}
 
+using "bytes" ByteOffset
 using "std:exceptions" IOException
 using "cod/operators" (==)
 using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size }
@@ -15,7 +16,7 @@ using "./Formation.cod" report_path
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
-    val copied <- try_append_utf8_span(text, name, 0, name.size)
+    val copied <- try_append_utf8_span(text, name, 0:ByteOffset, name.size)
     assert copied
 }
 

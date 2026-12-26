@@ -1,6 +1,7 @@
 """Restore the parser checkpoint at a speculative boundary."""
 default {}
 
+using "bytes" ByteOffset
 using "cod/operators" { (==) }
 using "./Session.cod" { ParseOutcome, ParseSession, RegisteredDiagnostic }
 using "./DiagnosticStorage.cod" ExpectedItem
@@ -61,6 +62,6 @@ export proc look_ahead(here parser() -> void, ref session:ParseSession in P) -> 
 # It leaves the cursor, published state, diagnostics and hints alone.
 export func succeed(ref session:ParseSession in P) -> void ∀[const owner P] {
     session.retry = null;
-    session.error.recovery <- 0:UInt64;
+    session.error.recovery <- 0:ByteOffset;
     (session.outcome <- EmptySuccess:ParseOutcome):void
 }
