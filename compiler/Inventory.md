@@ -68,7 +68,7 @@ source, session and lookahead explicitly.
 ## Call a stateless rule
 
 In [Parser](Parser.cod), `member_list` recognizes the whole `..` token
-before calling `Parsing::functor read_dots`. A byte matcher on its own
+before calling `Parsing::functor member_wildcard`. A byte matcher on its own
 would also take the prefix of `..=`. The direct call uses `token` and
 `offset` from [pcl/Parsing.cod](../bundled/pcl/Parsing.cod) under the
 existing `during` and `item`. It needs no receiver or grammar allocation.

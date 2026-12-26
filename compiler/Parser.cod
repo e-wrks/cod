@@ -3080,7 +3080,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
 
 # The caller has established the entire token. A byte match alone
 # would also accept the beginning of ..=.
-Parsing::functor read_dots() -> val ByteSpan {
+Parsing::functor member_wildcard() -> val ByteSpan {
     val first <- offset()
     token("..")
     return make ByteSpan { first <- first; past <- offset() }
@@ -3102,7 +3102,7 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     expect("{", source, run, issue, token)
     const ref members = make SelectedMembers in N { first = null; last = null }
     if (spells(source, token, "..")) {
-        val dots <- read_dots()
+        val dots <- member_wildcard()
         look(source, run, token)
         append_member(members, dots, true)
     } else {
