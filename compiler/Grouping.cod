@@ -79,7 +79,7 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
     }
     const ref node = make Expression in N {
         kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
-        label = null; placement = null; child = null; arguments = null; clause = null; operation = op; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; child = null; arguments = null; clause = null; operation = op; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     chain.value = node
 }
@@ -100,7 +100,7 @@ func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N
             if (literal.kind == (Integer:ExpressionKind)) {
                 const ref number = make Expression in N {
                     kind <- Integer:ExpressionKind; first <- node.first; past <- literal.past
-                    label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+                    label = null; placement = null; manager = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
                 }
                 node.kind <- Annotation:ExpressionKind
                 node.label = right.label
@@ -119,7 +119,7 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
                 null -> {
                     const ref unary = make Expression in N {
                         kind <- step.kind; first <- step.first; past <- right.past
-                        label = null; placement = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+                        label = null; placement = null; manager = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
                     }
                     if (step.kind == (Negative:ExpressionKind) && step.past == right.first) {
                         sign(unary, right)
@@ -182,7 +182,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
         ref head:const Expression in N -> {
             const ref node = make Expression in N {
                 kind <- step.kind; first <- head.first; past <- step.past
-                label = suffix.label; placement = null; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
+                label = suffix.label; placement = null; manager = null; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
             }
             chain.value = node
         }
@@ -289,6 +289,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
             chain.result.label = done.label
             chain.result.child = done.child
             chain.result.placement = done.placement
+            chain.result.manager = done.manager
             chain.result.arguments = done.arguments
             chain.result.clause = done.clause
             chain.result.operation = done.operation

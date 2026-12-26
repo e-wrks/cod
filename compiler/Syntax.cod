@@ -4,11 +4,12 @@ default {}
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
+export data ManagerClause { keyword:ByteSpan, name:ByteSpan }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.
-    ptr label:const ByteSpan, ptr placement:const ByteSpan,
+    ptr label:const ByteSpan, ptr placement:const ByteSpan, ptr manager:const ManagerClause,
     ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
     ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseArm,
     ptr qualification:const Qualification, ptr literal:const CallbackLiteral, ptr options:const RegionOptions,

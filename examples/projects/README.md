@@ -501,8 +501,8 @@ The prepared Links.cod takes the same two tree products and the original
 `ptr replacement` inputs keep the marker, name, target and owner.
 A colon immediately after `ptr` makes it the parameter name. These inputs
 are distinct from the typed `ref` receivers in the case arms and from
-`raw ptr` requests. The complete tree index still needs the manager
-clause on `insert_node` and explicit operator selections.
+`raw ptr` requests. The [manager examples](#keep-the-manager-with-its-construction)
+also use these products.
 
 ## Read nested bucket inputs
 
@@ -539,9 +539,29 @@ and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#t
 
 This slice covers an ordinary routine with a single named type in
 each demand. Operation clauses, cap and multi-argument demands,
-argument resolution and dispatch remain open. The complete hash index first reports
-a missing `(%)` selection at 96:22. Its next syntax stop is the nested
-constructor argument at 167:40, before the manager clause.
+argument resolution and dispatch remain open.
+
+## Keep the manager with its construction
+
+The prepared Allocations.cod takes `install_first_entry`, `insert_entry`
+and `insert_node` from [HashIndex.cod](../../bundled/containers/HashIndex.cod)
+and [TreeIndex.cod](../../bundled/containers/TreeIndex.cod). These are
+source excerpts. Only the excerpt selects `(%)`, `(>=)`, `(/)` and `(+)`,
+one use each. The caller reads all three routines through the same
+project entry and checks their statements in source order.
+
+The positional `make VectorCells` keeps `capacity` and `null in O`
+inside its argument list. Placement follows the close. The two
+braced constructions place `in O by manager` before their field
+writes. The observer checks the owner's span and the separate
+`by` and manager spans. A qualified manager such as `by self.reuser`
+is outside this slice. Registration, allocation and manager checking
+remain open. See CoD v0.8.6 [Manager selection and field policy](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#manager-selection-and-field-policy).
+
+The installed hash index first reports an unavailable `(%)` at 96:22.
+Its next syntax stop is the raw pointer annotation at 182:50.
+The tree index still needs operator selections and stops on the
+typed local reference in `leftmost` at 283:16.
 
 ## Group the path writes
 
@@ -2118,7 +2138,8 @@ out a constructor in that statement.
 The lookahead reads name lists and their delimiters. It leaves any
 empty slots for the type reader once construction is established.
 A missing closing bracket can still stop collection. The excerpt
-omits `by manager`, which the reader cannot yet retain.
+stops before `by manager`. The [complete construction](#keep-the-manager-with-its-construction)
+is checked separately.
 See CoD v0.8.6 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
 
