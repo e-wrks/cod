@@ -290,13 +290,22 @@ the `@` and the identifier separately. The reader requires an empty input
 list and checks the receiver grant. Writable accessor heads and
 production member lookup and execution remain open.
 
-The [seed](../Seed/Select.lean) can invoke an exported accessor on a
-borrowed record or array. It selects the receiver once, including any
-subscript, then passes that readonly loan to the type's `@name` function.
-A stored field of the same name conflicts during formation. Only an array
-has an intrinsic `size`. These [member rules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#member-selection-and-receiver-access)
-are prerequisites for the byte library update. A bits value as receiver
-and the public v0.8.8 byte operations remain separate work.
+The [seed](../Seed/Select.lean) selects an exported readonly `@name`
+function on the receiver's type. A stored field of the same name
+conflicts during formation. Only an array has an intrinsic `size`.
+A borrowed record or array passes its readonly loan, evaluating any
+subscript once. A flat product received as a parameter, local value,
+lexical value slot or direct call result supplies its value once.
+The [C emitter](../Seed/Emit.lean) keeps that copy live through the call
+and cleanup. It checks the displacement of the product and each field
+before graph loads can read it. The receiver grants no allocation and
+only a bits result leaves the call.
+
+This subset of [member selection](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#member-selection-and-receiver-access)
+covers flat receipts of words, numeric brands and enum tags. A nested
+product can supply a projected flat field. Lending the whole nested
+value, arbitrary receiver expressions, writable accessors and the
+public v0.8.8 byte operations remain open.
 
 [Revision](Revision.cod) coordinates a full read. Its `parse_source`
 calls `collect` once to fill the unit and receive the head of the saved

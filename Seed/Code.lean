@@ -608,6 +608,9 @@ inductive ViewArgument where
   | forwarded (formal : Nat)
 
 inductive Argument where
+  /-- One readonly accessor invocation on an already received flat product.
+      This temporary has no independently usable owner or loan. -/
+  | valueSelf (record : Link) (fields : List ProductField) (source : Operand)
   | constrained (arg : ViewArgument)
   | lexical (source : ViewPlace)
   | handle (id : Nat)
