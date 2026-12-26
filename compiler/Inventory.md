@@ -33,6 +33,12 @@ production owns both delimiters, its draft and any missing node.
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item. The surrounding application
   records the closing bracket.
+* `fields` chooses `RequireFirst` for an enum and `AllowEmpty` for a product.
+  Only the required path delivers an immediate close to the item, where
+  the reader reports “enum member”. The same decision preserves the
+  specific diagnostics for result fields, return items and selected
+  members. Handle acquisition admits exactly zero inputs and goes
+  directly to the closing parenthesis.
 
 The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 also applies before the action result arrow. That path still checks the
