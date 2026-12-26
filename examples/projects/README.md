@@ -1713,6 +1713,14 @@ fixes right grouping at 100. The family contributes no rank.
 The first parameter retains the three sites in `init val var` on the
 direct place. The body assigns `make String(input) in D` with `=`.
 
+[Preparation](prepare.sh) also reads the same inputs, owner clause
+and body under `export func func(...)`. The first input begins
+`init val var out:`, so the second `func` names the exported routine.
+Reading the first `func` as a standalone publication would leave a
+spurious receiver starting with `(init`. A genuine receiver after
+`export func` still starts a separate declaration. See CoD v0.8.8
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 Under [Calls § Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#exception-construction-and-propagation)
 the reader keeps `throw`, the exception name and its three executable
 field writes in source order. The observer also checks the independent

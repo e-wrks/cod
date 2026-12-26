@@ -255,6 +255,8 @@ interfaces()
 in_roots("writers", "Interfaces.cod", "bundled", true, "")
 path_primitives()
 path_components()
+routines("Initialize.cod",
+    "func init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
 root_policy()
 in_roots("writers", "Traversal.cod", "bundled", true, "")
 in_roots("types", "JoinPaths.cod", "bundled", true, "")
