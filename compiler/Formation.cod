@@ -52,6 +52,8 @@ data Requirement {
 # The admitted native constructor is private. Only this world's head
 # refers to its written declaration.
 data LocalHandle { ptr constructor:const Routine }
+enum Abstraction:UInt8 { NotAbstract, PlainAbstract, AbstractFamily }
+
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
 enum ProductShape:UInt8 { Other, Plain, Unary, General, ByMode }
@@ -79,7 +81,7 @@ data Binding {
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
-    kind:Head, abstract:bool, ptr parents:Parent,
+    kind:Head, abstraction:Abstraction, ptr parents:Parent,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator, enumeration:bool, defaulted:bool, ptr nested_names:NestedName,
     # Top-level declaration key in this one-project input.
@@ -328,7 +330,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; argument = argument
-        kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- origin.kind; abstraction <- origin.abstraction; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
@@ -658,13 +660,32 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
     }
 }
 
-func append_rename(out:StringBuilder in B, item:const Binding in D) -> void ∀[owner B, const owner D] {
-    if (!same(item.spelling, item.original)) {
+# A transparent synonym can resolve to a binding with a different
+# spelling. Report the use site even through a chain of local aliases.
+func append_alias(out:StringBuilder in B, item:const Binding in D, source:const SourceBytes in I,
+    first:UInt64, past:UInt64) -> void ∀[owner B, const owner D, const owner I] {
+    if (!matches(item.original, source, first, past)) {
         out.append(" for ")
-        append(out, item.spelling)
+        val ok <- try_append_utf8_span(out, source, first, past)
+        assert ok
         out.append(" from ")
         identify(out, item)
     }
+}
+
+func append_rename(out:StringBuilder in B, item:const Binding in D) -> void ∀[owner B, const owner D] {
+    append_alias(out, item, item.spelling, 0, item.spelling.size)
+}
+
+func type_denial(label:const String in T, item:const Binding in N, source:const SourceBytes in I,
+    first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner T, const owner N, const owner I, owner P] {
+    const ref out = make StringBuilder()
+    out.append(label)
+    append_alias(out, item, source, first, past)
+    const ref message = make String(out)
+    issue.expected_failure(source, first, past - first, Label:Expectation, message)
+    run.register_diagnostic(issue)
 }
 
 func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
@@ -1056,7 +1077,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- Family:Head; abstraction <- NotAbstract:Abstraction; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -1082,7 +1103,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
-        kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- kind; abstraction <- NotAbstract:Abstraction; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
     return item
@@ -1433,7 +1454,12 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         }
         const ref parent = define_head(scope, file, package, source, decl.name.first, decl.name.past,
             Nominal:Head, decl.published)
-        parent.abstract <- decl.form == (Abstract:TypeForm)
+        if (decl.form == (Abstract:TypeForm)) {
+            case decl.binders of {
+                null -> { parent.abstraction <- PlainAbstract:Abstraction };
+                _ -> { parent.abstraction <- AbstractFamily:Abstraction }
+            }
+        }
         if (decl.form == (Product:TypeForm)) {
             parent.shape <- General:ProductShape
             case decl.binders of {
@@ -1538,7 +1564,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = key
-        kind <- Nominal:Head; abstract <- false; parents = null
+        kind <- Nominal:Head; abstraction <- NotAbstract:Abstraction; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
         fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- false; extend <- false; next = null
@@ -1569,8 +1595,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                 null -> { head.target = family };
                 ref argument:const Argument in N -> {
                     if (family.shape != (Unary:ProductShape)) {
-                        issue.expected_failure(source, first, past - first, Label:Expectation, "single-parameter product")
-                        run.register_diagnostic(issue)
+                        type_denial("single-parameter product", family, source, first, past, run, issue)
                         return null in N
                     }
                     case argument.next of {
@@ -1602,8 +1627,10 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                         ref actual:const Binding in N -> {
                             if (actual.shape == (Plain:ProductShape)) {
                                 head.target = apply_product(family, actual)
-                                return head.target
+                            } else {
+                                type_denial("plain named product", actual, source, first, past, run, issue)
                             }
+                            return head.target
                         }
                     }
                     issue.expected_failure(source, first, past - first, Label:Expectation, "plain named product")
@@ -1698,7 +1725,7 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
     case selected of {
         null -> {};
         ref capability:const Binding in N -> {
-            if (capability.abstract && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
+            if (capability.abstraction == (PlainAbstract:Abstraction) && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
                 same(capability.filename, file) &&
                 (named(source, parent.first, parent.past, "DisplayRenderable") || named(source, parent.first, parent.past, "DiagnosticRenderable"))) {
                 ptr prior:Binding in N = local_entry(scope, source, first, past)
@@ -1728,6 +1755,50 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
     run.register_diagnostic(issue)
 }
 
+# All parameters of the admitted abstract families are types. A
+# mode-qualified argument already had its type spelling checked.
+func abstract_arguments(first:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const Argument in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                case arg.mode of {
+                    null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
+                    _ -> {}
+                }
+                cursor = arg.next
+            }
+        }
+    }
+}
+
+func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, scope:Bindings in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    case decl.arguments of {
+        null -> {};
+        ref first:const Argument in N -> {
+            case decl.base of {
+                null -> { assert false };
+                ref base:const ByteSpan in N -> {
+                    ptr target:const Binding in N = nominal(aliases, scope, source, base.first, base.past, run, issue)
+                    case target of {
+                        null -> {};
+                        ref item:const Binding in N -> {
+                            if (item.abstraction == (AbstractFamily:Abstraction)) {
+                                abstract_arguments(first, source, run, issue)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
 func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
@@ -1744,6 +1815,10 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
                     null -> { return };
                     ref arg:const Argument in N -> {
                         if (item.shape == (General:ProductShape)) return;
+                        if (item.abstraction == (AbstractFamily:Abstraction)) {
+                            abstract_arguments(arg, source, run, issue)
+                            return
+                        }
                         if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
                             case arg.mode of {
                                 null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
@@ -1754,6 +1829,8 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
                     }
                 }
             }
+            type_denial("nominal receiver declared here or imported", item, source, first, past, run, issue)
+            return
         }
     }
     issue.expected_failure(source, first, past - first, Label:Expectation, "nominal receiver declared here or imported")
@@ -2684,6 +2761,7 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         case relations of {
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (Abstract:TypeForm)) { abstract_parent(decl, aliases, scope, source, run, issue) }
                 if (decl.form == (Conformance:TypeForm)) {
                     case decl.base of {
                         null -> { assert false };

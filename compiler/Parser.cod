@@ -846,7 +846,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, RoutineClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
 
 proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -965,6 +965,9 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.kind <- Pack:BinderKind
         current.past <- token.past
         advance(source, run, token)
+    }
+    if (site == (AbstractHead:BinderSite) && current.kind != (TypeParameter:BinderKind)) {
+        reject_span(source, run, issue, first, current.past, "abstract type parameter")
     }
     if (site == (ArrayHead:BinderSite) && current.kind != (ModeParameter:BinderKind) &&
         current.kind != (TypeParameter:BinderKind)) {
@@ -3103,6 +3106,7 @@ proc variants(decl:TypeDeclaration in N, source:const SourceBytes in I, run:Pars
 proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val named <- spells(source, token, "type")
     val array_decl <- spells(source, token, "array")
     val lexical <- spells(source, token, "view")
     val handle <- spells(source, token, "handle")
@@ -3127,9 +3131,12 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         decl.default_export = prefix
     }
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
-    if ((lexical || product) && spells(source, token, "[")) {
+    val abstract <- named && (spells(source, token, ";") || spells(source, token, "[") || spells(source, token, "<:"))
+    if (abstract) { decl.form <- Abstract:TypeForm }
+    if ((lexical || product || abstract) && spells(source, token, "[")) {
         val site <- if (lexical) { OwnerList:BinderSite } else { DataHead:BinderSite }
         if (symbolic) { site <- SymbolicHead:BinderSite }
+        if (named) { site <- AbstractHead:BinderSite }
         const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]
         decl.binders = parameters.first
         if (product) {
@@ -3156,11 +3163,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     }
     if (handle) { decl.form <- Handle:TypeForm }
     if (schema) { decl.form <- RegionSchema:TypeForm }
-    if (!handle && !schema && !lexical && !product && !array_decl && !enumeration && spells(source, token, ";")) {
-        decl.form <- Abstract:TypeForm
-        decl.past <- token.past
-    }
-    if (!handle && !schema && !lexical && !product && decl.form != (Abstract:TypeForm)) {
+    if (array_decl || enumeration || (named && !abstract)) {
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
             require("[", source, run, issue, token)
@@ -3193,7 +3196,22 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
         const ref base = make ByteSpan in N { first <- ty.first; past <- ty.past }
         decl.base = base
         decl.past <- ty.past
-        if (decl.form == (Synonym:TypeForm) && spells(source, token, "[")) {
+    }
+    if (product && spells(source, token, "=")) {
+        decl.form <- Sum:TypeForm
+        advance(source, run, token)
+        variants(decl, source, run, issue, token)
+    } else {
+        val parent_clause <- (product || abstract) && spells(source, token, "<:")
+        if (parent_clause) {
+            const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
+            decl.relation = marker
+            advance(source, run, token)
+            val parent <- type_name(source, run, issue, token)
+            const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
+            decl.base = base
+        }
+        if ((decl.form == (Synonym:TypeForm) || (parent_clause && abstract)) && spells(source, token, "[")) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null }
             advance(source, run, token)
             type_arguments(args, source, run, issue, token)
@@ -3201,23 +3219,13 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
             decl.past <- token.past
             expect("]", source, run, issue, token)
         }
-    }
-    if (product && spells(source, token, "=")) {
-        decl.form <- Sum:TypeForm
-        advance(source, run, token)
-        variants(decl, source, run, issue, token)
-    } else {
-        if (product && spells(source, token, "<:")) {
-            const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
-            decl.relation = marker
-            advance(source, run, token)
-            val parent <- type_name(source, run, issue, token)
-            const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
-            decl.base = base
-            if (spells(source, token, ";")) {
-                decl.form <- Conformance:TypeForm
-                decl.past <- token.past
-            }
+        # Only one parent is read here. Its list and any application
+        # within that list have independent trailing commas.
+        if (parent_clause && spells(source, token, ",")) { advance(source, run, token) }
+        if (abstract || (parent_clause && spells(source, token, ";"))) {
+            if (product) { decl.form <- Conformance:TypeForm }
+            require(";", source, run, issue, token)
+            decl.past <- token.past
         }
         if (decl.form == (Product:TypeForm) || lexical || schema || enumeration) {
             const ref list = make Members in N { form <- decl.form; binders = decl.binders; first = null; last = null }
@@ -3320,8 +3328,8 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
     run.state.published <- run.state.published + 1
 }
 
-# In "export handle type H = T" the assignment forces a separate
-# publication of handle followed by the declaration of H.
+# An alias, brand, parameter list or parent belongs to the type
+# declaration following a standalone publication of handle.
 func handle_declaration(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "handle")) return false
@@ -3331,7 +3339,8 @@ func handle_declaration(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return !spells(source, next, "=") && !spells(source, next, "=:")
+    return !spells(source, next, "[") && !spells(source, next, "<:") &&
+        !spells(source, next, "=") && !spells(source, next, "=:")
 }
 
 func type_start(source:const SourceBytes in I, token:const Lexeme in L)
@@ -3436,7 +3445,8 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "data")) return !spells(source, next, "[") && !spells(source, next, "{") && !spells(source, next, "=") && !spells(source, next, "<:")
     if (spells(source, token, "array")) return !spells(source, next, "[")
     if (spells(source, token, "enum")) return !spells(source, next, ":")
-    return !spells(source, next, "=") && !spells(source, next, "=:") && !spells(source, next, ";")
+    return !spells(source, next, "[") && !spells(source, next, "<:") &&
+        !spells(source, next, "=") && !spells(source, next, "=:") && !spells(source, next, ";")
 }
 
 proc export_name(unit:Unit in N, pending:Pending in N, first:UInt64, source:const SourceBytes in I,

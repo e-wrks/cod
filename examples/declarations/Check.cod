@@ -199,7 +199,7 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
         out.append(" owner ")
         return
     }
-    assert form == (Product:TypeForm) || form == (Sum:TypeForm) || form == (NamedArray:TypeForm)
+    assert form == (Product:TypeForm) || form == (Sum:TypeForm) || form == (NamedArray:TypeForm) || form == (Abstract:TypeForm)
     case role.modes of {
         null -> {};
         ref choices:const ModeChoices in N -> {
@@ -247,7 +247,10 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         }
     }
     if (decl.form == (LexicalRecord:TypeForm)) { out.append("view ") }
-    if (decl.form == (Abstract:TypeForm)) { out.append("abstract ") }
+    if (decl.form == (Abstract:TypeForm)) {
+        assert source[decl.past - 1] == 59
+        out.append("abstract ")
+    }
     if (decl.form == (NamedArray:TypeForm)) { out.append("array ") }
     if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
@@ -300,7 +303,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     case decl.base of {
         null -> { assert decl.form == (Handle:TypeForm) || decl.form == (LexicalRecord:TypeForm) || decl.form == (RegionSchema:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
-            if (decl.form == (Product:TypeForm)) {
+            if (decl.form == (Product:TypeForm) || decl.form == (Abstract:TypeForm)) {
                 case decl.relation of {
                     null -> { assert false };
                     ref marker:const ByteSpan in N -> {
@@ -313,7 +316,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             case decl.arguments of {
                 null -> {};
                 ref first:const Argument in N -> {
-                    assert decl.form == (Synonym:TypeForm)
+                    assert decl.form == (Synonym:TypeForm) || decl.form == (Abstract:TypeForm)
                     assert base.past < first.value.first && first.value.past < decl.past
                     arguments(out, source, first)
                 }
