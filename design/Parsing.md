@@ -107,14 +107,18 @@ Before the next syntax expansion, start with separated lists in calls,
 binders and applications. Compare the existing pcl operations on those
 callers. Follow through on the module split and the shared decision between
 a selector and a binding. Review working increments through the production
-reader. At integration assess the following three questions together.
+reader. Apply the [compiler-wide maintenance priority](Bootstrap.md#maintaining-the-compiler-in-cod)
+to these three questions.
 
 1. **Can an author change a rule locally?** Compare a real edit before and
    after, such as recognizing the binding above. Show the calling code,
    decisions and modules touched, repeated arguments or control flow removed,
    and what still has to be repeated. Identify the pcl improvements used by
    the compiler and justify remaining procedural paths. Show which unrelated
-   modules no longer need to change.
+   modules no longer need to change. For a list rule, a reader should see
+   whether the first item is required, who consumes the close and how a
+   missing item differs from a legal trailing comma. Check what an independent
+   grammar author must learn or reproduce to use the same operation.
 2. **Does the same program keep its meaning?** Read the compiler's own
    current sources and real projects through the [file-backed path](#locate-a-span-in-the-read-revision).
    Compare clean, damaged and repaired revisions. Inspect the affected tree,
@@ -127,8 +131,11 @@ reader. At integration assess the following three questions together.
    widths. Report workload size, timing method, parse throughput, edit time,
    peak live storage and allocation behavior. Separate grammar setup from
    repeated use and distinguish parsing from project I/O and formation.
-   Exercise growth and cleanup on affected failure paths. Explain variation
-   or regressions and resolve material losses before accepting the change.
+   Exercise growth and cleanup on affected failure paths. Use the previous
+   build to measure the effect of the edit. Say which implementation, if
+   any, provides a hand-optimized comparison for equivalent work.
+   When both designs meet the machine performance target and preserve
+   behavior, let the answer to the first question decide.
 
 Development supplies the before and after evidence with the PRs. Design
 reviews the actual caller and dependency changes at each stage. Reuse
