@@ -15,11 +15,27 @@ action modern in here = on <|> off >>= amount
 action rule = modern <|> legacy >>= check
 ```
 
-The first binding names the current callable’s owner with `in here`.
-The second takes the common owner of its configured operands. The seed
-checks the written placement against the selected action and uses the
-ordinary allocation checks when building a composition. See CoD v0.8.6
-[Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables).
+The `on` action carries a cut policy. The other spelling needs no
+configuration, so the first choice can use the name of the rule directly.
+
+```cod
+Parsing::functor off() -> bool {
+    assert offset() == 0
+    token("off")
+    return false
+}
+```
+
+`in here` names the current callable’s owner. The seed checks that
+`on` and `amount` agree with it. The second binding takes the common
+owner of its operands. With two bare names and no other source of
+placement, write the owner on the binding.
+
+Preparing the choice obtains the [read-only receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#read-only-singleton-results)
+for `off` in that owner. Each preparation checks allocation authority,
+including reuse. Each composition has its own operands. Only invocation
+reads the current input. A direct `off()` call skips receiver construction.
+See CoD v0.8.6 [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables).
 
 The [defining fixities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity)
 group each choice before its bind. The first bind supplies a Boolean to

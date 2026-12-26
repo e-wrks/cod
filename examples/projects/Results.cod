@@ -396,6 +396,18 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(" ")
         }
     }
+    case routine.owned of {
+        null -> {};
+        ref rule:const OwnedHead in N -> {
+            assert routine.procedure && routine.first <= rule.cap_name.first
+            assert rule.cap_name.past <= rule.separator.first && rule.separator.past <= rule.keyword.first
+            assert rule.keyword.past < routine.name.first
+            out.append(utf8_slice(text, rule.cap_name.first, rule.cap_name.past))
+            out.append(utf8_slice(text, rule.separator.first, rule.separator.past))
+            out.append(utf8_slice(text, rule.keyword.first, rule.keyword.past))
+            out.append(" ")
+        }
+    }
     case routine.receiver of {
         null -> {
             if (routine.operator_name) {

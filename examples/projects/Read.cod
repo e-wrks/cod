@@ -998,19 +998,21 @@ export proc fields_source() -> void {
     } catch (failure:const IOException) { assert false }
     const ref out = make StringBuilder()
     out.append("const (DefaultQuota).(()) -> UInt64\nconst (Ceiling).(()) requested:UInt64 -> UInt64\n")
-    out.append("const (Enabled).(()) -> bool\nconst (Disabled).(()) -> bool\nconst (Quota).(()) enabled:bool -> UInt64\n")
+    out.append("const (Enabled).(()) -> bool\nParsing::functor off -> bool\n{\nassert (offset()==0)\ncall token(\"off\")\nreturn false\n}\nconst (Quota).(()) enabled:bool -> UInt64\n")
     out.append("const (Legacy).(()) -> UInt64\nconst (Check).(()) amount:UInt64 -> bool\nread\n")
     out.append("quota input:const array[UInt8,UInt64] in B expected:UInt64 commit:bool recognized:bool width:UInt64 -> UInt64 const owner B\n")
     out.append("{\nconst ref source make SourceBytes(input.size,0)\nval count<- := copy_source(input,source)\nconst ref lines make SourceLines(count,0)\n")
     out.append("call index_lines(source,lines)\nown region run:ParseRun fresh_run(width)\n")
     out.append("Ordinary::action initial make DefaultQuota{value<-64}\nOrdinary::action cap_value make Ceiling{limit<-42}\n")
     out.append("action bounded (initial>>=cap_value)\nval maximum bounded()\n")
-    out.append("Parsing::action on make Enabled{commit<-commit}\nParsing::action off make Disabled{flag<-false}\n")
+    out.append("Parsing::action on make Enabled{commit<-commit}\n")
     out.append("Parsing::action amount make Quota{maximum<-maximum;permitted<-recognized}\nParsing::action legacy make Legacy{amount<-17;permitted<-!{commit}}\n")
     out.append("Parsing::action check make Check{expected<-expected}\naction modern in here ((on<|>off)>>=amount)\naction rule ((modern<|>legacy)>>=check)\n")
     out.append("return read(run.session,run.issue,source,lines,rule,expected,commit,recognized)\n}\n")
     const ref expected = make String(out)
-    compiler_routines(tree.root, 9, 8, 9, expected)
+    const ref quota = make BodyRange { first <- 8; past <- 9; next = null }
+    const ref rule = make BodyRange { first <- 3; past <- 4; next = quota }
+    selected_routines(tree.root, 9, rule, expected)
 }
 
 func check_keyword(doc:const Document in N, first:const String in F, offset:const String in O)

@@ -522,6 +522,7 @@ inductive Step where
   | protect (id : Nat) (body handler : Array Step)
   | readAction (id : Nat) (base : Loan) (delta : Measure)
   | writeAction (base : Loan) (delta : Measure) (value : Action)
+  | ruleAction (id : Nat) (site : Site) (owner : Backing) (rule : Link)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
   | installRecord (symbol : Link) (components : List Loan)
@@ -600,8 +601,14 @@ structure Definition where
   /-- One nonrepeated registration in the callable scope, drained before owner release. -/
   drain : Option (Array Step)
 
+/-- The body of a named rule has no receiver parameter. -/
+structure ActionEntry where
+  receiver : Bool
+  input : Bool
+  result : ValueType
+
 structure Program where
-  actions : List (Link × ActionType)
+  actions : List (Link × ActionEntry)
   slots : List CapSlot
   writers : List Writer
   products : List (Link × Nat)

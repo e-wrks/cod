@@ -12,7 +12,7 @@ typedef struct Frame {
     unsigned char *data;
     uint64_t used;
     bool wide;
-    uint64_t root;
+    uint64_t root, rules;
     struct Frame *owned, *next;
     bool *delivery;
     uint64_t *word_delivery;
@@ -161,6 +161,25 @@ static inline void write64(Ref base, uint64_t delta, uint64_t value) {
 
 static inline void write8(Ref base, uint64_t delta, uint8_t value) {
     base.frame->data[base.offset + delta] = value;
+}
+
+/* The owner and the defining rule together identify a singleton.
+   Only offsets survive a reservation. Publish the initialized entry last. */
+static inline bool rule_receiver(Frame *owner, uint64_t rule, Ref *out) {
+    Ref entry = {owner, NULL, owner->rules};
+    while (entry.offset) {
+        if (read64(entry, 0) == rule) {
+            *out = entry;
+            return true;
+        }
+        entry = read_edge(entry, 8);
+    }
+    if (!reserve(owner, owner->wide ? 16 : 12, &entry)) return false;
+    write64(entry, 0, rule);
+    write_edge(entry, 8, owner->rules);
+    owner->rules = entry.offset;
+    *out = entry;
+    return true;
 }
 
 static inline bool reserve_array(Frame *frame, uint64_t count, uint64_t width, Ref *result) {
