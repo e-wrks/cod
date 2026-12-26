@@ -40,7 +40,8 @@ array Restrictions[UInt64]:UInt8
 
 # The type positions of a product family survive selection.
 # Each world owns its copy, with no links to the declaring binders.
-array TypeSlots[UInt64]:UInt8
+type ParameterIndex =: UInt64
+array TypeSlots[ParameterIndex]:UInt8
 data ViewContract {
     const ref original:const SourceBytes,
     const ref roles:const Roles, const ref readonly:const Restrictions,
@@ -351,7 +352,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref slots:const TypeSlots in O -> {
             const ref local = make TypeSlots(slots.size, 0) in W
-            for (i in 0:UInt64 .. slots.size) { local[i] <- slots[i] }
+            for (i in 0:ParameterIndex .. slots.size) { local[i] <- slots[i] }
             item.type_slots = local
         }
     }
@@ -1445,9 +1446,9 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
 }
 
 func product_slots(first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
-    const ref slots = make TypeSlots(role_count(first), 0) in N
+    const ref slots = make TypeSlots(role_count(first):ParameterIndex, 0) in N
     ptr cursor:const Binder in N = first
-    for (i in 0:UInt64 .. slots.size) {
+    for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
             null -> { assert false };
             ref role:const Binder in N -> {
@@ -1993,7 +1994,7 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
 func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
-    for (i in 0:UInt64 .. slots.size) {
+    for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
             null -> { return };
             ref arg:const Argument in N -> {

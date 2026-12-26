@@ -198,15 +198,19 @@ private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let id ← fresh fun i => .readEdge i base f.offset
   return ⟨target, base.owner, nullable, writable && base.writable, .temporary id⟩
 
-private def indexAt (site : Site) (base : Loan) (index : Value) : Build (ArrayElement × Nat) := do
-  let kind ← match base.layout with
-    | .bytes => pure (ArrayElement.scalar .byte)
-    | .array _ w => pure w
-    | _ => throw s!"{site.describe}: expected an array"
-  return (kind, ← fresh fun i => .index i site base index kind)
+private def arrayShape? : Layout → Option ArrayShape
+  | .bytes => some ⟨none, .scalar .byte⟩
+  | .array _ shape => some shape
+  | _ => none
 
-private def element (site : Site) (base : Loan) (index : Value) : Build Place := do
-  let (.scalar kind, id) ← indexAt site base index | throw s!"{site.describe}: expected a scalar element"
+private def indexAt (site : Site) (base : Loan) (read : ValueType → Build Value) :
+    Build (ArrayElement × Nat) := do
+  let some shape := arrayShape? base.layout | throw s!"{site.describe}: expected an array"
+  let index ← read shape.indexType
+  return (shape.element, ← fresh fun i => .index i site base index shape.element)
+
+private def element (site : Site) (base : Loan) (read : ValueType → Build Value) : Build Place := do
+  let (.scalar kind, id) ← indexAt site base read | throw s!"{site.describe}: expected a scalar element"
   return ⟨kind, base, .element id⟩
 
 private def load (p : Place) : Build Value := do
@@ -349,7 +353,7 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
     | .embedded shape => embedded base shape f.offset
     | .edge target false _ kind =>
       let layout ← match kind with
-        | some element => pure (.array target.head element)
+        | some shape => pure (.array target.head shape)
         | none => do
           unless target.arguments.isEmpty do throw (label.error "unsupported applied record path")
           nodeType view label target.head
@@ -361,7 +365,7 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
 private def object (view : View X) (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do
   if let .index parent idx := e then
     let base ← container view env parent
-    let (.record shape, delta) ← indexAt (exprSite parent).site base (← read idx .word)
+    let (.record shape, delta) ← indexAt (exprSite parent).site base (read idx)
       | throw ((exprSite parent).error "expected a record element")
     let id ← fresh fun i => .embedded i base (.element delta)
     return ⟨.record shape, base.owner, base.writable, .temporary id⟩
@@ -1143,7 +1147,8 @@ private inductive CommandSite where
 
 mutual
 private partial def value (view : View X) (env : Env) (e : Expr)
-    (expected : Option ValueType := none) (transfer := false) : Build Value := do
+    (expected : Option ValueType := none) (transfer := false)
+    (numeralDefault : Option ValueType := none) : Build Value := do
   let v ← match e with
     | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
@@ -1188,7 +1193,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       for (label, expr) in arms do
         let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
         if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
-        let (item, body) ← nested (value view env expr kind)
+        let (item, body) ← nested (value view env expr kind (numeralDefault := numeralDefault))
         kind := some item.kind
         choices := (tag, body, item) :: choices
       if choices.length != labels.length then throw (site.error "seed requires exhaustive enum cases")
@@ -1196,12 +1201,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse)⟩
     | .presence subject binding absent present => do
       let (cond, scope) ← presence view env subject binding
-      let (a, left) ← nested (value view scope present expected)
+      let (a, left) ← nested (value view scope present expected (numeralDefault := numeralDefault))
       let (b, right) ← nested (value view env absent (some a.kind))
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .choice _ test yes no => do
       let cond ← value view env test (some .boolean)
-      let (a, left) ← nested (value view env yes expected)
+      let (a, left) ← nested (value view env yes expected (numeralDefault := numeralDefault))
       let (b, right) ← nested (value view env no (some a.kind))
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .logical _ conjunction left right => do
@@ -1290,7 +1295,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             throw (dest.error "expected a writable builder")
           requireAllocator dest out.owner
           let bytes ← container view env source
-          unless bytes.layout matches .array _ (.scalar .byte) do
+          unless bytes.layout matches .array _ ⟨none, .scalar .byte⟩ do
             throw ((exprSite source).error "expected a named byte array")
           let start ← read first .word
           let stop ← read past .word
@@ -1304,7 +1309,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let start ← read first .word
           let stop ← read limit .word
           let bytes ← loan env source
-          unless bytes.layout matches .array _ (.scalar .byte) do throw (source.error "expected a named byte array")
+          unless bytes.layout matches .array _ ⟨none, .scalar .byte⟩ do throw (source.error "expected a named byte array")
           let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
           pure ⟨.word, .temporary id⟩
         | fact =>
@@ -1315,7 +1320,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure ⟨kind, .temporary id⟩
     | .atom t => do
       if t.text.toNat?.isSome then
-        let some kind := expected | throw (t.error "seed needs a typed integer context")
+        let some kind := expected <|> numeralDefault | throw (t.error "seed needs a typed integer context")
         literal t kind
       else
         match t.text with
@@ -1338,13 +1343,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .field n f => do
       if let some v ← localValue? env e then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
-      if f.text == "size" && (l.layout matches .array .. | .bytes) then
-        pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
-      else readField view l f expected
+      match f.text, arrayShape? l.layout with
+      | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩
+      | _, _ => readField view l f expected
     | .index n idx => do
       let l ← container view env n
-      let k ← value view env idx (some .word)
-      load (← element (exprSite n).site l k)
+      load (← element (exprSite n).site l fun axis => value view env idx (some axis))
     | .text t _ => throw (t.error "expected a String loan context")
     | .bytes t _ => throw (t.error "expected an array context")
     | .binary op family left right => do
@@ -1394,7 +1398,8 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
     | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
-    | .index n idx => element (exprSite n).site (← container view env n) (← value view env idx (some .word))
+    | .index n idx =>
+      element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
     | _ => throw ((exprSite dest).error "expected a writable destination")
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
   emit (.store p (← value view env e (some p.kind.valueType)))
@@ -1729,13 +1734,13 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let id ← fresh fun i => .builder i ty.site storage
         env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
     | .makeArray n ty size fill placement =>
-      let .type (layout@(.array _ kind)) _ ← ofExcept (resolve view ty)
+      let .type (layout@(.array _ shape)) _ ← ofExcept (resolve view ty)
         | throw (ty.error "expected a named array")
-      let count ← value view env size (some .word)
-      let init ← fillCells view env kind fill
+      let count ← value view env size (some shape.indexType)
+      let init ← fillCells view env shape.element fill
       let owner := (← placement.mapM placementOwner).getD .frame
       let storage ← backing (placement.getD ty) owner
-      let id ← fresh fun i => .array i ty.site storage kind count init
+      let id ← fresh fun i => .array i ty.site storage shape.element count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
     | .bindAction n placement source =>
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
@@ -1899,10 +1904,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (_, b) ← nested (commands view env no result child)
       emit (.branch cond a b)
     | .range index start stop body =>
-      let lo ← value view env start (some .word)
-      let hi ← value view env stop (some .word)
+      -- A bare numeral, including one in a conditional, keeps the seed's
+      -- UInt64 context. A typed bound supplies its own coordinate type.
+      let lo ← value view env start (numeralDefault := some .word)
+      unless lo.kind matches .word | .brand _ do
+        throw ((exprSite start).error "seed expects a UInt64 range or a numeric brand on UInt64")
+      let hi ← value view env stop (some lo.kind)
       let id ← nextId
-      let scope ← bind env index (.bits ⟨.word, .temporary id⟩)
+      let scope ← bind env index (.bits ⟨lo.kind, .temporary id⟩)
       let (_, steps) ← nested (commands view scope body result)
       emit (.range id lo hi steps)
     | .loop test body =>
@@ -2015,7 +2024,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   if fn.native then
     let bytes ← match sig.params with
       | [.handle ..] => pure none
-      | [.handle _ lender, .borrow (.array _ (.scalar .byte)) role writable] =>
+      | [.handle _ lender, .borrow (.array _ ⟨_, .scalar .byte⟩) role writable] =>
         if lender == role then throw (fn.name.error "expected independent native loans")
         pure (some writable)
       | _ => throw (fn.name.error "expected a native handle with an optional byte array")

@@ -276,7 +276,7 @@ inductive Item where
   | contract (name : Token)
   | publication (name : Token)
   | function (fn : Function)
-  | array (name element : Token)
+  | array (name axis element : Token)
   | synonym (name target : Token) (args : List Token)
   | schema (name : Token) (parameters : List (Token × Option Token))
       (fields : List (Token × FieldMode × Token × List Token))

@@ -501,6 +501,21 @@ those positions into the receiving world. In [BadIndex.cod](vector/BadIndex.cod)
 The failed read retains the receiver and the later initializer error
 and return. A slot declared as an owner stays outside this type check.
 
+[Formation](../../compiler/Formation.cod) records those roles in
+`TypeSlots[ParameterIndex]`. The allocation converts the binder count
+once. Both the copy into another world and the receiver check traverse
+`0:ParameterIndex .. slots.size`. In a head `Pair[A, owner O]`, reading
+slot one instead of slot zero would skip the type check on `Pair[ptr, val]`.
+A plain integer or the source offset `arg.value.first` cannot supply the
+index, even when its value fits.
+
+The seed keeps the axis through array synonyms and loans of record fields.
+This subset admits UInt64 and numeric brands on UInt64 as named array
+axes. The index type governs the size argument, the result of `.size`
+and the subscript. Element stride and the runtime bounds check stay
+independent of the brand. See CoD v0.8.8 [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#array-size-and-index-type)
+and [Array indices in a range](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#array-indices-in-a-range).
+
 The two words in `raw ref cells:VectorCells[T, I]` have separate
 spans. The field is required. The [saved extent](#read-the-installed-backing-declarations)
 uses a nullable `raw ptr` field. The exception selection uses the
