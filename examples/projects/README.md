@@ -539,8 +539,9 @@ and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#t
 
 This slice covers an ordinary routine with a single named type in
 each demand. Operation clauses, cap and multi-argument demands,
-argument resolution and dispatch remain open. The complete hash index
-still needs nested constructor arguments and reuse managers.
+argument resolution and dispatch remain open. The complete hash index first reports
+a missing `(%)` selection at 96:22. Its next syntax stop is the nested
+constructor argument at 167:40, before the manager clause.
 
 ## Group the path writes
 

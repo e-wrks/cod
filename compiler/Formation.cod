@@ -2902,8 +2902,11 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
                 case args.second of {
                     null -> {};
                     ref extra:const ByteSpan in N -> {
-                        issue.expected_failure(source, extra.first, extra.past - extra.first,
-                            Label:Expectation, "single type argument")
+                        const ref count = make StringBuilder()
+                        count.append("single type argument")
+                        append_rename(count, head)
+                        const ref reason = make String(count)
+                        issue.expected_failure(source, extra.first, extra.past - extra.first, Label:Expectation, reason)
                         run.register_diagnostic(issue)
                     }
                 }
