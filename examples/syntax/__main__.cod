@@ -131,6 +131,7 @@ rejected_at("func f() -> T { return { x -> line,, } }", 35:ByteOffset, 36:ByteOf
 rejected_at("func f() -> T { { val row <- line,, } := g() return row }", 34:ByteOffset, 35:ByteOffset)
 
 # An ordinary transfer groups right at 100. An initializer has no such boundary.
+rejected_at("proc f()->void { 'unless (opt \"X\") {' x <- a ⊗ b '}' } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 45:ByteOffset, 48:ByteOffset)
 rejected_at("proc f()->void { x <- a ⊗ b } infix left 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24:ByteOffset, 27:ByteOffset)
 rejected_at("proc f()->void { a ⊗ b <- x } infix nonassoc 100 (⊗) func (⊗)(x:T,y:T)->T { return x }", 19:ByteOffset, 22:ByteOffset)
 rejected_at("proc f()->void { x <- a ⊗ b } infix right 99 (⊗) func (⊗)(x:T,y:T)->T { return x }", 24:ByteOffset, 27:ByteOffset)

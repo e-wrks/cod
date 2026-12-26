@@ -1,9 +1,15 @@
+using "cod/operators" (+)
 proc first() -> T {
     'unless (opt "outer") {'
         'unless (opt "inner") {' val x <- '}' # 界
         ;
+        'unless (opt "inner") {' x <- a + '}'
         return 42
     '}'
     return 17
 }
-proc later() -> T { val y <- ; return 42 }
+proc later() -> T {
+    'unless (opt "outer") {' val z <- - '}'
+    val y <- ;
+    return 42
+}

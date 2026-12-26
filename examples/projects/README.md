@@ -639,10 +639,12 @@ with its own `{'` and `'}` delimiters. Its statements end before the
 indexed read or write. A code block here supplies an operand to the
 type-level expression and introduces no ordinary lexical scope.
 
-In [Guarded.cod](types/Guarded.cod) the inner expression ends before the
-comment containing `界`. Only its statement includes the semicolon.
-The initializer gap at the inner close has zero width. The diagnostic
-covers the first apostrophe of `'}`. Both enclosing returns, the later
+In [Guarded.cod](types/Guarded.cod) the first inner expression ends
+before the comment containing `界`. Only its statement includes the
+semicolon. The missing initializer, the missing right operand of
+`a +` in the next guard and the missing operand of unary `-` in
+`later` all have zero width. Each diagnostic covers the first
+apostrophe of its own `'}`. The two returns in `first`, the later
 initializer error and the final return remain available.
 
 CoD v0.8.8 [selects ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements)
@@ -2628,8 +2630,11 @@ at the semicolon for the statement reader. Both findings prevent
 acceptance. The observer compares the remaining statements, all three
 returns and all 18 routine names in both trees.
 
-A closing brace also works for an enclosed statement. At module level
-only the semicolon serves this purpose. A missing initializer or
+A closing brace also works for an ordinary enclosed statement. A
+[quoted code block](#keep-the-quoted-bounds-guards) needs its adjacent
+`'}` instead. The reader leaves that pair for the block and still
+groups transfer sources at the usual [rank 100](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
+At module level only the semicolon serves this purpose. A missing initializer or
 transfer source with no expression remains a different finding.
 A bare return has no expression. An unfinished call, group or index
 still needs its own close. The reader makes no insertion from a line

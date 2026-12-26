@@ -469,8 +469,10 @@ The reader admits the juxtaposition `'unless (opt "name") {'` statements
 `'}'` inside a block. The name is ordinary quoted text. Both `{'` and
 `'}` require adjacent tokens. An apostrophe outside this syntax keeps
 the unexpected-token diagnostic. A missing initializer, assignment,
-transfer or installation payload can recover at `'}`. A missing operator
-operand directly before that close still stops collection.
+transfer or installation payload can recover at `'}`, as can a missing
+operator operand in a direct statement payload. An ordinary nested
+group keeps its own closing brace. A bare `}` or the opening quote of
+a following guard cannot end the code block.
 
 This is syntax only. All written blocks still participate in grouping
 and visibility checks. Effective options, excluding ordinary demands from
