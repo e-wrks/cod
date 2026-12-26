@@ -775,40 +775,87 @@ private def reserveRecord (ty : Token) (shape : RecordShape) (owner : Owner) : B
   let id ← fresh fun i => .record i ty.site storage shape.size
   return ⟨.record shape, owner, true, .temporary id⟩
 
-private partial def compose (view : View X) (env : Env) (e : Expr) : Build Action := do
+private def combineActions (op : Token) (family : ActionFamily) (a b : Action) : Build Action := do
+  let cap := a.shape.cap
+  unless b.shape.cap.link == cap.link do throw (op.error "different action caps")
+  let some build := family.implementations.find? (·.cap.link == cap.link)
+    | throw (op.error "no selected implementation for this cap")
+  if a.shape.input.isSome then throw (op.error "expected a ready left action")
+  match family.equation with
+  | .sameResult =>
+    unless a.shape.same b.shape do throw (op.error "expected two ready actions with a common result")
+  | .continuation =>
+    unless b.shape.input == some a.shape.result do throw (op.error "result cannot supply continuation input")
+  requireAllocator op b.owner
+  let receiver ← reserveRecord op build.receiver a.owner
+  for (offset, i) in build.writes do
+    emit (.writeAction receiver offset [a, b][i]!)
+  let shape : ActionType := ⟨cap, none, b.shape.result⟩
+  modify fun s => { s with demands := .present op shape build.target :: s.demands }
+  let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
+  return ⟨shape, a.owner, .temporary id⟩
+
+private structure ActionPlan where
+  owner : Option Owner
+  prepare : Owner → Build Action
+  deriving Inhabited
+
+-- A bare rule needs a receiver in the owner chosen for this expression.
+-- Preparation uses the declared cap but does not invoke the rule.
+private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
+  let some (_, cap) := sig.rule | throw (name.error "expected an owned rule")
+  let some (.bits result) := sig.single | throw (name.error "expected a scalar action")
+  unless (result matches .word | .boolean) && sig.params.isEmpty && sig.parameters.isEmpty &&
+      sig.allocators.isEmpty && !sig.throwsIO do
+    throw (name.error "expected a ready bool or UInt64 rule")
+  let shape : ActionType := ⟨cap, none, result⟩
+  return ⟨none, fun owner => do
+    let storage ← backing name owner
+    modify fun s => { s with demands := .present name shape sig.link :: s.demands }
+    let id ← fresh fun i => .ruleAction i name.site storage sig.link
+    return ⟨shape, owner, .temporary id⟩⟩
+
+-- Every admitted operation relates both operands and its result to one
+-- owner. A right operand may establish it for the entire left subtree.
+private partial def planAction (view : View X) (env : Env) (e : Expr) : Build ActionPlan := do
   match e with
   | .atom t =>
-    let some (.action a) ← localBinding env t | throw (t.error "expected an action")
-    return a
+    match ← localBinding env t with
+    | some (.action a) => return ⟨some a.owner, fun _ => pure a⟩
+    | some _ => throw (t.error "expected an action")
+    | none =>
+      let some (.owned sig) := lookup view t.text | throw (t.error "expected an action")
+      namedRule t sig
   | .field receiver name =>
-    let base ← container view env receiver
-    storedAction base name (← member base name)
+    let (action, reads) ← nested do
+      let base ← container view env receiver
+      storedAction base name (← member base name)
+    return ⟨some action.owner, fun _ => do
+      for step in reads do emit step
+      return action⟩
   | .call op [x, y] =>
     if (← get).caller != .procedure then throw (op.error "procedure operation in a function")
     if (← localBinding env op).isSome then throw (op.error "expected a selected operation")
     let .operation family ← ofExcept (resolve view op) | throw (op.error "expected an action operation")
-    let a ← compose view env x
-    let b ← compose view env y
-    let cap := a.shape.cap
-    unless b.shape.cap.link == cap.link do throw (op.error "different action caps")
-    unless a.owner.shares b.owner do throw (op.error "expected a common action owner")
-    let some build := family.implementations.find? (·.cap.link == cap.link)
-      | throw (op.error "no selected implementation for this cap")
-    if a.shape.input.isSome then throw (op.error "expected a ready left action")
-    match family.equation with
-    | .sameResult =>
-      unless a.shape.same b.shape do throw (op.error "expected two ready actions with a common result")
-    | .continuation =>
-      unless b.shape.input == some a.shape.result do throw (op.error "result cannot supply continuation input")
-    requireAllocator op b.owner
-    let receiver ← reserveRecord op build.receiver a.owner
-    for (offset, i) in build.writes do
-      emit (.writeAction receiver offset [a, b][i]!)
-    let shape : ActionType := ⟨cap, none, b.shape.result⟩
-    modify fun s => { s with demands := .present op shape build.target :: s.demands }
-    let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
-    return ⟨shape, a.owner, .temporary id⟩
+    let left ← planAction view env x
+    let right ← planAction view env y
+    if let (some a, some b) := (left.owner, right.owner) then
+      unless a.shares b do throw (op.error "expected a common action owner")
+    return ⟨left.owner <|> right.owner, fun owner => do
+      let a ← left.prepare owner
+      let b ← right.prepare owner
+      combineActions op family a b⟩
   | _ => throw ((exprSite e).error "expected an action expression")
+
+private def compose (view : View X) (env : Env) (e : Expr) (placement : Option Token) : Build Action := do
+  let plan ← planAction view env e
+  if let some site := placement then
+    let owner ← placementOwner site
+    if let some prior := plan.owner then
+      unless prior.shares owner do throw (site.error "expected the same action owner")
+    return ← plan.prepare owner
+  let some owner := plan.owner | throw ((exprSite e).error "expected an action owner")
+  plan.prepare owner
 
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
@@ -1372,11 +1419,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
     | .bindAction n placement source =>
-      let action ← compose view env source
-      if let some site := placement then
-        unless action.owner.shares (← placementOwner site) do
-          throw (site.error "expected the same action owner")
-      env ← bind env n (.action action)
+      env ← bind env n (.action (← compose view env source placement))
     | .receiveView n callee args =>
       let sig ← signature view env callee args.length
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")

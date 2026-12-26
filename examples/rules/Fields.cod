@@ -9,7 +9,6 @@ using "pcl/Parsing.cod" { item, offset, token, end_line }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
 data Enabled { commit:bool }
-data Disabled { flag:bool }
 data Quota { maximum:UInt64, permitted:bool }
 data Legacy { amount:UInt64, permitted:bool }
 data Check { expected:UInt64 }
@@ -30,10 +29,10 @@ const proc Enabled.(())() -> bool {
     return true
 }
 
-const proc Disabled.(())() -> bool {
+Parsing::functor off() -> bool {
     assert offset() == 0
     token("off")
-    return self.flag
+    return false
 }
 
 const proc Quota.(())(enabled:bool) -> UInt64 {
@@ -97,7 +96,6 @@ export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit
     val maximum <- bounded()
 
     Parsing::action on = make Enabled { commit <- commit }
-    Parsing::action off = make Disabled { flag <- false }
     Parsing::action amount = make Quota { maximum <- maximum; permitted <- recognized }
     Parsing::action legacy = make Legacy { amount <- 17; permitted <- !commit }
     Parsing::action check = make Check { expected <- expected }

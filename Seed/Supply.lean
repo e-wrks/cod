@@ -21,7 +21,7 @@ private inductive Need where
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
 def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
-    (entry : List Demand) : Except String (List (Link × ActionType)) := do
+    (entry : List Demand) : Except String (List (Link × ActionEntry)) := do
   let mut presentations := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
@@ -84,7 +84,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
   -- Check even unused declarations against the body's transitive requirements.
   for fn in definitions do
     if let some (site, cap) := fn.signature.rule then admit site cap fn.signature.link
-  let mut actions := []
+  let mut actions : List (Link × ActionEntry) := []
   for use in entry do
     if let .present source shape target := use then
       presentations := (source, shape, target) :: presentations
@@ -96,7 +96,9 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let some body := definitions.find? (·.signature.link == target)
         | throw (source.error "missing action method")
       let some (.bits result) := body.signature.single | throw (source.error "expected a scalar action")
-      actions := (target, { shape with result }) :: actions
+      let entry := { receiver := body.signature.rule.isNone, input := shape.input.isSome,
+                     result : ActionEntry }
+      actions := (target, entry) :: actions
 
   for use in entry.reverse do
     match use with

@@ -1932,6 +1932,8 @@ and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 [Fields.cod](../rules/Fields.cod) uses `Ordinary` outside the parser and
 `Parsing` for the two parsing choices. The [observer](Read.cod) checks
 the location and spelling of each qualified action binding in `quota`.
+For `Parsing::functor off` it checks the cap, separator, keyword and
+body, including the retry position and the successful `false` result.
 It also checks the `in` and `here` sites on `action modern in here = …`
 and the absence of placement on `action rule = …`. The owner belongs
 to the binding of the whole initializer. The three retained trees

@@ -90,18 +90,21 @@ fields. Other layouts and borrowing the field remain separate.
 requires admission even for an unused rule. For the direct zero-input
 procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
-full ceiling, including private and unused symbols. These checks do not
-establish production checking, owned receiver construction or the plain
-function form. Give clients the explicit selection `Read`
+full ceiling, including private and unused symbols. Production checking
+and the plain function form remain open. Give clients the explicit selection `Read`
 for `export G::functor Read()`. The reader stops at `export` in
 `default export G::functor Read()`, and formation reports an unsupported
 default entry at `Read` in `default { Read }`, as for ordinary products.
 
 In `action head in G = (using_ <|> import_) >>= module_name`, the parser
-keeps the placement on the statement. The configured operands in
-[Fields](../examples/rules/Fields.cod) already have owners. The seed checks
-that the binding agrees with their common owner. Bare stateless operands
-and general placement inference remain open.
+keeps the placement on the statement. In [Fields](../examples/rules/Fields.cod)
+the bare `off` gets a [read-only singleton](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#read-only-singleton-results)
+in the same owner as `on`. For these action bindings the seed resolves
+one owner from the written placement and any configured operands before
+preparing operands in source order. It accepts bare nonthrowing,
+nongeneric, zero-input rules returning `bool` or `UInt64`. A named
+continuation with an input, explicit singleton construction and general
+placement inference remain open.
 
 A braced cap can extend one named parent, including a later selection or
 local declaration. The reader retains both `extends` and the parent name.

@@ -253,6 +253,10 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let dest := s!"{operand base.operand}, {fieldOffset base delta}"
         let src := operand action.operand
         s!"write64({dest}, {src}.tag);\nwrite_edge({dest} + 8, {src}.receiver.offset);\n"
+      | .ruleAction i site storage target =>
+        let owner := controller storage
+        s!"Action v{i} = \{.tag = {target.index}};\n" ++
+        failure pending s!"!rule_receiver({owner}, {target.index}, &v{i}.receiver)" site "allocation failed"
       | .selectAction i receiver target =>
         s!"Action v{i} = \{{operand receiver.operand}, {target.index}};\n(void)v{i};\n"
       | .runAction i action input =>
@@ -279,7 +283,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         String.join slots ++ success
       | .returnRegion i roots =>
         s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
-        s!".root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
+        s!".rules = v{i}.rules, .root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
         success
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
@@ -532,11 +536,12 @@ private def productType (shape : Link × Nat) : String :=
   let fields := (List.range shape.2).map fun i => s!"uint64_t f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
 
-private def dispatchActions (targets : List (Link × ActionType)) : String :=
+private def dispatchActions (targets : List (Link × ActionEntry)) : String :=
   let cases := targets.map fun (target, shape) =>
-    let input := if shape.input.isSome then ", input" else ""
+    let receiver := if shape.receiver then ", action.receiver" else ""
+    let input := if shape.input then ", input" else ""
     s!"    case {target.index}: \{\n        {cType shape.result} result = 0;\n" ++
-    s!"        Departure d = call{target.index}(active, action.receiver{input}, &result);\n" ++
+    s!"        Departure d = call{target.index}(active{receiver}{input}, &result);\n" ++
     "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n"
   "static inline Departure run_action(Bindings active, Action action, uint64_t input, uint64_t *out) {\n" ++
   "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
