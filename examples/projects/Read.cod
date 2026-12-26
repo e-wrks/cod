@@ -323,12 +323,15 @@ export proc vector_source() -> void {
     body.append("reserve_pointers table:vector[E,I] in O count:UInt64 -> void (ptr) E I owner O\n")
     vector_copy(body, "table", "raw", "discard [(replacement[offset:I]=[access{previous[offset:I]}:ptr E in O])]:void\n")
     body.append("(vector[E,I] in O).grow_unfilled count:UInt64 -> void (ref) E I owner O\n{\ncall reserve_targets(self,count)\n}\n")
+    body.append("export func [] table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\nreturn access{table.cells[id]}:ref const E in O\n}\n")
+    body.append("export func [] table:const vector[E,I] in O id:I -> ptr const E in O (ptr) E I const owner O\n{\nreturn access{table.cells[id]}:ptr const E in O\n}\n")
+    body.append("export func []<- table:vector[E,I] in O value:const E in S id:I -> void (val) E I owner O const owner S\n{\ndiscard [(table.cells[id]<-value)]:void\n}\n")
     body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n{\n")
     body.append("val next (self.length+1:UInt64)\nval slot self.length:I\nif (next>self.cells.size:UInt64)\n{\n")
     body.append("val capacity if(((self.length==0:UInt64)||(self.length>9223372036854775807:UInt64))){next}else{(self.length*2:UInt64)}\n")
     body.append("call reserve_pointers(self,capacity)\n}\ndiscard [(self.cells[slot]=item)]:void\ndiscard [(self.length<-next)]:void\n}\n")
     const ref expected = make String(body)
-    compiler_routines(tree.root, 9, 0, 9, expected)
+    compiler_routines(tree.root, 12, 0, 12, expected)
 }
 
 export proc backing_source() -> void {

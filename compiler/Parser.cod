@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span }
 using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
-using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
+using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -829,7 +829,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, NamedRoutineClause, OperationClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
 
 enum ModeSite:UInt8 { ElementFamily, CallableFamily, RoutineModes }
@@ -921,8 +921,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     ptr prefix:const ByteSpan in N = null
     ptr modes:const ModeChoices in N = null
-    val named_routine <- site == (NamedRoutineClause:BinderSite)
-    val routine <- named_routine || site == (RoutineClause:BinderSite)
+    val mode_routine <- site == (ModeRoutineClause:BinderSite)
+    val routine <- mode_routine || site == (RoutineClause:BinderSite)
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
@@ -934,8 +934,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         advance(source, run, token)
     }
     val family <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite) || site == (ArrayHead:BinderSite)
-    val more_slots <- site == (ArrayHead:BinderSite) || named_routine
-    val grouped <- (family || named_routine) && spells(source, token, "(")
+    val more_slots <- site == (ArrayHead:BinderSite) || mode_routine
+    val grouped <- (family || mode_routine) && spells(source, token, "(")
     if (kind == (TypeParameter:BinderKind) &&
         (grouped || (family && element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
@@ -945,7 +945,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         if (grouped) {
             advance(source, run, token)
             val context <- ElementFamily:ModeSite
-            if (named_routine) { context <- RoutineModes:ModeSite }
+            if (mode_routine) { context <- RoutineModes:ModeSite }
             if (site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))) {
                 context <- CallableFamily:ModeSite
             }
@@ -3158,15 +3158,30 @@ func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
     return next.kind == (SymbolName:TokenKind)
 }
 
+# Inside the opening parenthesis, [] distinguishes the family from
+# an argument. Leave its exact spelling and close to family_name.
+func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "[")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "]")
+}
+
 # After "as func", f() can still be a call following a complete alias.
 # Only the result arrow establishes this ordinary routine head. Leave a
 # missing list at that arrow for the routine reader to diagnose.
-func routine_after_as(source:const SourceBytes in I, token:const Lexeme in L)
+func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "func") && !spells(source, token, "proc")) return false
+    val mark <- spells(source, token, "export")
+    if (!mark && !spells(source, token, "func") && !spells(source, token, "proc")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!identifier(source, next)) return false
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        return bracket_prefix(source, next)
+    }
+    if (mark || !identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     if (spells(source, next, "(")) {
         scan(source, next.past, source.size, next)
@@ -3197,7 +3212,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
-            accessor_head(source, token) || routine_after_as(source, token) ||
+            accessor_head(source, token) || declaration_after_as(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -4564,8 +4579,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             const ref required = contract_set(site, source, run, issue, token) where [N -> N]
             incoming = required
         }
-        val clause <- if (named_routine && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
-            NamedRoutineClause:BinderSite
+        val indexed <- operator_name && !method && indexed_family(source, label.first, label.past)
+        val clause <- if ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
+            ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }
         binder_clause(clause, draft, source, run, issue, token)
         const ref names = make ContractNames in N { binders = draft.binders; demand = null }
@@ -4631,6 +4647,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
         scan(source, next.past, source.size, next)
+        if (bracket_prefix(source, next)) return false
         # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
         if (next.kind == (Symbolic:TokenKind)) {
             scan(source, next.past, source.size, next)
