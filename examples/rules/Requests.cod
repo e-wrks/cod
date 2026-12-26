@@ -1,10 +1,10 @@
-"""Read the grant from using or import followed by a quoted identifier."""
+"""Read the grant and name span from using or import followed by a quoted identifier."""
 default {}
 
 using "cod/operators" (==)
 using "monad" { Monad, Alternative, (>>=), (<|>) }
 using "pcl/Rules.cod" { Monad, Alternative }
-using "pcl" { Parsing, during, SourceBytes, SourceLines, ParseRun, ParseSession, Diagnostic, ParseOutcome, fresh_run }
+using "pcl" { Parsing, ByteSpan, during, SourceBytes, SourceLines, ParseRun, ParseSession, Diagnostic, ParseOutcome, fresh_run }
 using "pcl/Parsing.cod" { keyword, token, initial, following, item, offset }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
@@ -18,14 +18,16 @@ Parsing::functor import_() -> bool {
     return true
 }
 
-Parsing::functor module_name(extend:bool) -> bool {
+data ModuleHead { extend:bool, path:ByteSpan }
+
+Parsing::functor module_name(extend:bool) -> val ModuleHead {
     token("\"")
-    token(initial, following, "module name"):void
+    val path <- token(initial, following, "module name")
     token("\"")
-    return extend
+    return make ModuleHead { extend <- extend; path <- path }
 }
 
-data Requests[owner G] { action head:[-> bool] with Parsing in G }
+data Requests[owner G] { action head:[-> ModuleHead] with Parsing in G }
 
 proc prepare() -> ref const Requests in G ∀[owner G] {
     action request in G = (using_ <|> import_) >>= module_name
@@ -34,7 +36,7 @@ proc prepare() -> ref const Requests in G ∀[owner G] {
 
 enum Reading:UInt8 { Selection, Extension, BadVerb, MissingName }
 
-proc check(here before() -> void, action request:[-> bool] with Parsing in G,
+proc check(here before() -> void, action request:[-> ModuleHead] with Parsing in G,
     input:const array[UInt8, UInt64] in I, expected:Reading)
     -> void ∀[const owner G, const owner I] {
     const ref source = make SourceBytes(input.size, 0)
@@ -48,8 +50,13 @@ proc check(here before() -> void, action request:[-> bool] with Parsing in G,
             assert offset() == 0
             before()
             assert offset() == 0
-            val grant <- request()
-            assert grant == (expected == (Extension:Reading))
+            val head <- request()
+            assert head.extend == (expected == (Extension:Reading))
+            if (head.extend) {
+                assert head.path.first == 8 && head.path.past == 10
+            } else {
+                assert head.path.first == 7 && head.path.past == 8
+            }
             assert offset() == source.size
             delivered <- true
         }}
@@ -67,9 +74,9 @@ proc check(here before() -> void, action request:[-> bool] with Parsing in G,
     assert delivered && run.session.outcome == (ConsumedSuccess:ParseOutcome)
 }
 
-# Validate two lines without keeping the grants. The first returns false.
+# Validate two lines without keeping the results. The first selects a name.
 # The second rejects at the closing quote of its empty name.
-proc validate(action request:[-> bool] with Parsing in G) -> void ∀[const owner G] {
+proc validate(action request:[-> ModuleHead] with Parsing in G) -> void ∀[const owner G] {
     const ref source = make SourceBytes(18, 0)
     { val count <- } := copy_source(UInt8[
         117,115,105,110,103,32,34,97,34,10,
@@ -93,10 +100,10 @@ proc validate(action request:[-> bool] with Parsing in G) -> void ∀[const owne
 export proc requests() -> void {
     const ref rules = prepare() where [here -> G]
     validate(rules.head)
-    # Suspend using "a" at zero. Run import "b" and using "" at that same
+    # Suspend using "a" at zero. Run import "bc" and using "" at that same
     # offset on two other inputs before returning to the original session.
     check(() => {
-        check(() => {}, rules.head, UInt8[105,109,112,111,114,116,32,34,98,34], Extension:Reading)
+        check(() => {}, rules.head, UInt8[105,109,112,111,114,116,32,34,98,99,34], Extension:Reading)
         check(() => {}, rules.head, UInt8[117,115,105,110,103,32,34,34], MissingName:Reading)
     }, rules.head, UInt8[117,115,105,110,103,32,34,97,34], Selection:Reading)
     # The keyword boundary fails after the prefix of usingX.

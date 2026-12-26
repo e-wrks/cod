@@ -21,7 +21,8 @@ private inductive Need where
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
 def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
-    (entry : List Demand) : Except String (List (Link × ActionEntry)) := do
+    (entry : List Demand) : Except String ActionDispatch := do
+  let mut dispatch := []
   let mut presentations := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
@@ -32,6 +33,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
+        | .dispatch product => dispatch := product :: dispatch
         | .present source cap target kind =>
           presentations := (source, cap, target, kind) :: presentations
         | .read _ sym => pending := (site, sym.link, .read) :: pending
@@ -107,6 +109,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
 
   for use in entry.reverse do
     match use with
+    | .dispatch product => dispatch := product :: dispatch
     | .present .. => pure ()
     | .read site sym => throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
@@ -116,6 +119,6 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           unless supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
-  return actions
+  return ⟨actions, dispatch.eraseDups⟩
 
 end Seed

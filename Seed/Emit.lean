@@ -677,9 +677,13 @@ private def dispatchActions (targets : List (Link × ActionEntry)) (product : Op
 def program (p : Program) : String :=
   -- Supply has checked every use and coalesced equal (target, product)
   -- pairs. Emit from the same definition, including its own here bodies.
-  let products := (p.actions.filterMap (·.2.product)).eraseDups
+  let targets := p.actions.targets
+  let products := (targets.filterMap (·.2.product)).eraseDups
+  -- A generic call gets its result type at presentation. A concrete
+  -- invocation also needs a dispatcher when there are no targets.
+  let dispatch := (products ++ p.actions.invoked).eraseDups
   let extra := p.definitions.flatMap fun fn =>
-    p.actions.filterMap fun (target, shape) =>
+    targets.filterMap fun (target, shape) =>
       if target != fn.signature.link then none else
       (specialize shape).map fun result => (some result, fn)
   let types := String.join (p.products.map productType) ++ deliveryTypes products
@@ -688,7 +692,7 @@ def program (p : Program) : String :=
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
-  dispatchActions p.actions none ++ String.join (products.map fun id => dispatchActions p.actions (some id)) ++
+  dispatchActions targets none ++ String.join (dispatch.map fun id => dispatchActions targets (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
   "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps none p.entry) ++

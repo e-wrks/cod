@@ -605,6 +605,8 @@ private def invokeAction (t : Token) (action : Action) (args : List Expr)
     | some k, [a] => pure (some (← read a k))
     | _, _ => throw (t.error "wrong action arity")
   for sym in action.shape.cap.ceiling do requireSymbol t sym
+  if let .product link _ := action.shape.result then
+    modify fun s => { s with demands := .dispatch link :: s.demands }
   let id ← fresh fun i => .runAction i action input
   return ⟨action.shape.result, .temporary id⟩
 
