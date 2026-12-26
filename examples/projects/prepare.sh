@@ -142,19 +142,28 @@ for project in original-reader damaged-reader repaired-reader; do
     cp compiler/Files.cod compiler/Project.cod "$work/$project/compiler/"
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
 done
-cp compiler/Parser.cod "$work/original-reader/compiler/"
-# The edited reader inherits Parsing through its alias. Keep one direct
-# qualification on the parent as well as uses through its child.
+cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/"
+# Each edited module has its own Grammar. Parser still qualifies the
+# parent directly and calls its local child rule before a member list.
 sed '
     s/^    Parsing, during/    Parsing as not, during/
     s/Parsing::/not::/g
-    /^proc reject(/,/^}/s/not::/Grammar::/
     /^proc member_list(/i\
 cap Grammar extends not {}\
 Grammar::functor cursor() -> ByteOffset { return offset() }
     /^proc member_list(/,/^}/s/offset()/cursor()/
 ' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
-sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
+cp "$work/repaired-reader/compiler/Parser.cod" "$work/damaged-reader/compiler/"
+# Only the dependency changes between damage and repair. Its first
+# rejection uses the parent alias and the next two use the local child.
+sed '
+    s/Expectation, Parsing, reject_token/Expectation, Parsing as not, reject_token/
+    /^export proc fail_at(/,/^}/s/Parsing::/not::/
+    /^export proc reject(/i\
+cap Grammar extends not {}
+    /^export proc reject(/,/^}/s/Parsing::/Grammar::/
+' compiler/TokenReader.cod > "$work/repaired-reader/compiler/TokenReader.cod"
+sed 's/@reject/@active/g' "$work/repaired-reader/compiler/TokenReader.cod" > "$work/damaged-reader/compiler/TokenReader.cod"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp examples/projects/reader/TakeNode.cod "$work/original-reader/"
 

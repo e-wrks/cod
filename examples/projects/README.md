@@ -1455,44 +1455,46 @@ and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its four compiler
-dependencies are Lexer, Syntax, Spelling and Grouping.
-Each of these five files selects the [installed pcl entry](../../bundled/pcl/__modu__.cod).
-Their explicit child selections meet the same publications. None of the
+[compiler/Parser.cod](../../compiler/Parser.cod). Its five compiler
+dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
+Syntax, Spelling and Grouping. All six files select the
+[installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
 
-[Read.reader_source](Read.cod) retains three independent trees. It starts
-with the unchanged source. The edited parser selects `Parsing as not`
-and declares `cap Grammar extends not {}` before `member_list`. In the two
-edited copies, that list reads its entry offset through the added
+[Read.reader_source](Read.cod) retains three revisions of each of
+Parser and TokenReader. In the two edited projects each file selects
+`Parsing as not` and declares its own `cap Grammar extends not {}`.
+These are distinct caps with the same parent. In Parser, `member_list`
+reads its entry offset through the local
 `Grammar::functor cursor() -> ByteOffset { return offset() }` rule.
-The child has its own identity and inherits the parent's requirements.
-In `fail_at`, `not::@reject` uses the parent alias directly. In `reject`,
-both uses of `Grammar::@reject` name the same inherited symbol.
+In TokenReader, `fail_at` uses `not::@reject` directly and `reject`
+uses `Grammar::@reject` twice. Both names identify the parent's symbol.
 
-The damage changes just these three references to `@active`. Its private
-name is inaccessible under both qualifications. Formation reports all
-three sites in source order and the project fails. The repair restores
-the public name, retaining the alias and inheritance. The seed still
-requires the original spelling for a selection. See CoD v0.8.6
-[Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#cap-identity-across-modules)
-and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-cap-members).
+Only TokenReader changes between damage and repair. Replacing the
+three references with `@active` cannot make this private name visible
+through either qualification. The dependency reports all three uses
+in source order. Reading Parser as the entry reports those same
+findings followed by one failed selection in Parser. Restoring
+`@reject` repairs both entries and keeps the aliases and inheritance.
+The seed still requires the original spelling for a selection. See CoD v0.8.8
+[Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
-After all three requests finish, [fixture_routines](Results.cod) walks
+After all six reads finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
 `func `, `proc `, `functor ` or `Cap::functor `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
-brace. These conventions apply to the Parser, Formation, Discovery and Spelling fixtures in this client.
+brace. These conventions apply to the Parser, TokenReader, Formation, Discovery and Spelling fixtures in this client.
 
 The observer checks each header start including any `export`, both name
 endpoints, the cap, separator and keyword of [the stateless rule](../../compiler/Inventory.md#call-a-stateless-rule),
 result and body bounds, and the end of the chain. Intervening
 declarations such as `Outline` have separate extents. Inserting or renaming
 a private helper needs no matching name list. The explicit expectations
-cover the `comma_list` supplier signature and the grouped body and changed
-symbol in `fail_at`. Moving a reported error still changes its expected site.
+cover the `comma_list` supplier signature, the grouped body and changed
+symbol in `fail_at`, and the span saved before `advance` in `take`. Moving a reported error still changes its expected site.
 This is a syntax and formation check. The native reader is still built
 with the Lean seed.
 
@@ -1615,7 +1617,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-44 files, including twelve compiler files. Reading [Read.cod](Read.cod) as a project also
+45 files, including thirteen compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
@@ -1628,9 +1630,9 @@ The eight other dependencies are the operator catalog, both files in
 `bytes`, path and file storage, Input, Builder and Output. Only copied publication
 facts cross worlds. No dependency shares its parser with a caller.
 
-The client repeats the entry read after the [Parser edit](#read-the-compilers-parser)
+The client repeats the entry read after the [TokenReader edit](#read-the-compilers-parser)
 and its repair. Three private-member findings precede the failed
-requests in Revision, Files and Project. Project reaches Revision both
+requests in Parser, Revision, Files and Project. Project reaches Revision both
 directly and through Files. Both paths see the failure and the three
 original diagnostics appear once. The client then compares all three
 retained entry trees. The [reader inventory](../../compiler/Inventory.md)
@@ -2572,7 +2574,7 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 With the repository as project root and `bundled` as library root,
 all 39 example entries read cleanly, including the nested predicate
 entry. All 59 ordinary modules at `examples/*/*.cod` (excluding entries)
-and all 13 compiler files also read cleanly as separate entries. These
+and all 14 compiler files also read cleanly as separate entries. These
 are production source reads. The Lean seed separately builds and runs all 39 clients.
 
 The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)

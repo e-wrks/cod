@@ -1,0 +1,105 @@
+"""Keep the parse cursor and current significant lexeme together.
+Use one scratch lexeme per active source. Call look on entry and after
+restoring a different cursor. Use take only after accepting the token.
+"""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./Spelling.cod" named
+using "pcl" {
+    ByteSpan, SourceBytes, ParseSession, ParseOutcome, Diagnostic,
+    Expectation, Parsing, reject_token,
+}
+
+export proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:ByteOffset, message:const String in T)
+    -> ⊥ ∀[owner P, const owner T] {
+    issue.custom_failure(at, message)
+    run.error.offset <- at
+    run.outcome <- EmptyFailure:ParseOutcome
+    behave Parsing::@reject()
+}
+
+export func new_lexeme() -> ref Lexeme in L ∀[owner L] {
+    return make Lexeme in L { first <- 0:ByteOffset; past <- 0:ByteOffset; kind <- End:TokenKind }
+}
+
+# Keep the session on the first significant byte. This scratch spelling
+# belongs only to this invocation and contains no vocabulary decisions.
+export func look(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L) -> void ∀[const owner I, const owner P, const owner L] {
+    scan(source, run.state.offset, source.size, token)
+    if (token.first != run.state.offset) { run.move_cursor(token.first) }
+}
+
+export func advance(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L) -> void ∀[const owner I, const owner P, const owner L] {
+    run.move_cursor(token.past)
+    look(source, run, token)
+}
+
+# Save the accepted token before advance replaces it and skips trivia.
+export func take(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, const owner P, const owner L] {
+    val span <- make ByteSpan { first <- token.first; past <- token.past }
+    advance(source, run, token)
+    return span
+}
+
+# A bad lookahead belongs to the next required item. Finish a closed
+# selector or declaration before reporting damage in its successor.
+export proc reject(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:const Lexeme in L, kind:Expectation, text:const String in T)
+    -> ⊥ ∀[const owner I, owner P, const owner L, const owner T] {
+    if (token.kind == (Malformed:TokenKind)) {
+        fail_at(run, issue, token.first, "malformed UTF-8")
+    }
+    if (token.kind == (Unclosed:TokenKind)) {
+        fail_at(run, issue, token.first, "unterminated quoted token")
+    }
+    if (token.kind == (Unexpected:TokenKind)) {
+        reject_token(run, source, issue, token.byte_length, Label:Expectation, "CoD token")
+        behave Parsing::@reject()
+    }
+    reject_token(run, source, issue, token.byte_length, kind, text)
+    behave Parsing::@reject()
+}
+
+export proc require(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
+    if (!spells(source, token, text)) {
+        reject(source, run, issue, token, Token:Expectation, text)
+    }
+}
+
+export proc expect(text:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[const owner T, const owner I, owner P, const owner L] {
+    require(text, source, run, issue, token)
+    advance(source, run, token)
+}
+
+export func reserved(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner I] {
+    return named(source, first, past, "while") || named(source, first, past, "knowhow")
+}
+
+export func identifier(source:const SourceBytes in I, token:const Lexeme in L) -> bool
+    ∀[const owner I, const owner L] {
+    return token.kind == (Word:TokenKind) && !reserved(source, token.first, token.past)
+}
+
+export proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (!identifier(source, token)) {
+        reject(source, run, issue, token, Label:Expectation, "identifier")
+    }
+    return take(source, run, token)
+}
+
+export proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (token.kind != (SymbolName:TokenKind)) {
+        reject(source, run, issue, token, Label:Expectation, "symbol name")
+    }
+    return take(source, run, token)
+}
