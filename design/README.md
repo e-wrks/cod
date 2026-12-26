@@ -10,7 +10,8 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | --- | --- | --- |
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
 | Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
-| Exploring a proof about the seed | [Lean proofs](LeanProofs.md) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
+| Verifying a merged change | [Post-merge verification](LeanProofs.md#verify-the-merged-change) | Which callers changed, and does the original counterexample now give the required result? |
+| Proving a property of the seed | [Lean proofs](LeanProofs.md#review-the-claim) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |

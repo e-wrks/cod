@@ -10,6 +10,32 @@ first field. Requiring distinct source fields would exclude the failing
 caller. This [previously corrected defect](https://github.com/e-wrks/cod/pull/54)
 illustrates how to review a claim. Check prior findings before reporting a new defect.
 
+## Verify the merged change
+
+After each development PR merges, design sends the
+[merge handoff](../AGENTS.md#after-merging-a-development-pr) to proofing.
+Start from that merge commit in a separate checkout. Compare the changed
+operation and its callers with the contract and the evidence already available.
+For a correction, replay the original failure and a valid comparison.
+
+For example, [publishing the path operator](https://github.com/e-wrks/cod/pull/197)
+also caused the reader to reject a legal standalone overload. In
+[Overload.cod](../examples/projects/types/Overload.cod), `import "./Combine.cod" (<+>)`
+permits the body on that spelling. Selecting only `Combine` gives no bare
+operation. To check the [correction](https://github.com/e-wrks/cod/pull/199),
+follow both paths to [CombineValues.cod](../examples/projects/types/CombineValues.cod).
+The two selections of `(⊕)` must agree on the original family and rank 1500,
+so `a ⊕ b * c` groups as `a ⊕ (b * c)`. The overload alone supplies no
+evidence for the head. See CoD v0.8.6
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
+
+Let the open question determine whether to minimize an input, run a native
+caller or [prove a property of the seed](#review-the-claim). Reserve broader
+cross-module investigation for major architectural changes or milestones.
+Report the result, evidence and remaining limits to design. Once the handoff
+has no actionable work left, stop. Resume on the next handoff. Do not poll
+for merges, maintain a continuous goal or search for unrelated topics.
+
 ## Review the claim
 
 1. Start with a real caller and an observable result. Cite the released
@@ -44,11 +70,10 @@ impact and suggested correction. Design reviews the finding and coordinates
 the correction with development. Escalate genuine design questions while
 continuing independent work.
 
-Exploration remains optional during CoD¹. Work in a separate checkout, refresh
-from merged changes and keep a lightweight external record of the area,
+Formal proofs remain optional during CoD¹. Keep a lightweight external record of the area,
 revision, claim, authority, assumptions, result, reproducer, disposition,
-limits and reason to revisit. Periodically summarize findings and discarded
-work. Keep only material needed for active work, reproduction or review.
+limits and reason to revisit. Retain a pending counterexample through replay
+of the correction. Keep only material needed for active work, reproduction or review.
 Judge the effort by defects found and prevented and the cost of doing so.
 
 ## Decide what to retain
