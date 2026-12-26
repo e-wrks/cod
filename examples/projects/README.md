@@ -1104,8 +1104,13 @@ local nominal argument and the three builtin names used here.
 For a body contributing to a foreign free family, the implementation
 needs an independent grant on that family. Another spelling of the
 same family can supply it. A family defined alongside the head retains
-the head's in-block permission. The reader does not establish evidence,
-test fallback applicability, compare signatures or dispatch calls.
+the head's in-block permission. Publishing a body offers the slot to
+downstream selectors. It does not add the written operation to the
+implementing module's bare vocabulary.
+
+The prerequisite on the head suffices for formation here. Carrying
+the relation as evidence on an operation-only selection remains open,
+along with fallback applicability, signature comparison and dispatch.
 See CoD v0.8.6
 [Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations),
 [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations),

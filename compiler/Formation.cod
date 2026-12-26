@@ -1244,7 +1244,7 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:UInt
         case cursor of {
             null -> { more <- false };
             ref entry:LocalOperation in N -> {
-                if ((!public_only || entry.family.published) && matches(entry.family.original, source, first, past)) {
+                if ((!public_only || entry.family.published) && matches(entry.family.spelling, source, first, past)) {
                     case found of {
                         null -> { found = entry.family };
                         ref other:Binding in N -> {
@@ -2237,20 +2237,11 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
                         run.register_diagnostic(issue)
                         return
                     }
-                    if (op.published) {
-                        ptr binding:Binding in N = merge(scope, source, op.name.first, op.name.past,
-                            slot.spelling, 0, slot.spelling.size, true, false, slot, run, issue)
-                        case binding of {
-                            null -> {};
-                            ref item:Binding in N -> {
-                                case op.default_export of { null -> {}; _ -> { item.defaulted <- true } }
-                            }
-                        }
-                    }
-                    return
                 };
                 _ -> {}
             }
+            # Even an exported body cannot introduce a bare spelling here.
+            # Only a downstream selection installs the slot's fixity.
             const ref family = copy_binding(false, scope, slot.spelling, slot, op.published, false)
             case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
             const ref entry = make LocalOperation in N { family = family; next = scope.fresh }
