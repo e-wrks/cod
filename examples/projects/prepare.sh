@@ -64,7 +64,7 @@ cp examples/projects/types/*.cod "$work/types/"
 mkdir -p "$work/vector/containers/vector"
 sed -n '1,/^export const func vector.*\.len(/p' bundled/containers/vector/__modu__.cod > "$work/vector/containers/vector/__modu__.cod"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/vector/containers/"
-cp examples/projects/vector/Client.cod "$work/vector/"
+cp examples/projects/vector/*.cod "$work/vector/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.
 mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"

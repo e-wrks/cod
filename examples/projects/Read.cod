@@ -240,8 +240,14 @@ func deque_source(doc:const Document in N) -> void ∀[const owner N] {
 
 export proc vector_source() -> void {
     own region tree:SyntaxTree <- new_tree(32)
-    try { observe("vector", "containers/vector/__modu__.cod", "bundled", true, "", tree.root) }
+    own region edited:SyntaxTree <- new_tree(64)
+    try {
+        observe("vector", "BadIndex.cod", "bundled", false,
+            "BadIndex.cod:2:16: error\n  const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }\n  unexpected \"forall\"\n  expected label \"type name\"\nBadIndex.cod:3:32: error\n  proc later() -> T { val bad <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
+        observe("vector", "containers/vector/__modu__.cod", "bundled", true, "", tree.root)
+    }
     catch (failure:const IOException) { assert false }
+    compiler_routines(edited.root, 2, 0, 2, "const (V[E,forall]).size -> UInt64 E I\n{\nreturn self.length\n}\nlater -> T\n{\nval bad ?\nreturn 42\n}\n")
     check_declarations(tree.root, "private region VectorStore ref reuser:Reuse\ntype PublicStore:VectorStore\ndata vector (val|ref|ptr) T type I=UInt32 owner O:VectorStore const ref reuser:Reuse raw ref cells:VectorCells[T,I] ref extent:SavedExtent length:UInt64\n")
     compiler_routines(tree.root, 1, 0, 1, "const (vector[E,I]).len -> UInt64 E I\n{\nreturn self.length\n}\n")
 }

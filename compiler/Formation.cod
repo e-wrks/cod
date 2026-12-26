@@ -38,6 +38,10 @@ data Parent {
 # the cap. Each argument names a binder position in the member contract.
 array Roles[UInt64]:UInt64
 array Restrictions[UInt64]:UInt8
+
+# The type positions of a multi-slot element family survive selection.
+# Each world owns its copy, with no links to the declaring binders.
+array TypeSlots[UInt64]:UInt8
 data ViewContract {
     const ref original:const SourceBytes,
     const ref roles:const Roles, const ref readonly:const Restrictions,
@@ -78,7 +82,7 @@ data Reduction {
 data Binding {
     # Fresh operation keys include their declaring head's original name.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
-    shape:ProductShape, ptr argument:const DefinitionKey,
+    shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
@@ -353,10 +357,18 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     const ref item = make Binding in W {
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
-        shape <- origin.shape; argument = argument
+        shape <- origin.shape; type_slots = null; argument = argument
         kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
+    }
+    case origin.type_slots of {
+        null -> {};
+        ref slots:const TypeSlots in O -> {
+            const ref local = make TypeSlots(slots.size, 0) in W
+            for (i in 0:UInt64 .. slots.size) { local[i] <- slots[i] }
+            item.type_slots = local
+        }
     }
     # Even an empty incoming view sees earlier contributions.
     case origin.parents of {
@@ -1139,7 +1151,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref item = make Binding in W {
         declaring = null; operator_name <- true; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
-        shape <- Other:ProductShape; argument = null
+        shape <- Other:ProductShape; type_slots = null; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- role == (OperatorCatalog:SourceRole); extend <- true; next = scope.first
@@ -1166,7 +1178,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref item = make Binding in N {
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
-        shape <- Other:ProductShape; argument = null
+        shape <- Other:ProductShape; type_slots = null; argument = null
         kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
@@ -1496,6 +1508,23 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
     run.register_diagnostic(issue)
 }
 
+func product_slots(first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
+    const ref slots = make TypeSlots(role_count(first), 0) in N
+    ptr cursor:const Binder in N = first
+    for (i in 0:UInt64 .. slots.size) {
+        case cursor of {
+            null -> { assert false };
+            ref role:const Binder in N -> {
+                if (role.kind == (ModeParameter:BinderKind) || role.kind == (TypeParameter:BinderKind)) {
+                    slots[i] <- 1
+                }
+                cursor = role.next
+            }
+        }
+    }
+    return slots
+}
+
 func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -1546,7 +1575,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                                     const ref modes = make LocalModes in N { parameter = parameter; left = null; right = null }
                                     parent.local_modes = modes
                                 };
-                                _ -> {}
+                                _ -> { parent.type_slots = product_slots(parameter) }
                             }
                         }
                     }
@@ -1643,7 +1672,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     const ref member = make Binding in N {
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
-        shape <- Other:ProductShape; argument = key
+        shape <- Other:ProductShape; type_slots = null; argument = key
         kind <- Nominal:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
         fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
@@ -2043,6 +2072,29 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
     }
 }
 
+# Check only known type slots. Neither an unmatched argument nor a
+# missing argument establishes an arity decision at this stage.
+func receiver_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const Argument in N = first
+    for (i in 0:UInt64 .. slots.size) {
+        case cursor of {
+            null -> { return };
+            ref arg:const Argument in N -> {
+                case arg.mode of {
+                    null -> {
+                        if (slots[i] != 0 && arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
+                            check_type_name(source, arg.value.first, arg.value.past, run, issue)
+                        }
+                    };
+                    _ -> {}
+                }
+                cursor = arg.next
+            }
+        }
+    }
+}
+
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
 func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
@@ -2063,6 +2115,13 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
                         if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
                             family_arguments(owners, arg, source, run, issue)
                             return
+                        }
+                        case item.type_slots of {
+                            null -> {};
+                            ref slots:const TypeSlots in N -> {
+                                receiver_types(slots, arg, source, run, issue)
+                                return
+                            }
                         }
                         if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
                             case arg.mode of {

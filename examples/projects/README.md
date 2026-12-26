@@ -480,6 +480,13 @@ its own schema, `O:VectorStore`. The public synonym `PublicStore`
 keeps the identity of that private region declaration. The readonly
 short receiver `vector[E, I]` on `len` supplies two arguments.
 
+Both are type positions. A selected or re-exported spelling carries
+those positions into the receiving world. In [BadIndex.cod](vector/BadIndex.cod),
+`V[E,forall]` reports the second spelling under CoD v0.8.6
+[Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+The failed read retains the receiver and the later initializer error
+and return. A slot declared as an owner stays outside this type check.
+
 The two words in `raw ref cells:VectorCells[T, I]` have separate
 spans. The field is required. The [saved extent](#read-the-installed-backing-declarations)
 uses a nullable `raw ptr` field. The exception selection uses the
