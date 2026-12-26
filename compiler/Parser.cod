@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawField, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
@@ -953,7 +953,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     const ref current = make Binder in N {
         first <- first; past <- label.past; kind <- kind
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        prefix = prefix; modes = modes; pack = null; fallback = null; next = null
+        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; next = null
     }
     if ((kind == (ModeParameter:BinderKind) && site != (ArrayHead:BinderSite)) || kind == (NarrowMode:BinderKind)) {
         if (spells(source, token, ",")) { advance(source, run, token) }
@@ -977,16 +977,25 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
         check_type_name(source, label.first, label.past, run, issue)
     }
-    if (family && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
+    val bounded <- site == (RoutineClause:BinderSite) && spells(source, token, "<:")
+    if (current.kind == (TypeParameter:BinderKind) && (bounded || (family && spells(source, token, "=")))) {
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
         val ty <- type_name(source, run, issue, token)
-        const ref fallback = make TypeDefault in N {
-            marker <- make ByteSpan { first <- left; past <- right }
-            name <- make ByteSpan { first <- ty.first; past <- ty.past }
+        if (bounded) {
+            const ref bound = make TypeBound in N {
+                marker <- make ByteSpan { first <- left; past <- right }
+                name <- make ByteSpan { first <- ty.first; past <- ty.past }
+            }
+            current.bound = bound
+        } else {
+            const ref fallback = make TypeDefault in N {
+                marker <- make ByteSpan { first <- left; past <- right }
+                name <- make ByteSpan { first <- ty.first; past <- ty.past }
+            }
+            current.fallback = fallback
         }
-        current.fallback = fallback
         current.past <- ty.past
     }
     case list.last of {

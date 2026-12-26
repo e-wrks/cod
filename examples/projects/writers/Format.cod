@@ -1,0 +1,6 @@
+using "./Renderers.cod"
+export str
+export repr
+export proc pair(a:T, b:T) -> StringBuilder {
+    return str(a) ++ repr(b)
+}

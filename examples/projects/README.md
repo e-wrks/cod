@@ -299,8 +299,9 @@ pcl decoder selects `try_decode_utf8`. The builder needs
 `Utf8BuilderStorage` and `append_utf8`. Formation also uses
 `try_append_utf8_span`. The [diagnostic renderer](../../bundled/pcl/Diagnostics.cod)
 selects `utf8_slice`. The [iterator](#read-the-string-iterator) selects
-`utf8_rune_at` and `utf8_width_at`. These eight families and the storage type form the
-current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#choosing-standard-receiver-members)
+`utf8_rune_at` and `utf8_width_at`. The [renderers](#read-the-string-renderers)
+use two more bootstrap families. Together these ten families and the
+storage type form the current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#choosing-standard-receiver-members)
 surface here. The resource uses its canonical name in the
 [declaration key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation)
 and the builtin package. The separately supplied operator file keeps
@@ -633,6 +634,33 @@ a semicolon or block. See CoD v0.8.5 [nominal declarations and construction](htt
 and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 The project uses the intrinsic type identity of `Utf8BuilderStorage`.
 Conformance checks, dispatch and general inheritance remain open.
+
+## Read the string renderers
+
+[Preparation](prepare.sh) takes the [string entry](../../bundled/string/__modu__.cod)
+from its `infix left 1500 (++)` declaration through the final default
+group unchanged. Its temporary header selects the required names from
+the installed builder, output library and text storage resource. The
+[observer](Read.cod) retains all five `(++)` declarations, the three
+`emit_concat_piece` routines and both collectors. It checks the written
+bound in each of `T <: DisplayRenderable` and `T <: DiagnosticRenderable`.
+The marker and target have separate spans. Only a plain named bound
+on a routine type parameter is covered. A family parameter default
+such as `D = T` stays a different field. Conformance and invocation
+checks remain open.
+
+[Format.cod](writers/Format.cod) omits the selector and re-exports
+`str` and `repr`. Its expression uses the selected `++`. A default
+group resolves against the completed public bindings. A receiver
+method alone cannot supply a free family. See CoD v0.8.6
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/String.md#building-and-rendering).
+
+The [bootstrap catalog](https://github.com/e-wrks/cod-seed/blob/37994a028fd8b160ecd1f94876e296a98bb81a90/booter/shared/lang_intrinsic_catalog.h#L22-L26)
+identifies `result_in_scope` and `prepare_display_operands` as text linkage
+14 and 18. The compiler recognizes those private selections under
+`std:text-storage` during formation. They add no public string operations
+or implementation dependency on the bootstrap compiler.
 
 ## Read the string iterator
 
@@ -1464,7 +1492,10 @@ finding and two later initializer findings, including the surviving
 `return 42`. The damaged revision fails. A gap cannot supply a product
 argument or an owner in a cap contract. Value brackets keep their own
 recovery. A missing closing bracket or a malformed nonempty entry
-can still stop collection.
+can still stop collection. At module level `proc (V[O,,P] in S).step()`
+can still enter expression parsing before the reader commits to a
+declaration. The `export proc` and `proc (const V[O,,P] in S)` forms have
+already committed and retain the gap.
 
 ## Keep the delimiter after a missing parameter type
 

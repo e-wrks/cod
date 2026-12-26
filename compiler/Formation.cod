@@ -913,6 +913,9 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         run.register_diagnostic(issue)
         return
     }
+    # Bootstrap text linkage used privately by the string library.
+    resource_head(entries, resource, "result_in_scope", Family:Head)
+    resource_head(entries, resource, "prepare_display_operands", Family:Head)
     resource_head(entries, resource, "utf8_byte", Family:Head)
     resource_head(entries, resource, "utf8_size", Family:Head)
     resource_head(entries, resource, "utf8_rune_at", Family:Head)
@@ -1876,8 +1879,7 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
             }
             case entry.members of {
                 null -> {
-                    if (parent.kind == (Constraint:Head) || parent.operator_name) { eligible <- true }
-                    case parent.declaring of { null -> {}; _ -> { eligible <- true } }
+                    if (parent.kind == (Constraint:Head) || parent.kind == (Family:Head)) { eligible <- true }
                 };
                 ref first:const SelectedMember in N -> {
                     if (eligible) { check_members(true, parent, first, source, run, issue) }

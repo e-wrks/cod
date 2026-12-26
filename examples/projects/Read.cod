@@ -222,6 +222,37 @@ export proc maybe_family() -> void {
     check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
 }
 
+func renderer_bodies(out:StringBuilder in D) -> void ∀[owner D] {
+    out.append("export func ++ left:const String in A right:const String in B -> ref StringBuilder in D const owner A const owner B owner D\n")
+    out.append("{\nreturn result_in_scope(make StringBuilder(left,right) in D)\n}\n")
+    out.append("func ++ left:const StringBuilder in A right:const String in B -> ref StringBuilder in D const owner A const owner B owner D\n")
+    out.append("{\nreturn result_in_scope(make StringBuilder(left,right) in D)\n}\n")
+    out.append("func ++ left:const String in A right:const StringBuilder in B -> ref StringBuilder in D const owner A const owner B owner D\n")
+    out.append("{\nreturn result_in_scope(make StringBuilder(left,right) in D)\n}\n")
+    out.append("func ++ left:const StringBuilder in A right:const StringBuilder in B -> ref StringBuilder in D const owner A const owner B owner D\n")
+    out.append("{\nreturn result_in_scope(make StringBuilder(left,right) in D)\n}\n")
+    out.append("proc ++ left:const L in A right:const R in B -> ref StringBuilder in D L R const owner A const owner B owner D\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall emit_concat_piece(left)\ncall emit_concat_piece(right)\n}}\n")
+    out.append("return result_in_scope(prepare_display_operands(make StringBuilder(scratch,\"\") in D))\n}\n")
+    out.append("emit_concat_piece piece:const String in S -> void const owner S\n{\ncall emit(piece)\n}\n")
+    out.append("emit_concat_piece piece:const StringBuilder in S -> void const owner S\n{\ncall emit(piece)\n}\n")
+    out.append("emit_concat_piece value:const T in V -> void T<:DisplayRenderable const owner V\n{\ncall value.emitStr()\n}\n")
+    out.append("str value:const T in V -> ref const String in D T<:DisplayRenderable const owner V owner D\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall value.emitStr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
+    out.append("repr value:const T in V -> ref const String in D T<:DiagnosticRenderable const owner V owner D\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall value.emitRepr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
+}
+
+export proc renderers() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe("writers", "Renderers.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    const ref out = make StringBuilder()
+    renderer_bodies(out)
+    const ref expected = make String(out)
+    results(tree.root, expected)
+}
+
 export proc iterator() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "Iterator.cod", "bundled", true, "", tree.root) }
