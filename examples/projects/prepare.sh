@@ -131,6 +131,12 @@ END
 cat > "$work/types/Inner.cod" <<'END'
 proc test() -> T { val v <- f(a,g(x,,y,),z,) return 42 }
 END
+cat > "$work/types/Operands.cod" <<'END'
+using "cod/operators" (+)
+proc first() -> T { return f(-,g(a + ),z) }
+proc later() -> T { val a <- ; val b <- ; return 42 }
+END
+sed 's/f(-,g(a + ),z)/f(-1,g(a + 2),z)/; s/<- ;/<- 1;/g' "$work/types/Operands.cod" > "$work/types/WholeOperands.cod"
 cat > "$work/types/Braces.cod" <<'END'
 proc init() -> T { val v <- }
 proc transfer() -> T { x <- }

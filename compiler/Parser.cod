@@ -1115,10 +1115,10 @@ proc missing_expression(kind:ExpressionKind, label:const String in S, source:con
     return gap
 }
 
-proc value_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc value_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref value = expression(draft, source, run, issue, token, Free:Edge)
+    const ref value = expression(draft, source, run, issue, token, edge)
     argument(args, value)
 }
 
@@ -1246,7 +1246,7 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         return
     }
     if (forwarding(source, token)) { name_argument(true, args, source, run, issue, token) }
-    else { value_argument(args, draft, source, run, issue, token) }
+    else { value_argument(CallItem:Edge, args, draft, source, run, issue, token) }
 }
 
 # Inspect only this list's own gaps. A later argument may already have
@@ -1357,9 +1357,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     if (kind == (Annotation:ExpressionKind)) {
         type_arguments(args, source, run, issue, token)
     } else {
-        value_argument(args, draft, source, run, issue, token)
+        value_argument(Free:Edge, args, draft, source, run, issue, token)
         while (another("]", source, run, token)) {
-            value_argument(args, draft, source, run, issue, token)
+            value_argument(Free:Edge, args, draft, source, run, issue, token)
         }
     }
     append_postfix(chain, kind, first, token.past, args)
@@ -1440,7 +1440,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
         advance(source, run, token)
         if (acquire) { require(")", source, run, issue, token) }
         comma_list(")", source, run, issue, token) {{
-            const ref value = expression(draft, source, run, issue, token, Free:Edge)
+            const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
             if (labeled || (region_head && !ordinary && spells(source, token, "->"))) {
                 labeled <- true
                 delivery(args, value, source, run, issue, token)
@@ -1475,7 +1475,7 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
     if (kind == (Construction:ExpressionKind)) {
         expect("{", source, run, issue, token)
         if (!spells(source, token, "}") && !field_write(source, token)) {
-            value_argument(args, draft, source, run, issue, token)
+            value_argument(Free:Edge, args, draft, source, run, issue, token)
             if (spells(source, token, ",")) { advance(source, run, token) }
         } else {
             while (!spells(source, token, "}")) {
@@ -1731,6 +1731,14 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         append_operator(chain, kind, token.first, token.past)
         advance(source, run, token)
         kind <- prefix(source, token)
+    }
+    # An operator already owns this position. Leave the separator or
+    # close to its enclosing production, even when the operand is absent.
+    if ((chain.edge == (CallItem:Edge) && (spells(source, token, ",") || spells(source, token, ")"))) ||
+        (chain.edge == (Parenthesized:Edge) && spells(source, token, ")"))) {
+        const ref gap = missing_expression(MissingOperand:ExpressionKind, "operand", source, run, issue, token) where [N -> N]
+        set_operand(chain, gap)
+        return
     }
     const ref atom = primary(draft, source, run, issue, token)
     set_operand(chain, atom)

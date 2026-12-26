@@ -522,12 +522,17 @@ export proc fields_source() -> void {
 export proc missing_operands() -> void {
     own region outer:SyntaxTree <- new_tree(32)
     own region inner:SyntaxTree <- new_tree(64)
+    own region operands:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
     own region braces:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Outer.cod", "installed", false,
             "Outer.cod:1:33: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\nOuter.cod:1:41: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\n", outer.root)
         observe("types", "Inner.cod", "installed", false,
             "Inner.cod:1:37: error\n  proc test() -> T { val v <- f(a,g(x,,y,),z,) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\n", inner.root)
+        observe("types", "Operands.cod", "installed", false,
+            "Operands.cod:2:31: error\n  proc first() -> T { return f(-,g(a + ),z) }\n  unexpected \",\"\n  expected label \"operand\"\nOperands.cod:2:38: error\n  proc first() -> T { return f(-,g(a + ),z) }\n  unexpected \")\"\n  expected label \"operand\"\nOperands.cod:3:30: error\n  proc later() -> T { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\nOperands.cod:3:41: error\n  proc later() -> T { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", operands.root)
+        observe("types", "WholeOperands.cod", "installed", true, "", repaired.root)
         observe("types", "Braces.cod", "installed", false,
             "Braces.cod:1:29: error\n  proc init() -> T { val v <- }\n  unexpected \"}\"\n  expected label \"initializer\"\nBraces.cod:2:29: error\n  proc transfer() -> T { x <- }\n  unexpected \"}\"\n  expected label \"transfer source\"\nBraces.cod:3:26: error\n  proc assign() -> T { x = }\n  unexpected \"}\"\n  expected label \"assignment source\"\n", braces.root)
     } catch (failure:const IOException) { assert false }
@@ -535,6 +540,10 @@ export proc missing_operands() -> void {
         "test -> T\n{\nval v f(a,?,g(x,y),?,z)\nreturn 42\n}\n")
     compiler_routines(inner.root, 1, 0, 1,
         "test -> T\n{\nval v f(a,g(x,?,y),z)\nreturn 42\n}\n")
+    compiler_routines(operands.root, 2, 0, 2,
+        "first -> T\n{\nreturn f(-{<operand>},g((a+<operand>)),z)\n}\nlater -> T\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+    compiler_routines(repaired.root, 2, 0, 2,
+        "first -> T\n{\nreturn f(-1,g((a+2)),z)\n}\nlater -> T\n{\nval a 1\nval b 1\nreturn 42\n}\n")
     compiler_routines(braces.root, 4, 0, 4,
         "init -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
 }

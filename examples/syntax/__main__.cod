@@ -39,6 +39,8 @@ rejected_at("proc test() -> T { return if(a,,b) }", 31, 32)
 rejected_at("proc test() -> T { return if(g(a,,b)){x}else{y} }", 33, 34)
 # proc g() -> T { return f(a,,x }
 unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32,125], 27, 30)
+# proc g() -> T { return f(-,x }
+unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,45,44,120,32,125], 26, 29)
 assert trailing == grouped
 behave @print(first)
 behave @print(one)
