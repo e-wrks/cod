@@ -72,15 +72,23 @@ private def checkCall (method : SourceTemplate) (fields : List (String × MapRol
       fields.lookup mapper.text == some .mapper && fields.lookup source.text == some .source do
     throw "wrong mapping method operands"
 
+-- Only the selected pair of callable roles distinguishes a mapping
+-- candidate. Keep unrelated templates on the generic refusal path.
+private def candidate? (family : List SourceTemplate) : Option (SourceTemplate × TemplateMethod) := do
+  let [factory] := family.filter (·.head matches .function _) | none
+  let .function sig := factory.head | none
+  match sig.args with
+  | [(_, .callable .function ..), (_, .callable .procedure ..)]
+  | [(_, .callable .procedure ..), (_, .callable .function ..)] => return (factory, sig)
+  | _ => none
+
 end Mapping
 
 open Mapping in
 /-- Relate the factory to its own receiver, including a private call method.
     An unsupported template is diagnosed only at a use that demands it. -/
 def mappingFactory (templates family : List SourceTemplate) : Except String MapFactory := do
-  let [factory] := family.filter (·.head matches .function _)
-    | throw "expected one selected mapping factory"
-  let .function sig := factory.head | throw "expected a mapping factory"
+  let some (factory, sig) := candidate? family | throw "unsupported generic instantiation"
   let (r, owner) ← owned sig.parameters
   let .reference ty args false false (some o) := sig.result | throw "expected a mapping receiver"
   unless sig.kind == .procedure && sig.errors.isEmpty && sig.symbols.isEmpty &&
