@@ -4,7 +4,7 @@ default {}
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
+export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, Discard }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {

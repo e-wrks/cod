@@ -982,7 +982,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         else { assert expr.kind == (Call:ExpressionKind) out.append("call ") }
     }
     if (item.kind == (Throw:StatementKind)) {
-        assert expr.kind == (ExceptionConstruction:ExpressionKind) && item.first + 5:ByteLength < expr.first
+        assert item.first + 5:ByteLength < expr.first
+        assert expr.kind == (ExceptionConstruction:ExpressionKind) || expr.kind == (PositionalException:ExpressionKind)
         append_written(out, text, item.first, item.first + 5:ByteLength)
         out.append(" ")
     }
