@@ -70,6 +70,14 @@ structure Capability where
   ancestors : List Link
   deriving Inhabited
 
+/-- The scalar kinds admitted both for action invocation and for saving
+    one bound argument in a receiver. -/
+def ValueType.actionScalar? : ValueType → Option Element
+  | .word => some .word
+  | .brand id => some (.brand id)
+  | .boolean => some .boolean
+  | _ => none
+
 structure ActionType where
   cap : Capability
   input : Option ValueType

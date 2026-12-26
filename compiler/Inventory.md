@@ -148,9 +148,15 @@ the bare `off` gets a [read-only singleton](https://github.com/e-wrks/cod-lang/b
 in the same owner as `on`. For these action bindings the seed resolves
 one owner from the written placement and any configured operands before
 preparing operands in source order. It accepts bare nonthrowing,
-nongeneric rules returning `bool`, `UInt64` or [bits products](../examples/rules/README.md#translation-boundary)
-with no input, one `bool` or one `UInt64`. [Frame](../examples/actions/Frame.cod)
-binds the current `settings.limit` to `frame_length` during preparation.
+nongeneric rules with zero or one scalar input, returning a scalar or
+a [bits product](../examples/rules/README.md#translation-boundary).
+Here a scalar can be `bool`, `UInt64` or a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands)
+backed by `UInt64`. [Frame](../examples/actions/Frame.cod) binds the
+current `settings.limit` to `frame_length` during preparation. It still
+uses raw counts. For a branded count, the seed retains the defining
+link in the saved field and in both stored action signatures. Giving
+the body a raw word or another module's distinct brand of the same
+name fails before C emission. Only delivery uses the shared word carrier.
 [Requests](../examples/rules/Requests.cod)
 passes the verb's Boolean to the named continuation. Its stored action
 returns both the grant and the quoted identifier's byte span. Other input
