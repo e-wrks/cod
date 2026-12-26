@@ -553,6 +553,11 @@ private def returned (site : Token) (sig : Signature) (result : Nat × List (Str
   let some owner := result.2.lookup binder | throw (site.error "unbound result owner")
   return ⟨layout, owner, writable, .temporary result.1⟩
 
+private def pointerOwner (site : Token) (owners : List (String × Owner)) (binder : String) :
+    Build Owner := do
+  let some owner := owners.lookup binder | throw (site.error "unbound pointer result owner")
+  return owner
+
 private abbrev Equations := List (Link × Link)
 
 /-- Only the selected head's parameters are flexible. The right hand side
@@ -1481,7 +1486,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
       let sig ← signature view env name args.length
       let res ← invoke view env (fun e k => value view env e (some k)) name sig args placement
       if let some (.pointer layout binder access) := sig.single then
-        let some role := res.2.lookup binder | throw (name.error "unbound pointer result owner")
+        let role ← pointerOwner name res.2 binder
         let some id := layout.target? | throw (name.error "expected stored target")
         pure (StoredRef.mk id role true access (.temporary res.1))
       else asStored name (← returned name sig res)
@@ -1693,8 +1698,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         discard (invokeAction callee action inputs read)
         continue
       let sig ← signature view env callee args.length
-      unless sig.single matches some (.bits _) do throw (callee.error "expected a scalar result")
-      discard (invokeWith view env read callee sig args (prepareObserver view env callee))
+      unless sig.single matches some (.bits _) | some (.pointer ..) do
+        throw (callee.error "expected a scalar or pointer result")
+      let (_, owners) ← invokeWith view env read callee sig args (prepareObserver view env callee)
+      -- Discard needs no target access, but the call must still determine its result owner.
+      if let some (.pointer _ binder _) := sig.single then
+        discard (pointerOwner callee owners binder)
     | .qualifiedCall head callee args =>
       let .viewHead family ← ofExcept (resolve view head) | throw (head.error "expected a view operation head")
       unless family.callable && family.name == callee.text do

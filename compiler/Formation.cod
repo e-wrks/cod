@@ -1781,9 +1781,9 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
                     ref origin:const Binding in N -> {
                         # A synonym of a local declaration keeps its authority.
                         # An import grant is specific to its selected spelling.
-                        target = merge(scope, source, head.decl.name.first, head.decl.name.past,
+                        merge(scope, source, head.decl.name.first, head.decl.name.past,
                             source, head.decl.name.first, head.decl.name.past, head.decl.published,
-                            origin.package == package && same(origin.filename, file), origin, run, issue)
+                            origin.package == package && same(origin.filename, file), origin, run, issue):void
                     }
                 }
                 cursor = head.next
