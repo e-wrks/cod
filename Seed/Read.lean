@@ -421,7 +421,7 @@ private def placementClause : Parser (Option (Token × Token)) := do
 -- These tokens continue a name or destination and cannot start the
 -- right operand of a word operator. A newline alone decides neither.
 private def nameSuffix (t : Token) : Bool :=
-  [".", "::", "[", "=", "<-", "<-:+"].contains t.text
+  [".", "::", ":", "[", "=", "<-", "<-:+"].contains t.text
 
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
@@ -521,7 +521,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       continue
     if t.text == "and" || t.text == "or" then
       let cursor ← get
-      if cursor.tokens[cursor.next + 1]?.any nameSuffix then break
+      -- A direct case arm can be followed by another label without a separator.
+      if cursor.tokens[cursor.next + 1]?.any (fun next => nameSuffix next || next.text == "->") then break
     let conjunction := t.text == "&&" || t.text == "and"
     let logical := conjunction || t.text == "||" || t.text == "or"
     let family := if t.text == "!=" then "==" else t.text
