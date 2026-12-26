@@ -3,6 +3,7 @@ default { Ordering {..}, Comparable, cmp, CrossComparable, cross_cmp, CrossEq, c
 
 using "./Scalar.cod" { Ordering {..}, Comparable, cmp };
 using "cod/operators/Vocabulary.cod" Eq;
+using "cod/operators" (==);
 export Ordering;
 export Comparable;
 export cmp;

@@ -210,13 +210,24 @@ export data KnowhowOperation {
     ptr uses:Qualification, ptr block:const Block, ptr next:KnowhowOperation,
 }
 
-export data DefaultVia {
-    defaults:ByteSpan, via:ByteSpan, head:ByteSpan, parameter:ByteSpan, clause:ByteSpan, binder:ByteSpan,
+# Unary and binary applications and the corresponding outer clauses.
+export data KnowhowNames {
+    first:ByteSpan, ptr second:const ByteSpan, past:UInt64,
+}
+
+export data OperationMapping {
+    left:ByteSpan, marker:ByteSpan, right:ByteSpan,
+}
+
+export data KnowhowRelation {
+    keyword:ByteSpan, connector:ByteSpan, head:ByteSpan, const ref arguments:const KnowhowNames,
+    clause:ByteSpan, const ref binders:const KnowhowNames, ptr mapping:const OperationMapping,
 }
 
 export data Knowhow {
-    first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, implementation:bool, name:ByteSpan, ptr cap_mode:const ByteSpan, parameter:ByteSpan,
-    ptr fallback:const DefaultVia, ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,
+    first:UInt64, past:UInt64, published:bool, ptr default_export:const ByteSpan, implementation:bool, name:ByteSpan,
+    ptr cap_mode:const ByteSpan, const ref arguments:const KnowhowNames, ptr relation:const KnowhowRelation,
+    ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,
 }
 
 export data Unit {

@@ -63,6 +63,8 @@ cp examples/projects/types/*.cod "$work/types/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.
 mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"
+mkdir -p "$work/relations/ordering"
+cp bundled/ordering/Vocabulary.cod bundled/ordering/Scalar.cod "$work/relations/ordering/"
 mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revisions"
 cp examples/revisions/Compare.cod "$work/types/examples/revisions/"
 cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod compiler/Formation.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/types/compiler/"

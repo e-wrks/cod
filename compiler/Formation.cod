@@ -5,7 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, DefaultVia, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
@@ -66,12 +66,17 @@ data DefinitionKey {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
 
+# The only left slot of a diagonal reduction belongs to this binding.
+# A fresh right operation includes its declaring head in its key.
+data Reduction {
+    const ref head:const DefinitionKey, const ref family:const DefinitionKey, ptr declaring:const SourceBytes, operator_name:bool,
+}
+
 data Binding {
     # Fresh operation keys include their declaring head's original name.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr argument:const DefinitionKey,
-    # In the admitted unary rule the prerequisite takes the same binder.
-    cap_parameter:bool, ptr prerequisite:const DefinitionKey,
+    cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
     kind:Head, abstract:bool, ptr parents:Parent,
@@ -298,6 +303,22 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref right:const DefinitionKey in O -> { prerequisite = copy_key(dest, right) }
     }
+    ptr reduction:const Reduction in W = null
+    case origin.reduction of {
+        null -> {};
+        ref rule:const Reduction in O -> {
+            ptr parent:const SourceBytes in W = null
+            case rule.declaring of {
+                null -> {};
+                ref parent_name:const SourceBytes in O -> { parent = copy(dest, parent_name, 0, parent_name.size) }
+            }
+            const ref relation = make Reduction in W {
+                head = copy_key(dest, rule.head); family = copy_key(dest, rule.family); declaring = parent
+                operator_name <- rule.operator_name
+            }
+            reduction = relation
+        }
+    }
     ptr declaring:const SourceBytes in W = null
     case origin.declaring of {
         null -> {};
@@ -305,7 +326,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     }
     const ref item = make Binding in W {
         declaring = declaring; operator_name <- origin.operator_name; operations = null
-        cap_parameter <- origin.cap_parameter; prerequisite = prerequisite
+        cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; argument = argument
         kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
@@ -1031,7 +1052,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         declaring = null; operator_name <- true; operations = null
-        cap_parameter <- false; prerequisite = null
+        cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
@@ -1058,7 +1079,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
         declaring = null; operator_name <- false; operations = null
-        cap_parameter <- false; prerequisite = null
+        cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
         kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
@@ -1094,7 +1115,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
 }
 
-func operation_slot(head:Binding in N, op:const KnowhowOperation in N, source:const SourceBytes in I)
+func operation_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I)
     -> ptr Binding in N ∀[const owner N, const owner I] {
     ptr cursor:Binding in N = head.operations
     val more <- true
@@ -1102,7 +1123,7 @@ func operation_slot(head:Binding in N, op:const KnowhowOperation in N, source:co
         case cursor of {
             null -> { more <- false };
             ref slot:Binding in N -> {
-                if (matches(slot.spelling, source, op.name.first, op.name.past)) {
+                if (matches(slot.spelling, source, first, past)) {
                     return slot
                 }
                 cursor = slot.next
@@ -1135,7 +1156,7 @@ func collect_operation(scope:Bindings in N, shared:SharedUses in N, head:Binding
     }
     val first <- requirement.name.first
     val past <- requirement.name.past
-    ptr current:Binding in N = operation_slot(head, requirement, source)
+    ptr current:Binding in N = operation_slot(head, first, past, source)
     case current of {
         null -> {};
         ref item:Binding in N -> {
@@ -1165,7 +1186,7 @@ func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOpe
             val free <- family.kind == (Family:Head)
             case family.declaring of { null -> {}; _ -> { free <- false } }
             if (free) {
-                ptr prior:Binding in N = operation_slot(head, op, source)
+                ptr prior:Binding in N = operation_slot(head, op.name.first, op.name.past, source)
                 case prior of {
                     null -> {
                         const ref slot = copy_binding(false, scope, family.spelling, family, op.published, false)
@@ -1214,6 +1235,7 @@ func collect_knowhow(scope:Bindings in N, shared:SharedUses in N, file:const Sou
         }
     }
     const ref head = define_head(scope, file, package, source, first, past, Constraint:Head, decl.published)
+    head.binary <- has_second(decl.arguments)
     case decl.cap_mode of { null -> {}; _ -> { head.cap_parameter <- true } }
     case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
     ptr current:const KnowhowOperation in N = decl.operations
@@ -1513,7 +1535,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     }
     const ref member = make Binding in N {
         declaring = null; operator_name <- false; operations = null
-        cap_parameter <- false; prerequisite = null
+        cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = key
         kind <- Nominal:Head; abstract <- false; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
@@ -2225,7 +2247,7 @@ func grants_body(scope:const Bindings in N, head:const Binding in N, slot:const 
 func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    ptr selected:const Binding in N = operation_slot(head, op, source)
+    ptr selected:const Binding in N = operation_slot(head, op.name.first, op.name.past, source)
     case selected of {
         null -> {};
         ref slot:const Binding in N -> {
@@ -2258,42 +2280,169 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
     run.register_diagnostic(issue)
 }
 
-func relate(scope:Bindings in N, head:Binding in N, rule:const DefaultVia in N, decl:const Knowhow in N,
+# This slice admits same-argument fallbacks and a diagonal reduction.
+# Binder order is independent of the order of the two applications.
+func has_second(list:const KnowhowNames in N) -> bool ∀[const owner N] {
+    case list.second of { null -> { return false }; _ -> {} }
+    return true
+}
+
+func invalid_names(list:const KnowhowNames in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (forbidden_type(source, list.first.first, list.first.past)) return true
+    case list.second of {
+        null -> {};
+        ref other:const ByteSpan in N -> { return forbidden_type(source, other.first, other.past) }
+    }
+    return false
+}
+
+func second_is(list:const KnowhowNames in N, source:const SourceBytes in I, start:UInt64, end:UInt64)
+    -> bool ∀[const owner N, const owner I] {
+    case list.second of {
+        null -> {};
+        ref site:const ByteSpan in N -> { return same_word(source, start, end, site.first, site.past) }
+    }
+    return false
+}
+
+func rule_arguments(left:const KnowhowNames in N, right:const KnowhowNames in N, binders:const KnowhowNames in N,
+    diagonal:bool, source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    val start <- left.first.first
+    val end <- left.first.past
+    if (!same_word(source, start, end, right.first.first, right.first.past)) return false
+    val direct <- same_word(source, start, end, binders.first.first, binders.first.past)
+    if (diagonal) {
+        return direct && !has_second(right) && !has_second(binders) && second_is(left, source, start, end)
+    }
+    case left.second of {
+        null -> { return direct && !has_second(right) && !has_second(binders) };
+        ref second:const ByteSpan in N -> {
+            if (same_word(source, start, end, second.first, second.past)) return false
+            if (!second_is(right, source, second.first, second.past)) return false
+            if (direct) return second_is(binders, source, second.first, second.past)
+            return second_is(binders, source, start, end) &&
+                same_word(source, second.first, second.past, binders.first.first, binders.first.past)
+        }
+    }
+    return false
+}
+
+func mapped_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> ptr const Binding in N ∀[const owner N, const owner I, owner P] {
+    ptr slot:const Binding in N = operation_slot(head, first, past, source)
+    case slot of {
+        null -> {
+            const ref out = make StringBuilder()
+            out.append("operation of ")
+            if (!same(head.spelling, head.original)) {
+                append(out, head.spelling)
+                out.append(" from ")
+            }
+            identify(out, head)
+            const ref label = make String(out)
+            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            run.register_diagnostic(issue)
+        };
+        _ -> {}
+    }
+    return slot
+}
+
+func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey in N, mapping:const OperationMapping in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[owner N, const owner I, owner P] {
+    ptr origin:const Binding in N = mapped_slot(head, mapping.left.first, mapping.left.past, source, run, issue)
+    ptr target:const Binding in N = mapped_slot(right, mapping.right.first, mapping.right.past, source, run, issue)
+    case origin of { null -> { return false }; _ -> {} }
+    val single <- false
+    case head.operations of {
+        null -> {};
+        ref first:const Binding in N -> { case first.next of { null -> { single <- true }; _ -> {} } }
+    }
+    if (!single) {
+        issue.expected_failure(source, mapping.left.first, mapping.left.past - mapping.left.first,
+            Label:Expectation, "single left requirement for this reduction")
+        run.register_diagnostic(issue)
+        return false
+    }
+    case target of {
+        null -> {};
+        ref slot:const Binding in N -> {
+            const ref family = make DefinitionKey in N {
+                package <- slot.package; filename = slot.filename; original = slot.original
+            }
+            const ref reduction = make Reduction in N {
+                head = key; family = family; declaring = slot.declaring; operator_name <- slot.operator_name
+            }
+            head.reduction = reduction
+            return true
+        }
+    }
+    return false
+}
+
+func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
     source:const SourceBytes in I, file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
     val local <- head.package == package && same(head.filename, file) && !head.cap_parameter
-    case head.prerequisite of { null -> {}; _ -> { local <- false } }
+    val diagonal <- false
+    case rule.mapping of {
+        null -> { case head.prerequisite of { null -> {}; _ -> { local <- false } } };
+        _ -> {
+            diagonal <- true
+            case head.reduction of { null -> {}; _ -> { local <- false } }
+        }
+    }
     if (!local) {
         const ref out = make StringBuilder()
-        out.append("local type knowhow without a previous fallback")
+        if (diagonal) { out.append("local type knowhow without a previous reduction") }
+        else { out.append("local type knowhow without a previous fallback") }
         append_rename(out, head)
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, label)
         run.register_diagnostic(issue)
         return false
     }
-    if (!same_word(source, rule.binder.first, rule.binder.past, decl.parameter.first, decl.parameter.past) ||
-        !same_word(source, rule.binder.first, rule.binder.past, rule.parameter.first, rule.parameter.past)) {
-        issue.expected_failure(source, rule.binder.first, rule.binder.past - rule.binder.first,
-            Label:Expectation, "one common type binder for this fallback")
+    if (head.binary != has_second(decl.arguments) || !rule_arguments(decl.arguments, rule.arguments, rule.binders, diagonal, source)) {
+        # The reader has already diagnosed forbidden type names at
+        # their own sites. A pattern mismatch here would blame a binder.
+        if (invalid_names(decl.arguments, source) || invalid_names(rule.arguments, source) ||
+            invalid_names(rule.binders, source)) return false
+        val first <- rule.binders.first.first
+        val length <- rule.binders.first.past - first
+        if (diagonal) {
+            issue.expected_failure(source, first, length, Label:Expectation, "one common binder for a diagonal reduction")
+        } else {
+            if (head.binary) {
+                issue.expected_failure(source, first, length, Label:Expectation, "two common type binders in matching applications")
+            } else {
+                issue.expected_failure(source, first, length, Label:Expectation, "one common type binder for this fallback")
+            }
+        }
         run.register_diagnostic(issue)
         return false
     }
-    ptr target:const Binding in N = lookup(scope, source, rule.head.first, rule.head.past)
+    ptr target:Binding in N = local_entry(scope, source, rule.head.first, rule.head.past)
     case target of {
         null -> {};
-        ref right:const Binding in N -> {
-            if (right.kind == (Constraint:Head) && !right.cap_parameter) {
+        ref right:Binding in N -> {
+            if (right.kind == (Constraint:Head) && !right.cap_parameter && right.binary == has_second(rule.arguments)) {
                 const ref key = make DefinitionKey in N {
                     package <- right.package; filename = right.filename; original = right.original
                 }
-                head.prerequisite = key
-                return true
+                case rule.mapping of {
+                    null -> { head.prerequisite = key; return true };
+                    ref mapping:const OperationMapping in N -> {
+                        return reduce_pair(head, right, key, mapping, source, run, issue)
+                    }
+                }
             }
         }
     }
     const ref out = make StringBuilder()
-    out.append("visible unary type knowhow")
+    if (has_second(rule.arguments)) { out.append("visible binary type knowhow") }
+    else { out.append("visible unary type knowhow") }
     case target of { null -> {}; ref right:const Binding in N -> { append_rename(out, right) } }
     const ref label = make String(out)
     issue.expected_failure(source, rule.head.first, rule.head.past - rule.head.first, Label:Expectation, label)
@@ -2304,8 +2453,17 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const DefaultVia in N, 
 func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Knowhow in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
-    val first <- decl.parameter.first
-    val past <- decl.parameter.past
+    if (head.binary || has_second(decl.arguments)) {
+        const ref message = make StringBuilder()
+        message.append("unary implementation in this reader")
+        append_rename(message, head)
+        const ref reason = make String(message)
+        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, reason)
+        run.register_diagnostic(issue)
+        return false
+    }
+    val first <- decl.arguments.first.first
+    val past <- decl.arguments.first.past
     ptr actual:const Binding in N = lookup(scope, source, first, past)
     case actual of {
         null -> {
@@ -2337,9 +2495,9 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
         ref head:Binding in N -> {
             granted <- head.kind == (Constraint:Head) && head.extend
             if (granted) {
-                case decl.fallback of {
+                case decl.relation of {
                     null -> { allowed <- actual_argument(scope, head, decl, source, run, issue) };
-                    ref rule:const DefaultVia in N -> {
+                    ref rule:const KnowhowRelation in N -> {
                         allowed <- relate(scope, head, rule, decl, source, file, package, run, issue)
                     }
                 }
