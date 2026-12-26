@@ -200,7 +200,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
         let target := direct ty
         if let some head := heads.lookup target.text then pure (.edge ⟨head, []⟩ nullable writable none)
         else match ← layout types target with
-          | .array target element => pure (.edge ⟨target, []⟩ nullable writable (some element))
+          | .array target shape => pure (.edge ⟨target, []⟩ nullable writable (some shape))
           | .record target => pure (.edge target.target nullable writable none)
           | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
           | _ => throw (ty.error "expected a stored target")
@@ -264,6 +264,12 @@ private def addType (types : Bindings) (name : Token) (ty : Layout) : Except Str
   if (types.lookup name.text).isSome then throw (name.error "duplicate type")
   -- A fresh spelling can denote an already formed application.
   return (name.text, .type ty ((typeView? types ty).getD {})) :: types
+
+private def indexBrand (types : Bindings) (axis : Token) : Except String (Option Link) := do
+  if axis.text == "UInt64" then return none
+  let .brand id ← layout types axis
+    | throw (axis.error "seed expects a UInt64 axis or a numeric brand on UInt64")
+  return some id
 
 private def arrayElement (types : Bindings) (element : Token) : Except String ArrayElement := do
   match element.text with
@@ -633,9 +639,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           unless d.published || fn.name.text == "()" do throw (fn.name.error "seed expects a public method")
         functions := (fn, d.published) :: functions
         continue
-      | .array name element =>
+      | .array name axis element =>
         if d.published then publish := name :: publish
-        arrays := (name, element) :: arrays
+        arrays := (name, axis, element) :: arrays
         continue
       | .sum name variants => do
         ofExcept (unique (variants.map Prod.fst))
@@ -750,9 +756,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if region then none else some (name.text, id)
   let targets := synonyms.map fun (name, target) => (name.text, target)
   let direct := fun (ty : Token) => (targets.lookup ty.text).getD ty
-  let elements := arrays.reverse.map fun (name, element) => (name, direct element)
+  let elements := arrays.reverse.map fun (name, axis, element) => (name, direct axis, direct element)
   let (rows, containers) := records.reverse.partition fun (name, _, _, region) =>
-    !region && elements.any (fun (_, element) => element.text == name.text)
+    !region && elements.any (fun (_, _, element) => element.text == name.text)
   -- Only definitions contribute C types. Layout order puts every embedded
   -- product before its containers, independently of imports and synonyms.
   let mut products := []
@@ -760,9 +766,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
     if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (.record shape))
-  for (name, element) in elements do
+  for (name, axis, element) in elements do
+    let brand ← ofExcept (indexBrand types axis)
     let kind ← ofExcept (arrayElement types element)
-    types ← ofExcept (addType types name (.array (← fresh next) kind))
+    types ← ofExcept (addType types name (.array (← fresh next) ⟨brand, kind⟩))
   for (name, id, fields, region) in containers do
     let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
     unless region do

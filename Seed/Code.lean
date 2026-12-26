@@ -85,11 +85,18 @@ mutual
     | record (shape : RecordShape)
     deriving Inhabited
 
+  /-- Preserve the declared axis when a field supplies another loan of the array.
+      An unbranded axis in this subset is UInt64. -/
+  structure ArrayShape where
+    indexBrand : Option Link
+    element : ArrayElement
+    deriving Inhabited
+
   inductive FieldKind where
     | action (shape : ActionType)
     | mapper (input result : ValueType)
     | bits (kind : Element)
-    | edge (target : Target) (nullable writable : Bool) (array : Option ArrayElement)
+    | edge (target : Target) (nullable writable : Bool) (array : Option ArrayShape)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -139,6 +146,11 @@ def RecordShape.flatStorage? (shape : RecordShape) :
 
 def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType :=
   shape.flatStorage?.map Prod.fst
+
+def ArrayShape.indexType (shape : ArrayShape) : ValueType :=
+  match shape.indexBrand with
+  | none => .word
+  | some id => .brand id
 
 def ArrayElement.stride : ArrayElement → Measure
   | .scalar kind => .fixed kind.width
@@ -204,7 +216,7 @@ inductive Layout where
   | boolean
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
-  | array (id : Link) (element : ArrayElement)
+  | array (id : Link) (shape : ArrayShape)
   | region (roots : RecordShape)
   | record (shape : RecordShape)
   deriving Inhabited

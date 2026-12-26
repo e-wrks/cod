@@ -1496,10 +1496,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if ← accept "array" then
     let n ← name
     expect "["
-    expect "UInt64"
+    let axis ← name
     expect "]"
     expect ":"
-    return .array n (← name)
+    return .array n axis (← name)
   if ← accept "enum" then
     let n ← name
     expect ":"
