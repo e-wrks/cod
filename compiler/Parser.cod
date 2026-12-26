@@ -2069,13 +2069,13 @@ proc read_group(site:StatementSite, draft:Draft in N, source:const SourceBytes i
 
 enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement }
 
-proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind != (Branch:StatementKind) || !spells(source, token, "return") || qualified_head(source, token) != (Neither:QualifiedHead)) {
         return group(draft, source, run, issue, token)
     }
-    const ref one = read_statement(GroupItem:StatementSite, draft, source, run, issue, token)
+    const ref one = read_statement(context, draft, source, run, issue, token)
     # One separator ends the return and guard, but an else can still follow.
     if (spells(source, token, ";")) {
         one.past <- token.past
@@ -2090,7 +2090,7 @@ proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes
     return body
 }
 
-proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -2105,7 +2105,7 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     }
     const ref condition = expression(draft, source, run, issue, token, Free:Edge)
     expect(")", source, run, issue, token)
-    const ref body = control_body(kind, draft, source, run, issue, token)
+    const ref body = control_body(context, kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- body.past; value = condition
         target = null; group = body; qualification = null; alternative = null; arms = null; transfer = null
@@ -2392,7 +2392,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     }
     if (kind == (Match:StatementKind)) { return match_statement(draft, source, run, issue, token) }
     if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind) || kind == (Iteration:StatementKind)) {
-        return control(kind, draft, source, run, issue, token)
+        return control(context, kind, draft, source, run, issue, token)
     }
     val first <- token.first
     ptr binding:const ByteSpan in N = null
