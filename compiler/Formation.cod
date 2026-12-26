@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -676,7 +676,10 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
     -> void ∀[const owner D, const owner I, owner P] {
     const ref out = make StringBuilder()
     if (parent.enumeration) { out.append("expected a public enum member of ") }
-    else { out.append("expected a public constructor of ") }
+    else {
+        if (parent.kind == (Constraint:Head)) { out.append("expected a public operation of ") }
+        else { out.append("expected a public constructor of ") }
+    }
     append(out, parent.spelling)
     out.append(" from ")
     identify(out, parent)
@@ -688,7 +691,7 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
 
 func check_members(defaults:bool, parent:Binding in D, first:const SelectedMember in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
-    if (first.all) {
+    if (first.kind == (AllMembers:MemberSelection)) {
         ptr names:NestedName in D = parent.nested_names
         case names of {
             null -> {
@@ -822,6 +825,65 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Se
     scope.forwarded = entry
 }
 
+# Qualification needs the slot. A short selection also needs its
+# original family in the offering module under the requested spelling.
+func selectable_operation(entries:const Bindings in D, head:const Binding in D,
+    member:const SelectedMember in N, source:const SourceBytes in I)
+    -> ptr const Binding in D ∀[const owner D, const owner N, const owner I] {
+    val first <- member.name.first
+    val past <- member.name.past
+    ptr slot:const Binding in D = visible_operation(head, member.kind, false, first, past, source)
+    case slot of {
+        null -> {};
+        ref expected:const Binding in D -> {
+            ptr cursor:const Binding in D = entries.first
+            val more <- true
+            while (more) {
+                case cursor of {
+                    null -> { more <- false };
+                    ref item:const Binding in D -> {
+                        if (matches(item.spelling, source, first, past) && same_head(item, expected)) return item
+                        cursor = item.next
+                    }
+                }
+            }
+        }
+    }
+    return null in D
+}
+
+# Consult the offering head before merging a short spelling. A distinct
+# selection here might already carry a more visible view of the same head.
+func select_operations(entries:const Bindings in D, scope:Bindings in W, offered:const Binding in D, local:const Binding in W,
+    request:const Request in N, first:const SelectedMember in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner D, const owner N, const owner I, owner P] {
+    if (first.kind == (AllMembers:MemberSelection)) {
+        issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
+            Label:Expectation, "explicit knowhow operation")
+        run.register_diagnostic(issue)
+        return
+    }
+    ptr cursor:const SelectedMember in N = first
+    ptr found:const Binding in D = null
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref member:const SelectedMember in N -> {
+                found = selectable_operation(entries, offered, member, source)
+                case found of {
+                    null -> { missing_nested(local, source, member.name.first, member.name.past, run, issue) };
+                    ref slot:const Binding in D -> {
+                        merge(scope, source, member.name.first, member.name.past,
+                            source, member.name.first, member.name.past, request.published, request.extend, slot, run, issue):void
+                    }
+                }
+                cursor = member.next
+            }
+        }
+    }
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
@@ -881,7 +943,11 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 ref parent:Binding in W -> {
                     case select.members of {
                         null -> {};
-                        ref first:const SelectedMember in N -> { check_members(false, parent, first, source, run, issue) }
+                        ref first:const SelectedMember in N -> {
+                            if (item.kind == (Constraint:Head)) {
+                                select_operations(entries, scope, item, parent, request, first, source, run, issue)
+                            } else { check_members(false, parent, first, source, run, issue) }
+                        }
                     }
                 }
             }
@@ -2627,26 +2693,35 @@ func missing_member(head:const Binding in N, source:const SourceBytes in I, firs
 
 # A head carries its private requirements too. Only a published operation
 # can be called through that head outside the declaring source.
-func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:Package,
-    use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
-    val first <- use.suffix.first
-    val past <- use.suffix.past
+func visible_operation(head:const Binding in N, kind:MemberSelection, local:bool,
+    first:ByteOffset, past:ByteOffset, source:const SourceBytes in I)
+    -> ptr const Binding in N ∀[const owner N, const owner I] {
+    if (kind == (AllMembers:MemberSelection)) return null in N
     ptr cursor:const Binding in N = head.operations
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref slot:const Binding in N -> {
-                if (!slot.operator_name && matches(slot.spelling, source, first, past)) {
-                    if (slot.published || (head.package == package && same(head.filename, file))) { return }
-                    more <- false
-                }
+                if ((local || slot.published) && slot.operator_name == (kind == (OperatorMember:MemberSelection)) &&
+                    matches(slot.spelling, source, first, past)) return slot
                 cursor = slot.next
             }
         }
     }
-    missing_member(head, source, first, past, run, issue)
+    return null in N
+}
+
+func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:Package,
+    use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val local <- head.package == package && same(head.filename, file)
+    ptr slot:const Binding in N = visible_operation(head, NamedMember:MemberSelection, local,
+        use.suffix.first, use.suffix.past, source)
+    case slot of {
+        null -> { missing_member(head, source, use.suffix.first, use.suffix.past, run, issue) };
+        _ -> {}
+    }
 }
 
 func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Package,

@@ -10,6 +10,9 @@ outline_of("using \"pcl\" { ByteSpan as Span, SourceBytes }\nexport import \"./O
 outline_of("using \"./RuneDecode.cod\" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }",
     "using ./RuneDecode.cod RuneRead { AtEnd InvalidUtf8 Decoded } read_rune\n")
 
+outline_of("using \"cod/operators/Vocabulary.cod\" { Eq as default { ( # λ\n == ), }, }",
+    "using cod/operators/Vocabulary.cod Eq as default { (==) }\n")
+
 outline_of("export from \"./Characters.cod\" { initial, following, }",
     "export from ./Characters.cod initial following\n")
 

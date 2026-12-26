@@ -2010,11 +2010,19 @@ resolving that occurrence. A fresh operation in another head cannot
 supply it. The head records the selected spelling with the original
 family identity and rank. This step grants no extension permission.
 
-The client binds the same operation as `⊜` through
-the head's publication and directly from the catalog. Both paths
-contribute the same family. With the installed ranks the observer
-sees `(a + b) ⊜ c` and `(a + b) != c`. The latter retains its
-fixed syntax for the later check of the corresponding equality call.
+The client selects `==` only through `Eq { (==) }`. It also binds
+`⊜` through a flat selection from Vocabulary and directly from the
+catalog. Both paths to that alias contribute the same family.
+The observer sees `a == (b + c)` and `(a + b) ⊜ c` at the installed
+ranks of 1200 for equality and 1500 for addition. It retains the fixed
+syntax of `(a + b) != c` for the later equality check.
+
+In this checkout the catalog defines `==` in a different file from
+`Eq`. Implementing that shared operation needs permission on the
+operator too. Importing the pair supplies both grants. The
+[released example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations)
+defines the free family alongside the head, where the head's grant
+already covers the in-block definition.
 
 The observer reads the `defaults via Comparable[T] ∀[T]` clause,
 its procedure and the three function bodies for UInt32, UInt64 and

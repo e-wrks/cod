@@ -83,9 +83,16 @@ has its own [member list](../../compiler/Inventory.md#choose-a-member-list).
 For [`Ordering {..}`](../projects/types/OrderClient.cod) the first arm of
 `combine` checks the whole lexeme before saving its span and advancing.
 A miss leaves both the lexeme and the list untouched. The second arm
-checks for a following declaration before calling `name`. Both arms pass
+checks for a following declaration before calling `family_name`. Both arms pass
 a `ByteSpan` value to `append_member` and leave the closing brace to the
 common rule. A missing close after `..` therefore reports `}` directly.
+
+Inside an outer selector group, `default { (==) }` can select a head
+named `default`. The [outline example](../declarations/__main__.cod)
+also uses this spelling after `as`. After the path or a standalone export
+mark it starts a default group. A deeper `default { Eq { (==) } }`
+starts a following declaration even during recovery from a damaged
+selector.
 
 In [`X, ..`](Score.cod), the named list fails at the two dots at [31,33).
 Trying that list first would leave `X` appended and the cached lexeme
@@ -144,7 +151,10 @@ Gate forwards the original and enriched heads under the same name.
 A client can call `Gate::accept(k)`. The sibling `Gate::deny` stays
 hidden, and a separate selection of the original head from Base
 still has no visible `accept`. Gate forwarded only the head and Key,
-so selecting a short `accept` directly from Gate fails.
+so selecting a short `accept` directly from Gate fails. The same
+applies to `Gate { accept }`, even though `Gate::accept(k)` works.
+In contrast, `Admission { accept }` from Offer supplies both names.
+The client can publish `accept` in turn.
 
 The matching head and operation keys determine which slot gains
 visibility. Each alias keeps its own grant and default. Detached

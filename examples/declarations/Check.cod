@@ -9,7 +9,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, SelectedMember, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
@@ -531,11 +531,13 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
             null -> { more <- false };
             ref selected:const SelectedMember in N -> {
                 out.append(" ")
-                if (selected.all) {
+                if (selected.kind == (AllMembers:MemberSelection)) {
                     assert selected.name.past == selected.name.first + 2:ByteLength
                     case selected.next of { null -> {}; _ -> { assert false } }
                 }
+                if (selected.kind == (OperatorMember:MemberSelection)) { out.append("(") }
                 append(out, source, selected.name.first, selected.name.past)
+                if (selected.kind == (OperatorMember:MemberSelection)) { out.append(")") }
                 cursor = selected.next
             }
         }
