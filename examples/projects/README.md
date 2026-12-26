@@ -143,10 +143,11 @@ operators.
 
 The [observer](Results.cod) reads the three lists independently after
 the session ends. The producer declares `line`, then `byte_column`.
-Its second result groups as `(offset - line_start) + 1`. The caller
+Its second result converts `byte_distance(line_start, offset)` to
+`UInt64` before adding one for the byte column. The caller
 binds `row` from the explicit label `line` and binds `byte_column`
-with no written label. Both belong to one call with arguments 1, 6, 13.
-A separate empty receipt retains a call with arguments 0, 0, 4.
+with no written label. Both belong to `source_position(1, 6:ByteOffset, 13:ByteOffset)`.
+A separate empty receipt retains `source_position(0, 0:ByteOffset, 4:ByteOffset)`.
 The caller declares `number` before `column`, then delivers `column`
 before `number`. The syntax tree preserves that order without deciding
 the correspondence between the lists.
@@ -171,7 +172,8 @@ A right-associative operator at 100 can stay on the source side. Opposing
 ties need parentheses, and groupings that would nest the transfer inside
 another expression remain unsupported. An initializer has no such boundary.
 
-In both files `result.line` occupies bytes [1373,1384) and `<-` occupies
+In both files the observer requires the first top-level transfer in
+`locate_source_position`. Its destination `result.line` occupies bytes [1373,1384) and `<-` occupies
 [1385,1387). The original source `line` spans [1388,1392). The edit leaves
 a missing source at [1388,1388) and a diagnostic on the semicolon at
 line 38, byte column 20. The next transfer starts at 1394 and still writes
@@ -985,12 +987,12 @@ simple named input and a named result.
 
 The same project now reads [Lexer.cod](../../compiler/Lexer.cod)
 unchanged. The [return-site observer](Returns.cod) walks the retained
-blocks and case arms of all seven routines after the parse sessions
-end. It reports the byte offset of each return and adds `+` for an
-operand. The 6,494-byte revision has ten bare returns, two in
-`quoted` and eight in `scan`. The ten returns in the other five
-routines all retain operands. The walk reaches the final `return true`
-at byte 6480.
+blocks and case arms of all 13 routines, including the `byte_length`
+getter, after the parse sessions end. It reports the byte offset of each
+return and adds `+` for an operand. The 10,529-byte revision has eleven
+bare returns, two in `quoted` and nine in `scan`. The other 24 returns
+have operands. The walk reaches the final `return token.past` at byte
+10509 in `invalid_escape`.
 
 A [separate syntax input](types/Returns.cod) keeps a semicolon on the
 return before an alternative and on a return followed by an independent
@@ -1396,7 +1398,7 @@ puts the unchanged pcl files under `streams/pcl` so the entry tree for
 read. Both requests select the installed string library and operator
 catalog. Neither exercises the entire pcl entry.
 
-The observer checks eight routines and the body of `byte_limit`. The
+The observer checks nine routines and the body of `byte_limit`. The
 semicolon after `text.append(" exceeds ")` separates the call from the
 full scope installing `@sout`. The call to `maximum.emitStr()` stays
 inside both delimiters. The branch and frozen message follow the scope.
@@ -1613,17 +1615,17 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-twelve compiler files. Reading [Read.cod](Read.cod) as a project also
+44 files, including twelve compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
 publication in a disposable copy leaves the definition in its child
-but fails the selection at `compiler/Project.cod:8:79`.
+but fails the selection at `compiler/Project.cod:9:79`.
 
 This graph reaches 24 pcl files, including the entry. The separate
 [Rules](../../bundled/pcl/Rules.cod) child is outside these selections.
-The remaining dependencies are the operator catalog, shared bytes,
-path and file storage, Input, Builder and Output. Only copied publication
+The eight other dependencies are the operator catalog, both files in
+`bytes`, path and file storage, Input, Builder and Output. Only copied publication
 facts cross worlds. No dependency shares its parser with a caller.
 
 The client repeats the entry read after the [Parser edit](#read-the-compilers-parser)
@@ -1643,7 +1645,7 @@ Both keep their own parameter and arrow spans and their written block.
 The following case remains a separate statement.
 
 In a second copy, remove the initializers for `run` and `rendered` and
-leave the two semicolons in place. The read fails at 92:32 and 96:21.
+leave the two semicolons in place. The read fails at 96:32 and 100:21.
 The retained tree keeps both zero-width initializer sites, the region
 type, the two suppliers and the following case after the clean read.
 
@@ -2004,7 +2006,7 @@ The entry re-exports the operator families from its relative sibling
 `./Operations.cod`. [Rules.cod](../../bundled/pcl/Rules.cod) reaches
 the same child through the logical path `monad/Operations.cod`.
 In a fresh read with the repository root and `bundled` as the two roots,
-33 files opened once each, including one Operations file. The project
+34 files opened once each, including both byte files and one Operations file. The project
 needs no local monad entry and emits no shadow advisory.
 
 See CoD v0.8.5 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
@@ -2386,7 +2388,7 @@ upper bound retains its addition and type annotation. The separate
 
 The file-backed client reads [ByteInput.cod](../../bundled/pcl/ByteInput.cod)
 with the actual Choice, RuneInput and Characters dependencies. It checks
-the 17 routines in order, including the two `take_byte_run` declarations.
+the 18 routines in order, including the two `take_byte_run` declarations.
 In `match_word`, the `Decoded` arm receives `value` and renames `past`
 to `end`. Its receipt ends at the closing brace. The guard has a single
 `|` and the expression `following(value)`, followed by the arm's own
@@ -2569,9 +2571,9 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 
 With the repository as project root and `bundled` as library root,
 all 39 example entries read cleanly, including the nested predicate
-entry. Each of the 53 ordinary modules at `examples/*/*.cod`, excluding
-entries, also reads cleanly as a separate entry. These are production
-source reads. The Lean seed separately builds and runs all 39 clients.
+entry. All 59 ordinary modules at `examples/*/*.cod` (excluding entries)
+and all 13 compiler files also read cleanly as separate entries. These
+are production source reads. The Lean seed separately builds and runs all 39 clients.
 
 The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 allows a single final comma in a nonempty list without adding a slot.
@@ -2582,8 +2584,8 @@ four literals in the manifest. Locations identify the closing brackets.
 | Entry | Source locations |
 | --- | --- |
 | [bytes](../bytes/__main__.cod) | 9:1 |
-| [manifest](../manifest/__main__.cod) | 15:1, 23:1, 31:1 and 39:1 |
-| [render](../render/__main__.cod) | [Report.cod](../render/Report.cod) at 59:5 |
+| [manifest](../manifest/__main__.cod) | 16:1, 24:1, 32:1 and 40:1 |
+| [render](../render/__main__.cod) | [Report.cod](../render/Report.cod) at 60:5 |
 | [stream](../stream/__main__.cod) | 11:1 |
 
 A trailing comma may also end the action inputs before `->`, including

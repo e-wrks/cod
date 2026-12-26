@@ -1032,12 +1032,6 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             } else { assert item.kind == (ValueTransfer:StatementKind) }
             assert transfer.destination.first == item.first && transfer.destination.past <= transfer.marker.first
             assert transfer.marker.past <= expr.first
-            if (item.first == 1317:ByteOffset) {
-                assert transfer.destination.past == 1328:ByteOffset
-                assert transfer.marker.first == 1329:ByteOffset && transfer.marker.past == 1331:ByteOffset
-                assert expr.first == 1388:ByteOffset
-                if (expr.kind != (MissingSource:ExpressionKind)) { assert expr.past == 1336:ByteOffset }
-            }
             show(out, text, transfer.destination)
             append_written(out, text, transfer.marker.first, transfer.marker.past)
         }
@@ -1077,8 +1071,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             out.append("?\n")
             return
         }
-        val at <- if (item.kind == (ReferenceAssignment:StatementKind)) { 2254:ByteOffset } else { 1388:ByteOffset }
-        assert expr.first == at && expr.past == at && item.past == at + 1:ByteLength
+        val at <- expr.first
+        if (item.kind == (ReferenceAssignment:StatementKind)) { assert at == 2254:ByteOffset }
+        assert expr.past == at && item.past == at + 1:ByteLength
         case item.next of {
             null -> { assert false };
             ref following:const Statement in N -> { assert following.first == at + 6:ByteLength }
@@ -1179,6 +1174,60 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
                     ref block:const Block in N -> { statements(out, text, block) }
                 }
                 cursor = routine.next
+            }
+        }
+    }
+}
+
+# The first top-level transfer after the loop writes result.line. Neither a
+# missing statement nor a displaced endpoint may opt out of this check.
+func line_transfer(block:const Block in N, damaged:bool) -> void ∀[const owner N] {
+    ptr cursor:const Statement in N = block.body
+    while (true) {
+        case cursor of {
+            null -> { assert false };
+            ref item:const Statement in N -> {
+                if (item.kind == (ValueTransfer:StatementKind)) {
+                    assert item.first == 1373:ByteOffset
+                    case item.transfer of {
+                        null -> { assert false };
+                        ref write:const Transfer in N -> {
+                            assert write.destination.first == item.first && write.destination.past == 1384:ByteOffset
+                            assert write.marker.first == 1385:ByteOffset && write.marker.past == 1387:ByteOffset
+                        }
+                    }
+                    case item.value of {
+                        null -> { assert false };
+                        ref value:const Expression in N -> {
+                            assert value.first == 1388:ByteOffset
+                            if (damaged) {
+                                assert value.kind == (MissingSource:ExpressionKind) && value.past == value.first
+                            } else {
+                                assert value.kind == (Name:ExpressionKind) && value.past == 1392:ByteOffset
+                            }
+                        }
+                    }
+                    return
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func check_locator(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            case rev.syntax.last of {
+                null -> { assert false };
+                ref locator:const Routine in N -> {
+                    assert named(rev.source, locator.name.first, locator.name.past, "locate_source_position")
+                    case locator.block of {
+                        null -> { assert false };
+                        ref block:const Block in N -> { line_transfer(block, damaged) }
+                    }
+                }
             }
         }
     }
