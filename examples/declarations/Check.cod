@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
-using "compiler/Formation.cod" { Sources, SourceRole }
+using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position }

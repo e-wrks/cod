@@ -1128,16 +1128,18 @@ coverage and dispatch remain open.
 
 ## Follow a binding through lookup
 
-[Preparation](prepare.sh) copies [Formation.cod](../../compiler/Formation.cod)
-unchanged to its original logical path. The file-backed read follows
+[Preparation](prepare.sh) copies [Formation](../../compiler/Formation.cod),
+[Discovery](../../compiler/Discovery.cod) and [Spelling](../../compiler/Spelling.cod)
+unchanged to their original logical paths. The file-backed read follows
 the selections of the compiler syntax, builder and pcl dependencies.
 The project entry explicitly re-exports the session, diagnostic and
 expectation declarations from their production children.
 
 The observer uses the [same source-line convention](#read-the-compilers-parser)
-for every routine. It checks the supplier signatures of `obtain`,
-`select_source` and `form` and selects eight bodies by name, from
-`bindings` through `fixed`. A new helper can take a callback in any
+for every routine. It checks the supplier signatures of `obtain` and
+`discover` in Discovery and `form` in Formation. It selects five bodies
+from `bindings` through `fixed` in Formation and checks `text_bytes`,
+`matches` and `same` in Spelling. A new helper can take a callback in any
 position without changing these expectations.
 In `lookup` it checks the nullable
 result in `N`, the cursor's declared target and source, the `null` arm,
@@ -1418,7 +1420,7 @@ first. For this fixture, routine headers start in column one with
 `func ` or `proc `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
-brace. These conventions apply to Parser.cod and Formation.cod in this client.
+brace. These conventions apply to the Parser, Formation, Discovery and Spelling fixtures in this client.
 
 The observer checks each header start including any `export`, both name
 endpoints, result and body bounds, and the end of the chain. Intervening
@@ -1438,7 +1440,7 @@ The installed pcl entry also selects the
 the same graph and shares the entry with SourcePosition and Parser.
 Its `parse_source` receives the saved chains from the parser, forms
 the world and groups the chains. The [observer](Read.cod) checks the
-request callback on this routine and reads the unchanged
+request callback on this routine and on `supply`. It reads the unchanged
 Run and DiagnosticBundles children as entries in the streams project
 to retain those trees separately.
 
@@ -1548,7 +1550,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-eleven compiler files. Reading [Read.cod](Read.cod) as a project also
+twelve compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that

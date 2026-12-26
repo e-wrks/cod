@@ -7,7 +7,7 @@ using "os/path/PathStorage.cod" PathBytes
 using "os/file/Input.cod" { read_if_present, regular_file_present }
 using "pcl" { Diagnostic, DiagnosticBundle, ParseSession }
 using "./SourcePosition.cod" { SourceBytes, source_lines }
-using "./Formation.cod" { Sources, SourceRole }
+using "./Discovery.cod" { Sources, SourceRole }
 using "./Revision.cod" { Document, read_module }
 
 # Filesystem spelling is independent of the package-relative defining filename.

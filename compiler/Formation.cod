@@ -2,16 +2,14 @@
 default {}
 
 using "cod/operators" { (+), (-), (<), (<=), (==) }
-using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
+using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { starts_with, named, forbidden_type, check_type_name, same_word }
+using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, forbidden_type, check_type_name, same_word }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
-export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
-export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
 # Vocabulary consumes only the operator rows. A type has no rank.
 export data Operator {
@@ -21,7 +19,7 @@ export data Operator {
 }
 
 enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, Capability, Constraint }
-enum Package:UInt8 { Project, Bundled, Builtin }
+export enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A sum constructor or enum member belongs to its original nominal parent.
 # Defaults belong to one published spelling. Exposure belongs to the
@@ -107,41 +105,11 @@ func bindings() -> ref Bindings in B ∀[owner B] {
     return scope
 }
 
-enum Availability:UInt8 { Absent, Present, Reading, Complete }
-
-data Publication {
-    state:Availability,
-    package:Package, const ref path:const SourceBytes, ptr entries:const Bindings,
-    ptr next:Publication,
-}
-
-export data Sources { ptr first:Publication }
-
-func text_bytes(text:const String in T)
-    -> ref const SourceBytes in W ∀[owner W, const owner T] {
-    const ref bytes = make SourceBytes(utf8_size(text), 0) in W
-    for (i in 0:UInt64 .. bytes.size) { bytes[i] <- utf8_byte(text, i) }
-    return bytes
-}
-
 func copy(anchor:Bindings in W, source:const SourceBytes in I, first:UInt64, past:UInt64)
     -> ref const SourceBytes in W ∀[owner W, const owner I] {
     const ref bytes = make SourceBytes(past - first, 0) in W
     for (i in 0:UInt64 .. bytes.size) { bytes[i] <- source[first + i] }
     return bytes
-}
-
-func matches(a:const SourceBytes in A, b:const SourceBytes in B, first:UInt64, past:UInt64)
-    -> bool ∀[const owner A, const owner B] {
-    if (a.size != past - first) return false
-    for (i in 0:UInt64 .. a.size) {
-        if (a[i] != b[first + i]) return false
-    }
-    return true
-}
-
-func same(a:const SourceBytes in A, b:const SourceBytes in B) -> bool ∀[const owner A, const owner B] {
-    return matches(a, b, 0, b.size)
 }
 
 func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:UInt64, past:UInt64)
@@ -419,64 +387,17 @@ func copy_requirement(dest:Bindings in W, head:Binding in W, origin:const Bindin
     head.operations = op
 }
 
-func file_package(role:SourceRole) -> Package {
+export func file_package(role:SourceRole) -> Package {
     if (role == (ProjectFile:SourceRole)) return Project:Package
     return Bundled:Package
 }
 
-# A successful presence check justifies a warning. A later relative
-# selection still needs one full read before the file can supply names.
-export func note_source(sources:Sources in D, path:const String in T, demand:Demand, present:bool)
-    -> void ∀[owner D, const owner T] {
-    const ref filename = text_bytes(path) where [D -> W]
-    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
-    val state <- Absent:Availability
-    if (present) {
-        state <- if (demand == (ProbeBundled:Demand)) { Present:Availability } else { Reading:Availability }
-    }
-    ptr prior:Publication in D = find(sources, filename, package)
-    case prior of {
-        null -> {};
-        ref earlier:Publication in D -> {
-            assert earlier.state == (Present:Availability) && demand == (ReadBundled:Demand)
-            earlier.state <- state
-            return
-        }
-    }
-    const ref file = make Publication in D {
-        state <- state; package <- package; path = filename; entries = null; next = sources.first
-    }
-    sources.first = file
-}
-
-# Only copied facts survive the source tree. A completed file without
-# usable entries blocks fallback, including when another path reaches it.
-export func record_source(sources:Sources in D, path:const String in T, role:SourceRole,
-    scope:const Bindings in W, clean:bool)
-    -> void ∀[owner D, const owner T, const owner W] {
-    const ref filename = text_bytes(path) where [D -> W]
-    val package <- file_package(role)
-    ptr visible:const Bindings in D = null
-    if (clean) {
-        const ref entries = bindings() where [D -> B]
-        publish(entries, scope)
-        visible = entries
-    }
-    ptr prior:Publication in D = find(sources, filename, package)
-    case prior of {
-        null -> {
-            const ref file = make Publication in D {
-                state <- Complete:Availability
-                package <- package; path = filename; entries = visible; next = sources.first
-            }
-            sources.first = file
-        };
-        ref file:Publication in D -> {
-            assert file.state == (Reading:Availability)
-            file.entries = visible
-            file.state <- Complete:Availability
-        }
-    }
+# Leave mutable rows in formation. The project retains only this copy.
+export func public_bindings(scope:const Bindings in W)
+    -> ref const Bindings in B ∀[owner B, const owner W] {
+    const ref entries = bindings() where [B -> B]
+    publish(entries, scope)
+    return entries
 }
 
 func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner D, const owner W] {
@@ -817,60 +738,6 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     run.register_diagnostic(issue)
 }
 
-func find(sources:Sources in D, path:const SourceBytes in L, package:Package)
-    -> ptr Publication in D ∀[const owner D, const owner L] {
-    ptr cursor:Publication in D = sources.first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref item:Publication in D -> {
-                if (item.package == package && same(item.path, path)) return item
-                cursor = item.next
-            }
-        }
-    }
-    return null in D
-}
-
-func file_suffix(bytes:const SourceBytes in I, first:UInt64, past:UInt64) -> bool ∀[const owner I] {
-    return 4 <= past - first && bytes[past - 4] == 46 && bytes[past - 3] == 99 &&
-        bytes[past - 2] == 111 && bytes[past - 1] == 100
-}
-
-func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const SourceBytes in I,
-    first:UInt64, past:UInt64, relative:bool) -> bool ∀[owner O, const owner W, const owner I] {
-    val start <- first
-    if (relative) {
-        start <- first + 2
-        val prefix <- file.size
-        while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
-        # Only an explicit ./ can climb from the selecting directory.
-        # Keep the written request for diagnostics and shorten its key.
-        while (starts_with(source, start, past, "../")) {
-            if (prefix == 0) return false
-            prefix <- prefix - 1
-            while (0 < prefix && file[prefix - 1] != 47) { prefix <- prefix - 1 }
-            start <- start + 3
-        }
-        if (!try_append_utf8_span(out, file, 0, prefix)) return false
-    }
-    val segment <- start
-    for (i in start .. past) {
-        if (source[i] == 92 || source[i] == 0) return false
-        if (source[i] == 47) {
-            if (i == segment || (i - segment == 1 && source[segment] == 46) ||
-                (i - segment == 2 && source[segment] == 46 && source[segment + 1] == 46)) return false
-            segment <- i + 1
-        }
-    }
-    if (segment == past || (past - segment == 1 && source[segment] == 46) ||
-        (past - segment == 2 && source[segment] == 46 && source[segment + 1] == 46)) return false
-    if (!try_append_utf8_span(out, source, start, past)) return false
-    if (!file_suffix(source, start, past)) { out.append("/__modu__.cod") }
-    return true
-}
-
 # A named member list selects its parent once. Only the publishing
 # file's own marks can put these names in an omitted selection.
 func take_defaults(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
@@ -927,7 +794,7 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
     }
 }
 
-func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     case request.first of {
@@ -1002,86 +869,6 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     resource_head(entries, resource, "append_utf8", Family:Head)
     resource_head(entries, resource, "try_append_utf8_span", Family:Head)
     select_group(entries, scope, source, request, run, issue)
-}
-
-func obtain(here request_file(ref query:const FileRequest in N) -> void, sources:Sources in D,
-    query:FileRequest in N, demand:Demand) -> ptr const Publication in D ∀[const owner D, owner N] {
-    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
-    ptr known:const Publication in D = find(sources, query.path, package)
-    case known of {
-        null -> {};
-        ref item:const Publication in D -> {
-            if (item.state == (Absent:Availability)) return null in D
-            if (item.state != (Present:Availability) || demand == (ProbeBundled:Demand)) return item
-        }
-    }
-    query.demand <- demand
-    request_file(query)
-    known = find(sources, query.path, package)
-    case known of {
-        null -> {};
-        ref item:const Publication in D -> {
-            if (item.state != (Absent:Availability)) return item
-        }
-    }
-    return null in D
-}
-
-func select_source(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, scope:Bindings in N, file:const SourceBytes in N, package:Package,
-    source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
-    val first <- request.path.first
-    val past <- request.path.past
-    val relative <- starts_with(source, first, past, "./")
-    if (!relative && starts_with(source, first, past, "std:")) {
-        select_resource(scope, source, request, run, issue)
-        return
-    }
-    const ref out = make StringBuilder()
-    if (path_text(out, file, source, first, past, relative)) {
-        const ref path = make String(out)
-        const ref bytes = text_bytes(path) where [N -> W]
-        const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
-        ptr candidate:const Publication in D = null
-        if (relative && package == (Bundled:Package)) {
-            candidate = obtain(request_file, sources, query, ReadBundled:Demand)
-        } else {
-            candidate = obtain(request_file, sources, query, ReadProject:Demand)
-            if (!relative) {
-                case candidate of {
-                    null -> { candidate = obtain(request_file, sources, query, ReadBundled:Demand) };
-                    _ -> {
-                        ptr other:const Publication in D = obtain(request_file, sources, query, ProbeBundled:Demand)
-                        case other of { null -> {}; _ -> { request.shadow = bytes } }
-                    }
-                }
-            }
-        }
-        case candidate of {
-            null -> {};
-            ref item:const Publication in D -> {
-                if (item.state == (Reading:Availability)) {
-                    issue.custom_failure(first, "cyclic module selection is not yet supported")
-                    issue.unexpected_at(source, first, past - first)
-                    run.register_diagnostic(issue)
-                    return
-                }
-                case item.entries of {
-                    null -> {
-                        issue.expected_failure(source, first, past - first, Label:Expectation, "usable module")
-                        run.register_diagnostic(issue)
-                    };
-                    ref entries:const Bindings in D -> {
-                        select_group(entries, scope, source, request, run, issue)
-                    }
-                }
-                return
-            }
-        }
-    }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "module path")
-    run.register_diagnostic(issue)
 }
 
 func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, unit:const Unit in N,
@@ -3001,10 +2788,10 @@ func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const R
     }
 }
 
-export func form(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, path:const String in T, role:SourceRole,
+export func form(here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void,
+    path:const String in T, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> ref const Bindings in N ∀[const owner D, const owner T, owner N, const owner I, owner P] {
+    -> ref const Bindings in N ∀[const owner T, owner N, const owner I, owner P] {
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
     const ref file = text_bytes(path) where [N -> W]
@@ -3123,7 +2910,11 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
         case request of {
             null -> { more <- false };
             ref select:Request in N -> {
-                select_source(request_file, sources, scope, file, package, source, select, run, issue)
+                if (starts_with(source, select.path.first, select.path.past, "std:")) {
+                    select_resource(scope, source, select, run, issue)
+                } else {
+                    from_file(scope, file, select)
+                }
                 request = select.next
             }
         }

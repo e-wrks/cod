@@ -5,7 +5,7 @@ using "examples/syntax/Body.cod" first_statement
 
 using "cod/operators" { (+), (*), (==) }
 using "pcl" SourceBytes
-using "compiler/Formation.cod" Sources
+using "compiler/Discovery.cod" Sources
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, Request, Routine, Block, Statement, Expression, ExpressionKind, Operation }
 using "./Read.cod" { load, supply, catalog, rejected, recover_group }
