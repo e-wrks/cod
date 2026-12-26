@@ -68,7 +68,10 @@ out-of-line calls.
   `build_arguments`. The missing-result check deliberately withholds
   the leaf after reading a name. It observes a diagnostic at column 2
   for `a` and column 3 for `(a)`, both followed by LF, with no tree.
-- The [quota reader](../../examples/rules/README.md) invokes
+- The [request reader](../../examples/rules/Requests.cod) binds the
+  Boolean from a choice of two named rules to another named rule and
+  delivers a Boolean. It uses one prepared request across nested sessions.
+  The [quota reader](../../examples/rules/README.md) invokes
   `Alternative[Parsing]` at bool and UInt64. It invokes `Monad[Parsing]`
   from bool to UInt64 and from UInt64 to bool. It uses the same bind
   family for `Monad[Ordinary]` from UInt64 to UInt64. Its receivers take

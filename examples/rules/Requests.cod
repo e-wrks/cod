@@ -1,0 +1,81 @@
+"""Read the grant from using or import followed by a quoted identifier."""
+default {}
+
+using "cod/operators" (==)
+using "monad" { Monad, Alternative, (>>=), (<|>) }
+using "pcl/Rules.cod" { Monad, Alternative }
+using "pcl" { Parsing, during, SourceBytes, SourceLines, ParseRun, ParseSession, Diagnostic, ParseOutcome, fresh_run }
+using "pcl/Parsing.cod" { keyword, token, initial, following, item, offset }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+
+Parsing::functor using_() -> bool {
+    keyword("using")
+    return false
+}
+
+Parsing::functor import_() -> bool {
+    keyword("import")
+    return true
+}
+
+Parsing::functor module_name(extend:bool) -> bool {
+    token("\"")
+    token(initial, following, "module name"):void
+    token("\"")
+    return extend
+}
+
+data Requests[owner G] { action head:[-> bool] with Parsing in G }
+
+proc prepare() -> ref const Requests in G ∀[owner G] {
+    action request in G = (using_ <|> import_) >>= module_name
+    const ref rules = make Requests in G { head = request }
+    return rules
+}
+
+enum Reading:UInt8 { Selection, Extension, BadVerb, MissingName }
+
+proc check(here before() -> void, action request:[-> bool] with Parsing in G,
+    input:const array[UInt8, UInt64] in I, expected:Reading)
+    -> void ∀[const owner G, const owner I] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(64)
+    val delivered <- false
+    during(source, lines, run.session, run.issue) {{
+        item() {{
+            assert offset() == 0
+            before()
+            assert offset() == 0
+            val grant <- request()
+            assert grant == (expected == (Extension:Reading))
+            assert offset() == source.size
+            delivered <- true
+        }}
+    }}
+    if (expected == (BadVerb:Reading)) {
+        assert !delivered && run.session.outcome == (EmptyFailure:ParseOutcome)
+        assert run.session.state.offset == 0 && run.issue.offset == 5
+        return
+    }
+    if (expected == (MissingName:Reading)) {
+        assert !delivered && run.session.outcome == (ConsumedFailure:ParseOutcome)
+        assert run.session.state.offset == 7 && run.issue.offset == 7
+        return
+    }
+    assert delivered && run.session.outcome == (ConsumedSuccess:ParseOutcome)
+}
+
+export proc requests() -> void {
+    const ref rules = prepare() where [here -> G]
+    # Suspend using "a" at zero. Run import "b" and using "" at that same
+    # offset on two other inputs before returning to the original session.
+    check(() => {
+        check(() => {}, rules.head, UInt8[105,109,112,111,114,116,32,34,98,34], Extension:Reading)
+        check(() => {}, rules.head, UInt8[117,115,105,110,103,32,34,34], MissingName:Reading)
+    }, rules.head, UInt8[117,115,105,110,103,32,34,97,34], Selection:Reading)
+    # The keyword boundary fails after the prefix of usingX.
+    check(() => {}, rules.head, UInt8[117,115,105,110,103,88], BadVerb:Reading)
+}

@@ -1281,8 +1281,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "::"
     expect "functor"
     let fn ← function ops .procedure
-    if fn.requirement || !fn.params.isEmpty then
-      throw (fn.name.error "seed expects a stateless rule with a body and no inputs")
+    if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
     return .function { fn with rule := some cap }
   if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.text == "type") then
     discard pop

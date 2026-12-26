@@ -2461,7 +2461,7 @@ qualifications only when it closes. The observer checks the two
 intact `behave` (also after an unfinished selection), contextual calls
 named `data`, `proc`, `func` and `export` beside declarations and an
 unfinished call after a complete qualified use. It also compares the
-five initializers and five invocations in the unchanged
+`requests()` call, five initializers and five symbol invocations in the
 [Rules entry](../rules/__main__.cod). Selection from `std:io` here
 covers `symbol from "std:io" @print`. A typo and a `var` selection
 both fail. This records the procedure symbol separately from a

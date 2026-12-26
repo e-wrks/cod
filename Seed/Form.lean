@@ -814,6 +814,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | _ => throw (t.error "unsupported scalar result"))
     let rule ← fn.rule.mapM fun name => do
       let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
+      unless params matches [] | [.bits .boolean] do
+        throw (fn.name.error "seed supports a stateless rule with no inputs or one bool input")
       pure (fn.name, cap)
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
       allocators [] parameters fn.raises.isSome rule

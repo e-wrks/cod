@@ -1,6 +1,31 @@
-# Read a quota through bind and choice
+# Read requests and quotas through bind and choice
 
 [Build and run](../../README.md#run-the-first-caller) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
+
+## Prepare a request once
+
+[Requests.cod](Requests.cod) uses three [owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
+and the installed [parser operations](../../bundled/pcl/Rules.cod).
+
+```cod
+action request in G = (using_ <|> import_) >>= module_name
+```
+
+All three names are bare. The binding supplies their common owner.
+The choice hands a Boolean to `module_name(extend:bool)`, which reads
+one quoted identifier before delivering the grant. The example checks
+the closing quote and the end offset. The compiler has its own rules
+for paths, trivia, publication and selector recovery.
+
+The outer input is `using "a"`. Before consuming its first byte, the
+caller runs the same prepared action on `import "b"` and `using ""`.
+Each call gets the input and cursor of its own `during`. The inner
+success delivers true, the missing name fails at byte 7 and the resumed
+outer parse delivers false. On `usingX` the keyword boundary fails
+at byte 5 and the choice restores byte zero. Neither failure delivers
+a Boolean. These checks run silently before the printed quota results.
+
+## Read a quota
 
 [Fields.cod](Fields.cod) reads two switch spellings. A modern field ends
 in `=`. A legacy field spells `on?`. The example selects the two

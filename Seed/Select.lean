@@ -805,10 +805,14 @@ private structure ActionPlan where
 private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
   let some (_, cap) := sig.rule | throw (name.error "expected an owned rule")
   let some (.bits result) := sig.single | throw (name.error "expected a scalar action")
-  unless (result matches .word | .boolean) && sig.params.isEmpty && sig.parameters.isEmpty &&
+  unless (result matches .word | .boolean) && sig.parameters.isEmpty &&
       sig.allocators.isEmpty && !sig.throwsIO do
-    throw (name.error "expected a ready bool or UInt64 rule")
-  let shape : ActionType := ⟨cap, none, result⟩
+    throw (name.error "expected a bool or UInt64 rule")
+  let input ← match sig.params with
+    | [] => pure none
+    | [.bits kind] => pure (some kind)
+    | _ => throw (name.error "expected a scalar continuation")
+  let shape : ActionType := ⟨cap, input, result⟩
   return ⟨none, fun owner => do
     let storage ← backing name owner
     modify fun s => { s with demands := .present name shape sig.link :: s.demands }

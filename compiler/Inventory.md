@@ -18,7 +18,7 @@ directly. See [CoD v0.8.6 Modules § Public selectors](https://github.com/e-wrks
 
 [read_project](Project.cod) reads a normalized entry under caller-supplied project and bundled roots. The entry and its dependencies use the same [lexer](Lexer.cod), [grammar](Parser.cod) and [located syntax](Syntax.cod). A successful read reached the end of the entry without errors and obtained the required publications for the supported selections. A shadow advisory can accompany success. Ordinary names, calls, types, lifetimes and effects still need checking. Reading a program does not establish that it compiles or runs.
 
-Both planned commands need this result. The [billing client](../examples/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../examples/rules/__main__.cod) exercises five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
+Both planned commands need this result. The [billing client](../examples/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../examples/rules/__main__.cod) exercises an ordinary call, five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
 
 ## Who owns the result
 
@@ -102,9 +102,11 @@ the bare `off` gets a [read-only singleton](https://github.com/e-wrks/cod-lang/b
 in the same owner as `on`. For these action bindings the seed resolves
 one owner from the written placement and any configured operands before
 preparing operands in source order. It accepts bare nonthrowing,
-nongeneric, zero-input rules returning `bool` or `UInt64`. A named
-continuation with an input, explicit singleton construction and general
-placement inference remain open.
+nongeneric rules returning `bool` or `UInt64` with no input or one
+Boolean input. [Requests](../examples/rules/Requests.cod) passes
+the verb's Boolean to the named continuation before reading the quoted
+identifier. Other input shapes, explicit singleton construction and
+general placement inference remain open.
 
 A braced cap can extend one named parent, including a later selection or
 local declaration. The reader retains both `extends` and the parent name.
