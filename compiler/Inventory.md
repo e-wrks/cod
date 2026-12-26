@@ -104,11 +104,12 @@ the bare `off` gets a [read-only singleton](https://github.com/e-wrks/cod-lang/b
 in the same owner as `on`. For these action bindings the seed resolves
 one owner from the written placement and any configured operands before
 preparing operands in source order. It accepts bare nonthrowing,
-nongeneric rules returning `bool` or `UInt64` with no input or one
-Boolean input. [Requests](../examples/rules/Requests.cod) passes
-the verb's Boolean to the named continuation before reading the quoted
-identifier. Other input shapes, explicit singleton construction and
-general placement inference remain open.
+nongeneric rules returning `bool`, `UInt64` or [bits products](../examples/rules/README.md#translation-boundary)
+with no input or one Boolean input. [Requests](../examples/rules/Requests.cod)
+passes the verb's Boolean to the named continuation. Its stored action
+returns both the grant and the quoted identifier's byte span. Other input
+shapes, explicit singleton construction and general placement inference
+remain open.
 
 A braced cap can extend one named parent, including a later selection or
 local declaration. The reader retains both `extends` and the parent name.

@@ -330,6 +330,7 @@ inductive HereSource where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
+  | dispatch (product : Link)
   | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
   | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
@@ -696,8 +697,14 @@ structure ActionEntry where
   input : Bool
   result : ValueType
 
+/-- A callable can invoke a formal even when this program never presents
+    a matching target. It still needs a typed dispatch entry point. -/
+structure ActionDispatch where
+  targets : List (Link × ActionEntry)
+  invoked : List Link
+
 structure Program where
-  actions : List (Link × ActionEntry)
+  actions : ActionDispatch
   slots : List CapSlot
   writers : List Writer
   records : List LexicalRecord

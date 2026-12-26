@@ -13,21 +13,28 @@ action request in G = (using_ <|> import_) >>= module_name
 
 All three names are bare. The binding supplies their common owner.
 The choice hands a Boolean to `module_name(extend:bool)`, which reads
-one quoted identifier before delivering the grant. The example checks
-the closing quote and the end offset. The compiler has its own rules
-for paths, trivia, publication and selector recovery.
+one quoted identifier and returns the grant and name span together.
+
+```cod
+data ModuleHead { extend:bool, path:ByteSpan }
+data Requests[owner G] { action head:[-> ModuleHead] with Parsing in G }
+```
+
+The action stays in the prepared reader. Each call delivers a fresh
+value after the closing quote. The compiler has its own rules for paths,
+trivia, publication and selector recovery.
 
 The outer input is `using "a"`. Before consuming its first byte, the
-caller runs the same prepared action on `import "b"` and `using ""`.
-Each call gets the input and cursor of its own `during`. The inner
-success delivers true, the missing name fails at byte 7 and the resumed
-outer parse delivers false. On `usingX` the keyword boundary fails
+caller runs the same action on `import "bc"` and `using ""`. Each call
+gets the input and cursor of its own `during`. The inner success delivers
+true and [8,10). The missing name fails at byte 7. The resumed outer
+parse delivers false and [7,8). On `usingX` the keyword boundary fails
 at byte 5 and the choice restores byte zero. Neither failure delivers
-a Boolean.
+a result.
 
 `validate` uses the same prepared action as a recognizer. On the first
-line, `request():void` consumes `using "a"` and discards the returned
-false. The caller reads the newline at byte 9. On the second line,
+line, `request():void` consumes `using "a"` and discards the whole result.
+The caller reads the newline at byte 9. On the second line,
 `using ""` rejects at byte 17 and skips the next assertion. This checks
 [normal completion in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
 and the [explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
@@ -118,16 +125,23 @@ result belongs to its invocation through cleanup. Only a normal exit
 delivers it to the caller. This trades additional code for keeping a
 large product out of unrelated scalar frames.
 
-The example uses nonthrowing Boolean, UInt64 and ByteSpan actions.
+The example uses nonthrowing actions returning Boolean, UInt64,
+ByteSpan, or ModuleHead.
 A bits result can contain words, enum tags, Booleans and other
 admitted bits products. The seed emits each contained type before
 its container, then evaluates the written initializers in source
 order. Delivery requires no backing allocation. Lending lexical slots
 and reading whole products from graph storage still require flat
-layouts of words and enum tags. Nested ordinary product inputs,
-product arguments to actions and explicit product action fields remain
-outside this subset. The
-supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
+layouts of words and enum tags.
+
+The same result type can appear on a stored action and on a formal.
+Even an unused helper can call that formal. Its generated call needs
+a dispatcher for the result type. Only actual presentations add targets
+or instantiate generic receivers. No helper can supply a missing cap
+by naming the result.
+
+Nested ordinary product inputs and product arguments to actions remain
+outside this subset. The supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
 passes one matching scalar to a private formal. The declared pack and
 independent result remain part of the receiver contract. Other modes,
 checked departures and general knowhow inference remain outside this

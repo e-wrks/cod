@@ -70,7 +70,8 @@ out-of-line calls.
   for `a` and column 3 for `(a)`, both followed by LF, with no tree.
 - The [request reader](../../examples/rules/Requests.cod) binds the
   Boolean from a choice of two named rules to another named rule and
-  delivers a Boolean. It uses one prepared request across nested sessions.
+  delivers a ModuleHead containing the grant and a ByteSpan. The
+  stored action and its formal carry that type through nested sessions.
   The [rename reader](../../examples/rules/Names.cod) uses the same
   choice operation at ByteSpan and keeps both results across two calls.
   The [quota reader](../../examples/rules/README.md) invokes

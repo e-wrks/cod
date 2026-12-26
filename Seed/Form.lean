@@ -45,13 +45,19 @@ private def layout (types : Bindings) (name : Token) : Except String Layout := d
   let some (.type ty _) := types.lookup name.text | throw (name.error "expected a declared type")
   return ty
 
-private def actionType (cap : Capability) (input : Option Token) (result : Token) :
+private def actionType (types : Bindings) (cap : Capability) (input : Option Token) (result : Token) :
     Except String ActionType := do
   let scalar := fun (t : Token) => match t.text with
     | "UInt64" => pure ValueType.word
     | "bool" => pure ValueType.boolean
     | _ => throw (t.error "unsupported action value type")
-  return ⟨cap, ← input.mapM scalar, ← scalar result⟩
+  let argument ← input.mapM scalar
+  let output ← match types.lookup result.text with
+    | some (.type (.record shape) _) =>
+      let some value := shape.valueType? | throw (result.error "expected a bits product result")
+      pure value
+    | _ => scalar result
+  return ⟨cap, argument, output⟩
 
 private def viewComponent (types : Bindings) (roles : List Token) (field : ViewField) :
     Except String (String × ViewPart ViewTarget) := do
@@ -122,7 +128,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     return .handle identity (← owner role)
   | .action input result qualifier role =>
     let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
-    return .action (← actionType cap input result) (← owner role)
+    return .action (← actionType types cap input result) (← owner role)
   | .number => return .bits .word
   | .byte => return .bits .byte
   | .rune => return .bits .rune
@@ -192,7 +198,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
     let kind ← match mode with
       | .action input qualifier => do
         let some cap := ceilings.lookup qualifier.text | throw (qualifier.error "expected a cap")
-        pure (.action (← actionType cap input ty))
+        pure (.action (← actionType types cap input (direct ty)))
       | .bits => do
         match ty.text with
         | "bool" => pure (FieldKind.bits .boolean)
