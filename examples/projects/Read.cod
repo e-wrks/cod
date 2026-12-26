@@ -205,6 +205,18 @@ proc supplied(sources:Sources in D, path:const String in T, role:SourceRole, doc
     installed_file(run.session, run.issue, sources, path, role, doc)
 }
 
+export proc queue_prefix() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("queue", "containers/deque/__modu__.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    const ref types = make StringBuilder()
+    types.append("private region DequeStore ref reuser:Reuse\ntype QueueStore:DequeStore\n")
+    types.append("private data ItemSlot type T value:T\nprivate data Link type T ref item:ItemSlot[T] ptr previous:Link[T] ptr next:Link[T] ptr release:FreeExtent\n")
+    types.append("data deque type T owner O:DequeStore const ref reuser:Reuse ptr first:Link[T] ptr last:Link[T] length:UInt64\n")
+    const ref expected = make String(types)
+    check_declarations(tree.root, expected)
+}
+
 export proc backing_source() -> void {
     const ref sources = make Sources { first = null }
     own region tree:SyntaxTree <- new_tree(32)

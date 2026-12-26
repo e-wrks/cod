@@ -49,9 +49,11 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 
 The installed tree and hash indexes read through the original sibling
 requests. Reading those dependencies alone does not establish support
-for the map or set entries. Their product heads still stop at the
-colon in `owner O:KeyedStore`. Product parents, structural matching and
-constructor association for these callers remain separate.
+for the map or set entries. Their product heads retain the
+[placement owner and written schema](../examples/projects/README.md#read-the-deque-placement-owner)
+in `owner O:KeyedStore` and stop at the following `<:`. The deque
+observation covers its declaration prefix. Structural matching,
+product parents and constructor association for these callers remain open.
 
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)
 

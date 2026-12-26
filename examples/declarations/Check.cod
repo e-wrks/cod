@@ -10,7 +10,7 @@ using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, RawPointer, SelectionKind, Selection, SelectedMember, Request, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -267,6 +267,38 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
     }
 }
 
+func binder_suffix(out:StringBuilder in D, source:const SourceBytes in N, role:const Binder in N)
+    -> void ∀[owner D, const owner N] {
+    case role.schema of {
+        null -> {};
+        ref schema:const OwnerSchema in N -> {
+            assert role.kind == (Owner:BinderKind) && role.name.past <= schema.colon.first
+            assert schema.colon.past <= schema.name.first && schema.name.past == role.past
+            append(out, source, schema.colon.first, schema.colon.past)
+            if (schema.name.first == schema.name.past) { out.append("?") }
+            else { append(out, source, schema.name.first, schema.name.past) }
+            return
+        }
+    }
+    case role.pack of {
+        null -> {};
+        ref pack:const ByteSpan in N -> {
+            assert role.kind == (Pack:BinderKind) && role.name.past <= pack.first && pack.past == role.past
+            append(out, source, pack.first, pack.past)
+            return
+        }
+    }
+    case role.fallback of {
+        null -> { assert role.name.past == role.past };
+        ref fallback:const TypeDefault in N -> {
+            assert fallback.name.past == role.past && role.name.past <= fallback.marker.first
+            assert fallback.marker.past <= fallback.name.first
+            append(out, source, fallback.marker.first, fallback.marker.past)
+            append(out, source, fallback.name.first, fallback.name.past)
+        }
+    }
+}
+
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
     case decl.doclet of {
@@ -314,23 +346,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             ref role:const Binder in N -> {
                 binder_prefix(out, source, role, decl.form)
                 append(out, source, role.name.first, role.name.past)
-                case role.fallback of {
-                    null -> {
-                        case role.pack of {
-                            null -> { assert role.name.past == role.past };
-                            ref pack:const ByteSpan in N -> {
-                                assert role.kind == (Pack:BinderKind) && role.name.past <= pack.first && pack.past == role.past
-                                append(out, source, pack.first, pack.past)
-                            }
-                        }
-                    };
-                    ref fallback:const TypeDefault in N -> {
-                        assert fallback.name.past == role.past && role.name.past <= fallback.marker.first
-                        assert fallback.marker.past <= fallback.name.first
-                        append(out, source, fallback.marker.first, fallback.marker.past)
-                        append(out, source, fallback.name.first, fallback.name.past)
-                    }
-                }
+                binder_suffix(out, source, role)
                 roles = role.next
             }
         }
