@@ -1,4 +1,4 @@
-import Seed.Mapping
+import Seed.Template
 import Seed.Select
 import Seed.Supply
 
@@ -707,11 +707,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if (types.lookup key).isSome then throw (t.name.error "conflicting generic declaration")
     let family := templates.reverse.filter (·.name.text == key)
     let contract := fun (member : SourceTemplate) => (member.link, member.head)
-    let localFamily := Fact.template (family.map contract) (mappingFactory templates family)
+    let localFamily := Fact.template (family.map contract) (actionFactory templates family)
     types := (key, localFamily) :: types
     let visible := family.filter (·.published)
     let exported := if visible.length == family.length then localFamily else
-      Fact.template (visible.map contract) (mappingFactory templates visible)
+      Fact.template (visible.map contract) (actionFactory templates visible)
     publicTemplates := (key, exported) :: publicTemplates
     unless visible.isEmpty do publish := t.name :: publish
 

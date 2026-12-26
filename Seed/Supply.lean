@@ -24,7 +24,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
     (entry : List Demand) : Except String ActionDispatch := do
   let mut dispatch := []
   let mut presentations := []
-  let mut mappings := []
+  let mut presented := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
   for fn in definitions do
@@ -34,7 +34,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
-        | .mapped site call => mappings := (site, call) :: mappings
+        | .receiver site call => presented := (site, call) :: presented
         | .dispatch product => dispatch := product :: dispatch
         | .present source cap target kind =>
           presentations := (source, cap, target, kind) :: presentations
@@ -112,7 +112,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
   for use in entry.reverse do
     match use with
     | .dispatch product => dispatch := product :: dispatch
-    | .mapped site call => mappings := (site, call) :: mappings
+    | .receiver site call => presented := (site, call) :: presented
     | .present .. => pure ()
     | .read site sym => throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
@@ -122,19 +122,23 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           unless supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
-  -- A plain mapper has exactly one signature. Its link thus determines
-  -- the intermediate type even when two applications both yield bool.
-  -- The source cap has already been required at each invocation.
-  let mut maps : List MappedCall := []
-  for (site, call) in mappings.reverse do
-    if let some prior := maps.find? (fun m => m.method == call.method && m.mapper == call.mapper) then
-      unless prior.source.result == call.source.result && prior.result == call.result &&
-          prior.mapperOffset == call.mapperOffset do
-        throw (site.error "incompatible mapping specialization")
+  -- A method needs one place to read the stored target tag *before*
+  -- selecting its typed case. Only then can the layout of a saved
+  -- argument depend on the monomorphic target's signature.
+  let mut receivers : List ReceiverCall := []
+  for (site, call) in presented.reverse do
+    let cases := receivers.filter (·.method == call.method)
+    if cases.any (·.targetOffset != call.targetOffset) then
+      throw (site.error "inconsistent target position in receiver")
+    if let some prior := cases.find? (·.target == call.target) then
+      -- Each invocation already requires its own concrete source cap.
+      unless prior.source.input == call.source.input && prior.source.result == call.source.result &&
+          prior.result == call.result do
+        throw (site.error "incompatible receiver specialization")
       continue
     for kind in [call.source.result, call.result] do
       if let .product link _ := kind then dispatch := link :: dispatch
-    maps := call :: maps
-  return ⟨actions, dispatch.eraseDups, maps⟩
+    receivers := call :: receivers
+  return ⟨actions, dispatch.eraseDups, receivers⟩
 
 end Seed

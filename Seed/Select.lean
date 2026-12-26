@@ -961,7 +961,7 @@ private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
 
 -- The factory supplies a ready source and a stateless unary function.
 -- No mapper lookup is left to the call site of the resulting action.
-private def mappedAction (op : Token) (factory : MapFactory) (source : Action)
+private def mappedAction (op : Token) (factory : ReceiverFactory MapRole) (source : Action)
     (mapper : Signature) (target : Operand) : Build Action := do
   let [.bits input] := mapper.params | throw (op.error "expected a unary bits mapper")
   let some (.bits result) := mapper.single | throw (op.error "expected a bits result")
@@ -987,13 +987,13 @@ private def mappedAction (op : Token) (factory : MapFactory) (source : Action)
     .runAction 1 { source with operand := .temporary 0 } none,
     .invoke 2 mapper [.bits ⟨input, .temporary 1⟩] none .propagate,
     .deliver ⟨result, .temporary 2⟩]
-  let call : MappedCall := ⟨factory.factory, factory.method, mapper.link, fn.offset, source.shape, result, steps⟩
-  modify fun s => { s with demands := .mapped op call :: s.demands }
+  let call : ReceiverCall := ⟨factory.factory, factory.method, mapper.link, fn.offset, source.shape, result, steps⟩
+  modify fun s => { s with demands := .receiver op call :: s.demands }
   let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
   return ⟨⟨source.shape.cap, none, result⟩, source.owner, .temporary id⟩
 
-private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : MapFactory)
-    (source : ActionPlan) (mapper : Expr) : Build ActionPlan := do
+private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : ReceiverFactory MapRole)
+    (first : MapRole) (source : ActionPlan) (mapper : Expr) : Build ActionPlan := do
   let .atom name := mapper | throw ((exprSite mapper).error "expected a named mapper")
   if (← localBinding env name).isSome then throw (name.error "expected a named mapper")
   let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned function")
@@ -1005,7 +1005,7 @@ private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : MapF
     let id ← fresh fun i => .ruleAction i name.site storage sig.link
     pure (Operand.temporary id)
   return ⟨source.owner, fun owner => do
-    match factory.first with
+    match first with
     | .source =>
       let action ← source.prepare owner
       mappedAction op factory action sig (← prepare owner)
@@ -1013,9 +1013,44 @@ private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : MapF
       let target ← prepare owner
       mappedAction op factory (← source.prepare owner) sig target⟩
 
+-- Bind the leading bits of a unary owned rule, leaving an empty tail.
+-- The target, the saved value and the receiver are prepared in that order.
+private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : ReceiverFactory BoundRole)
+    (target actual : Expr) (read : Expr → ValueType → Build Value) : Build ActionPlan := do
+  let .atom name := target | throw ((exprSite target).error "expected a named binding target")
+  if (← localBinding env name).isSome then throw (name.error "expected a named binding target")
+  let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned binding target")
+  let plan ← namedRule name sig
+  let [.bits .boolean] := sig.params | throw (name.error "expected a unary Boolean rule")
+  return ⟨none, fun owner => do
+    let action ← plan.prepare owner
+    let value ← read actual .boolean
+    let fields := factory.fields.map fun (label, role) =>
+      (label, if role == .target then FieldKind.action action.shape else .bits .boolean)
+    let row := RecordShape.place factory.receiver fields
+    let some slot := row.fields.find? (·.kind matches .action _) | throw (op.error "missing target")
+    let some saved := row.fields.find? (·.kind matches .bits _) | throw (op.error "missing saved input")
+    let receiver ← reserveRecord op row owner
+    for role in factory.writes do
+      match role with
+      | .target => emit (.writeAction receiver slot.offset (.action action))
+      | .saved => emit (.store ⟨.boolean, receiver, .field saved.offset⟩ value)
+    let self : Loan := ⟨.record row, owner, false, .parameter 0⟩
+    let steps : Array Step := #[
+      .readAction 0 self slot.offset,
+      .load 1 ⟨.boolean, self, .field saved.offset⟩,
+      .runAction 2 { action with operand := .temporary 0 } (some ⟨.boolean, .temporary 1⟩),
+      .deliver ⟨action.shape.result, .temporary 2⟩]
+    let call : ReceiverCall := ⟨factory.factory, factory.method, sig.link, slot.offset,
+      action.shape, action.shape.result, steps⟩
+    modify fun s => { s with demands := .receiver op call :: s.demands }
+    let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
+    return ⟨{ action.shape with input := none }, owner, .temporary id⟩⟩
+
 -- Every admitted operation relates both operands and its result to one
 -- owner. A right operand may establish it for the entire left subtree.
-private partial def planAction (view : View X) (env : Env) (e : Expr) : Build ActionPlan := do
+private partial def planAction (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+    (e : Expr) : Build ActionPlan := do
   match e with
   | .atom t =>
     match ← localBinding env t with
@@ -1035,12 +1070,14 @@ private partial def planAction (view : View X) (env : Env) (e : Expr) : Build Ac
     if (← get).caller != .procedure then throw (op.error "procedure operation in a function")
     if (← localBinding env op).isSome then throw (op.error "expected a selected operation")
     if let some (.template _ checked) := lookup view op.text then
-      let factory ← ofExcept (checked.mapError op.error)
-      let (source, mapper) := if factory.first == .source then (x, y) else (y, x)
-      return ← mappingPlan view env op factory (← planAction view env source) mapper
+      match ← ofExcept (checked.mapError op.error) with
+      | .mapping factory first =>
+        let (source, mapper) := if first == .source then (x, y) else (y, x)
+        return ← mappingPlan view env op factory first (← planAction view env read source) mapper
+      | .binding factory => return ← bindingPlan view env op factory x y read
     let .operation family ← ofExcept (resolve view op) | throw (op.error "expected an action operation")
-    let left ← planAction view env x
-    let right ← planAction view env y
+    let left ← planAction view env read x
+    let right ← planAction view env read y
     if let (some a, some b) := (left.owner, right.owner) then
       unless a.shares b do throw (op.error "expected a common action owner")
     return ⟨left.owner <|> right.owner, fun owner => do
@@ -1049,8 +1086,9 @@ private partial def planAction (view : View X) (env : Env) (e : Expr) : Build Ac
       combineActions op family a b⟩
   | _ => throw ((exprSite e).error "expected an action expression")
 
-private def compose (view : View X) (env : Env) (e : Expr) (placement : Option Token) : Build Action := do
-  let plan ← planAction view env e
+private def compose (view : View X) (env : Env) (e : Expr) (placement : Option Token)
+    (read : Expr → ValueType → Build Value) : Build Action := do
+  let plan ← planAction view env read e
   if let some site := placement then
     let owner ← placementOwner site
     if let some prior := plan.owner then
@@ -1653,7 +1691,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let id ← fresh fun i => .array i ty.site storage kind count init
       env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
     | .bindAction n placement source =>
-      env ← bind env n (.action (← compose view env source placement))
+      env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
       let sig ← signature view env callee args.length
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")

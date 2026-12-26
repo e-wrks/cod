@@ -1941,12 +1941,13 @@ offsets in its returned span. This reads the body without executing it.
 [Fields.cod](../rules/Fields.cod) uses `Ordinary` outside the parser and
 `Parsing` for the two parsing choices. The [observer](Read.cod) checks
 the location and spelling of each qualified action binding in `quota`.
-For `Parsing::functor off` it checks the cap, separator, keyword and
-body, including the retry position and the successful `false` result.
+For `Parsing::functor on` and `off` it checks the cap, separator, keyword
+and body, including the conditional cut, the retry position and the
+successful `false` result.
 It also checks the `in` and `here` sites on `action modern in here = …`
 and the absence of placement on `action rule = …`. The owner belongs
 to the binding of the whole initializer. The three retained trees
-are `initial >>= cap_value`, `(on <|> off) >>= amount` and
+are `initial >>= cap_value`, `((on $ commit) <|> off) >>= amount` and
 `(modern <|> legacy) >>= check`. A call named `action` still takes the
 ordinary call path. An empty cap written with a semicolon retains that
 form separately from a braced declaration.
