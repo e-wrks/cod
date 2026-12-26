@@ -417,19 +417,8 @@ export func public_bindings(scope:const Bindings in W)
 }
 
 func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner D, const owner W] {
-    ptr direct:const Forwarded in W = scope.forwarded
-    val more <- true
-    while (more) {
-        case direct of {
-            null -> { more <- false };
-            ref entry:const Forwarded in W -> {
-                if (entry.item.published) { publish_item(entries, entry.item) }
-                direct = entry.next
-            }
-        }
-    }
     ptr fresh:const LocalOperation in W = scope.fresh
-    more <- true
+    val more <- true
     while (more) {
         case fresh of {
             null -> { more <- false };
@@ -450,6 +439,32 @@ func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner
             }
         }
     }
+    ptr direct:const Forwarded in W = scope.forwarded
+    while (true) {
+        case direct of {
+            null -> { return };
+            ref entry:const Forwarded in W -> {
+                publish_forwarded(entries, entry.item)
+                direct = entry.next
+            }
+        }
+    }
+}
+
+# Merge only in the public copy. The local spelling may be private,
+# or it may publish a different contribution to the same type.
+func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
+    ptr prior:Binding in D = local_entry(entries, item.spelling, 0, item.spelling.size)
+    case prior of {
+        null -> {};
+        ref published:Binding in D -> {
+            if (same_head(published, item)) {
+                copy_parents(entries, published, item)
+                return
+            }
+        }
+    }
+    publish_item(entries, item)
 }
 
 func publish_item(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
@@ -728,17 +743,18 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Se
             return
         }
     }
+    # Parent sharing and operator installation must not touch the local
+    # vocabulary, even when another selection uses this spelling.
+    const ref isolated = bindings() where [W -> B]
     ptr prior:Binding in W = forwarded(scope, source, first, past)
     case prior of {
         null -> {};
         ref earlier:Binding in W -> {
-            if (!same_head(earlier, item)) { conflict(earlier, item, source, first, past, run, issue) }
+            if (same_head(earlier, item)) { copy_parents(isolated, earlier, item) }
+            else { conflict(earlier, item, source, first, past, run, issue) }
             return
         }
     }
-    # Copy the selected view in isolation. Even its operator rows and
-    # parent contributions must stay out of this file's local vocabulary.
-    const ref isolated = bindings() where [W -> B]
     const ref name = copy(isolated, source, first, past)
     const ref offered = add(isolated, name, item, true, false, false)
     const ref entry = make Forwarded in W { item = offered; site <- select.local; next = scope.forwarded }
@@ -2048,9 +2064,8 @@ func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const S
     case prior of {
         null -> {};
         ref local:Binding in N -> {
-            if (local.published) {
-                if (!same_head(local, entry.item)) { conflict(local, entry.item, source, first, past, run, issue) }
-                entry.item.published <- false
+            if (local.published && !same_head(local, entry.item)) {
+                conflict(local, entry.item, source, first, past, run, issue)
             }
         }
     }

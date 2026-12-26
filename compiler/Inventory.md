@@ -181,7 +181,11 @@ uses the same request and selection spans as an import. The
 without granting extension. Formation copies its entries separately
 from the file's own bindings and operators. Standalone exports still
 need a local name. Defaults see the public spelling after those marks,
-even when a private homonym exists.
+even when a private homonym exists. Two public paths for the same type
+combine their parent contributions in the [public view](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#a-type-in-the-receiving-module-world).
+For example, forwarding String from both Output and interfaces gives a
+client both rendering parents and Hashable. A separate private selection
+in the façade neither receives nor supplies those forwarded parents.
 
 This production path covers explicit names and free operators from
 files, individually or grouped, including aliases. See the
