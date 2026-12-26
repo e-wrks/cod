@@ -100,15 +100,21 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
     return next.kind == (SymbolName:TokenKind)
 }
 
-# The symbol name distinguishes val symbol @x from val symbol <- x,
-# and symbol @x from symbol from "..." and an ordinary symbol(x) call.
+# A selector named symbol can precede @x() or @x <- value.
+# Only the colon establishes the variable declaration.
 func variable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_after(source, token, "symbol")) return true
-    if (!spells(source, token, "val") && !spells(source, token, "ref")) return false
+    val bare <- spells(source, token, "symbol")
+    if (!bare && !spells(source, token, "val") && !spells(source, token, "ref")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    return symbol_after(source, next, "symbol")
+    if (!bare) {
+        if (!spells(source, next, "symbol")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ":")
 }
 
 func action_head(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2879,9 +2885,10 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
     val past <- original.past
     if (spells(source, token, "as")) {
         advance(source, run, token)
-        # Even a singleton has committed to its alias at this point.
-        # Recover before the intact throw without staging the request.
-        val interrupted <- !grouped && throw_head(source, token)
+        # Leave an intact throw or bare symbol declaration. In "as val
+        # symbol @x:T" the alias can still finish before the declaration.
+        val interrupted <- !grouped && (throw_head(source, token) ||
+            (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
             (grouped && following_item(source, token, true))) {
@@ -4136,7 +4143,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (qualified_head(source, token) != (Neither:QualifiedHead)) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
-    if (spells(source, token, "ref")) return !symbol_after(source, next, "symbol")
+    if (spells(source, token, "ref")) return !variable_symbol(source, token)
     if (transfer_marker(source, next) || spells(source, next, ".") || spells(source, next, "[")) return true
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
