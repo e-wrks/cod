@@ -272,7 +272,7 @@ private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
     if line.isEmpty then none else some ("    " ++ line ++ "\n"))
 
-private def success := "return finish(&frame, (Departure){0});\n"
+private def success := "return success(&frame);\n"
 
 private def boundaryFailure := "native_failure((NativeStatus){COD_NATIVE_BOUNDARY_ERROR, 0})"
 
