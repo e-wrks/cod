@@ -377,7 +377,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         assert value.first == value.past
         val close <- byte_at(text, value.first)
         if (close == 45) { assert byte_at(text, value.first + 1:ByteLength) == 62 }
-        else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 }
+        else {
+            if (close == 39) { assert byte_at(text, value.first + 1:ByteLength) == 125 }
+            else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 }
+        }
         out.append("<operand>")
         return
     }

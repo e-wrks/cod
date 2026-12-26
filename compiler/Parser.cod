@@ -2050,10 +2050,8 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
-    val braced <- chain.edge == (BracedItem:Edge) || chain.edge == (Source:Edge)
-    val statement <- braced || chain.edge == (ModuleItem:Edge) || chain.edge == (ModuleSource:Edge)
     if ((chain.edge == (GuardItem:Edge) && spells(source, token, "->")) ||
-        (statement && spells(source, token, ";")) || (braced && spells(source, token, "}"))) {
+        operand_boundary(chain.edge, source, token)) {
         const ref gap = missing_expression(MissingOperand:ExpressionKind, "operand", source, run, issue, token) where [N -> N]
         set_operand(chain, gap)
         return
@@ -2168,8 +2166,10 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             chain.following = word
         }
     }
-    # Module and enclosed transfers use the same rank after collection.
-    if (edge == (ModuleSource:Edge)) { chain.edge <- Source:Edge }
+    # The closing delimiter matters only during collection. Group all
+    # transfer sources against the same rank.
+    if (edge == (ModuleSource:Edge) || edge == (CodeSource:Edge)) { chain.edge <- Source:Edge }
+    if (edge == (CodeItem:Edge)) { chain.edge <- BracedItem:Edge }
     if (edge == (TailItem:Edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
@@ -2227,6 +2227,23 @@ func ends_statement(site:StatementSite, source:const SourceBytes in I, token:con
     return site != (ModulePrefix:StatementSite) && spells(source, token, "}")
 }
 
+func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
+        return ends_statement(CodeItem:StatementSite, source, token)
+    }
+    if (edge == (BracedItem:Edge) || edge == (Source:Edge)) {
+        return ends_statement(GroupItem:StatementSite, source, token)
+    }
+    return (edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge)) && spells(source, token, ";")
+}
+
+func payload_edge(site:StatementSite, write:bool) -> Edge {
+    if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
+    if (site == (ModulePrefix:StatementSite)) return if (write) { ModuleSource:Edge } else { ModuleItem:Edge }
+    return if (write) { Source:Edge } else { BracedItem:Edge }
+}
+
 proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -2278,9 +2295,7 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
         return gap
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
-        val enclosed <- site != (ModulePrefix:StatementSite)
-        val edge <- if (enclosed) { BracedItem:Edge } else { ModuleItem:Edge }
-        if (write) { edge <- if (enclosed) { Source:Edge } else { ModuleSource:Edge } }
+        val edge <- payload_edge(site, write)
         if (kind == (Behavior:StatementKind)) { edge <- Invocation:Edge }
         return expression(draft, source, run, issue, token, edge)
     }
