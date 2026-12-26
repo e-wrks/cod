@@ -963,10 +963,10 @@ export proc frame_source() -> void {
     out.append("apply here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G input:const array[UInt8,UInt64] in B expected:bool success:bool width:UInt64 -> UInt64 const owner G const owner B\n")
     out.append("grammar\nprepare settings:const Settings in G -> ref const Readers in G owner G\n{\n")
     out.append("Parsing::action length make Count in G{maximum<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
-    out.append("const ref pair make Readers in G{first=length;next=body}\nreturn pair\n}\n")
+    out.append("return make Readers in G{first=length;next=body}\n}\n")
     out.append("fixed settings:const Settings in G -> ref const Readers in G owner G\n{\n")
     out.append("Parsing::action length make Fixed in G{size<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
-    out.append("const ref pair make Readers in G{first=length;next=body}\nreturn pair\n}\nexercise\nframes\n")
+    out.append("return make Readers in G{first=length;next=body}\n}\nexercise\nframes\n")
     const ref expected = make String(out)
     compiler_routines(tree.root, 11, 7, 9, expected)
 }

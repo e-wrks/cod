@@ -476,8 +476,11 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
         pure (Expr.nullAt t (← name))
       else if t.text == "make" then
         let ctor ← name
-        let fields ← if (← peek).text == "{" then initializerFields (expect "<-" *> expression ops 0) else pure []
-        pure (Expr.construct ctor fields)
+        if ← accept "in" then
+          pure (Expr.placedRecord ctor (← name) (← recordFields ops))
+        else
+          let fields ← if (← peek).text == "{" then initializerFields (expect "<-" *> expression ops 0) else pure []
+          pure (Expr.construct ctor fields)
       else if t.text == "\"\"\"" then
         throw (t.error "seed does not yet support multiline String expressions")
       else if t.text.startsWith "\"" then
