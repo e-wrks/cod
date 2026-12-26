@@ -635,11 +635,28 @@ Conformance checks, dispatch and general inheritance remain open.
 
 ## Read the collection interfaces
 
-[Preparation](prepare.sh) extracts the unchanged suffix beginning with
-`export type map[K,V];` from [containers/interfaces](../../bundled/containers/interfaces/__modu__.cod).
-This project input covers five abstract declarations and fourteen bodyless
-methods. It omits the earlier builtin contributions and hashing operations.
-The installed entry remains a separate workload.
+[Read.cod](Read.cod) reads all of the installed
+[containers/interfaces](../../bundled/containers/interfaces/__modu__.cod)
+with the catalog and its actual library role. It compares the module
+[doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#module-and-definition-doclets)
+separately from the doclet on `Hashable`, checks the three builtin
+contributions and follows all eighteen methods. The library selects
+`(*)`, `(+)` and `(%)` privately for the four operations in `String.hash`.
+
+[Interfaces.cod](writers/Interfaces.cod) makes a separate project request.
+It selects the installed interfaces and the [output library](../../bundled/string/Output.cod)
+under different spellings of the same builtins. The two public spellings
+`Key` and `Count` carry their combined type views. Only the installed
+interfaces entry can contribute `Hashable` to `String`, `UInt32` and
+`UInt64` in this reader. The two rendering capabilities belong to
+`string/Output.cod`. Each capability must be a public local abstract
+declaration. The copied parent keys use the original filename and name
+within the bundled package. Repeated paths add each key once and keep
+the rendering library's order. Aliases in one world share that list,
+while extension permission stays with the binding. Selecting only an
+unrelated export leaves private type selections behind.
+See CoD v0.8.6 [named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#named-library-capabilities)
+and [visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#visibility-and-family-identity).
 
 The [declaration observer](../declarations/Check.cod) reads each head's
 parameters independently of its written `<:`, parent and parent arguments.

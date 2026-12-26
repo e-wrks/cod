@@ -1,6 +1,7 @@
 """Select collection interfaces, traversal and builtin key operations."""
 default {}
 
+using "cod/operators" { (*), (+), (%) }
 using "std:text-storage" { utf8_size, utf8_byte };
 export type Iterable[T];
 

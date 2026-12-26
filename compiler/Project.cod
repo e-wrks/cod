@@ -57,6 +57,7 @@ func same_path(path:const String in T, expected:const String in C)
 func installed_role(path:const String in T) -> SourceRole ∀[const owner T] {
     if (same_path(path, "cod/operators/__modu__.cod")) return OperatorCatalog:SourceRole
     if (same_path(path, "string/Output.cod")) return RenderingLibrary:SourceRole
+    if (same_path(path, "containers/interfaces/__modu__.cod")) return CollectionLibrary:SourceRole
     return BundledFile:SourceRole
 }
 

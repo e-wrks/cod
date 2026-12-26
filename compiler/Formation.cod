@@ -8,7 +8,7 @@ using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Ex
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, RefSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
-export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary }
+export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary }
 export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
 export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
@@ -188,8 +188,10 @@ func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceByt
     parent.nested_names = item
 }
 
-func add_parent(target:Binding in W, file:const SourceBytes in W, original:const SourceBytes in W)
-    -> void ∀[owner W] {
+# Parent keys here always denote public nominal declarations of installed
+# sources. Keep the receiving world's order within each contribution.
+func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes in O, original:const SourceBytes in O)
+    -> void ∀[owner W, const owner O] {
     ptr cursor:Parent in W = target.parents
     ptr last:Parent in W = null
     val more <- true
@@ -203,18 +205,15 @@ func add_parent(target:Binding in W, file:const SourceBytes in W, original:const
             }
         }
     }
-    const ref parent = make Parent in W { filename = file; original = original; next = null }
+    const ref parent = make Parent in W {
+        filename = copy(dest, file, 0, file.size)
+        original = copy(dest, original, 0, original.size)
+        next = null
+    }
     case last of {
         null -> { target.parents = parent };
         ref prior:Parent in W -> { prior.next = parent }
     }
-}
-
-func copy_parent(dest:Bindings in W, target:Binding in W, parent:const Parent in O)
-    -> void ∀[owner W, const owner O] {
-    const ref file = copy(dest, parent.filename, 0, parent.filename.size)
-    const ref original = copy(dest, parent.original, 0, parent.original.size)
-    add_parent(target, file, original)
 }
 
 func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const owner A, const owner B] {
@@ -244,8 +243,8 @@ func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const own
     return false
 }
 
-# Only one library supplies this view. Reuse the receiving world's list
-# under another spelling, copying the ordered keys on first selection.
+# An alias sees this world's whole view, including contributions
+# arriving later through a different spelling. Only the keys cross worlds.
 func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
     ptr cursor:const Parent in O = origin.parents
@@ -258,7 +257,7 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
             ref item:Binding in W -> {
                 if (same_head(item, origin)) {
                     target.parents = item.parents
-                    return
+                    more <- false
                 }
                 prior = item.next
             }
@@ -269,7 +268,7 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
         case cursor of {
             null -> { more <- false };
             ref parent:const Parent in O -> {
-                copy_parent(dest, target, parent)
+                add_parent(dest, target, parent.filename, parent.original)
                 cursor = parent.next
             }
         }
@@ -579,6 +578,7 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:UInt64, pas
                 conflict(existing, other, source, first, past, run, issue)
                 return null in W
             }
+            copy_parents(scope, existing, other)
             existing.published <- existing.published || published
             existing.extend <- existing.extend || extend
             return existing
@@ -1715,9 +1715,12 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
     -> void ∀[owner N, const owner I, owner P] {
     val first <- decl.name.first
     val past <- decl.name.past
-    if (role != (RenderingLibrary:SourceRole) || decl.published ||
-        !(named(source, first, past, "UInt64") || named(source, first, past, "String"))) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "builtin of the defining rendering library")
+    val render <- role == (RenderingLibrary:SourceRole)
+    val collections <- role == (CollectionLibrary:SourceRole)
+    val builtin <- named(source, first, past, "UInt64") || named(source, first, past, "String") ||
+        (collections && named(source, first, past, "UInt32"))
+    if ((!render && !collections) || decl.published || !builtin) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "builtin of the defining capability library")
         run.register_diagnostic(issue)
         return
     }
@@ -1727,19 +1730,21 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
         ref capability:const Binding in N -> {
             if (capability.abstraction == (PlainAbstract:Abstraction) && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
                 same(capability.filename, file) &&
-                (named(source, parent.first, parent.past, "DisplayRenderable") || named(source, parent.first, parent.past, "DiagnosticRenderable"))) {
+                ((collections && named(source, parent.first, parent.past, "Hashable")) ||
+                (render && (named(source, parent.first, parent.past, "DisplayRenderable") ||
+                    named(source, parent.first, parent.past, "DiagnosticRenderable"))))) {
                 ptr prior:Binding in N = local_entry(scope, source, first, past)
                 case prior of {
                     null -> {
                         # The builtin key has no source filename. Its parent does.
                         const ref empty = make SourceBytes(0, 0) in N
                         const ref target = define_head(scope, empty, Builtin:Package, source, first, past, Nominal:Head, false)
-                        add_parent(target, capability.filename, capability.original)
+                        add_parent(scope, target, capability.filename, capability.original)
                     };
                     ref existing:Binding in N -> {
                         if (existing.package == (Builtin:Package) && existing.filename.size == 0 &&
                             matches(existing.original, source, first, past)) {
-                            add_parent(existing, capability.filename, capability.original)
+                            add_parent(scope, existing, capability.filename, capability.original)
                         } else {
                             issue.expected_failure(source, first, past - first, Label:Expectation, "unshadowed builtin")
                             run.register_diagnostic(issue)
@@ -1751,7 +1756,7 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
         }
     }
     issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation,
-        "public local abstract rendering capability")
+        "public local abstract capability of the defining library")
     run.register_diagnostic(issue)
 }
 
