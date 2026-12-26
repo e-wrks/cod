@@ -3,6 +3,10 @@ import Seed.Runtime
 
 namespace Seed.Emit
 
+private def viewAddress : ViewPlace → String
+  | .received call => s!"&v{call}"
+  | .formal p => s!"p{p}"
+
 private def operand : Operand → String
   | .viewField (.received call) i => s!"v{call}.f{i}"
   | .viewField (.formal p) i => s!"p{p}->f{i}"
@@ -159,8 +163,7 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     (destination : Option Backing) (handler : IOExit) : String :=
   let n := sig.link.index
   let params := args.map fun
-    | .lexical (.received call) => s!"&v{call}"
-    | .lexical (.formal p) => s!"p{p}"
+    | .lexical record => viewAddress record
     | .handle i => s!"v{i}"
     | .forward cb => callback cb
     | .action value => operand value.operand
@@ -282,6 +285,15 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let w := scalar width
         failure pending s!"{w} != 32 && {w} != 64" site "unsupported region pointer width" ++
         s!"Frame v{i} = \{.wide = {w} == 64};\nattach(&frame, &v{i});\n"
+      | .lendView i record shape j writable =>
+        let base := viewAddress record
+        let offset := s!"offsetof(view{shape.index}, f{j})"
+        if writable then
+          -- Automatic storage. Never reserve, attach or release it.
+          s!"Frame slot{i} = \{.data = (unsigned char *){base}};\n" ++
+          s!"Ref v{i} = \{&slot{i}, NULL, {offset}};\n"
+        else
+          s!"Ref v{i} = \{NULL, (const unsigned char *){base}, {offset}};\n"
       | .writeView place j v => s!"{operand (.viewField place j)} = {scalar v};\n"
       | .returnView fields =>
         let slots := fields.zipIdx.map fun (field, j) => s!"out->f{j} = {operand field};\n"
@@ -458,7 +470,23 @@ private def viewType (shape : LexicalRecord) : String :=
       | .fixed _ => "Ref"
       | .bits kind => cType kind
     s!"{ty} f{i}; "
-  "typedef struct { " ++ String.join fields ++ s!"} view{shape.link.index};\n"
+  -- Offset zero denotes absence, including after weakening to a pointer.
+  let lead := match shape.components.head? with
+    | some (_, .bits (.product ..)) => "unsigned char reserved; "
+    | _ => ""
+  -- Only a loan of the slot uses graph field offsets on automatic
+  -- product storage. Check this target's layout at the exposed slots.
+  let checks := shape.components.zipIdx.map fun ((_, part), i) =>
+    match part with
+    | .bits (.product id members) =>
+      let offsets := members.zipIdx.map fun (field, j) =>
+        let atField := s!"offsetof(product{id.index}, f{j})"
+        let fixed := field.offset.narrow
+        let agrees := if fixed == field.offset.wide then s!"{atField} == {fixed}" else "0"
+        s!"_Static_assert({agrees}, \"product layout\");\n"
+      s!"_Static_assert(offsetof(view{shape.link.index}, f{i}) != 0, \"present slot\");\n" ++ String.join offsets
+    | _ => ""
+  "typedef struct { " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks
 
 private def prototype (sig : Signature) : String :=
   let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "

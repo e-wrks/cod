@@ -75,9 +75,26 @@ results, including when an enum tag comes between the two offsets.
 
 The seed rejects such mutable slots in a view symbol. Its current
 installation copies the fixed references and could lose a slot update.
-Lending a product slot directly to `scan`, nested product values,
-allocating view inputs, capturing a whole view in a supplier, generic
-view inputs and forwarding an entire result remain open.
+Nested product values, allocating view inputs, capturing a whole view in
+a supplier, generic view inputs and forwarding an entire result remain open.
+
+### Lend a product slot
+
+An ordinary call such as `scan(source, at, source.size, q.token)` can
+lend a lexical record's product slot directly. A readonly borrow can
+read the change through that same slot. Its physical backing supplies
+no evidence about sharing with the source owner, the text owner or
+other slots. For a shared role, the seed can establish repeated use
+of the very same slot. It refuses an unproved owner match, a demand
+for allocation, or a result that could carry that role past the call.
+
+The generated C lends the automatic reception for this call. A
+writable borrow uses a temporary descriptor. A readonly borrow uses
+the constant byte access path. Neither copies the product or acquires
+storage. The actual field offsets have to agree with the seed's layout
+on the C target. A leading byte when a product comes first keeps the
+slot offset nonzero, so weakening the loan to a pointer still gives a
+present target.
 
 ## Which definitions does the caller see?
 

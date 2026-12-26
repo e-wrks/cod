@@ -388,6 +388,7 @@ def resolveType (find : String → Option Fact) (name : Token) (args : List Toke
 inductive ViewPlace where
   | received (call : Nat)
   | formal (index : Nat)
+  deriving BEq
 
 inductive Operand where
   | viewField (source : ViewPlace) (index : Nat)
@@ -407,6 +408,9 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
+  /-- Repeated use proves sharing only for this very slot. Separate paths
+      need not be disjoint. Neither the text nor the source owns the slot. -/
+  | slot (place : ViewPlace) (index : Nat)
   | restricted (actual : Owner)
   | incoming (depth : Nat) (symbol : Link) (role : String)
   | scope (index : Nat)
@@ -418,6 +422,7 @@ inductive Owner where
 def Owner.shares : Owner → Owner → Bool
   | .restricted a, b => a.shares b
   | a, .restricted b => a.shares b
+  | .slot a i, .slot b j => a == b && i == j
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
   | .scope i, .scope j | .region i, .region j => i == j
   | .parameter a, .parameter b => a == b
@@ -562,6 +567,7 @@ inductive Step where
   | installExit (symbol : Link) (value : Bool)
   | exit (symbol : Link)
   | readComponent (id : Nat) (symbol : Link) (index : Nat)
+  | lendView (id : Nat) (record : ViewPlace) (shape : Link) (index : Nat) (writable : Bool)
   | writeView (record : ViewPlace) (index : Nat) (value : Value)
   | returnView (fields : List Operand)
   | builder (id : Nat) (site : Site) (storage : Backing)
