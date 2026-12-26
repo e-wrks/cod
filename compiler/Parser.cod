@@ -2625,16 +2625,25 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
 
 data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 
-# Only default { Name { ... } } has a second opener here. A product
-# named default can instead have an empty body or a field with a colon.
-func nested_default(source:const SourceBytes in I, brace:const Lexeme in L)
+# Only claim a contextual default before a supported publication head.
+func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "default")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    return named_head(source, next, "export", "enum")
+}
+
+# A product named default can have an empty body or a field with a colon.
+# In a selector list, default { X } can itself select a member.
+func nested_default(after_export:bool, source:const SourceBytes in I, brace:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, brace, "{")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, brace.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return spells(source, next, "{")
+    return spells(source, next, "{") || (after_export && (spells(source, next, ",") || spells(source, next, "}")))
 }
 
 # A member named using can end at a comma or closing brace. A following
@@ -2664,8 +2673,8 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     # its own member selection, including data as X and default { X }.
     if (selector_name && spells(source, next, "as")) return false
     if (spells(source, token, "default")) {
-        if (!spells(source, next, "{")) return false
-        if (!selector_name || nested_default(source, next)) return true
+        if (!spells(source, next, "{")) return default_prefix(source, token)
+        if (!selector_name || nested_default(false, source, next)) return true
         scan(source, next.past, source.size, next)
         return !identifier(source, next)
     }
@@ -2680,7 +2689,7 @@ proc selected_member(list:SelectedMembers in N, source:const SourceBytes in I,
     }
     val label <- name(source, run, issue, token)
     const ref item = make SelectedMember in N {
-        name <- make ByteSpan { first <- label.first; past <- label.past }
+        all <- false; name <- make ByteSpan { first <- label.first; past <- label.past }
         next = null
     }
     case list.last of {
@@ -2696,9 +2705,19 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     expect("{", source, run, issue, token)
     if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "member name") }
     const ref members = make SelectedMembers in N { first = null; last = null }
-    comma_list("}", source, run, issue, token) {{
-        selected_member(members, source, run, issue, token)
-    }}
+    if (spells(source, token, "..")) {
+        const ref all = make SelectedMember in N {
+            all <- true; name <- make ByteSpan { first <- token.first; past <- token.past }
+            next = null
+        }
+        members.first = all
+        members.last = all
+        advance(source, run, token)
+    } else {
+        comma_list("}", source, run, issue, token) {{
+            selected_member(members, source, run, issue, token)
+        }}
+    }
     expect("}", source, run, issue, token)
     return members
 }
@@ -2831,10 +2850,14 @@ proc selection(pending:Pending in N, source:const SourceBytes in I, run:ParseSes
 proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
-    const ref members = member_list(source, run, issue, token) where [N -> N]
+    ptr first:SelectedMember in N = null
+    if (spells(source, token, "{")) {
+        const ref members = member_list(source, run, issue, token) where [N -> N]
+        first = members.first
+    }
     const ref entry = make DefaultEntry in N {
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        members = members.first; next = null
+        members = first; next = null
     }
     case group.last of {
         null -> { group.entries = entry };
@@ -3045,7 +3068,7 @@ proc variants(decl:TypeDeclaration in N, source:const SourceBytes in I, run:Pars
 }
 
 proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool)
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val array_decl <- spells(source, token, "array")
     val lexical <- spells(source, token, "view")
@@ -3061,10 +3084,14 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     check_type_name(source, label.first, label.past, run, issue)
     if (symbolic) { require("[", source, run, issue, token) }
     const ref decl = make TypeDeclaration in N {
-        operator_name <- symbolic
+        operator_name <- symbolic; default_export = null
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
+    }
+    if (default_past != first) {
+        const ref prefix = make ByteSpan in N { first <- first; past <- default_past }
+        decl.default_export = prefix
     }
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     if ((lexical || product) && spells(source, token, "[")) {
@@ -3358,7 +3385,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
     val defaults <- spells(source, next, "default")
     scan(source, next.past, source.size, next)
-    if (defaults && nested_default(source, next)) return true
+    if (defaults && (spells(source, next, "export") || nested_default(true, source, next))) return true
     if (braced) return false
     if (routine) {
         if (!spells(source, next, "(")) return true
@@ -3538,7 +3565,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     if (token.kind == (TripleQuoted:TokenKind)) {
         const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
         advance(source, run, token)
-        if (initial && spells(source, token, "default")) {
+        if (initial && spells(source, token, "default") && !default_prefix(source, token)) {
             defaults(unit, pending, source, run, issue, token)
             unit.doclet = doc
             return
@@ -3546,6 +3573,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         doclet = doc
     }
     val first <- token.first
+    val default_past <- first
+    if (default_prefix(source, token)) {
+        advance(source, run, token)
+        default_past <- token.past
+    }
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
     val reference <- false
@@ -3604,7 +3636,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (type_start(source, token)) {
-        type_declaration(unit, pending, source, run, issue, token, first, published)
+        type_declaration(unit, pending, source, run, issue, token, first, published, default_past)
         return
     }
     const ref draft = new_draft(pending)
