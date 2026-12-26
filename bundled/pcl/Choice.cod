@@ -65,7 +65,7 @@ proc resume_with_hints(here parser() -> void, ref session:ParseSession in P,
     if (pending.outward) {
         defer {
             if (pending.delivered) {
-                if (live_hint && session.outcome == (EmptySuccess:ParseOutcome)) {
+                if (live_hint && session.state.offset == entry && session.outcome == (EmptySuccess:ParseOutcome)) {
                     session.retry = hints
                     accept_hints(session, diagnostic)
                 }
@@ -87,19 +87,9 @@ proc resume_with_hints(here parser() -> void, ref session:ParseSession in P,
                     _ -> {}
                 }
             };
-            if (session.outcome == (EmptySuccess:ParseOutcome)) {
-                case session.continuation of {
-                    null -> {
-                        session.hints.offset <- hint_offset;
-                        (session.continuation = earlier):void
-                    };
-                    ref following:const ExpectedItem in P -> {{
-                        const ref merged = diagnostic_scratch(diagnostic);
-                        merged.expected = following;
-                        merged.add_missing(earlier);
-                        (session.continuation = merged.expected):void
-                    }}
-                }
+            if (session.state.offset == entry && session.outcome == (EmptySuccess:ParseOutcome)) {
+                session.retry = hints;
+                accept_hints(session, diagnostic)
             }
         }
     }
@@ -243,6 +233,18 @@ func remember_entry(ref session:ParseSession in P, ref issue:const Diagnostic in
     }
 }
 
+# The retry list was saved at entry. On empty success elsewhere,
+# only the saved diagnostic can contribute at that new cursor.
+func choice_hints(ref session:ParseSession in P, ref failure:const Diagnostic in P, entry:UInt64)
+    -> void ∀[owner P] {
+    if (session.state.offset == entry) {
+        accept_hints(session, failure)
+    } else {
+        session.retry = null;
+        add_failure_hints(session, failure)
+    }
+}
+
 # Keep the closer probe's consuming miss distinct from an ordinary choice.
 proc choose(here left() -> void, here right() -> void,
     ref session:ParseSession in P, ref diagnostic:Diagnostic in P, alternatives:bool, pending:RuleReturn in R) -> void ∀[owner P, const owner R] {
@@ -278,7 +280,7 @@ proc choose(here left() -> void, here right() -> void,
         defer {
             if (pending.delivered && session.outcome == (EmptySuccess:ParseOutcome)) {
                 session.retry = earlier;
-                accept_hints(session, failure)
+                choice_hints(session, failure, offset)
             }
         }
         right()
@@ -287,7 +289,7 @@ proc choose(here left() -> void, here right() -> void,
     if (session.outcome == (EmptySuccess:ParseOutcome)) {
         if (alternatives) {
             session.retry = earlier;
-            accept_hints(session, failure)
+            choice_hints(session, failure, offset)
         }
         return;
     }

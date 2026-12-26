@@ -34,6 +34,15 @@ The caller can still read the independent saved header and its original
 labels or custom message. The [edit](../positions/check.sh) adds a digit to
 the spaced case and changes only the final printed offset, to 18.
 
+The same four inputs also exercise empty success at the recovery byte.
+A separate run either tries `route` first or takes it as an optional
+prefix. In each run the frame fails and recovery succeeds there without
+moving again. A subsequent failure sees exactly the labels in the table.
+Overflow has a custom message and leaves no continuation. The earlier
+`route` belongs at byte 0. The [choice rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+uses the retry list at entry. At another cursor, only a saved ordinary
+failure at that byte can contribute alongside the successful arm's hints.
+
 [Resume.cod](Resume.cod) retries with a committed middle arm. It increments
 the session cut count to exercise [commitment](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#committing-to-a-production).
 The third arm must stay uncalled. Recovery skips to the closing bracket,
