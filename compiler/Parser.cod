@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -1005,7 +1005,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
         advance(source, run, token)
-        const ref actual = knowhow_names(true, source, run, issue, token) where [N -> N]
+        const ref actual = knowhow_names(source, run, issue, token) where [N -> N]
         current.kind <- KnowhowDemand:BinderKind
         current.demand = actual
         current.past <- actual.past
@@ -4048,8 +4048,15 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     # distinguishes a type parameter from an actual argument.
     case head.relation of {
         null -> {
-            if (!spells(source, token, "{")) {
-                case head.last of { null -> { head.implementation <- false }; _ -> {} }
+            # An applied head commits to an implementation before the
+            # first operation. Let group require its body in that case.
+            case head.application of {
+                null -> {
+                    if (!spells(source, token, "{")) {
+                        case head.last of { null -> { head.implementation <- false }; _ -> {} }
+                    }
+                };
+                _ -> {}
             }
         };
         _ -> {}
@@ -4082,23 +4089,33 @@ func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
     return draft
 }
 
-proc knowhow_names(pair:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
+proc first_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
     val first <- name(source, run, issue, token)
-    ptr second:const ByteSpan in N = null
+    return make KnowhowNames in N {
+        first <- make ByteSpan { first <- first.first; past <- first.past }
+        second = null; past <- first.past
+    }
+}
+
+proc finish_names(list:KnowhowNames in N, cap_parameter:bool, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (another("]", source, run, token)) {
-        if (!pair) { reject(source, run, issue, token, Label:Expectation, "single cap parameter") }
+        if (cap_parameter) { reject(source, run, issue, token, Label:Expectation, "single cap parameter") }
         val other <- name(source, run, issue, token)
         const ref site = make ByteSpan in N { first <- other.first; past <- other.past }
-        second = site
+        list.second = site
         if (spells(source, token, ",")) { advance(source, run, token) }
     }
-    val past <- token.past
+    list.past <- token.past
     expect("]", source, run, issue, token)
-    const ref list = make KnowhowNames in N {
-        first <- make ByteSpan { first <- first.first; past <- first.past }
-        second = second; past <- past
-    }
+}
+
+proc knowhow_names(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref list = first_name(source, run, issue, token) where [N -> N]
+    finish_names(list, false, source, run, issue, token)
     return list
 }
 
@@ -4142,13 +4159,13 @@ proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issu
     else { expect("via", source, run, issue, token) }
     val right <- name(source, run, issue, token)
     expect("[", source, run, issue, token)
-    const ref actual = knowhow_names(true, source, run, issue, token) where [N -> N]
+    const ref actual = knowhow_names(source, run, issue, token) where [N -> N]
     type_parameters(actual, source, run, issue)
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
     expect("[", source, run, issue, token)
-    const ref params = knowhow_names(true, source, run, issue, token) where [N -> N]
+    const ref params = knowhow_names(source, run, issue, token) where [N -> N]
     type_parameters(params, source, run, issue)
     expect("{", source, run, issue, token)
     ptr mapping:const OperationMapping in N = null
@@ -4177,11 +4194,33 @@ proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issu
     return rule
 }
 
+# The inner arguments, the outer close and the implementation clause
+# each have their own end, before any following trivia.
+proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const KnowhowApplication in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+    val inner <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+    if (spells(source, token, ",")) { advance(source, run, token) }
+    params.past <- token.past
+    expect("]", source, run, issue, token)
+    val clause <- token.first
+    if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
+    advance(source, run, token)
+    const ref roles = binder_list(OwnerList:BinderSite, source, run, issue, token) where [N -> N]
+    const ref written = make KnowhowApplication in N {
+        brackets <- make ByteSpan { first <- inner.first; past <- inner.past }; arguments = args.first
+        clause <- make ByteSpan { first <- clause; past <- roles.past }; binders = roles.first
+    }
+    return written
+}
+
 proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
+    val opening <- token.first
     expect("[", source, run, issue, token)
     ptr mode:const ByteSpan in N = null
     val cap_parameter <- spells(source, token, "cap") && followed_by_name(source, token)
@@ -4190,9 +4229,15 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         mode = mark
         advance(source, run, token)
     }
-    const ref params = knowhow_names(!cap_parameter, source, run, issue, token) where [N -> N]
+    const ref params = first_name(source, run, issue, token) where [N -> N]
+    val applied <- !cap_parameter && spells(source, token, "[")
+    ptr pattern:const KnowhowApplication in N = null
     ptr relation:const KnowhowRelation in N = null
-    if (!cap_parameter && !published && (spells(source, token, "defaults") || spells(source, token, "reduces"))) {
+    if (applied) {
+        const ref written = implementation_pattern(params, source, run, issue, token)
+        pattern = written
+    } else { finish_names(params, cap_parameter, source, run, issue, token) }
+    if (!applied && !cap_parameter && !published && (spells(source, token, "defaults") || spells(source, token, "reduces"))) {
         type_parameters(params, source, run, issue)
         const ref rule = knowhow_relation(source, run, issue, token) where [N -> N]
         relation = rule
@@ -4201,7 +4246,8 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         first <- first; past <- token.first; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         default_export = null; implementation <- !cap_parameter; cap_mode = mode
-        arguments = params; relation = relation; operations = null; last = null; next = null
+        brackets <- make ByteSpan { first <- opening; past <- params.past }
+        arguments = params; application = pattern; relation = relation; operations = null; last = null; next = null
     }
     if (default_past != first) {
         const ref prefix = make ByteSpan in N { first <- first; past <- default_past }
