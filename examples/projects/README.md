@@ -1,6 +1,6 @@
 # Discover declarations on disk
 
-[Project reader](../../compiler/Project.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
+[Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
 Run the [observer](Read.cod) from the repository root on a POSIX host.
 
@@ -21,6 +21,15 @@ lake build
 ```
 
 The program prints `10` for the edited project and exits successfully.
+The [project interface](../../compiler/__modu__.cod) supplies the reader
+and its result types. In [Read.changed](Read.cod), give each edit a fresh
+`SyntaxTree` from `new_tree`. Pass its root `Document` to `read_project`.
+Keep the tree alive while inspecting its revision. Check the returned
+Boolean for the entire project. `parsed_cleanly` describes one revision.
+[Score.result](../worlds/Score.cod) inspects that same revision through
+direct selections from Revision and Syntax. The other file and grammar
+observers use additional child modules for their particular checks.
+
 [Main.cod](graph/Main.cod) selects the same family from [Math.cod](graph/low/Math.cod)
 directly and through [the renamed re-export](graph/low/__modu__.cod).
 The third argument of `read_project` is the bundled root. The [preparation
@@ -1534,8 +1543,9 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 ## Read the project driver
 
-Using [Project.cod](../../compiler/Project.cod) as the entry now reaches
-all eleven compiler files. The clean read expects no findings or shadow
+Using [Project.cod](../../compiler/Project.cod) as the entry reaches
+eleven compiler files. Reading [Read.cod](Read.cod) as a project also
+exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
 publication in a disposable copy leaves the definition in its child

@@ -4,6 +4,18 @@
 
 ## What a successful read means
 
+Select the [project interface](__modu__.cod) by name.
+
+```cod
+using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project, parsed_cleanly }
+```
+
+The empty default group makes each dependency explicit. The entry
+publishes the original declarations from Project, Revision and Syntax.
+The [outside reader](../examples/projects/Read.cod) uses the subset it
+needs. Internal modules continue to select their own dependencies
+directly. See [CoD v0.8.6 Modules § Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
+
 [read_project](Project.cod) reads a normalized entry under caller-supplied project and bundled roots. The entry and its dependencies use the same [lexer](Lexer.cod), [grammar](Parser.cod) and [located syntax](Syntax.cod). A successful read reached the end of the entry without errors and obtained the required publications for the supported selections. A shadow advisory can accompany success. Ordinary names, calls, types, lifetimes and effects still need checking. Reading a program does not establish that it compiles or runs.
 
 Both planned commands need this result. The [billing client](../examples/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../examples/rules/__main__.cod) exercises five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
