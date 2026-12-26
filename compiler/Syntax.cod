@@ -4,7 +4,8 @@ default {}
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
-export data ManagerClause { keyword:ByteSpan, name:ByteSpan }
+export data ManagerField { dot:ByteSpan, name:ByteSpan }
+export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data ErasureSite {
     colon:ByteSpan, const ref words:const RawPointer, target:ByteSpan, keyword:ByteSpan, owner:ByteSpan,
 }

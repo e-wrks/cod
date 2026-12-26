@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawPointer, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
@@ -1708,17 +1708,30 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
         if (spells(source, token, "by") && followed_by_name(source, token)) {
             val keyword <- name(source, run, issue, token)
             val label <- name(source, run, issue, token)
-            # A manager path cannot become a postfix on the constructed value.
+            past <- label.past
+            ptr field:const ManagerField in N = null
+            if (spells(source, token, ".")) {
+                val dot <- token.first
+                val end <- token.past
+                advance(source, run, token)
+                val member <- name(source, run, issue, token)
+                const ref selected = make ManagerField in N {
+                    dot <- make ByteSpan { first <- dot; past <- end }
+                    name <- make ByteSpan { first <- member.first; past <- member.past }
+                }
+                field = selected
+                past <- member.past
+            }
+            # Never group a further manager suffix on the constructed value.
             if (spells(source, token, ".") || spells(source, token, "::") ||
                 spells(source, token, "[") || spells(source, token, "(")) {
-                reject(source, run, issue, token, Label:Expectation, "simple manager name")
+                reject(source, run, issue, token, Label:Expectation, "manager name or field")
             }
             const ref choice = make ManagerClause in N {
                 keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
-                name <- make ByteSpan { first <- label.first; past <- label.past }
+                name <- make ByteSpan { first <- label.first; past <- label.past }; field = field
             }
             manager = choice
-            past <- label.past
         }
     }
     if (!positional && ends_make(source, token)) { kind <- BareMake:ExpressionKind }
