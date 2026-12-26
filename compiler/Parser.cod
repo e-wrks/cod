@@ -1915,7 +1915,7 @@ proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes i
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
-        spells(source, token, "..") || transfer_marker(source, token)) {
+        spells(source, token, "..") || spells(source, token, "..=") || transfer_marker(source, token)) {
         append_operator(chain, Binary:ExpressionKind, token.first, token.past)
         advance(source, run, token)
     } else {

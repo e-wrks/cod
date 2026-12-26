@@ -88,6 +88,14 @@ conflict, explicit grouping and an unavailable whole `⊗+` in `甲⊗+乙`.
 An attempted infix declaration for the fixed transfer `<-:+` fails.
 The longer `<-:++` remains an ordinary spelling.
 
+The inclusive bound in [walk_suffix](../../bundled/os/path/__modu__.cod)
+uses `start ..= used`. Keep all three operator bytes together, including
+in `1..=3`. With two bounds, `..` and `..=` are nonassociative at 1400.
+An explicit group closes the inner range. These checks cover grouping.
+Open bounds, contextual `by` and range evaluation remain open. See
+CoD v0.8.6 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
+and [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#range-and-slice-values).
+
 The seed now permits a required `const ref result:Expression` in a chain.
 The fixed edge keeps the same destination across growth. The writable
 target receives the final span and operation. Readonly access through
