@@ -7,6 +7,7 @@ structure View (X : Type) where
   find : String → Option X
   receiver : Layout → Option X
   record : Link → Option X
+  evidence : ViewContract → Option X
   read : X → Fact
   parameters : List (String × Link) := []
 
@@ -35,6 +36,7 @@ private inductive Binding where
   | outerAction (value : Action)
   | alias (target : Place)
   | lexical (record : ViewLoan)
+  | constrained (query : ConstrainedView) (index : Nat)
   | observer (source : Callback) (inputs : List HereInput)
   | outerBits (value : Value)
   | outerCallback (source : Callback) (inputs : List HereInput)
@@ -466,6 +468,12 @@ private abbrev Equations := List (Link × Link)
 
 /-- Only the selected head's parameters are flexible. The right hand side
     is always a fixed identity, including a caller's own type parameter. -/
+private def matchIdentity (site : Token) (params : List Link) (known : Equations)
+    (key actual : Link) : Build Equations := do
+  if params.contains key && (known.lookup key).isNone then return (key, actual) :: known
+  if (known.lookup key).getD key != actual then throw (site.error "incompatible type argument")
+  return known
+
 private def matchLoan (site : Token) (params : List Link) (known : Equations)
     (formal actual : Layout) : Build Equations := do
   let wrong := site.error "wrong target type"
@@ -482,10 +490,7 @@ private def matchLoan (site : Token) (params : List Link) (known : Equations)
       unless formal.sameType actual do throw wrong
       pure []
   for (key, value) in pairs do
-    if params.contains key && (equations.lookup key).isNone then
-      equations := (key, value) :: equations
-    else if (equations.lookup key).getD key != value then
-      throw (site.error "incompatible type argument")
+    equations ← matchIdentity site params equations key value
   return equations
 
 private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : Equations) :
@@ -502,6 +507,9 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
     | _ => return ty
   let params ← sig.params.mapM fun param => do
     match param with
+    | .constrained query =>
+      let some actual := eqs.lookup query.parameter | throw (site.error "unbound view type")
+      return .constrained { query with parameter := actual }
     | .borrow layout role writable => return Formal.borrow (← subst layout) role writable
     | .observer inputs =>
       return .observer (← inputs.mapM fun input => do
@@ -598,6 +606,27 @@ private def slotArgument? (env : Env) (e : Expr) (layout : Layout) (role : Strin
   let ref ← fresh fun j => .lendView j record.place record.identity i writable
   return some ⟨layout, .slot record.place i, writable, .temporary ref⟩
 
+-- Only a concrete argument selects a body. The provider's operation
+-- need not be directly callable (or have a short name) in this world.
+private def constrainedArgument (view : View X) (env : Env) (demand : ConstrainedView)
+    (actual : Expr) : Build (Link × ViewArgument) := do
+  let .atom n := actual | throw ((exprSite actual).error "expected a named view argument")
+  match ← localBinding env n with
+  | some (.lexical record) =>
+    if demand.writable && !record.writable then throw (n.error "expected a writable view")
+    let some (.viewHead family) := (view.evidence demand.contract).map view.read
+      | throw (n.error "no selected evidence for this requirement")
+    let some sig := family.implementations.lookup record.identity
+      | throw (n.error "missing implementation for this view")
+    modify fun s => { s with demands := .call n [sig.link] s.supplied none :: s.demands }
+    return (record.identity, .selected record.place sig.link)
+  | some (.constrained given i) =>
+    unless given.contract.sameOperation demand.contract do
+      throw (n.error "different required view operation")
+    if demand.writable && !given.writable then throw (n.error "expected a writable view")
+    return (given.parameter, .forwarded i)
+  | _ => throw (n.error "expected a live view")
+
 mutual
 private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -671,6 +700,10 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       inputs := forwardHere name source actual :: inputs
       continue
     let arg ← match param with
+      | .constrained demand => do
+        let (actual, arg) ← constrainedArgument view env demand e
+        equations ← matchIdentity (exprSite e) flexible equations demand.parameter actual
+        pure (.constrained arg)
       | .lexical shape writable => do
         let .atom name := e | throw ((exprSite e).error "seed expects a named view")
         let (record, roles) ← borrowView env name shape writable owners
@@ -1447,7 +1480,20 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless family.callable && family.name == callee.text do
         throw (callee.error "no visible operation on this head")
       let .expression (.atom n) :: _ := args | throw (callee.error "expected a named view argument")
-      let some (.lexical record) ← localBinding env n | throw (n.error "expected a live view")
+      let arg ← localBinding env n
+      if let some (.constrained query i) := arg then
+        unless query.contract.sameOperation family.toViewContract do
+          throw (callee.error "different required view operation")
+        if family.writable && !query.writable then throw (n.error "expected a writable view")
+        let [_, .expression source, .expression atByte] := args
+          | throw (callee.error "expected a view, input and offset")
+        let read := fun e k => value view env e (some k)
+        let input ← reference view env read source family.input
+        unless input.layout.sameType family.input do throw ((exprSite source).error "wrong operation input type")
+        let offset ← read atByte .word
+        emit (.invokeEvidence i { input with writable := false } offset)
+        continue
+      let some (.lexical record) := arg | throw (n.error "expected a live view")
       let some sig := family.implementations.lookup record.identity
         | throw (callee.error "missing implementation for this view")
       discard (invokeWith view env (fun e k => value view env e (some k)) callee
@@ -1774,6 +1820,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg ← match formal with
+      | .constrained query => pure (Binding.constrained query i)
       | .lexical shape writable => viewBinding shape (.formal i) writable (pure ∘ Owner.parameter)
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)

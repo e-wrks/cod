@@ -928,15 +928,26 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
 
 end
 
-private def binders : Parser (List Token × List (Token × Bool)) := do
-  unless ← accept "∀" do return ([], [])
+private inductive Binder where
+  | parameter (name : Token)
+  | owner (name : Token) (allocating : Bool)
+  | demand (head argument : Token)
+
+private def binders : Parser (List Token × List (Token × Bool) × List (Token × Token)) := do
+  unless ← accept "∀" do return ([], [], [])
   let entries ← commaList "[" "]" do
     let readonly ← accept "const"
     if readonly || (← peek).text == "owner" then
       expect "owner"
-      return Sum.inr (← name, !readonly)
-    return Sum.inl (← name)
-  return (entries.filterMap Sum.getLeft?, entries.filterMap Sum.getRight?)
+      return Binder.owner (← name) (!readonly)
+    let n ← name
+    if (← peek).text != "[" then return Binder.parameter n
+    let [arg] ← typeArguments | throw (n.error "expected a unary knowhow demand")
+    return Binder.demand n arg
+  let params := entries.filterMap fun | .parameter n => some n | _ => none
+  let owners := entries.filterMap fun | .owner n a => some (n,a) | _ => none
+  let demands := entries.filterMap fun | .demand head arg => some (head,arg) | _ => none
+  return (params, owners, demands)
 
 private def function (ops : Vocabulary) (kind : CallableKind) (constant := false)
     (inHead := false) : Parser Function := do
@@ -992,10 +1003,10 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
-  let (parameters, owners) ← binders
+  let (parameters, owners, demands) ← binders
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" || (inHead && (← peek).text == "}") then
-    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none⟩
+    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none, demands⟩
   let mut owners := owners
   if let some ty := short then
     if fn.text == "()" then
@@ -1016,7 +1027,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises, none⟩
+  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises, none, demands⟩
 
 private def genericParameter : Parser (Token × GenericMode) := do
   if ← accept "view" then return (← name, .view)
@@ -1331,8 +1342,8 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         expect ":"
         let ty ← name
         let roles ← typeArguments
-        let (parameters, owners) ← binders
-        unless parameters.isEmpty do throw (ty.error "expected owner roles")
+        let (parameters, owners, demands) ← binders
+        unless parameters.isEmpty && demands.isEmpty do throw (ty.error "expected owner roles")
         return (sym, visible, CapContract.lexical ty roles owners)
       expect "here"
       let sym ← symbolName
