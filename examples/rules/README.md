@@ -11,9 +11,15 @@ Outside any parse session, `initial >>= cap_value` binds under
 modern grammar's maximum.
 
 ```cod
-action modern = on <|> off >>= amount
+action modern in here = on <|> off >>= amount
 action rule = modern <|> legacy >>= check
 ```
+
+The first binding names the current callable’s owner with `in here`.
+The second takes the common owner of its configured operands. The seed
+checks the written placement against the selected action and uses the
+ordinary allocation checks when building a composition. See CoD v0.8.6
+[Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables).
 
 The [defining fixities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity)
 group each choice before its bind. The first bind supplies a Boolean to

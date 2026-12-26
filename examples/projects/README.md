@@ -1931,14 +1931,16 @@ and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 
 [Fields.cod](../rules/Fields.cod) uses `Ordinary` outside the parser and
 `Parsing` for the two parsing choices. The [observer](Read.cod) checks
-the location and spelling of each qualified action binding and each
-ordinary `action name = …` initializer in `quota`. The three retained trees
+the location and spelling of each qualified action binding in `quota`.
+It also checks the `in` and `here` sites on `action modern in here = …`
+and the absence of placement on `action rule = …`. The owner belongs
+to the binding of the whole initializer. The three retained trees
 are `initial >>= cap_value`, `(on <|> off) >>= amount` and
 `(modern <|> legacy) >>= check`. A call named `action` still takes the
 ordinary call path. An empty cap written with a semicolon retains that
 form separately from a braced declaration.
 
-The 3,712-byte Fields source selects the [installed monad entry](../../bundled/monad/__modu__.cod).
+The Fields source selects the [installed monad entry](../../bundled/monad/__modu__.cod).
 The entry re-exports the operator families from its relative sibling
 `./Operations.cod`. [Rules.cod](../../bundled/pcl/Rules.cod) reaches
 the same child through the logical path `monad/Operations.cod`.

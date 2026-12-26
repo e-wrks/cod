@@ -122,7 +122,7 @@ inductive Command where
       (placement : Option (Token × Token))
   | pointer (binding : Pattern) (init : Expr) (placement : Option (Token × Token))
   | rebind (dest : Expr) (source : Expr)
-  | bindAction (name : Token) (source : Expr)
+  | bindAction (name : Token) (placement : Option Token) (source : Expr)
   | bindView (name : Token) (source : Expr)
   | makeAction (cap name ty : Token) (owner : Option Token) (fields : List (Token × Initializer))
   | makeRecord (name ty : Token) (args : List Token) (owner : Option Token) (fields : List (Token × Initializer))

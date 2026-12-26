@@ -1007,7 +1007,7 @@ export proc fields_source() -> void {
     out.append("action bounded (initial>>=cap_value)\nval maximum bounded()\n")
     out.append("Parsing::action on make Enabled{commit<-commit}\nParsing::action off make Disabled{flag<-false}\n")
     out.append("Parsing::action amount make Quota{maximum<-maximum;permitted<-recognized}\nParsing::action legacy make Legacy{amount<-17;permitted<-!{commit}}\n")
-    out.append("Parsing::action check make Check{expected<-expected}\naction modern ((on<|>off)>>=amount)\naction rule ((modern<|>legacy)>>=check)\n")
+    out.append("Parsing::action check make Check{expected<-expected}\naction modern in here ((on<|>off)>>=amount)\naction rule ((modern<|>legacy)>>=check)\n")
     out.append("return read(run.session,run.issue,source,lines,rule,expected,commit,recognized)\n}\n")
     const ref expected = make String(out)
     compiler_routines(tree.root, 9, 8, 9, expected)

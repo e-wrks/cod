@@ -9,7 +9,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, OwnedHead,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -935,6 +935,17 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
                 item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             out.append(utf8_slice(text, variable.first, variable.past))
+            case item.placement of {
+                null -> {};
+                ref place:const ActionPlacement in N -> {
+                    assert item.kind == (ActionBinding:StatementKind) && variable.past < place.keyword.first
+                    assert place.keyword.past < place.owner_name.first && place.owner_name.past < expr.first
+                    out.append(" ")
+                    out.append(utf8_slice(text, place.keyword.first, place.keyword.past))
+                    out.append(" ")
+                    out.append(utf8_slice(text, place.owner_name.first, place.owner_name.past))
+                }
+            }
             if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
             case item.target of {
                 null -> { assert !typed };
