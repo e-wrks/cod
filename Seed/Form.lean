@@ -4,7 +4,7 @@ import Seed.Supply
 namespace Seed.Form
 
 inductive Use where
-  | earlier (step : Nat) (names : List Selector) (importing : Bool)
+  | earlier (step : Nat) (names : List Selector) (mode : SelectionMode)
   | textStorage (names : List Selector)
   | exceptions (names : List Selector)
   deriving Inhabited
@@ -1062,35 +1062,52 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)
 
-private def merge (earlier : Array Publication) (uses : List Use) : Except String Selections := do
+-- Only local selections are input to declaration formation. Direct
+-- publications travel separately to the completed public table.
+private def merge (earlier : Array Publication) (uses : List Use) :
+    Except String (Selections × List (Token × Fact)) := do
   let mut visible : Bindings := []
   let mut imports := []
+  let mut forwarded := []
   for use in uses do
-    let (published, selectors, importing) ← match use with
-      | .earlier step names importing => do
+    let (published, selectors, mode) ← match use with
+      | .earlier step names mode => do
         let some facts := earlier[step]? | throw "missing preceding publication"
-        pure (facts, names, importing)
-      | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, false)
+        pure (facts, names, mode)
+      | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, .use)
       | .textStorage names =>
         pure (Publication.mk [("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
                ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
                ("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
-               ("utf8_size", Fact.utf8Size)] [], names, false)
+               ("utf8_size", Fact.utf8Size)] [], names, .use)
     for item in selectors do
       let t := item.name
       if published.qualifiedOnly.contains t.text then
         throw (t.error "seed requires a qualified view operation")
       let some fact := published.bindings.lookup t.text | throw (t.error "no such exported name")
-      if importing then imports := item.binding.text :: imports
+      if mode == .exportFrom then
+        unless fact matches .family _ | .viewHead _ do
+          throw (t.error "seed forwards only ordinary routines and view operation heads")
+        forwarded := (t, fact) :: forwarded
+        continue
+      if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
       visible ← incorporate visible item.binding fact
       for member in item.members do
         let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
         let some tag := shape.variants.findIdx? (·.name == member.text)
           | throw (member.error "unknown constructor")
         visible ← incorporate visible member (.constructor shape tag)
-  return ⟨visible, imports⟩
+  return (⟨visible, imports⟩, forwarded.reverse)
 
-private def assemble (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+private def publish (surface : Publication) (forwarded : List (Token × Fact)) :
+    Except String Publication := do
+  let mut names := surface.bindings
+  for (site, fact) in forwarded do
+    names ← incorporate names site fact
+  return { surface with bindings := names }
+
+private def assemble (libraries : Array Library) (uses : List Use) (marks : List Token)
+    (cmds : List Command) :
     Build σ Program := do
   let next ← ST.mkRef 0
   let mut publications := #[]
@@ -1101,7 +1118,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let mut sums := []
   let mut work := #[]
   for lib in libraries do
-    let selected ← ofExcept (merge publications lib.uses)
+    let (selected, forwarded) ← ofExcept (merge publications lib.uses)
     let (localBodies, published, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     for (_, fact) in localBodies.bindings do
@@ -1116,21 +1133,26 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
       if let .writer writer := fact then
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
-    publications := publications.push published
+    publications := publications.push (← ofExcept (publish published forwarded))
   -- Keep the defining environments live while checking their consumers.
   let mut definitions := []
   for localBodies in work do
     let bodies ← withWorld localBodies.bindings fun view =>
       localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
-  let entryScope ← ofExcept (merge publications uses)
+  let (entryScope, forwarded) ← ofExcept (merge publications uses)
+  -- Libraries apply export import marks during declaration collection. An
+  -- entry has no declarations, so its marks select directly from local scope.
+  let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
+  discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
   let actions ← ofExcept (checkSupply definitions symbols demands)
   return ⟨actions, slots, writers, records, products, sums, definitions, entry⟩
 
-def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+def translate (libraries : Array Library) (uses : List Use) (marks : List Token)
+    (cmds : List Command) :
     Except String Program :=
-  runST fun _ => (assemble libraries uses cmds).run
+  runST fun _ => (assemble libraries uses marks cmds).run
 
 end Seed.Form

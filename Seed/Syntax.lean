@@ -155,11 +155,14 @@ structure Selector where
 
 def Selector.binding (item : Selector) : Token := item.rename.getD item.name
 
+inductive SelectionMode where
+  | use | extend | exportImport | exportFrom
+  deriving BEq, Inhabited
+
 structure Selection where
   path : Token
-  importing : Bool
+  mode : SelectionMode
   names : List Selector
-  published : Bool := false
 
 inductive ParamType where
   | lexical (ty : Token) (roles : List Token) (writable : Bool)

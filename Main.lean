@@ -140,19 +140,21 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
           libraries := p.libraries.push lib, fixities := p.fixities.push published,
           completed := (src, i) :: p.completed }
         pure i
+    uses := Form.Use.earlier step s.names s.mode :: uses
+    -- The dependency still contributes a publication, never a local fixity.
+    if s.mode == .exportFrom then continue
     let some exported := (← get).fixities[step]? | throw (s.path.error "missing operator surface")
     for item in s.names do
       if let some op := exported.bare.lookup item.name.text then ops := (item.name.text,op) :: ops
       if let some head := exported.heads.lookup item.name.text then heads := (item.name.text,head) :: heads
-    uses := Form.Use.earlier step s.names s.importing :: uses
   return (⟨ops, heads⟩, uses.reverse)
 
 private def translate (root : System.FilePath) (entry : String) : Load Program := do
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
   let src : Source := ⟨root, entry⟩
-  let (uses, commands) ← Read.entry (src.displayName root) (← bytes src) (dependencies root src [])
-  ofExcept (Form.translate (← get).libraries uses commands)
+  let (uses, marks, commands) ← Read.entry (src.displayName root) (← bytes src) (dependencies root src [])
+  ofExcept (Form.translate (← get).libraries uses marks commands)
 
 private def prepare (args : List String) : IO (Array String × Except String Program) := do
   let [root, entry] := args
