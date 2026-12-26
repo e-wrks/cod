@@ -140,7 +140,7 @@ done
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler"
     cp compiler/Files.cod compiler/Project.cod "$work/$project/compiler/"
-    cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
+    cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
 done
 cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/"
 # Each edited module has its own Grammar. Parser still qualifies the

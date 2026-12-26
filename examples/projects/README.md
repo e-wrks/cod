@@ -1455,9 +1455,10 @@ and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its five compiler
+[compiler/Parser.cod](../../compiler/Parser.cod). Its six compiler
 dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
-Syntax, Spelling and Grouping. All six files select the
+[Families](../../compiler/Families.cod), Syntax, Spelling and Grouping.
+All seven files select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
 
@@ -1473,8 +1474,10 @@ uses `Grammar::@reject` twice. Both names identify the parent's symbol.
 Only TokenReader changes between damage and repair. Replacing the
 three references with `@active` cannot make this private name visible
 through either qualification. The dependency reports all three uses
-in source order. Reading Parser as the entry reports those same
-findings followed by one failed selection in Parser. Restoring
+in source order. Parser reaches TokenReader both directly and through
+Families. The report contains the three private uses once, then the
+failed request in Families, then both failed selections in Parser.
+Only the last two belong to the Parser revision. Restoring
 `@reject` repairs both entries and keeps the aliases and inheritance.
 The seed still requires the original spelling for a selection. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
@@ -1617,7 +1620,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-45 files, including thirteen compiler files. Reading [Read.cod](Read.cod) as a project also
+46 files, including fourteen compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
@@ -1632,7 +1635,7 @@ facts cross worlds. No dependency shares its parser with a caller.
 
 The client repeats the entry read after the [TokenReader edit](#read-the-compilers-parser)
 and its repair. Three private-member findings precede the failed
-requests in Parser, Revision, Files and Project. Project reaches Revision both
+requests in Families, Parser, Revision, Files and Project. Project reaches Revision both
 directly and through Files. Both paths see the failure and the three
 original diagnostics appear once. The client then compares all three
 retained entry trees. The [reader inventory](../../compiler/Inventory.md)
@@ -2574,7 +2577,7 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 With the repository as project root and `bundled` as library root,
 all 39 example entries read cleanly, including the nested predicate
 entry. All 59 ordinary modules at `examples/*/*.cod` (excluding entries)
-and all 14 compiler files also read cleanly as separate entries. These
+and all 15 compiler files also read cleanly as separate entries. These
 are production source reads. The Lean seed separately builds and runs all 39 clients.
 
 The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)

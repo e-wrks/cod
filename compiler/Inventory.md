@@ -109,10 +109,16 @@ explicit alternatives. The first checks the whole `..` lexeme.
 `described("")` hides this tentative expectation so an empty list
 reports `member name`. On success [take](TokenReader.cod) saves the accepted token's
 `ByteSpan` and advances through trivia. Ordinary names, symbol names and
-operators share this operation. For `( <- )` the family name covers
-just `<-`. A call method's `(())` retains both pairs of parentheses.
+operators share this operation.
 Both member alternatives leave the close to `member_list`. See the
 [failed request](../examples/worlds/README.md) with `X, ..`.
+
+[Families](Families.cod) reads one name at a site supplied by the grammar.
+A free family can select `( <- )` and keeps just `<-`. A call method's
+`(())` retains both pairs of parentheses. Infix declarations and
+expression continuations use `operator_span` for a symbolic operator.
+That operation excludes fixed spellings such as `<-` and `!>`. Binding
+and grouping still require the selected vocabulary.
 
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part
