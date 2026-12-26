@@ -881,6 +881,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     }
     if (named(source, first, past, "std:exceptions")) {
         const ref exceptions = text_bytes("std:exceptions") where [here -> W]
+        resource_head(entries, exceptions, "Exception", Nominal:Head)
         resource_head(entries, exceptions, "IOException", Nominal:Head)
         select_group(entries, scope, source, request, run, issue)
         return
