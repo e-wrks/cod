@@ -150,19 +150,25 @@ export data OwnedHead { ptr prefix:const RulePrefix, keyword:ByteSpan }
 
 export enum ResultMarker:UInt8 { NoMarker, ResultArrow, Yields }
 
+# One typed arm. The public argument labels remain on Routine.
+export data MethodGroup {
+    keyword:ByteSpan, opening:ByteSpan, inputs:ByteSpan, ptr parameters:const Parameter,
+    arrow:ByteSpan, const ref body:const Block, closing:ByteSpan,
+}
+
 export data Routine {
     ptr owned:const OwnedHead,
     # The symbol keyword marks a bodyless procedure family.
     ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
     # A missing parameter list is empty at the arrow. Written () has both delimiters.
-    # A native constructor has no marker and an empty result at inputs.past.
+    # A native or grouped constructor has no marker and an empty result at inputs.past.
     inputs:ByteSpan, marker_kind:ResultMarker, result_marker:ByteSpan,
     # In T.@label the accessor marks @ and name covers label.
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
-    ptr uses:Qualification, ptr block:const Block, ptr next:Routine,
+    ptr uses:Qualification, ptr block:const Block, ptr methods:const MethodGroup, ptr next:Routine,
 }
 
 export data InfixDeclaration {

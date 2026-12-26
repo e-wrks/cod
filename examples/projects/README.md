@@ -1998,6 +1998,27 @@ evidence, compare signatures or dispatch calls.
 See CoD v0.8.6 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls)
 and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
 
+### Keep constructor labels separate from arm names
+
+[Preparation](prepare.sh) takes the unedited product and grouped
+constructor from [UUID](../../bundled/uuid/__modu__.cod#L12).
+In `func UUID(high:UInt64, low:UInt64) of`, the public argument
+labels are `high` and `low`. The arm binds `hi` and `lo`. The two
+transfers write the fields from those local names.
+
+The [observer](Results.cod) compares each complete parenthesized list
+and its individual parameters. It reads `of`, the outer braces and
+`=>` at their own sites. The inner block holds both transfers. The
+routine ends at the outer close and has no explicit result marker.
+Formation associates this shape with a plain product in the same file,
+including a product declared later. It adds no free family.
+
+This example covers one typed arm with a braced body. Matching, label
+checking, initialization and dispatch remain open. See CoD v0.8.8
+[UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module),
+[Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#stable-uuid-derivation)
+and [Constructor labels that match field names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/DomainLanguageDesign.md#constructor-labels-that-match-field-names).
+
 ### Share the existing equality family
 
 [Equal.cod](types/Equal.cod) selects the complete installed

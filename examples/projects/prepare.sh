@@ -60,6 +60,8 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+# Keep the product and its two sets of argument names exactly as installed.
+sed -n '/^export data UUID /,/^}/p' bundled/uuid/__modu__.cod > "$work/types/Constructor.cod"
 # Keep the initialized output and body while the routine name can also
 # start a new declaration after a standalone publication.
 sed -n '/^func (<-)(init val var /,/^}/ {
