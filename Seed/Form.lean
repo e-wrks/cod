@@ -49,12 +49,29 @@ private def actionType (cap : Capability) (input : Option Token) (result : Token
     | _ => throw (t.error "unsupported action value type")
   return ⟨cap, ← input.mapM scalar, ← scalar result⟩
 
+private def applyView (types : Bindings) (owners : List Token) (t : Token) (args : List Token) :
+    Except String LexicalRecord := do
+  let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
+  if roles.length != args.length then throw (t.error "wrong number of view owners")
+  for role in args do
+    unless owners.any (·.text == role.text) do throw (role.error "undeclared view owner")
+  for role in roles do
+    unless shape.components.any (·.owner == role) do
+      throw (t.error "seed needs a fixed reference for each view owner")
+  let subst := roles.zip args
+  let components ← shape.components.mapM fun part => do
+    let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
+    return { part with owner := role.text }
+  return { shape with components }
+
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     Except String Formal := do
   let owner := fun (o : Token) => do
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
+  | .lexical t roles writable =>
+    return .lexical (← applyView types owners t roles) writable
   | .handle name role =>
     let some (.handle identity) := types.lookup name.text | throw (name.error "expected a native handle type")
     return .handle identity (← owner role)
@@ -229,18 +246,6 @@ private def checkConformance (bindings : Bindings) (name parent : Token) : Excep
   for (key, required) in requirements.methods do
     if (required.witness key members.methods).isNone then
       throw (name.error s!"missing required method '{key}'")
-
-private def applyView (types : Bindings) (owners : List Token) (t : Token) (args : List Token) :
-    Except String LexicalRecord := do
-  let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
-  if roles.length != args.length then throw (t.error "wrong number of view owners")
-  for role in args do
-    unless owners.any (·.text == role.text) do throw (role.error "undeclared result owner")
-  let subst := roles.zip args
-  let components ← shape.components.mapM fun part => do
-    let some role := subst.lookup part.owner | throw (t.error "unbound component owner")
-    return { part with owner := role.text }
-  return { shape with components }
 
 private def equation (cap : Token) (op : Operation) : Except String ActionEquation := do
   let [(_, x), (_, y)] := op.inputs | throw (op.name.error "expected two operands")
@@ -697,8 +702,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if fields.isEmpty then throw (name.error "empty lexical record")
     let components ← ofExcept (fields.mapM fun field => do
       unless roles.any (·.text == field.owner.text) do throw (field.owner.error "undeclared view owner")
-      let ty ← resolveType (fun key => types.lookup key) field.ty field.arguments
-      unless ty.target?.isSome do throw (field.ty.error "expected a record or array component")
+      let ty ← if field.ty.text == "String" && field.arguments.isEmpty then do
+          if field.writable then throw (field.ty.error "expected a readonly String")
+          pure Layout.text
+        else do
+          let ty ← resolveType (fun key => types.lookup key) field.ty field.arguments
+          unless ty.target?.isSome do throw (field.ty.error "expected a record or array component")
+          pure ty
       return Component.mk field.name.text ty field.owner.text field.writable)
     let shape : LexicalRecord := ⟨← fresh next, components⟩
     types := (name.text, .lexical (roles.map (·.text)) shape) :: types
@@ -776,6 +786,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let localTypes := withParameters types parameters
     ofExcept (unique fn.fields)
     let params ← ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
+    for (n, input) in fn.params do
+      if let .lexical _ roles _ := input then
+        if fn.native then throw (n.error "seed does not lend views to C")
+        for role in roles do
+          if fn.owners.any (fun (o, alloc) => o.text == role.text && alloc) then
+            throw (role.error "seed needs a nonallocating view owner")
     if let some ty := fn.raises then
       unless localTypes.lookup ty.text matches some .ioException do throw (ty.error "expected the selected std:exceptions IOException")
       unless fn.kind == .procedure && fn.receiver.isNone && !fn.requirement do
@@ -957,6 +973,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let mut publications := #[]
   let mut writers : List Writer := []
   let mut slots : List CapSlot := []
+  let mut records : List LexicalRecord := []
   let mut products := []
   let mut sums := []
   let mut work := #[]
@@ -965,6 +982,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
     let (localBodies, published, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     for (_, fact) in localBodies.bindings do
+      if let .lexical _ shape := fact then
+        unless records.any (·.link == shape.link) do records := shape :: records
       if let .type (.record row) _ := fact then
         if row.wordProduct?.isSome && (products.lookup row.link).isNone then
           products := (row.link, row.fields.length) :: products
@@ -985,7 +1004,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
   let actions ← ofExcept (checkSupply definitions symbols demands)
-  return ⟨actions, slots, writers, products, sums, definitions, entry⟩
+  return ⟨actions, slots, writers, records, products, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
     Except String Program :=

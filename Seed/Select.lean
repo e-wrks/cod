@@ -22,13 +22,19 @@ private def resolve (view : View X) (name : Token) : Except String Fact := do
   if fact matches .template _ then throw (name.error "unsupported generic instantiation")
   return fact
 
+private structure ViewLoan where
+  identity : Link
+  place : ViewPlace
+  writable : Bool
+  components : List (String × Loan)
+
 private inductive Binding where
   | handle (identity : Link) (id : Nat)
   | caught
   | action (value : Action)
   | outerAction (value : Action)
   | alias (target : Place)
-  | lexical (identity : Link) (components : List (String × Loan))
+  | lexical (record : ViewLoan)
   | observer (source : Callback) (inputs : List HereInput)
   | outerBits (value : Value)
   | outerCallback (source : Callback) (inputs : List HereInput)
@@ -271,8 +277,8 @@ private def component? (view : View X) (env : Env) (base : Expr) (name : Token) 
     let id ← fresh fun i => .readComponent i slot.link index
     return some ⟨part.layout, owner, part.writable, .temporary id⟩
   let .atom n := base | return none
-  let some (.lexical _ components) := env.lookup n.text | return none
-  let some l := components.lookup name.text | throw (name.error "unknown view component")
+  let some (.lexical record) := env.lookup n.text | return none
+  let some l := record.components.lookup name.text | throw (name.error "unknown view component")
   return some l
 
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
@@ -362,6 +368,28 @@ private def bindOwner (owners : List (String × Owner)) (binder : String) (actua
     if actual matches .restricted _ then return (binder, actual) :: owners
     return owners
   return (binder, actual) :: owners
+
+-- Borrowing a readonly path also restricts every loan derived through it.
+-- A fixed binding alone says nothing about access to the selected target.
+private def viewBinding (shape : LexicalRecord) (place : ViewPlace) (writable : Bool)
+    (owner : String → Build Owner) : Build Binding := do
+  let fields ← shape.components.zipIdx.mapM fun (part, i) => do
+    let l := Loan.mk part.layout (← owner part.owner) (writable && part.writable) (.viewField place i)
+    return (part.name, l)
+  return .lexical ⟨shape.link, place, writable, fields⟩
+
+private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (writable : Bool)
+    (owners : List (String × Owner)) : Build (ViewLoan × List (String × Owner)) := do
+  let some (.lexical record) ← localBinding env source | throw (source.error "expected a live view")
+  unless record.identity == shape.link do throw (source.error "wrong view type")
+  if writable && !record.writable then throw (source.error "expected a writable view")
+  -- The same declaration fixes field order. Owner names belong to the use.
+  let mut roles := owners
+  for part in shape.components, (_, l) in record.components do
+    unless l.layout.sameType part.layout && (!(writable && part.writable) || l.writable) do
+      throw (source.error "wrong view component or access")
+    roles ← bindOwner roles part.owner l.owner (.atom source)
+  return (record, roles)
 
 private def placementOwner (actual : Token) : Build Owner := do
   if actual.text != "here" then return .parameter actual.text
@@ -602,6 +630,11 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       inputs := forwardHere name source actual :: inputs
       continue
     let arg ← match param with
+      | .lexical shape writable => do
+        let .atom name := e | throw ((exprSite e).error "seed expects a named view")
+        let (record, roles) ← borrowView env name shape writable owners
+        owners := roles
+        pure (.lexical record.place)
       | .handle identity _ => do
         let .atom name := e | throw ((exprSite e).error "expected a handle")
         let some (.handle actual id) ← localBinding env name | throw (name.error "expected an owning handle")
@@ -1280,20 +1313,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← capSlot view cap sym
       let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
-      let some (.lexical link fields) ← localBinding env source | throw (source.error "expected a live view")
-      unless link == shape.link do throw (source.error "wrong view type")
-      let mut roles := []
-      let mut loans := []
-      for part in shape.components do
-        let some l := fields.lookup part.name | throw (source.error "missing view component")
-        unless l.layout.sameType part.layout && (!part.writable || l.writable) do
-          throw (source.error "wrong view component or access")
-        roles ← bindOwner roles part.owner l.owner (.atom source)
-        loans := l :: loans
+      let (record, roles) ← borrowView env source shape true []
       for role in grants do
         let some owner := roles.lookup role | throw (sym.error "unbound view role")
         requireAllocator sym owner
-      emit (.installRecord slot.link loans.reverse)
+      emit (.installRecord slot.link (record.components.map Prod.snd))
       modify fun s =>
         { s with supplied := slot.link :: s.supplied, associations := (slot.link, roles) :: s.associations }
     | .installExit cap sym v =>
@@ -1440,10 +1464,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let sig ← signature view env callee args.length
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
       let (id, owners) ← invoke view env (fun e k => value view env e (some k)) callee sig args
-      let fields ← shape.components.zipIdx.mapM fun (part, i) => do
-        let some owner := owners.lookup part.owner | throw (callee.error "unbound component owner")
-        return (part.name, Loan.mk part.layout owner part.writable (.component id i))
-      env ← bind env n (.lexical shape.link fields)
+      let record ← viewBinding shape (.received id) true fun role => do
+        let some owner := owners.lookup role | throw (callee.error "unbound component owner")
+        return owner
+      env ← bind env n record
     | .receiveRef n base name args placement =>
       let (sig, actuals) ← match base with
         | some receiver => do pure (← method view env (.atom receiver) name, .expression (.atom receiver) :: args)
@@ -1673,6 +1697,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg ← match formal with
+      | .lexical shape writable => viewBinding shape (.formal i) writable (pure ∘ Owner.parameter)
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
       | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)

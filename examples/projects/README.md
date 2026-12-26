@@ -226,22 +226,24 @@ and [executable initialization](https://github.com/e-wrks/cod-lang/blob/v0.8.5/s
 
 ## Retain both loans in a revision
 
-The [project reader](__main__.cod) reads the unchanged
+The [project reader](__main__.cod) reads
 [Compare.cod](../revisions/Compare.cod) with the same explicit pcl
 entry as its [span reader](../../compiler/SourcePosition.cod).
 The private `Revision` record has one owner parameter. Both `bytes`
 and `lines` fix their reference bindings and borrow readonly targets
 in `Storage`. The result `Revision[S]` supplies the owner explicitly.
 Its producer delivers `lines` before `bytes`. The caller receives it
-once with `view revision := borrow_revision(source, lines)` and uses
-both components before and after the intervening diagnostic.
+once with `view revision := borrow_revision(source, lines)`.
 
-This covers owner parameters, simple component types and fresh
-unannotated reception under CoD v0.8.5
-[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#lexical-records).
-The tree distinguishes a fixed binding from a readonly target.
-Component access, lifetime and owner consistency still need checking.
-The [native example](../revisions/README.md) runs the two live revisions.
+The retained `locate` signature distinguishes the written `view`
+mode, the name `revision`, the target qualifier `const` and the
+applied type `Revision[S]`. A colon immediately after `view` instead
+makes it an ordinary parameter name. The caller lends one revision
+before and after the intervening diagnostic. See CoD v0.8.6
+[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records).
+The production reader leaves access and lifetime checks to later work.
+The [native example](../revisions/README.md) exercises the seed's
+concrete borrow and both live inputs.
 
 ## Parse the compiler's span reader
 

@@ -161,6 +161,7 @@ structure Selection where
   published : Bool := false
 
 inductive ParamType where
+  | lexical (ty : Token) (roles : List Token) (writable : Bool)
   | handle (ty role : Token)
   | action (input : Option Token) (result cap owner : Token)
   | number | byte | rune | predicate (input : Token)

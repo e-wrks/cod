@@ -540,6 +540,26 @@ sed 's/UInt8\[10, 231/UInt8[32, 231/' "$revisions" > "$work/$revisions"
 printf '1\n5\n2\n8\n1\n5\n1\n14\n2\n1\n2\n9\n' > "$work/expected"
 run_case edited_revision "$revisions"
 
+# The binding stays fixed and the target becomes writable. Only the
+# writable record path lets the helper change a byte in the caller.
+cp "$revisions" "$work/$revisions"
+sed 's/bytes:const SourceBytes/bytes:SourceBytes/; s/source:const SourceBytes/source:SourceBytes/;
+    /^using "pcl"/i\
+using "cod/operators" (==)
+    /    locate_span(revision/i\
+    revision.bytes[0] <- 98:UInt8
+    /    locate(revision, 4/a\
+    assert source[0] == 98
+' "$client" > "$work/readonly"
+cp "$work/readonly" "$work/$client"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "readonly destination, found 'bytes'" "$work/actual"
+sed 's/view revision:const Revision/view revision:Revision/' "$work/readonly" > "$work/$client"
+printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
+run_case writable_view "$revisions"
+cp "$client" "$work/$client"
+
 # The scalar helper belongs to the child. The namespace publishes only the selected API.
 printf 'using "pcl" { source_position }\n' > "$work/$revisions"
 expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"

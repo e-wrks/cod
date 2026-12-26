@@ -578,7 +578,7 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
 
 func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "ref") || spells(source, token, "ptr") ||
+    return spells(source, token, "ref") || spells(source, token, "ptr") || spells(source, token, "view") ||
         spells(source, token, "handle") || spells(source, token, "action")
 }
 

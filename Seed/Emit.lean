@@ -4,6 +4,8 @@ import Seed.Runtime
 namespace Seed.Emit
 
 private def operand : Operand → String
+  | .viewField (.received call) i => s!"v{call}.f{i}"
+  | .viewField (.formal p) i => s!"p{p}->f{i}"
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedAction i => s!"self->actions[{i}]"
@@ -124,7 +126,7 @@ private def resultType (sig : Signature) : Option String :=
   | some (.bits k) => some (cType k)
   | some (.borrow ..) | some (.pointer ..) => some "Ref"
   | some (.region ..) => some "Frame"
-  | some (.lexical ..) => some s!"result{sig.link.index}"
+  | some (.lexical shape) => some s!"view{shape.link.index}"
   | none => if sig.fields.isEmpty then none else some s!"result{sig.link.index}"
 
 private def sumType (shape : SumShape) : String :=
@@ -157,6 +159,8 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     (destination : Option Backing) (handler : IOExit) : String :=
   let n := sig.link.index
   let params := args.map fun
+    | .lexical (.received call) => s!"&v{call}"
+    | .lexical (.formal p) => s!"p{p}"
     | .handle i => s!"v{i}"
     | .forward cb => callback cb
     | .action value => operand value.operand
@@ -434,6 +438,8 @@ private def header (sig : Signature) : String :=
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
     | .wordSlot _ => s!"WordSlot p{i}"
+    | .lexical shape writable =>
+      (if writable then "" else "const ") ++ s!"view{shape.link.index} *p{i}"
     | .borrow .. => s!"Ref p{i}"
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
@@ -445,10 +451,12 @@ private def header (sig : Signature) : String :=
   let args := if params.isEmpty then "void" else String.intercalate ", " params
   s!"static inline Departure call{n}({args})"
 
+private def viewType (shape : LexicalRecord) : String :=
+  let fields := shape.components.zipIdx.map fun (_, i) => s!"Ref f{i}; "
+  "typedef struct { " ++ String.join fields ++ s!"} view{shape.link.index};\n"
+
 private def prototype (sig : Signature) : String :=
-  let fields := match sig.single with
-    | some (.lexical shape) => shape.components.zipIdx.map fun (_, i) => s!"Ref f{i}; "
-    | _ => sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
+  let fields := sig.fields.zipIdx.map fun (_, i) => s!"uint64_t f{i}; "
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
   let adapter := if sig.kind == .function && sig.pieceType.isSome then
@@ -549,6 +557,7 @@ private def dispatchActions (targets : List (Link × ActionEntry)) : String :=
 
 def program (p : Program) : String :=
   runtime ++ bindingType p.writers p.slots ++ observerTypes ++
+  String.join (p.records.map viewType) ++
   String.join (p.products.map productType) ++ String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   dispatchActions p.actions ++ String.join (p.definitions.map definition) ++
