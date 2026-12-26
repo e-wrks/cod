@@ -582,7 +582,8 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
 
 func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "ref") || spells(source, token, "handle") || spells(source, token, "action")
+    return spells(source, token, "ref") || spells(source, token, "ptr") ||
+        spells(source, token, "handle") || spells(source, token, "action")
 }
 
 # "in in O" still has a term named in before the owner clause.
@@ -829,7 +830,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     }
     val maybe_here <- !initial && spells(source, token, "here")
     val action_input <- !initial && spells(source, token, "action") && followed_by_name(source, token)
-    val marked <- !initial && (pointer || parameter_mark(source, token))
+    val marked <- !initial && parameter_mark(source, token)
     val label <- name(source, run, issue, token)
     ptr reference:const ByteSpan in N = null
     if (marked && identifier(source, token)) {
