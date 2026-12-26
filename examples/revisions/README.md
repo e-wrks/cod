@@ -29,9 +29,18 @@ components in the declared `Revision` order. Both calls to the private
 inputs to `locate_span`. That keeps the original bytes and their index
 together across the lookup in the edited revision. Between calls,
 `diagnostic_span` acquires and releases the edited arrays and returns
-four numbers. The entry owns the four
-original position records. It reads them only after both acquisitions have
+two pairs of coordinates. The entry owns the four original position
+records. It reads them only after both acquisitions have
 ended. No result holds a reference into retired source storage.
+
+The [span reader](../../compiler/SourcePosition.cod) gives each line a
+`LineNumber` and each byte column a `ByteColumn`. The seed resolves each
+[structural result](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
+by label and preserves the declared brand through reception and forwarding.
+Swapping the values sent to `first_line` and `first_column` used to print
+(4, 2) for the edited revision. The observer now requires rejection at
+`first_column` before C emission. Both lines have the same brand, so
+the printed positions still check which endpoint each line came from.
 
 The [field writes](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
 in each `make SourcePosition { ... }` use executable statement boundaries.

@@ -284,7 +284,7 @@ structure Signature where
   kind : CallableKind
   link : Link
   params : List Formal
-  fields : List String
+  fields : List (String × ValueType)
   single : Option Single
   /-- An allocating role uses an ordinary parameter's backing when present.
       Only the returned target can require a separate backing argument. -/

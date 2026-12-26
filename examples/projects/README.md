@@ -265,6 +265,9 @@ assigns to `lines[next]` before advancing `next` with `<-:+`. In
 `source_lines` the range runs from `0:UInt64` to `source.size`. Both
 the positional construction and the readonly result name owner `B`.
 The final routine uses named field writes for two position records.
+The observer checks the `LineNumber` and `ByteColumn` result types and the
+four explicit conversions from pcl fields. It also checks those types on
+the [forwarding routine](../revisions/Compare.cod).
 
 Replacing `0:UInt64 .. source.size` with `0:UInt64 .. 1 .. source.size`
 introduces a second range operator. The edit fails at line 50, byte

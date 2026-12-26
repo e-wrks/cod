@@ -912,7 +912,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       throw (fn.name.error "seed expects a free generic callable")
     let parameters ← typeParameters next fn.parameters
     let localTypes := withParameters types parameters
-    ofExcept (unique fn.fields)
+    ofExcept (unique (fn.fields.map Prod.fst))
+    let fields ← fn.fields.mapM fun (label, ty) => do
+      if ty.text == "UInt64" then return (label.text, ValueType.word)
+      let some (.type (.brand id) _) := localTypes.lookup ty.text
+        | throw (ty.error "expected UInt64 or a numeric brand on UInt64")
+      return (label.text, ValueType.brand id)
     let params ← if fn.demands.isEmpty then
         ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
@@ -964,7 +969,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         unless params matches [] | [.bits .boolean] | [.bits .word] do
           throw (fn.name.error "expected a stateless rule taking no arguments, one bool or one UInt64")
         pure (.qualified (fn.name, cap))
-    let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
+    let sig := Signature.mk fn.kind (← fresh next) params fields single
       allocators [] parameters fn.raises.isSome rule none
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then

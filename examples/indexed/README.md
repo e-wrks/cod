@@ -14,7 +14,7 @@ uses a line index, line start and absolute offset to compute one-based coordinat
 
 In the second input CRLF ends one line. Offset 7 is exactly the next line start.
 The two scalars `界🚀` occupy seven bytes. These observations follow from
-[CoD v0.8.5 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#source-locations).
+[CoD v0.8.6 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#source-locations).
 
 Run [`examples/positions/check.sh`](../positions/check.sh) from the repository root.
 Both clean builds run this example. A scratch edit replaces the first revision's
@@ -45,14 +45,16 @@ to this implementation.
    bound, so a mark on a new line belongs to that line. The lookup costs
    logarithmic time in the number of lines.
 4. The arrays expire together when `locate_input` returns. The two records remain
-   live in `diagnostic_span`, which returns four independent UInt64 values.
-   A failed call skips that delivery. The example prints the first values only
-   after the second call has completed.
+   live in `diagnostic_span`. It converts the pcl coordinates to
+   [numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#numeric-brands)
+   and returns a `LineNumber` and a `ByteColumn` at each endpoint.
+   A failed call skips that delivery. Both pairs stay typed until the
+   entry converts them to `UInt64` for printing after the second call.
 
 [Selection](../../Seed/Select.lean) checks the actual owner relationship,
 layout and requested write access for these calls. The [C runtime helpers](../../Seed/Runtime.lean)
 keep a lexical owner and positive 32-bit offset across backing movement.
-The declared UInt64 axis governs counts and coordinates. The seed checks an
+Array indices and sizes use UInt64. The seed checks an
 [indexed destination](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Collections.md#bounds-and-indexed-destinations)
 before the right operand. Only the immediate access resolves the current
 backing. Each returning activation releases its own storage on success or

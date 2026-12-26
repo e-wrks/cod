@@ -1619,8 +1619,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
-        let some i := sig.fields.idxOf? label.text | throw (label.error "unknown result label")
-        env ← bindVal env dest ⟨.word, .component id i⟩
+        let some i := sig.fields.findFinIdx? (·.1 == label.text)
+          | throw (label.error "unknown result label")
+        env ← bindVal env dest ⟨sig.fields[i].2, .component id i.val⟩
     | .discardCall callee args =>
       let read := fun e k => value view env e (some k)
       if let some (.action action) ← localBinding env callee then
@@ -1990,11 +1991,11 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   let locals ← commands view env fn.body sig.single .callable
   let mut saved := []
   for (e, label) in fn.results do
-    unless sig.fields.contains label.text do throw (label.error "unknown result label")
+    let some kind := sig.fields.lookup label.text | throw (label.error "unknown result label")
     if (saved.lookup label.text).isSome then throw (label.error "duplicate result")
-    let v ← value view locals e (some .word)
+    let v ← value view locals e (some kind)
     saved := (label.text, v) :: saved
-  sig.fields.mapM fun label => do
+  sig.fields.mapM fun (label, _) => do
     let some v := saved.lookup label | throw (fn.name.error s!"missing result '{label}'")
     return v
 
