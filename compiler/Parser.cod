@@ -3498,6 +3498,7 @@ proc type_declaration(source:const SourceBytes in I,
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     val abstract <- named && (spells(source, token, ";") || spells(source, token, "[") || spells(source, token, "<:"))
     if (abstract) { decl.form <- Abstract:TypeForm }
+    val family_parent <- false
     if ((lexical || product || abstract) && spells(source, token, "[")) {
         val site <- if (lexical) { OwnerList:BinderSite } else { DataHead:BinderSite }
         if (symbolic) { site <- SymbolicHead:BinderSite }
@@ -3511,6 +3512,7 @@ proc type_declaration(source:const SourceBytes in I,
             case parameters.first of {
                 null -> {};
                 ref first_slot:const Binder in N -> {
+                    family_parent <- !symbolic && first_slot.kind == (TypeParameter:BinderKind) && spells(source, token, "<:")
                     case first_slot.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
@@ -3523,7 +3525,7 @@ proc type_declaration(source:const SourceBytes in I,
                 reject(source, run, issue, token, Label:Expectation, "named three-mode sum")
             }
             if (sum) { require("=", source, run, issue, token) }
-            else { require("{", source, run, issue, token) }
+            if (!sum && !family_parent) { require("{", source, run, issue, token) }
         }
     }
     if (handle) { decl.form <- Handle:TypeForm }
@@ -3576,6 +3578,7 @@ proc type_declaration(source:const SourceBytes in I,
             const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
             decl.base = base
         }
+        if (family_parent) { require("[", source, run, issue, token) }
         val applied_parent <- parent_clause && spells(source, token, "[")
         if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
@@ -3588,7 +3591,9 @@ proc type_declaration(source:const SourceBytes in I,
         # Only one parent is read here. Its list and any application
         # within that list have independent trailing commas.
         if (parent_clause && spells(source, token, ",")) { advance(source, run, token) }
-        if (abstract || applied_parent || (parent_clause && spells(source, token, ";"))) {
+        # A family declaring its binders still owes a product body.
+        # A declaration-only contribution has no binder list.
+        if (abstract || (!family_parent && parent_clause && (applied_parent || spells(source, token, ";")))) {
             if (product) { decl.form <- Conformance:TypeForm }
             require(";", source, run, issue, token)
             decl.past <- token.past

@@ -338,15 +338,18 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.operator_name) { out.append("(") }
     append(out, source, decl.name.first, decl.name.past)
     if (decl.operator_name) { out.append(")") }
+    val head_end <- decl.name.past
     ptr roles:const Binder in N = decl.binders
     val pending <- true
     while (pending) {
         case roles of {
             null -> { pending <- false };
             ref role:const Binder in N -> {
+                assert head_end < role.first && role.first <= role.name.first
                 binder_prefix(out, source, role, decl.form)
                 append(out, source, role.name.first, role.name.past)
                 binder_suffix(out, source, role)
+                head_end <- role.past
                 roles = role.next
             }
         }
@@ -367,7 +370,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
                 case decl.relation of {
                     null -> { assert false };
                     ref marker:const ByteSpan in N -> {
-                        assert decl.name.past <= marker.first && marker.past <= base.first
+                        assert head_end <= marker.first && marker.past <= base.first
                         append(out, source, marker.first, marker.past)
                     }
                 }
@@ -376,7 +379,8 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             case decl.arguments of {
                 null -> {};
                 ref first:const Argument in N -> {
-                    assert decl.form == (Synonym:TypeForm) || decl.form == (Abstract:TypeForm) || decl.form == (Conformance:TypeForm)
+                    assert decl.form == (Synonym:TypeForm) || decl.form == (Abstract:TypeForm) ||
+                        decl.form == (Conformance:TypeForm) || decl.form == (Product:TypeForm)
                     assert base.past < first.value.first && first.value.past < decl.past
                     arguments(out, source, first)
                 }

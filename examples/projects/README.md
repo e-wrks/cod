@@ -577,6 +577,34 @@ using `==`. The separate `Eq` selection supplies the head for five
 demands. These selections give the client no short operator names.
 See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
 
+## Read the installed tree map
+
+[TreeMap.cod](types/TreeMap.cod) selects `tree_map` and `KeyedStore`
+from the [installed entry](../../bundled/containers/tree_map/__modu__.cod).
+The original relative requests reach Store and TreeIndex. In a separate
+source read, `index_sources` keeps the private `TableStore` region
+and its published synonym `KeyedStore` in the Store tree. The entry
+re-exports only the latter spelling.
+
+The tree map binds `K,V,owner O:KeyedStore`. Its parent
+`sorted_map[K,V]` has its own argument list. The single parent can
+also end with a comma before the product body. The field
+`index:TreeIndex[K,V]` has a third list. The observer checks the
+declaration and all nine routines, including both lookup and visit
+forms. Writable lookup returns `ptr V in O` with `const owner O`.
+
+This reader accepts one applied parent on a named product family
+starting with an ordinary type parameter. Such a declaration requires
+a body. A bodyless contribution such as `data String <: Iterable[Rune];`
+keeps its separate formation path. After selection, a known abstract
+family identifies the written arguments as type positions for spelling
+checks. This step permits unresolved or wrong-kind parents to remain
+unchecked. Arity, conformance and implementation checking remain open.
+
+See CoD v0.8.6 [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#nominal-declarations-and-construction),
+[Container interfaces and collection implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#container-interfaces-and-collection-implementations)
+and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+
 ## Read the deque placement owner
 
 [Queue.cod](types/Queue.cod) selects `QueueStore` and `deque` from the
