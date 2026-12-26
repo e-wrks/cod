@@ -1335,22 +1335,38 @@ private def templateData (ty : Token) : Parser Item := do
   let fields ← commaList "{" "}" templateInput
   return .template ty (.data args fields) .fields
 
+-- The name between functor and ( distinguishes a declaration both here
+-- and immediately after a standalone publication such as "export func".
+private def functorHead? (tokens : Array Token) (start : Nat) : Option (FunctorHead Token) := do
+  let first ← tokens[start]?
+  let qualified := first.isName && tokens[start+1]?.any (·.text == "::")
+  let keyword := start + (if qualified then 2 else 0)
+  guard (tokens[keyword]?.any (·.text == "functor") &&
+         tokens[keyword+1]?.any Token.isName &&
+         tokens[keyword+2]?.any (·.text == "("))
+  return if qualified then .qualified first else .plain
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
-  let qualified := (← peek).isName && cursor.tokens[cursor.next+1]?.any (·.text == "::")
-  let keyword := cursor.next + (if qualified then 2 else 0)
-  if cursor.tokens[keyword]?.any (·.text == "functor") &&
-      cursor.tokens[keyword+1]?.any Token.isName &&
-      cursor.tokens[keyword+2]?.any (·.text == "(") then
-    let head ← if qualified then do
-        let cap ← name
+  if let some head := functorHead? cursor.tokens cursor.next then
+    let kind ← match head with
+      | .plain => pure CallableKind.function
+      | .qualified cap => do
+        expect cap.text
         expect "::"
-        pure (FunctorHead.qualified cap)
-      else pure .plain
+        pure .procedure
     expect "functor"
-    let fn ← function ops (if qualified then .procedure else .function)
+    let ty ← peek
+    if ["val", "ref", "ptr", "const", "forall", "while", "knowhow"].contains ty.text then
+      throw (ty.error "expected a type name")
+    let fn ← function ops kind
     if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
     return .function { fn with rule := some head }
+  if published && (← peek).isName then
+    let next := cursor.next + 1
+    if cursor.tokens[next]?.any (fun t => t.text.isEmpty || t.text == ";") ||
+        (functorHead? cursor.tokens next).isSome then
+      return .publication (← name)
   if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.text == "type") then
     discard pop
     expect "type"
