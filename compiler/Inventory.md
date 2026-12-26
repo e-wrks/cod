@@ -78,11 +78,15 @@ Refresh the cached lexeme after matching. On re-entry, compare the cache
 with the session cursor because a restored checkpoint leaves ordinary
 writes to the lexeme intact.
 
-The [source fixture](../examples/projects/README.md#read-the-compilers-parser)
-checks the cap name, `::` and `functor` at their own sites, including
-after renaming the cap. [Formation](Formation.cod) binds the nominal
-type, resolves its cap after selections, and copies both defining keys
-through publication. The declaration adds no free overload.
+Under [CoD v0.8.6 Source § Owned callable declarations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#owned-callable-declarations),
+`functor inside_quotes(` and `Parsing::functor off(` both introduce a
+nominal type. The [reader](Parser.cod) looks through the opening parenthesis
+before deciding whether a request ends or `export` marks an existing name.
+Both forms retain the keyword. Only the procedure has a prefix holding
+the cap name and `::`. The [source fixture](../examples/projects/README.md#read-the-compilers-parser)
+also checks a renamed cap. [Formation](Formation.cod) resolves a written cap
+after selections and preserves the defining keys through publication.
+Neither form adds a free overload.
 The resolver takes the written cap name as a `ByteSpan` value. For
 this read the seed snapshots the embedded words using their field
 offsets in the actual owner. This covers nominal products of `UInt64`
@@ -93,10 +97,11 @@ requires admission even for an unused rule. For the direct zero-input
 procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
 full ceiling, including private and unused symbols. Production checking
-and the plain function form remain open. Give clients the explicit selection `Read`
-for `export G::functor Read()`. The reader stops at `export` in
-`default export G::functor Read()`, and formation reports an unsupported
-default entry at `Read` in `default { Read }`, as for ordinary products.
+and seed translation of the plain function remain open. Select `Read`
+explicitly for either exported form. The reader stops at `export` in
+`default export functor Read()` and `default export G::functor Read()`.
+Formation reports an unsupported default entry at `Read` in
+`default { Read }`, as for ordinary products.
 
 In `action head in G = (using_ <|> import_) >>= module_name`, the parser
 keeps the placement on the statement. In [Fields](../examples/rules/Fields.cod)
