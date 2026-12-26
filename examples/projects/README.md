@@ -601,6 +601,14 @@ family identifies the written arguments as type positions for spelling
 checks. This step permits unresolved or wrong-kind parents to remain
 unchecked. Arity, conformance and implementation checking remain open.
 
+In [ParentGap.cod](types/ParentGap.cod), the named product family
+has written `<:` and the next token is `[`. The reader inserts an
+empty parent name at that bracket. Formation skips the absent name,
+leaving the argument roles unresolved. The failed read retains
+`[K,,V]`, the field and the later return of 42. Its three reports
+locate the missing parent, missing argument and missing initializer
+in that order.
+
 See CoD v0.8.6 [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#nominal-declarations-and-construction),
 [Container interfaces and collection implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#container-interfaces-and-collection-implementations)
 and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).

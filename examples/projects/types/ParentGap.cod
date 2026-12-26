@@ -1,0 +1,2 @@
+data Index[K,V,owner O:Store] <: [K,,V], { index:TreeIndex[K,V] }
+proc later() -> T { val x <- ; return 42 }

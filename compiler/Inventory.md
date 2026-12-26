@@ -52,8 +52,10 @@ sibling requests. A [shared project](../examples/projects/README.md#read-all-fou
 selects both maps and both sets with their common store alias. Each
 [product](../examples/projects/README.md#read-the-installed-tree-map)
 retains its binders, one applied abstract parent and its fields. A completed world can classify a known
-abstract family's type arguments. Missing or wrong-kind parents,
-arity, conformance and multiple parents remain unchecked.
+abstract family's type arguments. A [missing name before the parent
+arguments](../examples/projects/types/ParentGap.cod) on a product family
+leaves an empty span at `[` and preserves the body. Unresolved names,
+wrong-kind parents, arity, conformance and multiple parents remain open.
 The installed
 [deque](../examples/projects/README.md#read-the-installed-deque-arms)
 retains the product, same-named function, manager field and both

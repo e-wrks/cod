@@ -10,7 +10,7 @@ using "compiler/Formation.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
-using "examples/declarations/Check.cod" { check_declarations, check_request }
+using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
 using "compiler/Syntax.cod" { Unit, Routine, ContractSet }
 using "./Results.cod" { results, compiler_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
@@ -1123,6 +1123,19 @@ proc parameter_types(later:const String in S) -> void ∀[const owner S] {
     } catch (failure:const IOException) { assert false }
     compiler_routines(fixed.root, 2, 0, 2, "first a:T here visit(ref x:T,y:T,z:T)->void -> T\n{\nreturn a\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
     compiler_routines(broken.root, 2, 0, 2, "first a:? here visit(ref x:?,y:T,z:?)->void -> T\n{\nreturn a\n}\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+}
+
+export proc missing_parent() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ParentGap.cod:1:34: error\n  data Index[K,V,owner O:Store] <: [K,,V], { index:TreeIndex[K,V] }\n  unexpected \"[\"\n  expected label \"parent type\"\n")
+    messages.append("ParentGap.cod:1:37: error\n  data Index[K,V,owner O:Store] <: [K,,V], { index:TreeIndex[K,V] }\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("ParentGap.cod:2:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ParentGap.cod", "bundled", false, expected, damaged.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(damaged.root, "private data Index type K type V owner O:Store<:?[K,<argument>,V] index:TreeIndex[K,V]\n", 3)
+    compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
 export proc missing_local_types() -> void {

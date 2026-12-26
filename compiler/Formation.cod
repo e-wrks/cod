@@ -2011,6 +2011,7 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
             case decl.base of {
                 null -> { assert false };
                 ref base:const ByteSpan in N -> {
+                    if (base.first == base.past) { return }
                     ptr target:const Binding in N = nominal(aliases, scope, source, base.first, base.past, run, issue)
                     case target of {
                         null -> {};
