@@ -1,6 +1,7 @@
 """Keep an ordered queue with removable items at both ends."""
 default {}
 
+using "cod/operators" { (+), (-) };
 using "cod/lang" Reuse;
 using "./../Reuse.cod" {
     SizeClassReuse, ExtentClass, FreeExtent, select_class, reserve_release, classify_release, publish_release, withdraw_extent,

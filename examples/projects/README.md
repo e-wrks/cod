@@ -41,8 +41,8 @@ segments remain unsupported. See CoD v0.8.6
 The installed [deque](../../bundled/containers/deque/__modu__.cod)
 selects `./../Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagnostics/__modu__.cod)
 select `./../PathComponents.cod`. These paths now reach their actual
-dependencies. The [deque prefix](#read-the-deque-placement-owner)
-exercises the product declaration.
+dependencies. The [deque client](#read-the-installed-deque-arms)
+uses the complete installed entry.
 The prepared `writers/Facade.cod` reaches the installed builder via
 `./../string/Builder.cod` while the project has its own `string/Builder.cod`.
 
@@ -562,13 +562,13 @@ See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrk
 
 ## Read the deque placement owner
 
-The prepared `queue` project uses the opening declarations of the
-[deque module](../../bundled/containers/deque/__modu__.cod) through
-`prepare_link`. Project copies of Reuse and Backing preserve the
-two relative requests. The client selects `QueueStore` and `deque`
-and gets one warning for the project entry shadowing the installed one.
+[Queue.cod](types/Queue.cod) selects `QueueStore` and `deque` from the
+installed [deque module](../../bundled/containers/deque/__modu__.cod).
+The dependency graph follows both relative requests to Reuse and
+Backing in the installed package. A separate read in `index_sources`
+retains the module syntax alongside the two index sources.
 
-`queue_prefix` checks the private region `DequeStore`, its public
+`deque_source` checks the private region `DequeStore`, its public
 synonym `QueueStore`, and the fields and binders of all three products.
 In `deque[T, owner O:DequeStore]`, only `T` is a type parameter. The
 owner retains its own name and the spans of the colon and schema name.
@@ -588,6 +588,24 @@ for the ordinary constructor family under its type.
 
 See CoD v0.8.6 [Structural roots on general owners](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#structural-roots-on-general-owners)
 and [Element modes and placement in a family head](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/DomainLanguageDesign.md#element-modes-and-placement-in-a-family-head).
+
+## Read the installed deque arms
+
+The [deque observer](Read.cod) checks all ten routine names and seven
+bodies. Both pushes and both pops keep the outer span of `(null)` or
+`(ref first:Link[T] in O)` separate from the head, receiver name, target
+and owner. In each pop, the second case tests the updated link. The
+inner arms and their separators leave the following length write and
+`finish_pop` call in the outer arm.
+
+Expression and statement cases share the pattern reader. The closing
+parenthesis precedes any guard. Short patterns have no outer span.
+`(_)` retains its wildcard. The released empty head `()` still receives
+a located limitation. See CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
+
+The module privately selects `(+)` for the two pushes and `(-)` for
+the two pops. Clients must select their own infix families. See
+[Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
 
 ## Read nested bucket inputs
 
@@ -630,7 +648,7 @@ The positional `make VectorCells` keeps `capacity` and `null in O`
 inside its argument list. Placement follows the close. The two
 braced constructions place `in O by manager` before their field
 writes. The observer checks the owner's span and the separate
-`by` and manager spans. In the [deque prefix](#read-the-deque-placement-owner),
+`by` and manager spans. In the [installed deque](#read-the-deque-placement-owner),
 `make Link[T] in O by queue.reuser` records the dot and field name
 before the four initializer writes. The following case reads
 `queue.reuser` independently. A further dot, index, qualification or

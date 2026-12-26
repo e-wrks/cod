@@ -10,7 +10,7 @@ using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawPointer,
 }
-using "examples/syntax/Infix.cod" { show, show_raw, show_arm_suffix, show_receivers, show_types }
+using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -786,13 +786,13 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
         case cursor of {
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
-                show_raw(out, text, arm, past)
+                show_arm_prefix(out, text, arm, past)
                 assert past <= arm.head.first && arm.head.past <= arm.arrow.first
                 out.append(utf8_slice(text, arm.head.first, arm.head.past))
-                out.append(" ")
                 case arm.binding of {
                     null -> { case arm.target of { null -> {}; _ -> { assert false } } };
                     ref name:const ByteSpan in N -> {
+                        out.append(" ")
                         assert arm.head.past <= name.first
                         out.append(utf8_slice(text, name.first, name.past))
                         case arm.target of {
@@ -802,10 +802,10 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                                 binding_type(out, text, name, ty)
                             }
                         }
-                        out.append(" ")
                     }
                 }
-                show_arm_suffix(out, text, arm)
+                case arm.parentheses of { null -> { out.append(" ") }; _ -> {} }
+                show_arm_suffix(out, text, arm, true)
                 out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                 out.append("\n")
                 case arm.body of {

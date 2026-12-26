@@ -51,11 +51,11 @@ The installed tree and hash indexes read through the original sibling
 requests. Reading those dependencies alone does not establish support
 for the map or set entries. Their product heads retain the
 [placement owner and written schema](../examples/projects/README.md#read-the-deque-placement-owner)
-in `owner O:KeyedStore` and stop at the following `<:`. The deque
-prefix reaches the manager field in `prepare_link` and includes the
-separate same-named function with an applied reference result and
-written owner. Association at local collection
-does not decide constructor identity. Structural matching and product
+in `owner O:KeyedStore` and stop at the following `<:`. The installed
+[deque](../examples/projects/README.md#read-the-installed-deque-arms)
+retains the product, same-named function, manager field and both
+short and parenthesized nonempty case patterns. Empty patterns,
+structural matching, constructor selection and general product
 parents remain open.
 
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)

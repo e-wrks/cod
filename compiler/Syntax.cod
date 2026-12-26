@@ -66,6 +66,8 @@ export data Transfer { const ref destination:const Expression, marker:ByteSpan }
 export data CaseGuard { bar:ByteSpan, const ref test:const Expression }
 
 export data CaseArm {
+    # The optional outer pair stops before any guard.
+    ptr parentheses:const ByteSpan,
     ptr raw:const ByteSpan, head:ByteSpan, ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression, ptr next:CaseArm,
 }
