@@ -166,11 +166,17 @@ export data Selection {
     ptr members:SelectedMember, ptr next:Selection,
 }
 
+# File requests have four roles. Only export from publishes without
+# introducing a local name. The separate symbol from form is private.
 export data Request {
     path:ByteSpan, extend:bool, published:bool,
     ptr first:Selection, ptr last:Selection, ptr next:Request,
     # A project file shadows the same resolved path in the bundled tree.
     ptr shadow:const SourceBytes,
+}
+
+export func publication_only(request:const Request in N) -> bool ∀[const owner N] {
+    return request.published && !request.extend
 }
 
 export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Handle, Sum, Enumeration, NamedArray }

@@ -76,3 +76,8 @@ enums with a named backing and implicit member codes. Named arrays retain
 separate axis and element spans. Definition doclets, generic type applications,
 callable selection and checking
 remain separate work.
+
+The outline also distinguishes `export from "./Parsing.cod" { InputQuery, inspect, }`
+from an import. It preserves the path and both selectors before a
+provider is needed. This is a proposed caller, with no new names
+published by pcl. See the [two receiving worlds](../worlds/README.md#publish-without-a-local-binding).

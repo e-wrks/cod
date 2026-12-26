@@ -172,6 +172,25 @@ has that name in the same publication. Ordinary head aliases, separately
 publishing the body and general evidence selection remain open. No query
 interface is published by pcl.
 
+## Publish a selection without importing it
+
+For `export from "./Parsing.cod" { InputQuery, inspect }`, the
+[outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+uses the same request and selection spans as an import. The
+`publication_only` predicate identifies the file request that publishes
+without granting extension. Formation copies its entries separately
+from the file's own bindings and operators. Standalone exports still
+need a local name. Defaults see the public spelling after those marks,
+even when a private homonym exists.
+
+This production path covers explicit names and free operators from
+files, individually or grouped, including aliases. See the
+[private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
+Omitted selectors, nested selections, attached operations, symbol
+selectors and `std:` resources on this path remain outside the subset.
+The seed still requires an independent selection and publication for
+this façade.
+
 ## Change a local binding head
 
 After `using "./Names.cod"`, the line `const ptr current:Node in O = start`

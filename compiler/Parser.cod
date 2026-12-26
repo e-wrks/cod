@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -3082,6 +3082,17 @@ func qualified_item(source:const SourceBytes in I, token:const Lexeme in L)
     return form == (OwnedRule:QualifiedHead) || form == (CallHead:QualifiedHead)
 }
 
+# A quoted path distinguishes this request from exporting a local name
+# spelled from. The entire head can also interrupt an unfinished selector.
+func public_selection(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "export")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "from")) return false
+    scan(source, next.past, source.size, next)
+    return next.kind == (Quoted:TokenKind)
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
@@ -3180,7 +3191,10 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         reject(source, run, issue, token, Label:Expectation, "selector")
     }
     val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind } else { selector_kind(source, token) }
-    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) { advance(source, run, token) }
+    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) {
+        if (publication_only(list)) { reject(source, run, issue, token, Label:Expectation, "ordinary name or operator") }
+        advance(source, run, token)
+    }
     val original <- selected_name(kind, source, run, issue, token)
     val first <- original.first
     val past <- original.past
@@ -3189,7 +3203,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # "as val" can finish before a bare symbol declaration or a
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
-            throw_head(source, token) || qualified_item(source, token) ||
+            throw_head(source, token) || qualified_item(source, token) || public_selection(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -3208,6 +3222,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     }
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
         if (grouped) { nested <- 1 } else { cut() }
+        if (publication_only(list)) { reject(source, run, issue, token, Label:Expectation, "simple public selector") }
         const ref members = member_list(source, run, issue, token) where [N -> N]
         nested <- 0
         selected.members = members.first
@@ -3240,7 +3255,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "export") && form == (OwnedRule:QualifiedHead)) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
-    if (form == (CallHead:QualifiedHead)) return false
+    if (form == (CallHead:QualifiedHead) || public_selection(source, next)) return false
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(source, next) ||
         symbol_statement(source, next, "effect")) return false
     if (variable_symbol(source, next)) return spells(source, token, "export")
@@ -3263,7 +3278,7 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
     if (token.first != run.state.offset) { look(source, run, token) }
     val identity <- spells(source, token, "symbol")
     val extend <- spells(source, token, "import")
-    if (published && !extend) { fail_at(run, issue, token.first, "expected import after export") }
+    if (published && !extend && !spells(source, token, "from")) { fail_at(run, issue, token.first, "expected import after export") }
     advance(source, run, token)
     if (identity) { expect("from", source, run, issue, token) }
     if (token.kind != (Quoted:TokenKind)) {
@@ -3285,6 +3300,11 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
         if (identity || !omitted(source, token)) {
             val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
             selector(site, list, source, run, issue, token, nested)
+        } else {
+            if (publication_only(list)) {
+                cut()
+                reject(source, run, issue, token, Label:Expectation, "explicit public selector")
+            }
         }
     }
 
@@ -4254,6 +4274,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val owned <- qualified_head(source, token) == (OwnedRule:QualifiedHead)
     val published <- !owned && spells(source, token, "export")
+    val forward <- published && public_selection(source, token)
     if (published) {
         advance(source, run, token)
         owned <- qualified_head(source, token) == (OwnedRule:QualifiedHead)
@@ -4271,7 +4292,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = mode
         advance(source, run, token)
     }
-    val mark <- published && !owned && !variable && !dotted && standalone(source, token)
+    val mark <- published && !forward && !owned && !variable && !dotted && standalone(source, token)
     case doclet of {
         null -> {};
         _ -> {
@@ -4292,7 +4313,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         export_name(unit, pending, first, source, run, issue, token)
         return
     }
-    if ((!variable && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
+    if (forward || (!variable && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
         # Only the recovery arm for this invocation needs the extra open brace.
         val nested <- 0:UInt64
         with_recovery(
