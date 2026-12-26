@@ -520,6 +520,56 @@ func tree_map_source(doc:const Document in N) -> void ∀[const owner N] {
     compiler_routines(doc, 9, 0, 9, expected)
 }
 
+func tree_set_source(doc:const Document in N) -> void ∀[const owner N] {
+    check_declarations(doc, "data tree_set type K owner O:KeyedStore<:sorted_set[K] const ref reuser:Reuse index:TreeIndex[K,bool]\n")
+    const ref out = make StringBuilder()
+    out.append("tree_set -> ref tree_set[K] in O K owner O\n{\ndiscard [(index.root=null in O)]:void\ndiscard [(index.length<-0:UInt64)]:void\n}\n")
+    out.append("(tree_set[String] in O).add key:const String in S -> bool owner O const owner S\n{\nreturn update_tree(self.index,self.reuser,key,true,false)\n}\n")
+    out.append("(tree_set[String] in O).remove key:const String in S -> bool const owner O const owner S\n{\nreturn remove_tree(self.index,key)\n}\n")
+    out.append("const (tree_set[K]).len -> UInt64 K\n{\nreturn tree_length(self.index)\n}\n")
+    out.append("(const tree_set[K] in O).visit here member(ref key:const K in O)->void -> void K const owner O\n{\n")
+    out.append("const ref index:const TreeIndex[K,bool] in O self.index\nval length tree_length(index)\nptr current:const TreeNode[K,bool] in O first_readonly_tree_node(index)\n")
+    out.append("for position (0:UInt64..length)\n{\ncase current\nnull ->\n{\nreturn\n}\nref entry:const TreeNode[K,bool] in O ->\n{\ncall member(entry.key)\ndiscard [(current=next_readonly_tree_node(entry,length))]:void\n}\n}\n}\n")
+    out.append("const (tree_set[String]).contains key:const String in S -> bool const owner S\n{\ncase lookup_tree(self.index,key)\nnull ->\n{\nreturn false\n}\n_ ->\n{\nreturn true\n}\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(doc, 6, 0, 6, expected)
+}
+
+func hash_set_source(doc:const Document in N) -> void ∀[const owner N] {
+    check_declarations(doc, "data hash_set type K owner O:KeyedStore<:set[K] const ref reuser:Reuse index:HashIndex[K,bool]\n")
+    const ref out = make StringBuilder()
+    out.append("hash_set -> ref hash_set[K] in O K<:Hashable owner O Eq[K]\n{\ndiscard [(index.buckets=null in O)]:void\ndiscard [(index.first=null in O)]:void\ndiscard [(index.last=null in O)]:void\ndiscard [(index.length<-0:UInt64)]:void\n}\n")
+    out.append("const (hash_set[K]).len -> UInt64 K\n{\nreturn index_length(self.index)\n}\n")
+    out.append("(hash_set[K] in O).add key:const K in S -> bool K owner O const owner S\n{\nreturn update_index(self.index,self.reuser,key,true,false)\n}\n")
+    out.append("(hash_set[K] in O).remove key:const K in S -> bool K const owner O const owner S\n{\nreturn remove_index(self.index,key)\n}\n")
+    out.append("(const hash_set[K] in O).visit here member(ref key:const K in O)->void -> void K const owner O\n{\n")
+    out.append("const ref index:const HashIndex[K,bool] in O self.index\nval length index_length(index)\nptr current:const Entry[K,bool] in O first_readonly_entry(index)\n")
+    out.append("for position (0:UInt64..length)\n{\ncase current\nnull ->\n{\nreturn\n}\nref entry:const Entry[K,bool] in O ->\n{\ncall member(entry.key)\ndiscard [(current=next_readonly_entry(entry))]:void\n}\n}\n}\n")
+    out.append("const (hash_set[K]).contains key:const K in S -> bool K const owner S\n{\ncase lookup_index(self.index,key)\nnull ->\n{\nreturn false\n}\n_ ->\n{\nreturn true\n}\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(doc, 6, 0, 6, expected)
+}
+
+func dict_source(doc:const Document in N) -> void ∀[const owner N] {
+    check_declarations(doc, "data dict type K type V owner O:KeyedStore<:map[K,V] const ref reuser:Reuse index:HashIndex[K,V]\n")
+    const ref out = make StringBuilder()
+    out.append("dict -> ref dict[K,V] in O K<:Hashable V owner O Eq[K]\n{\ndiscard [(index.buckets=null in O)]:void\ndiscard [(index.first=null in O)]:void\ndiscard [(index.last=null in O)]:void\ndiscard [(index.length<-0:UInt64)]:void\n}\n")
+    out.append("(const dict[K,V] in O).lookup key:const K in S -> ptr const V in O K V const owner O const owner S\n{\nreturn lookup_index(self.index,key)\n}\n")
+    out.append("(dict[K,V] in O).lookup key:const K in S -> ptr V in O K V const owner O const owner S\n{\nreturn writable_index(self.index,key)\n}\n")
+    out.append("(dict[K,V] in O).put key:const K in S value:V -> void K V owner O const owner S\n{\ndiscard update_index(self.index,self.reuser,key,value,true):void\n}\n")
+    out.append("(dict[K,V] in O).remove key:const K in S -> bool K V const owner O const owner S\n{\nreturn remove_index(self.index,key)\n}\n")
+    out.append("(const dict[K,V] in O).visit here member(ref key:const K in O,ref value:const V in O)->void -> void K V const owner O\n{\n")
+    out.append("const ref index:const HashIndex[K,V] in O self.index\nval length index_length(index)\nptr current:const Entry[K,V] in O first_readonly_entry(index)\n")
+    out.append("for position (0:UInt64..length)\n{\ncase current\nnull ->\n{\nreturn\n}\nref entry:const Entry[K,V] in O ->\n{\ncall member(entry.key,entry.value)\ndiscard [(current=next_readonly_entry(entry))]:void\n}\n}\n}\n")
+    out.append("(dict[K,V] in O).visit here member(ref key:const K in O,ref value:V in O)->void -> void K V const owner O\n{\n")
+    out.append("const ref index:HashIndex[K,V] in O self.index\nval length index_length(index)\nptr current:Entry[K,V] in O first_entry(index)\n")
+    out.append("for position (0:UInt64..length)\n{\ncase current\nnull ->\n{\nreturn\n}\nref entry:Entry[K,V] in O ->\n{\ncall member(entry.key,entry.value)\ndiscard [(current=next_entry(entry))]:void\n}\n}\n}\n")
+    out.append("const (dict[K,V]).len -> UInt64 K V\n{\nreturn index_length(self.index)\n}\n")
+    out.append("const (dict[K,V]).contains key:const K in S -> bool K V const owner S\n{\ncase lookup_index(self.index,key)\nnull ->\n{\nreturn false\n}\n_ ->\n{\nreturn true\n}\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(doc, 9, 0, 9, expected)
+}
+
 export proc index_sources(expected:const String in E, headers:const String in H, methods:const String in M,
     hash_types:const String in T, hash_methods:const String in A)
     -> void ∀[const owner E, const owner H, const owner M, const owner T, const owner A] {
@@ -536,6 +586,9 @@ export proc index_sources(expected:const String in E, headers:const String in H,
     own region queue:SyntaxTree <- new_tree(32)
     own region store:SyntaxTree <- new_tree(64)
     own region ordered:SyntaxTree <- new_tree(32)
+    own region keys:SyntaxTree <- new_tree(64)
+    own region entries:SyntaxTree <- new_tree(32)
+    own region values:SyntaxTree <- new_tree(64)
     try {
         supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, policy.root)
@@ -549,9 +602,15 @@ export proc index_sources(expected:const String in E, headers:const String in H,
         supplied(sources, "containers/deque/__modu__.cod", BundledFile:SourceRole, queue.root)
         supplied(sources, "containers/Store.cod", BundledFile:SourceRole, store.root)
         supplied(sources, "containers/tree_map/__modu__.cod", BundledFile:SourceRole, ordered.root)
+        supplied(sources, "containers/tree_set/__modu__.cod", BundledFile:SourceRole, keys.root)
+        supplied(sources, "containers/dict/__modu__.cod", BundledFile:SourceRole, entries.root)
+        supplied(sources, "containers/hash_set/__modu__.cod", BundledFile:SourceRole, values.root)
     } catch (failure:const IOException) { assert false }
     check_declarations(store.root, "private region TableStore ref reuser:Reuse\ntype KeyedStore:TableStore\n")
     tree_map_source(ordered.root)
+    tree_set_source(keys.root)
+    dict_source(entries.root)
+    hash_set_source(values.root)
     deque_source(queue.root)
     compiler_routines(tree.root, 10, 0, 8, expected)
     check_declarations(index.root, headers)

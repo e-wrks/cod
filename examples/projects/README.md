@@ -579,7 +579,7 @@ See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrk
 
 ## Read the installed tree map
 
-[TreeMap.cod](types/TreeMap.cod) selects `tree_map` and `KeyedStore`
+[Keyed.cod](types/Keyed.cod) selects `tree_map` and `KeyedStore`
 from the [installed entry](../../bundled/containers/tree_map/__modu__.cod).
 The original relative requests reach Store and TreeIndex. In a separate
 source read, `index_sources` keeps the private `TableStore` region
@@ -604,6 +604,31 @@ unchecked. Arity, conformance and implementation checking remain open.
 See CoD v0.8.6 [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#nominal-declarations-and-construction),
 [Container interfaces and collection implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#container-interfaces-and-collection-implementations)
 and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+
+## Read all four keyed collections
+
+[Keyed.cod](types/Keyed.cod) also selects the
+[tree set](../../bundled/containers/tree_set/__modu__.cod),
+[dictionary](../../bundled/containers/dict/__modu__.cod) and
+[hash set](../../bundled/containers/hash_set/__modu__.cod).
+All four paths re-export `KeyedStore` from the same
+[Store.cod](../../bundled/containers/Store.cod). The client uses
+the original package paths, with no copies of the libraries.
+The collection entries export their product and the store alias.
+They leave the index helpers and infix vocabulary private.
+
+The separate source reads retain all four trees. The sets have one
+parent argument and use `bool` for the value in the index field. The
+maps retain both arguments. The two hash collections write both
+`K <: Hashable` and `Eq[K]` on their same-named functions. The visitor
+observations keep the single set key and the key and value of a map,
+including readonly and writable value inputs. A tree traversal passes
+the length when stepping. Hash traversal advances from the entry alone.
+
+The observer checks the written signatures and bodies of all 30
+routines. This leaves key-operation selection and traversal semantics
+to later work. See CoD v0.8.6 [Traversal capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#traversal-capabilities)
+and [Selecting key operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#selecting-key-operations).
 
 ## Read the deque placement owner
 
