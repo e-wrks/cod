@@ -273,7 +273,7 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
       | .product i link fields =>
         let data := fields.map fun (index, v) => s!".f{index} = {scalar v}"
         s!"product{link.index} v{i} = \{ " ++ String.intercalate ", " data ++ " };\n"
-      | .project i base index => s!"uint64_t v{i} = {scalar base}.f{index};\n"
+      | .project i base index kind => s!"{cType kind.valueType} v{i} = {scalar base}.f{index};\n"
       | .construct i shape tag values =>
         let payload := if values.isEmpty then "" else
           s!", .data.a{tag} = \{ " ++ String.intercalate ", " (values.map scalar) ++ " }"
@@ -545,8 +545,8 @@ struct Observer {
 };
 "#
 
-private def productType (shape : Link × Nat) : String :=
-  let fields := (List.range shape.2).map fun i => s!"uint64_t f{i}; "
+private def productType (shape : Link × List ProductField) : String :=
+  let fields := shape.2.zipIdx.map fun (field, i) => s!"{cType field.kind.valueType} f{i}; "
   "typedef struct { " ++ String.join fields ++ s!"} product{shape.1.index};\n"
 
 private def dispatchActions (targets : List (Link × ActionEntry)) : String :=
@@ -562,8 +562,8 @@ private def dispatchActions (targets : List (Link × ActionEntry)) : String :=
 
 def program (p : Program) : String :=
   runtime ++ bindingType p.writers p.slots ++ observerTypes ++
-  String.join (p.records.map viewType) ++
-  String.join (p.products.map productType) ++ String.join (p.sums.map sumType) ++
+  String.join (p.products.map productType) ++ String.join (p.records.map viewType) ++
+  String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   dispatchActions p.actions ++ String.join (p.definitions.map definition) ++
   "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps p.entry) ++

@@ -14,18 +14,30 @@ structure Target where
   arguments : List Link := []
   deriving BEq, Inhabited
 
+/-- Managed arrays and record fields in the seed store only these elements. -/
+inductive Element where
+  | boolean | byte | word | brand (id : Link) | enumeration (id : Link)
+  deriving BEq, Inhabited
+
+/-- The same declaration can be reached in both graph formats in one invocation. -/
+structure Measure where
+  narrow : Nat
+  wide : Nat
+  deriving BEq, Inhabited
+
+structure ProductField where
+  name : String
+  kind : Element
+  offset : Measure
+  deriving BEq, Inhabited
+
 inductive ValueType where
   | variable (parameter : Link)
-  | product (id : Link) (labels : List String)
+  | product (id : Link) (fields : List ProductField)
   | brand (id : Link)
   | enumeration (id : Link)
   | byte | word | boolean | rune | u32 | sum (id : Link)
   deriving BEq, Inhabited
-
-/-- Managed arrays and record fields in the seed store only these elements. -/
-inductive Element where
-  | boolean | byte | word | brand (id : Link) | enumeration (id : Link)
-  deriving Inhabited
 
 def Element.valueType : Element → ValueType
   | .boolean => .boolean
@@ -37,12 +49,6 @@ def Element.valueType : Element → ValueType
 def Element.width : Element → Nat
   | .boolean | .byte | .enumeration _ => 1
   | .word | .brand _ => 8
-
-/-- The same declaration can be reached in both graph formats in one invocation. -/
-structure Measure where
-  narrow : Nat
-  wide : Nat
-  deriving Inhabited
 
 def Measure.fixed (bytes : Nat) : Measure := ⟨bytes, bytes⟩
 
@@ -109,10 +115,15 @@ def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : 
     | _ => field
   { r with fields, arguments := r.arguments.map subst }
 
-def RecordShape.wordProduct? (shape : RecordShape) : Option ValueType :=
-  if !shape.fields.isEmpty && shape.fields.all (·.kind matches .bits .word) then
-    some (.product shape.link (shape.fields.map (·.name)))
-  else none
+/-- Flat products retain both the product's identity and each tag's
+    declaring enum. No stored edge, embedded product or type argument. -/
+def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType := do
+  guard (!shape.fields.isEmpty && shape.arguments.isEmpty)
+  let fields ← shape.fields.mapM fun field => do
+    let .bits kind := field.kind | none
+    guard (kind matches .word | .enumeration _)
+    return ProductField.mk field.name kind field.offset
+  return .product shape.link fields
 
 def ArrayElement.stride : ArrayElement → Measure
   | .scalar kind => .fixed kind.width
@@ -571,7 +582,7 @@ inductive Step where
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
   | product (id : Nat) (link : Link) (fields : List (Nat × Value))
-  | project (id : Nat) (base : Value) (index : Nat)
+  | project (id : Nat) (base : Value) (index : Nat) (kind : Element)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
   | cases (subject : Value) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
   | negate (id : Nat) (arg : Value)
@@ -635,7 +646,7 @@ structure Program where
   slots : List CapSlot
   writers : List Writer
   records : List LexicalRecord
-  products : List (Link × Nat)
+  products : List (Link × List ProductField)
   sums : List SumShape
   definitions : List Definition
   entry : Array Step

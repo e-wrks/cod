@@ -58,17 +58,26 @@ and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.
 
 This slice covers named inputs with nonallocating owner roles and
 fixed references targeting records, named arrays or readonly strings.
-These records can also contain mutable `val` slots of type `bool` or
-`UInt64`. A write through one writable borrow reaches the original slot.
+These records can also contain mutable `val` slots of type `bool`,
+`UInt64` or a flat product of UInt64 and enum fields.
+A write through one writable borrow reaches the original slot.
 Another borrow reads the new value even if the second path is readonly.
 An earlier read keeps its value. For example, in
 `changed(q.matches, reset(q))` the first argument has already been
 evaluated when the second argument resets the slot.
 
+The [compiler's Lexeme](../../compiler/Lexer.cod) is one such product.
+A value read preserves the nominal type, the `TokenKind` identity of
+its tag and both byte offsets. Passing that value before an argument
+that scans another token preserves all three earlier fields. Initializers
+run in written order. The seed uses the declared fields to place the
+results, including when an enum tag comes between the two offsets.
+
 The seed rejects such mutable slots in a view symbol. Its current
 installation copies the fixed references and could lose a slot update.
-Product slots, allocating view inputs, capturing a whole view in a
-supplier, generic view inputs and forwarding an entire result remain open.
+Lending a product slot directly to `scan`, nested product values,
+allocating view inputs, capturing a whole view in a supplier, generic
+view inputs and forwarding an entire result remain open.
 
 ## Which definitions does the caller see?
 
