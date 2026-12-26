@@ -308,18 +308,19 @@ proc vector_returns() -> void {
     compiler_routines(pair.root, 6, 0, 6, expected)
 }
 
-export proc vector_source() -> void {
-    own region tree:SyntaxTree <- new_tree(32)
+export proc vector_edits() -> void {
     own region edited:SyntaxTree <- new_tree(64)
     vector_returns()
     try {
         observe("vector", "BadIndex.cod", "bundled", false,
             "BadIndex.cod:2:16: error\n  const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }\n  unexpected \"forall\"\n  expected label \"type name\"\nBadIndex.cod:3:32: error\n  proc later() -> T { val bad <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
-        observe("vector", "containers/vector/__modu__.cod", "bundled", true, "", tree.root)
     }
     catch (failure:const IOException) { assert false }
     compiler_routines(edited.root, 2, 0, 2, "const (V[E,forall]).size -> UInt64 E I\n{\nreturn self.length\n}\nlater -> T\n{\nval bad ?\nreturn 42\n}\n")
-    check_declarations(tree.root, "private region VectorStore ref reuser:Reuse\ntype PublicStore:VectorStore\ndata vector (val|ref|ptr) T type I=UInt32 owner O:VectorStore const ref reuser:Reuse raw ref cells:VectorCells[T,I] ref extent:SavedExtent length:UInt64\n")
+}
+
+func vector_source(doc:const Document in N) -> void ∀[const owner N] {
+    check_declarations(doc, "private region VectorStore ref reuser:Reuse\ntype PublicStore:VectorStore\ndata vector (val|ref|ptr) T type I=UInt32 owner O:VectorStore const ref reuser:Reuse raw ref cells:VectorCells[T,I] ref extent:SavedExtent length:UInt64\n")
     const ref body = make StringBuilder()
     body.append("const (vector[E,I]).len -> UInt64 E I\n{\nreturn self.length\n}\n")
     body.append("claim_counted manager:SizeClassReuse in O count:UInt64 -> raw ptr VectorCells[E,I] in O E I owner O\n{\n")
@@ -356,7 +357,7 @@ export proc vector_source() -> void {
     body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n")
     vector_append(body, "reserve_pointers", "=")
     const ref expected = make String(body)
-    compiler_routines(tree.root, 14, 0, 14, expected)
+    compiler_routines(doc, 14, 0, 14, expected)
 }
 
 export proc backing_source() -> void {
@@ -741,11 +742,13 @@ export proc index_sources(expected:const String in E, headers:const String in H,
     own region entries:SyntaxTree <- new_tree(32)
     own region values:SyntaxTree <- new_tree(64)
     own region zipped:SyntaxTree <- new_tree(32)
+    own region indexed:SyntaxTree <- new_tree(32)
     try {
         supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, policy.root)
         supplied(sources, "containers/Backing.cod", BundledFile:SourceRole, storage.root)
         supplied(sources, "containers/Reuse.cod", BundledFile:SourceRole, tree.root)
+        supplied(sources, "containers/vector/__modu__.cod", BundledFile:SourceRole, indexed.root)
         supplied(sources, "containers/TreeIndex.cod", BundledFile:SourceRole, index.root)
         supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, collection.root)
         supplied(sources, "ordering/Scalar.cod", BundledFile:SourceRole, scalar.root)
@@ -766,6 +769,7 @@ export proc index_sources(expected:const String in E, headers:const String in H,
     hash_set_source(values.root)
     zip_source(zipped.root)
     deque_source(queue.root)
+    vector_source(indexed.root)
     compiler_routines(tree.root, 10, 0, 8, expected)
     check_declarations(index.root, headers)
     const ref leftmost = make BodyRange { first <- 14; past <- 18; next = null }

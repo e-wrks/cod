@@ -496,11 +496,11 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 ## Read the vector declaration through len
 
-[Preparation](prepare.sh) copies the full [vector entry](../../bundled/containers/vector/__modu__.cod)
-and adds a private selection of `(+)`, `(>)`, `(>=)`, `(==)` and `(*)`.
-It keeps both relative siblings. The prepared file and
-[selecting client](vector/Client.cod) are project entries. The catalog
-and `cod/lang` still come from the bundled root.
+[Read.cod](Read.cod) reads the installed [vector entry](../../bundled/containers/vector/__modu__.cod)
+into its own syntax tree. It uses the same supplied sources as the
+other containers, including `Backing.cod`, `Reuse.cod`, `cod/lang` and
+the operator catalog. The observer checks all 14 bodies after the
+parse run has ended.
 
 The vector family retains the three alternatives of its element
 parameter and the default `I = UInt32`. The placement owner has
@@ -545,7 +545,7 @@ and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.
 ## Read the vector routine binders
 
 The [project reader](Read.cod) follows `len` with the complete
-[`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
+[`claim_counted`](../../bundled/containers/vector/__modu__.cod#L26),
 the [four copy loops](#read-the-access-on-an-indexed-operand),
 both `grow_unfilled` bodies, the three indexed bodies including
 their [bounds checks](#read-a-positional-throw) and [all three appends](#distinguish-the-append-inputs).
@@ -555,7 +555,7 @@ The observer distinguishes `(val) E` calling
 `owner O` each have their own binder.
 
 [Pair.cod](vector/Pair.cod) takes the binder spelling from the
-[indexed read](../../bundled/containers/vector/__modu__.cod#L162)
+[indexed read](../../bundled/containers/vector/__modu__.cod#L163)
 under a plain function name. `(val | ref) E` occupies one position.
 The [observer](Results.cod) checks the enclosing parentheses, each word
 and the bar separately. The damaged `(ptr) ref` keeps the mode, reports
@@ -574,9 +574,9 @@ and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 ## Distinguish the append inputs
 
-The [value append](../../bundled/containers/vector/__modu__.cod#L191)
-has a written `val` before `item:E`. The [reference append](../../bundled/containers/vector/__modu__.cod#L204)
-has an unmarked `item:E in O`. The [pointer append](../../bundled/containers/vector/__modu__.cod#L218)
+The [value append](../../bundled/containers/vector/__modu__.cod#L192)
+has a written `val` before `item:E`. The [reference append](../../bundled/containers/vector/__modu__.cod#L205)
+has an unmarked `item:E in O`. The [pointer append](../../bundled/containers/vector/__modu__.cod#L219)
 has a written `ptr` before `item:E in O`. Each mode has its own span
 before the label. In all three routines the element binder is separate
 from the input. The [observer](Read.cod) checks the reservation call,
@@ -587,17 +587,17 @@ and overload choice remain separate. See CoD v0.8.8
 
 ## Read the access on an indexed operand
 
-In [grow_filled](../../bundled/containers/vector/__modu__.cod#L65)
-and [reserve_values](../../bundled/containers/vector/__modu__.cod#L90),
+In [grow_filled](../../bundled/containers/vector/__modu__.cod#L66)
+and [reserve_values](../../bundled/containers/vector/__modu__.cod#L91),
 `replacement[offset:I] <- previous[offset:I] : ref const E in O`
 annotates the source of the transfer. In
-[reserve_targets](../../bundled/containers/vector/__modu__.cod#L120)
-and [reserve_pointers](../../bundled/containers/vector/__modu__.cod#L145)
+[reserve_targets](../../bundled/containers/vector/__modu__.cod#L121)
+and [reserve_pointers](../../bundled/containers/vector/__modu__.cod#L146)
 the right side of `=` is a group containing the indexed operand with
 `: ref E in O` or `: ptr E in O`. The outer `:void` discards the result.
 [Pair.cod](vector/Pair.cod) keeps the two written return expressions
-from lines [168](../../bundled/containers/vector/__modu__.cod#L168) and
-[178](../../bundled/containers/vector/__modu__.cod#L178) under ordinary
+from lines [169](../../bundled/containers/vector/__modu__.cod#L169) and
+[179](../../bundled/containers/vector/__modu__.cod#L179) under ordinary
 names. A forbidden target spelling leaves its type-name finding ahead
 of the independent binder and initializer errors. In `f(x:ref, y:ptr and z)`
 both modes occupy ordinary type positions. The reader reports both names,
@@ -614,8 +614,8 @@ access or change of owner. See CoD v0.8.8 [Standard operator vocabulary](https:/
 
 ## Select the free bracket families
 
-The two [indexed reads](../../bundled/containers/vector/__modu__.cod#L161)
-share `([])`. The transfer at line 181 introduces `([]<-)`. A reference
+The two [indexed reads](../../bundled/containers/vector/__modu__.cod#L162)
+share `([])`. The transfer at line 182 introduces `([]<-)`. A reference
 binding would use the separate `([]=)` family. The [client](vector/Client.cod)
 selects the first two families directly and through the corresponding
 selection and standalone marks from the [containers entry](../../bundled/containers/__modu__.cod#L13).
@@ -631,14 +631,22 @@ is still unsupported. Trivia between that key and either parenthesis works.
 See CoD v0.8.8 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities)
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
 
-The intact vector reaches the end with 22 visibility findings. Ten
-uses of `(>)` lack a selection. Each of `(>=)`, `(+)`, `(==)` and `(*)`
-accounts for three more. Supplying all five privately lets the observer
-read all 14 routines and the selecting client.
+The vector [selects](../../bundled/containers/vector/__modu__.cod#L6)
+`(+)`, `(>)`, `(>=)`, `(==)` and `(*)` privately. These cover 22 uses
+across the copy loops, bounds checks and appends.
+[Private.cod](vector/Private.cod) fails at `+` with `published operator`.
+See CoD v0.8.8 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-user-defined-infix-operators).
+
+The combined client reads the full installed namespace. In either
+request order it opens 19 files including itself, each once. Selecting
+just the vector path opens six. Reading `bundled/containers/__modu__.cod`
+as a project entry gives its relative dependencies project identities.
+That read first reports `imported plain product` on
+[`String`](../../bundled/containers/interfaces/__modu__.cod#L13).
 
 ## Keep the quoted bounds guards
 
-In each [indexed body](../../bundled/containers/vector/__modu__.cod#L163),
+In each [indexed body](../../bundled/containers/vector/__modu__.cod#L164),
 `UnlessOption` holds the quoted expression and the ordinary statements.
 The [observer](Results.cod) reads the first and last apostrophes from the
 `OptionGuard` extent, the `unless` word from its label and the quoted
@@ -666,7 +674,7 @@ translation.
 
 ## Read a positional throw
 
-Each [bounds check](../../bundled/containers/vector/__modu__.cod#L166)
+Each [bounds check](../../bundled/containers/vector/__modu__.cod#L167)
 compares `index >= length` before the indexed operation. The observer
 checks the two arguments of `throw IndexOutOfBoundsError(index, length)`
 in order. The expression starts at the exception name and ends just
@@ -2177,7 +2185,7 @@ The make and catch lookahead recognize these argument modes. An
 explicit mode in `forall[val T]` rules out an ordinary list of binders.
 [Formation](../../compiler/Formation.cod) keeps local specialization
 slots for exactly two written choices. A third word, as in the
-[vector head](../../bundled/containers/vector/__modu__.cod#L16),
+[vector head](../../bundled/containers/vector/__modu__.cod#L17),
 leaves those slots unavailable. A flat product synonym cannot consume this
 family or discard a written argument mode. Actual member selection and
 mode inference remain open. See CoD v0.8.8 [Type family specializations

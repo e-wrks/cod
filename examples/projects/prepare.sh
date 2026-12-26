@@ -60,14 +60,7 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-# Read the complete vector with only the private operators added.
-mkdir -p "$work/vector/containers/vector"
-sed '/^using "std:exceptions"/i\
-using "cod/operators" { (+), (>), (>=), (==), (*) }
-' bundled/containers/vector/__modu__.cod > "$work/vector/containers/vector/__modu__.cod"
-sed -n '/^using "\.\/vector"/p; /^export vector;/p; /^export (\[\]/p' \
-    bundled/containers/__modu__.cod > "$work/vector/containers/__modu__.cod"
-cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/vector/containers/"
+mkdir -p "$work/vector"
 cp examples/projects/vector/*.cod "$work/vector/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.
 mkdir -p "$work/requirements/cod/operators"

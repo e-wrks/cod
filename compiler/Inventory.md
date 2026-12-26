@@ -467,9 +467,16 @@ A parameter named `val` followed by a colon stays unmarked. The existing
 first input with a published routine named `func` or `proc` can still
 be misread as a standalone publication.
 
-The intact [vector entry](../bundled/containers/vector/__modu__.cod)
-now reaches the end with 22 visibility findings. The prepared project
-adds five private operator selections and retains all 14 routines.
+The installed [vector entry](../bundled/containers/vector/__modu__.cod)
+selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)
+observes all 14 routines and selects the indexed families both directly
+and through the full `containers` entry. The direct project path
+`bundled/containers/__modu__.cod` still encounters a project identity
+for [interfaces](../bundled/containers/interfaces/__modu__.cod#L13)
+and reports an imported-product requirement on `String`. The
+[earlier survey](#installed-source-survey-at-ccf9842) describes the
+reader and files at that revision.
+
 All three [quoted guards](../examples/projects/README.md#keep-the-quoted-bounds-guards)
 retain their [positional throws](../examples/projects/README.md#read-a-positional-throw).
 The reader admits the juxtaposition `'unless (opt "name") {'` statements

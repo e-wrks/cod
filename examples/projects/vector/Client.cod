@@ -1,2 +1,2 @@
-using "./containers" { vector, ([]), ([]<-) }
-using "./containers/vector" { vector, PublicStore, VectorCells, SavedExtent, ([]), ([]<-) }
+using "containers" { vector, ([]), ([]<-) }
+using "containers/vector" { vector, PublicStore, VectorCells, SavedExtent, ([]), ([]<-) }
