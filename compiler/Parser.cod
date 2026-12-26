@@ -892,7 +892,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, OperationClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
 
 proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -966,7 +966,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     ptr prefix:const ByteSpan in N = null
     ptr modes:const ModeChoices in N = null
-    if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) &&
+    val signature <- site == (RoutineClause:BinderSite) || site == (OperationClause:BinderSite)
+    if (signature && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
         followed_by_name(source, token)) {
         if (spells(source, token, "cap")) { kind <- CapParameter:BinderKind }
@@ -999,13 +1000,20 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     const ref current = make Binder in N {
         first <- first; past <- label.past; kind <- kind
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; next = null
+        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; demand = null; next = null
     }
     if ((kind == (ModeParameter:BinderKind) && site != (ArrayHead:BinderSite)) || kind == (NarrowMode:BinderKind)) {
         if (spells(source, token, ",")) { advance(source, run, token) }
         require("]", source, run, issue, token)
     }
-    if (kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
+    if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
+        advance(source, run, token)
+        const ref actual = knowhow_names(true, source, run, issue, token) where [N -> N]
+        current.kind <- KnowhowDemand:BinderKind
+        current.demand = actual
+        current.past <- actual.past
+    }
+    if (current.kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
         const ref suffix = make ByteSpan in N { first <- token.first; past <- token.past }
         current.pack = suffix
         current.kind <- Pack:BinderKind
@@ -1023,7 +1031,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
         check_type_name(source, label.first, label.past, run, issue)
     }
-    val bounded <- site == (RoutineClause:BinderSite) && spells(source, token, "<:")
+    val bounded <- signature && spells(source, token, "<:")
     if (current.kind == (TypeParameter:BinderKind) && (bounded || (family && spells(source, token, "=")))) {
         val left <- token.first
         val right <- token.past
@@ -3787,7 +3795,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
-    const ref roles = binder_list(RoutineClause:BinderSite, source, run, issue, token) where [N -> N]
+    const ref roles = binder_list(OperationClause:BinderSite, source, run, issue, token) where [N -> N]
     const ref names = make ContractNames in N { binders = roles.first; demand = null }
     case inputs.first of {
         null -> {};

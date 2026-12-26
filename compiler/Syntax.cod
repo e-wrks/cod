@@ -112,14 +112,16 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner }
+export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand }
 export data FinalMode { bar:ByteSpan, name:ByteSpan }
 export data ModeChoices { first:ByteSpan, bar:ByteSpan, second:ByteSpan, ptr last:const FinalMode }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data TypeBound { marker:ByteSpan, name:ByteSpan }
 export data Binder {
     first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
-    ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr bound:const TypeBound, ptr next:Binder,
+    ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr bound:const TypeBound,
+    # A demand occupies a clause position without introducing a name.
+    ptr demand:const KnowhowNames, ptr next:Binder,
 }
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }

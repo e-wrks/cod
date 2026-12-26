@@ -507,21 +507,40 @@ clause on `insert_node` and explicit operator selections.
 ## Read nested bucket inputs
 
 The prepared Slots.cod takes the original Backing request, Entry
-declaration, `empty_slot` and `index_entry` from
+declaration, `find_slot`, `empty_slot` and `index_entry` from
 [HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
-adds a private selection of `(%)` and `(+)` for the two remainders
-and the sum. The installed file still has its original selections.
+adds a private selection of `(%)` and `(+)` for the four remainders
+and two sums. The installed file still has its original selections.
 
 The formal and typed case receiver use the same nested argument reader
 as the field. Their TypeUse keeps the bracket extent through `]`
-separate from the following `in O`. The two formals differ in target
+separate from the following `in O`. The formals differ in target
 access. [Results.cod](Results.cod) checks both forms and the value
 brackets in the case subject `buckets[slot]` and in the assignment
 `(buckets[slot] = entry):void`. See CoD v0.8.6
 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
-The complete file next stops at the separate `Eq[K]` constraint
-in `find_slot`. Constructor arguments and reuse managers need separate work.
+
+## Keep the equality demand on find_slot
+
+Slots.cod also keeps both selections from the installed file for
+`find_slot`. The `Eq` head from the operator vocabulary is needed in
+`∀[K,V,const owner O,const owner S, Eq[K]]`. The distinct `(==)`
+selection is needed for four comparisons in that routine. Removing
+either selection leaves the other visible.
+
+The final clause item is a demand. It keeps the written head and
+argument in order alongside the earlier binders. It introduces no name.
+Formation looks up the head after collecting the world, including
+renamed selections. A unary type head establishes the type-name rule
+for its argument. This check supplies no implementation evidence.
+See CoD v0.8.6 [Knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-constraints-and-operation-families)
+and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+
+This slice covers an ordinary routine with a single named type in
+each demand. Operation clauses, cap and multi-argument demands,
+argument resolution and dispatch remain open. The complete hash index
+still needs nested constructor arguments and reuse managers.
 
 ## Group the path writes
 
