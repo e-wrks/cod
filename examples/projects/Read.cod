@@ -14,7 +14,7 @@ using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, B
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
 using "compiler/Syntax.cod" { Routine, ContractSet }
-using "./Results.cod" { results, compiler_routines, parser_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
+using "./Results.cod" { results, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
@@ -720,6 +720,23 @@ export proc installed_client(root:const String in R, path:const String in T,
     compiler_routines(tree.root, count, first, past, expected)
 }
 
+func check_fixture(fixture:Fixture, doc:const Document in N, errors:UInt64, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && rev.errors == errors
+            fixture_routines(fixture, rev, expected)
+        }
+    }
+}
+
+export proc formation_source(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { read("types", "compiler/Formation.cod", tree.root) } catch (failure:const IOException) { assert false }
+    check_fixture(FormationSource:Fixture, tree.root, 0, expected)
+}
+
 export proc source_routines(path:const String in T, count:UInt64, first:UInt64, past:UInt64,
     expected:const String in E) -> void ∀[const owner T, const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
@@ -750,13 +767,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("()\n}\n")
     expected.append("comma_list here element()->void first:FirstItem close:Rune source:const SourceBytes in I run:ParseSession in P token:Lexeme in L -> void const owner I owner P const owner L\n")
     const ref text = make String(expected)
-    case doc.revision of {
-        null -> { assert false };
-        ref rev:const Revision in N -> {
-            assert rev.complete && rev.errors == errors
-            parser_routines(rev, text)
-        }
-    }
+    check_fixture(GrammarSource:Fixture, doc, errors, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
