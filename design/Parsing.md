@@ -1,9 +1,140 @@
 # Parsing and reporting damage
 
-[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.3 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/libraries/Parser.md)
+[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.6 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md)
 
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
+
+## Use the compiler to improve pcl
+
+Use the production lexer and parser shared by `cod` and `cfe` to develop
+and demonstrate **industrial reliability and excellent authoring ergonomics
+in pcl**. Exercise the library under real edits, failures and load. A grammar
+author should be able to see which alternatives can retry, which delimiter
+a rule owns and where recovery resumes by reading the rule.
+Use the same [bundled pcl](../bundled/pcl/README.md) available to other CoD
+programs. Keep the [language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md)
+and the [delivered subset](../bundled/pcl/Inventory.md) distinct.
+
+Take a real change. In [LocalTypes.cod](../examples/projects/types/LocalTypes.cod)
+the first `const` below starts the binding. The second restricts target access.
+
+```cod
+using "ASCII"
+const ptr first:const ASCII in here = null
+```
+
+A module that also publishes a name `const` can expose a silent error.
+Consuming that name as a selector leaves a plausible mutable pointer
+declaration. Check the omitted selection, the start of the binding and the
+[separate target qualifier](../examples/projects/README.md#read-a-typed-local-reference).
+An explicitly grouped selector still selects the name. The same decision
+about a following binding matters when an earlier selector is damaged.
+
+At [07b1ea4](https://github.com/e-wrks/cod/tree/07b1ea46f65c5c77e6585773b78726ff13db2329/compiler),
+`Parser.cod` and `Formation.cod` contain 7,800 of 9,035 compiler lines.
+Of 164 parser routines, 83 explicitly take `SourceBytes`, `ParseSession`,
+`Diagnostic` and `Lexeme` together. The reader already uses `during`,
+`item` and `with_recovery`. Its local `comma_list` has 13 calls, while
+`binder_list` and `type_arguments` each drive another loop. These are
+places to inspect. Judge the change by the work an author can remove,
+without file size or combinator quotas.
+
+### Compose production rules
+
+Make pcl combinators the ordinary way to express grammar composition.
+Use them in the rules that perform choice, sequencing, optional input,
+repetition, lookahead, commitment and recovery. Show the composition
+inside the grammar as well as at its entry.
+
+- Let [choice](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+  own retries. Probe without publishing when only a decision is needed.
+  Commit at the distinguishing evidence in the appropriate
+  [recovery item](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#committing-to-a-production).
+  Keep the failure position separate from the restored cursor. An abandoned
+  selection must never request a module.
+  [Checkpoint restoration](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state)
+  leaves arbitrary writes intact. Keep draft results private until the rule
+  can publish them. A retry must see the token at the restored cursor.
+- Share the progress and separator logic for
+  [comma lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
+  Leave the legal empty case, required first item and recovery role with
+  the production. In [ParentGap.cod](../examples/projects/types/ParentGap.cod)
+  `<: [K,,V]` needs an empty parent name and a separate missing argument.
+  The opening bracket still starts the list. A trailing comma adds no argument.
+  A missing item can have zero width. Consuming the separator can supply
+  progress for that step. An unsuccessful probe for the closing delimiter
+  must leave the item's diagnostic intact.
+- When an ordinary operation needs repeated arguments, manual restoration
+  or duplicated hint handling, show the awkward call and the intended CoD
+  spelling. Improve the general operation in pcl and use it in the compiler.
+  Check an independent caller through the public selection when that interface
+  changes. Show the smallest migration if a caller must change. Keep CoD
+  token kinds and syntax nodes in the compiler. Identify seed limitations
+  and proposed changes to the published contract separately.
+- Keep a procedure, loop or recursion when the actual caller makes it clearer
+  or measurement shows a material cost. Explain the trade-off at that rule.
+  A byte scan or reduction under a selected vocabulary can have such a reason.
+  Preserve the same session, commitment and diagnostic behavior.
+
+### Separate the compiler modules
+
+Split by responsibility and restrict each module's selections and
+publications. The dependency direction should be visible in the CoD sources.
+
+| Responsibility | What a caller needs |
+| --- | --- |
+| Reading input and tokens | Revision bytes, locations and lexical operations independent of declarations and fixity. |
+| Recognizing syntax | Composable rules over one parse session, producing located syntax, requests and pending operator chains. Keep mutable drafts private. |
+| Forming a module world | Resolve requests, merge contributions by identity and publish the permitted view. Separate file discovery from decisions about bindings and permissions. |
+| Grouping expressions | Reduce saved chains with the completed vocabulary. Keep the token reader out of the grouping interface. |
+| Coordinating a revision | Supply dependencies and sequence collection, formation and grouping. Preserve terminal and recovered findings without [restarting a pass](CompilerState.md#never-restart-a-pass-from-entry). |
+
+Keep a shared decision such as recognizing a binding head in one place.
+Put common spelling rules below both grammar and formation so a syntax
+rule can check a type name without importing alias resolution.
+For mutual recursion between expressions, statements and
+callback bodies, keep a genuinely recursive group together or supply a
+narrow operation at the point of recursion. Show how a nested callback
+returns to its enclosing call. Avoid cyclic selections and a common mutable
+record that exposes every phase to every rule. Preserve
+[one region per world](CompilerState.md#one-region-per-module-world) and the
+lifetime of each retained revision.
+
+### Accept an architecture change
+
+Before the next syntax expansion, start with separated lists in calls,
+binders and applications. Compare the existing pcl operations on those
+callers. Follow through on the module split and the shared decision between
+a selector and a binding. Review working increments through the production
+reader. At integration assess the following three questions together.
+
+1. **Can an author change a rule locally?** Compare a real edit before and
+   after, such as recognizing the binding above. Show the calling code,
+   decisions and modules touched, repeated arguments or control flow removed,
+   and what still has to be repeated. Identify the pcl improvements used by
+   the compiler and justify remaining procedural paths. Show which unrelated
+   modules no longer need to change.
+2. **Does the same program keep its meaning?** Read the compiler's own
+   current sources and real projects through the [file-backed path](#locate-a-span-in-the-read-revision).
+   Compare clean, damaged and repaired revisions. Inspect the affected tree,
+   byte spans, ordered diagnostics, progress, hints, commitment and later
+   independent findings. Check selection isolation, [grouping](#group-with-the-selected-vocabulary)
+   and a dependency edit where relevant. A recovered file with errors still
+   fails. Keep earlier results usable through another read and release.
+3. **Does the cost hold up?** Compare the same fixed inputs and edits on
+   identified revisions with matching toolchain, build settings and owner
+   widths. Report workload size, timing method, parse throughput, edit time,
+   peak live storage and allocation behavior. Separate grammar setup from
+   repeated use and distinguish parsing from project I/O and formation.
+   Exercise growth and cleanup on affected failure paths. Explain variation
+   or regressions and resolve material losses before accepting the change.
+
+Development supplies the before and after evidence with the PRs. Design
+reviews the actual caller and dependency changes at each stage. Reuse
+[independent builds and native clients](../examples/positions/check.sh)
+and the [reader inventory](../compiler/Inventory.md).
+Record unresolved coupling, usability and cost issues alongside syntax coverage.
 
 ## Locate a span in the read revision
 
@@ -11,7 +142,7 @@ Read the original bytes through the [bundled file API](Native.md#reading-compile
 
 **File-backed acceptance.** Read a real file containing `a界!\r\n界🚀!` through the compiler's bundled API path. The CR and LF occupy bytes 5 and 6. The second line starts at 7 and the final `!` at byte 14 is at (2, 8). Check the original span as well as the coordinates. A reader that drops the CR can report the same coordinates for a different byte offset. Check that a read failure releases acquired resources and reports the input failure.
 
-**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root during formation. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads all ten compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects still exercise ordinary shadowing and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
+**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root during formation. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects still exercise ordinary shadowing and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
 
 ## Group with the selected vocabulary
 
@@ -24,7 +155,7 @@ For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar mu
 
 Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
 
-Use pcl for the lexer and parser in both commands. Production carries its own pcl sources initially. A common home remains open. Use combinators where they express the grammar clearly and ordinary CoD procedures, loops or recursion in the same session when appropriate. Share [transactional state](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/libraries/Parser.md#transactional-parsing-state), commitment and recovery.
+Apply the [production composition rules](#compose-production-rules) in both commands. Production carries its own pcl sources initially. A common home remains open.
 
 Start with a lexical grammar graph. Use an owned region with a grammar root when it must outlive the scope. Persisting a grammar image is optional.
 

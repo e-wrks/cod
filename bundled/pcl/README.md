@@ -2,6 +2,10 @@
 
 [Source and API inventory](Inventory.md) · [Diagnostic client](../../examples/revisions/README.md) · [Build](../../README.md#run-the-first-caller) · [Production parsing](../../design/Parsing.md)
 
+Use the [production grammar](../../design/Parsing.md#use-the-compiler-to-improve-pcl)
+to find hard-to-write rules and measure behavior under load. Verify a
+library improvement in that caller and show how it affects independent clients.
+
 The [CoD v0.8.5 parser namespace](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#parser-combinator-library-namespace)
 is `pcl`. Its [entry](__modu__.cod) requires explicit selection. The first
 [parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)

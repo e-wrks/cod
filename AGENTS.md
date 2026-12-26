@@ -11,6 +11,10 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 - Do not extract the booter or depend on `cod-seed` to build either implementation. Use `cod-seed/design/` only to spot missing questions. Historical results cannot authorize production decisions.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
+## Improve pcl through the production compiler
+
+Use [pcl combinators in production grammar rules](design/Parsing.md#compose-production-rules). When an ordinary rule is awkward to express, improve pcl and show the revised compiler caller. Explain any procedural choice with the actual rule or measured cost. Keep [grammar, world formation and coordination](design/Parsing.md#separate-the-compiler-modules) independently changeable. Review [authoring effort, behavior and resource use](design/Parsing.md#accept-an-architecture-change) together.
+
 ## Enforce invariants at the operation that needs them
 
 For both compilers, [make the invalid operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed coverage.
