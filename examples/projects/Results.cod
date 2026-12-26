@@ -889,7 +889,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             case item.target of {
                 null -> { assert !typed };
                 ref ty:const TypeUse in N -> {
-                    assert (typed || item.kind == (ViewBinding:StatementKind)) && ty.past <= expr.first
+                    assert typed || item.kind == (ViewBinding:StatementKind) ||
+                        item.kind == (ReferenceBinding:StatementKind) || item.kind == (FixedReference:StatementKind)
+                    assert ty.past <= expr.first
                     binding_type(out, text, variable, ty)
                 }
             }

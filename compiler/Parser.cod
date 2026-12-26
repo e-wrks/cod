@@ -2690,10 +2690,11 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val label <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
         binding = span
-        val annotated <- kind == (ViewBinding:StatementKind) && spells(source, token, ":")
-        if (owned || kind == (PointerBinding:StatementKind) || annotated) {
+        val view_binding <- kind == (ViewBinding:StatementKind)
+        val optional <- view_binding || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind)
+        if (owned || kind == (PointerBinding:StatementKind) || (optional && spells(source, token, ":"))) {
             expect(":", source, run, issue, token)
-            val site <- if (annotated) { ViewAnnotation:TypeSite } else { PlainType:TypeSite }
+            val site <- if (view_binding) { ViewAnnotation:TypeSite } else { PlainType:TypeSite }
             const ref named = named_type(site, source, run, issue, token) where [N -> N]
             ty = named
         }

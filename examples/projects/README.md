@@ -504,6 +504,17 @@ are distinct from the typed `ref` receivers in the case arms and from
 `raw ptr` requests. The [manager examples](#keep-the-manager-with-its-construction)
 also use these products.
 
+## Read a typed local reference
+
+Links.cod also takes `leftmost` and `readonly_leftmost`. Both start
+with a mutable binding named `current`. Only the second target carries
+`const`. The observation checks the two type arguments and the owner
+before `= start`, the typed child receiver, the assignment in its arm
+and the final return. A leading `const ref` fixes the binding separately.
+The optional target uses the existing flat type reader. Unannotated
+references retain an absent target. Access and assignment checking
+remain open. See CoD v0.8.6 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+
 ## Read nested bucket inputs
 
 The prepared Slots.cod takes the original Backing request, Entry
@@ -560,8 +571,8 @@ remain open. See CoD v0.8.6 [Manager selection and field policy](https://github.
 
 The installed hash index first reports an unavailable `(%)` at 96:22.
 Its next syntax stop is the raw pointer annotation at 182:50.
-The tree index still needs operator selections and stops on the
-typed local reference in `leftmost` at 283:16.
+The tree index reaches the end with 25 unavailable operator uses
+across five families.
 
 ## Group the path writes
 
