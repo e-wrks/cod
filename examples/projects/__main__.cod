@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -247,6 +247,8 @@ join.append("val prefix write_path_prefix(output,base,first,past)\ncall write_pa
 const ref writes = make String(join)
 path_source(writes)
 
+claim_source("TreeIndex.cod", "TreeNode")
+claim_source("HashIndex.cod", "Entry")
 in_roots("types", "ExtentClient.cod", "bundled", true, "")
 const ref extents = make StringBuilder()
 extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")

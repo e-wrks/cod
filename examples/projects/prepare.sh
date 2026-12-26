@@ -2,6 +2,11 @@
 # Run from the repository root with a fresh temporary directory.
 set -eu
 work=$1
+# Keep both claim_fixed bodies and the relative extent-manager request.
+mkdir -p "$work/claims"
+cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/claims/"
+sed '/^func claim_fixed(/,/^}/ { /^}/q; }' bundled/containers/TreeIndex.cod > "$work/claims/TreeIndex.cod"
+sed -n '/^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^func claim_fixed(/,/^}/p' bundled/containers/HashIndex.cod > "$work/claims/HashIndex.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \
     '\u{D800}""" }' 'proc word() -> String { return "界\z" }' \
