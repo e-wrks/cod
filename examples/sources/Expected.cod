@@ -61,7 +61,9 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data Cap first:UInt64 past:UInt64 published:bool name:ByteSpan short:bool ptr members:CapMember ptr last:CapMember ptr next:Cap\n")
     expected.append("data RefSymbol first:UInt64 past:UInt64 published:bool name:ByteSpan const ref target:const TypeUse ptr owners:Binder ptr next:RefSymbol\n")
     expected.append("data KnowhowOperation first:UInt64 past:UInt64 published:bool ptr default_export:const ByteSpan ptr sharing:const ByteSpan introducer:ByteSpan operator_name:bool name:ByteSpan inputs:ByteSpan ptr parameters:Parameter arrow:ByteSpan result_name:ByteSpan ptr action_result:const ActionContract clause:ByteSpan ptr binders:Binder ptr uses:Qualification ptr block:const Block ptr next:KnowhowOperation\n")
-    expected.append("data DefaultVia defaults:ByteSpan via:ByteSpan head:ByteSpan parameter:ByteSpan clause:ByteSpan binder:ByteSpan\n")
-    expected.append("data Knowhow first:UInt64 past:UInt64 published:bool ptr default_export:const ByteSpan implementation:bool name:ByteSpan ptr cap_mode:const ByteSpan parameter:ByteSpan ptr fallback:const DefaultVia ptr operations:KnowhowOperation ptr last:KnowhowOperation ptr next:Knowhow\n")
+    expected.append("data KnowhowNames first:ByteSpan ptr second:const ByteSpan past:UInt64\n")
+    expected.append("data OperationMapping left:ByteSpan marker:ByteSpan right:ByteSpan\n")
+    expected.append("data KnowhowRelation keyword:ByteSpan connector:ByteSpan head:ByteSpan const ref arguments:const KnowhowNames clause:ByteSpan const ref binders:const KnowhowNames ptr mapping:const OperationMapping\n")
+    expected.append("data Knowhow first:UInt64 past:UInt64 published:bool ptr default_export:const ByteSpan implementation:bool name:ByteSpan ptr cap_mode:const ByteSpan const ref arguments:const KnowhowNames ptr relation:const KnowhowRelation ptr operations:KnowhowOperation ptr last:KnowhowOperation ptr next:Knowhow\n")
     expected.append("data Unit ptr statements:Statement ptr uses:Qualification ptr heads:Knowhow ptr caps:Cap ptr symbols:RefSymbol ptr exports:ExportName ptr doclet:const ByteSpan ptr defaults:DefaultGroup ptr types:TypeDeclaration ptr selections:Request ptr last_selection:Request ptr first:Routine ptr last:Routine ptr fixities:InfixDeclaration ptr last_fixity:InfixDeclaration\n")
 }

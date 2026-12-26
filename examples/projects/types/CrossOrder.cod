@@ -1,0 +1,5 @@
+using "ordering/Vocabulary.cod"
+using "ordering/Scalar.cod" { Comparable, cmp, Ordering { EQ } }
+using "ordering/Vocabulary.cod" { CrossComparable, CrossEq, cross_cmp, cross_eq }
+
+proc compare() -> T { return cross_eq(a,b) }

@@ -1073,7 +1073,7 @@ selection. [OrderClient](types/OrderClient.cod) combines these paths
 with the installed defaults. The same spelling for cmp on another
 head would give a different family key even with an identical signature.
 
-This reader currently handles single-parameter requirements with
+The Scalar example uses a single type parameter with
 `proc` signatures, a simple result name or an action contract, and
 a written generic clause. It distinguishes a list of signatures from
 a block supplying bodies. The latter still needs an authorized head and
@@ -1105,7 +1105,7 @@ fixed syntax for the later check of the corresponding equality call.
 The observer reads the `defaults via Comparable[T] ∀[T]` clause,
 its procedure and the three function bodies for UInt32, UInt64 and
 String. Formation attaches the prerequisite's original key to the
-locally declared Eq head. This reader admits one unary rule with
+locally declared Eq head. This example uses a unary rule with
 the same explicit binder on both sides. It recognizes a selected or
 local nominal argument and the three builtin names used here.
 
@@ -1125,6 +1125,39 @@ See CoD v0.8.6
 [Sharing an operation by using](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#sharing-an-operation-by-using),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations)
 and [Same-type equality](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Ordering.md#same-type-equality).
+
+### Resolve the two ordering mappings
+
+[CrossOrder.cod](types/CrossOrder.cod) selects the defaults of the
+[installed vocabulary](../../bundled/ordering/Vocabulary.cod) and
+repeats explicit selections through both ordering children. The
+[retained entry](Read.cod) uses a separate project root with copies of
+Vocabulary and its relative sibling Scalar. The installed Eq dependency
+also asks for Scalar by logical name. The observer checks that one
+shadow warning. The installed client has no project copy or warning.
+
+The reader retains ordered names in both applications and the outer
+clause. Each reduction has one written mapping with separate left,
+equals and right sites. Formation looks up each side on its own head,
+even without a short binding. CrossComparable maps to the fresh
+`Comparable::cmp` family. CrossEq maps to the shared catalog `(==)`
+through Eq. The infix in the fallback body needs its own private
+catalog selection. Selecting the ordering defaults cannot supply that
+spelling to a client.
+
+A binary head can carry both a diagonal reduction from `[T,T]` to
+`[T]` and a fallback with matching ordered arguments `[A,B]`. The
+outer binder order is independent. The former records the right head
+and its mapped family, including the declaring head for a fresh
+operation. The latter records its own prerequisite. A selected head
+receives copies of these keys with its slots.
+
+This covers one left requirement per reduction and one explicit
+binder per distinct name. Closed rules, larger applications, general
+patterns, evidence on operation-only selections, substitution,
+signature coverage and dispatch remain open. See CoD v0.8.6
+[Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations)
+and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations).
 
 ## Bind the two parser implementations
 

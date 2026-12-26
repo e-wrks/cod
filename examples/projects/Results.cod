@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, DefaultVia, Qualification,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
@@ -571,6 +571,19 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
     }
 }
 
+func knowhow_names(out:StringBuilder in D, text:const String in S, list:const KnowhowNames in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    out.append(utf8_slice(text, list.first.first, list.first.past))
+    case list.second of {
+        null -> {};
+        ref second:const ByteSpan in N -> {
+            assert list.first.past < second.first && second.past < list.past
+            out.append(",")
+            out.append(utf8_slice(text, second.first, second.past))
+        }
+    }
+}
+
 func requirements(out:StringBuilder in D, text:const String in S, head:const Knowhow in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case head.default_export of {
@@ -590,25 +603,38 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
             out.append(" ")
         }
     }
-    out.append(utf8_slice(text, head.parameter.first, head.parameter.past))
-    val previous <- head.parameter.past
-    case head.fallback of {
+    knowhow_names(out, text, head.arguments)
+    val previous <- head.arguments.past
+    case head.relation of {
         null -> {};
-        ref rule:const DefaultVia in N -> {
-            assert head.implementation && previous < rule.defaults.first && rule.defaults.past < rule.via.first
-            assert rule.via.past < rule.head.first && rule.head.past < rule.parameter.first
-            assert rule.parameter.past < rule.clause.first && rule.clause.first < rule.binder.first && rule.binder.past < rule.clause.past
+        ref rule:const KnowhowRelation in N -> {
+            assert head.implementation && previous <= rule.keyword.first && rule.keyword.past < rule.connector.first
+            assert rule.connector.past < rule.head.first && rule.head.past < rule.arguments.first.first
+            assert rule.arguments.past <= rule.clause.first && rule.clause.first < rule.binders.first.first && rule.binders.past == rule.clause.past
             out.append(" ")
-            out.append(utf8_slice(text, rule.defaults.first, rule.defaults.past))
+            out.append(utf8_slice(text, rule.keyword.first, rule.keyword.past))
             out.append(" ")
-            out.append(utf8_slice(text, rule.via.first, rule.via.past))
+            out.append(utf8_slice(text, rule.connector.first, rule.connector.past))
             out.append(" ")
             out.append(utf8_slice(text, rule.head.first, rule.head.past))
             out.append(" ")
-            out.append(utf8_slice(text, rule.parameter.first, rule.parameter.past))
+            knowhow_names(out, text, rule.arguments)
             out.append(" ")
             out.append(utf8_slice(text, rule.clause.first, rule.clause.past))
             previous <- rule.clause.past
+            case rule.mapping of {
+                null -> {};
+                ref op:const OperationMapping in N -> {
+                    assert previous < op.left.first && op.left.past <= op.marker.first && op.marker.past <= op.right.first
+                    out.append(" ")
+                    out.append(utf8_slice(text, op.left.first, op.left.past))
+                    out.append(" ")
+                    out.append(utf8_slice(text, op.marker.first, op.marker.past))
+                    out.append(" ")
+                    out.append(utf8_slice(text, op.right.first, op.right.past))
+                    previous <- op.right.past
+                }
+            }
         }
     }
     out.append("\n")
