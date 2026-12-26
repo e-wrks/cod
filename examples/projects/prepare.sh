@@ -149,11 +149,10 @@ sed '
     s/^    Parsing, during/    Parsing as not, during/
     s/Parsing::/not::/g
     /^proc reject(/,/^}/s/not::/Grammar::/
-    /^not::functor member_wildcard(/ {
-        i\
-cap Grammar extends not {}
-        s/not::/Grammar::/
-    }
+    /^proc member_list(/i\
+cap Grammar extends not {}\
+Grammar::functor cursor() -> UInt64 { return offset() }
+    /^proc member_list(/,/^}/s/offset()/cursor()/
 ' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 sed '/^proc fail_at(/,/^}/s/@reject/@active/; /^proc reject(/,/^}/s/@reject/@active/' "$work/repaired-reader/compiler/Parser.cod" > "$work/damaged-reader/compiler/Parser.cod"
 sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"

@@ -67,16 +67,24 @@ inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
 type when capturing these immutable values. The grammar still passes the
 source, session and lookahead explicitly.
 
-## Call a stateless rule
+## Choose a member list
 
-In [Parser](Parser.cod), `member_list` recognizes the whole `..` token
-before calling `Parsing::functor member_wildcard`. A byte matcher on its own
-would also take the prefix of `..=`. The direct call uses `token` and
-`offset` from [pcl/Parsing.cod](../bundled/pcl/Parsing.cod) under the
-existing `during` and `item`. It needs no receiver or grammar allocation.
-Refresh the cached lexeme after matching. On re-entry, compare the cache
-with the session cursor because a restored checkpoint leaves ordinary
-writes to the lexeme intact.
+[Parser](Parser.cod) gives [combine](../bundled/pcl/Parsing.cod) two
+explicit alternatives. The first checks the whole `..` lexeme.
+`described("")` hides this tentative expectation so an empty list
+reports `member name`. Success saves the span and advances exactly once.
+Both alternatives leave the close to `member_list`. See the
+[failed request](../examples/worlds/README.md) with `X, ..`.
+
+On re-entry, compare the cached token with the session cursor. A restored
+checkpoint leaves ordinary writes to the lexeme and member list intact.
+
+One recovery limit remains. In `using "./Base.cod" { E { ..; }, }`,
+synchronizing at the semicolon consumes the inner close and leaves the
+outer comma. The reader reports a routine declaration there and loses a
+following routine. Without that comma, the following routine survives.
+
+## Call a stateless rule
 
 Under [CoD v0.8.6 Source § Owned callable declarations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#owned-callable-declarations),
 `functor inside_quotes(` and `Parsing::functor off(` both introduce a

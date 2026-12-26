@@ -6,7 +6,7 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
-using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
+using "pcl/Parsing.cod" { item, combine, described, separated, FirstItem, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
@@ -3141,14 +3141,6 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     return identifier(source, next) || spells(source, next, "(")
 }
 
-# The caller has established the entire token. A byte match alone
-# would also accept the beginning of ..=.
-Parsing::functor member_wildcard() -> val ByteSpan {
-    val first <- offset()
-    token("..")
-    return make ByteSpan { first <- first; past <- offset() }
-}
-
 func append_member(list:SelectedMembers in N, label:ByteSpan, all:bool) -> void ∀[owner N] {
     const ref item = make SelectedMember in N { all <- all; name <- label; next = null }
     case list.last of {
@@ -3164,18 +3156,22 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     if (token.first != offset()) { look(source, run, token) }
     expect("{", source, run, issue, token)
     const ref members = make SelectedMembers in N { first = null; last = null }
-    if (spells(source, token, "..")) {
-        val dots <- member_wildcard()
-        look(source, run, token)
+    # A trailing block fills the first slot, so write both arms explicitly.
+    # Try the wildcard first. It can fail only before advancing or appending.
+    # Choice restores the cursor but leaves the lexeme and list as written.
+    combine(() => {{
+        described("") {{ require("..", source, run, issue, token) }}
+        val dots <- make ByteSpan { first <- token.first; past <- token.past }
+        advance(source, run, token)
         append_member(members, dots, true)
-    } else {
+    }}, () => {{
         comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
             if (spells(source, token, "}") || following_item(source, token, false)) {
                 reject(source, run, issue, token, Label:Expectation, "member name")
             }
             append_member(members, name(source, run, issue, token), false)
         }}
-    }
+    }})
     expect("}", source, run, issue, token)
     return members
 }

@@ -1423,7 +1423,9 @@ three project roots supplies a local pcl file.
 
 [Read.reader_source](Read.cod) retains three independent trees. It starts
 with the unchanged source. The edited parser selects `Parsing as not`
-and declares `cap Grammar extends not {}` before `Grammar::functor member_wildcard`.
+and declares `cap Grammar extends not {}` before `member_list`. In the two
+edited copies, that list reads its entry offset through the added
+`Grammar::functor cursor() -> UInt64 { return offset() }` rule.
 The child has its own identity and inherits the parent's requirements.
 In `fail_at`, `not::@reject` uses the parent alias directly. In `reject`,
 both uses of `Grammar::@reject` name the same inherited symbol.
