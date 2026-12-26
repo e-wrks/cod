@@ -1,0 +1,5 @@
+using "./Equality.cod" { Eq, (==) as (⊜) }
+using "cod/operators" { (==) as (⊜), (==), (+) }
+
+proc same() -> T { return a + b ⊜ c }
+proc different() -> T { return a + b != c }

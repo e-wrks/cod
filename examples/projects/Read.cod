@@ -863,6 +863,19 @@ export proc entry_sources() -> void {
     executable_prefix(rules.root, expected, 0, true)
 }
 
+export proc equality_source() -> void {
+    own region requirement:SyntaxTree <- new_tree(32)
+    own region client:SyntaxTree <- new_tree(64)
+    try {
+        observe("types", "Equality.cod", "bundled", true, "", requirement.root)
+        observe("types", "Equal.cod", "bundled", true, "", client.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(requirement.root, 0, 0, 0,
+        "export Eq T\nexport using == a:const T in L b:const T in R -> bool const owner L const owner R\n")
+    compiler_routines(client.root, 2, 0, 2,
+        "same -> T\n{\nreturn ((a+b)⊜c)\n}\ndifferent -> T\n{\nreturn ((a+b)!=c)\n}\n")
+}
+
 export proc enum_sources() -> void {
     own region ordering:SyntaxTree <- new_tree(32)
     own region consumer:SyntaxTree <- new_tree(64)

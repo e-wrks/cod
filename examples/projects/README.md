@@ -1044,7 +1044,7 @@ This example reads one cap parameter per head and symbolic procedure
 requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
-checked signatures or implementation evidence. Shared requirements and qualified calls remain open. See CoD v0.8.5
+checked signatures or implementation evidence. The shared operator case below has separate coverage. Qualified calls remain open. See CoD v0.8.5
 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
@@ -1073,6 +1073,32 @@ a cap actual in this subset. It does not establish implementation
 evidence, compare signatures or dispatch calls.
 See CoD v0.8.6 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls)
 and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
+
+### Share the existing equality family
+
+[Preparation](prepare.sh) takes the beginning of
+[the operator vocabulary](../../bundled/cod/operators/Vocabulary.cod)
+through the closing brace of `Eq[T]`. It includes the real catalog
+import and the installed Scalar selection. The reader keeps the
+`using` site in `export using proc (==)` and the written minimum
+signature. Formation waits for the completed free bindings before
+resolving that occurrence. A fresh operation in another head cannot
+supply it. The head records the selected spelling with the original
+family identity and rank. This step grants no extension permission.
+
+[Equal.cod](types/Equal.cod) binds the same operation as `⊜` through
+the head's publication and directly from the catalog. Both paths
+contribute the same family. With the installed ranks the observer
+sees `(a + b) ⊜ c` and `(a + b) != c`. The latter retains its
+fixed syntax for the later check of the corresponding equality call.
+
+This step covers explicit procedure signatures on symbolic free
+families. The fallback relation and three function implementations
+are beyond the excerpt. Comparing required overloads and establishing
+evidence also remain open. See CoD v0.8.6
+[Sharing an operation by using](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#sharing-an-operation-by-using),
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations)
+and [Same-type equality](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Ordering.md#same-type-equality).
 
 ## Bind the two parser implementations
 
