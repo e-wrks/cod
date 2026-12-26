@@ -442,7 +442,7 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 The [vector prefix](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
-On an ordinary named `func` or `proc` with `->`, the first
+On an ordinary named `func` or `proc` or a free bracket overload with `->`, the first
 [routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
 can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.
@@ -454,9 +454,14 @@ inside an argument or parenthesized expression can still reveal a missing
 `in`. At statement boundaries the reader keeps the ordinary type-name
 finding on a bare mode and leaves the next statement or value tail alone.
 An isolated `x:ref T` in a return can still stop at a missing transfer marker.
+The [free bracket families](../examples/projects/README.md#select-the-free-bracket-families)
+`([])`, `([]<-)` and `([]=)` retain their inner spellings. They can be
+declared, selected and published without a fixity. Internal trivia,
+renaming, indexed methods and resolution of indexed uses remain open.
 The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
 lacks a visible `(>)` at lines 53, 78, 108 and 133. Its first terminal
-stop is the opening bracket in [`([])` at 161:14](../bundled/containers/vector/__modu__.cod#L161).
+stop is the [configuration guard at 163:5](../bundled/containers/vector/__modu__.cod#L163).
+The positional throw inside that guard is independently unsupported.
 
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)

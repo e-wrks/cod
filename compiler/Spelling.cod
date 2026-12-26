@@ -23,6 +23,12 @@ export func starts_with(source:const SourceBytes in I, first:ByteOffset, past:By
     return named(source, first, first + size, text)
 }
 
+export func indexed_family(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+    -> bool ∀[const owner I] {
+    return named(source, first, past, "[]") || named(source, first, past, "[]<-") ||
+        named(source, first, past, "[]=")
+}
+
 export func forbidden_type(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner I] {
     return named(source, first, past, "val") || named(source, first, past, "ref") ||

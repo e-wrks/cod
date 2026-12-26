@@ -67,6 +67,25 @@ export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseS
         expect(")", source, run, issue, token)
         return transfer
     }
+    # The inner span is also the family key. Permit trivia around
+    # it, but diagnose a gap within the spelling until keys can differ.
+    if (site == (FreeFamily:NameSite) && spells(source, token, "[")) {
+        val open <- take(source, run, token)
+        if (token.first != open.past) {
+            reject(source, run, issue, token, Label:Expectation, "adjacent bracket spelling")
+        }
+        val past <- token.past
+        expect("]", source, run, issue, token)
+        if (spells(source, token, "<-") || spells(source, token, "=")) {
+            if (token.first != past) {
+                reject(source, run, issue, token, Label:Expectation, "adjacent bracket spelling")
+            }
+            past <- token.past
+            advance(source, run, token)
+        }
+        expect(")", source, run, issue, token)
+        return make ByteSpan { first <- open.first; past <- past }
+    }
     if (site == (MethodName:NameSite)) {
         expect("(", source, run, issue, token)
         expect(")", source, run, issue, token)

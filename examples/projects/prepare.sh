@@ -60,15 +60,17 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-# Keep the complete vector prefix before the indexed declarations,
+# Keep the three indexed heads, skipping their configuration blocks,
 # then the pointer append. The four operator selections stay private.
 mkdir -p "$work/vector/containers/vector"
-sed -n '
+sed "/^    'unless /,/^    '}'$/d" bundled/containers/vector/__modu__.cod | sed -n '
     /^using "std:exceptions"/i\
 using "cod/operators" { (+), (>), (==), (*) }
-    1,/^export func (\[\])/ { /^export func (\[\])/!p; }
+    1,/^export proc .*\.append(val / { /^export proc .*\.append(val /!p; }
     /^export proc .*\.append(ptr /,/^}/p
-' bundled/containers/vector/__modu__.cod > "$work/vector/containers/vector/__modu__.cod"
+' > "$work/vector/containers/vector/__modu__.cod"
+sed -n '/^using "\.\/vector"/p; /^export vector;/p; /^export (\[\]/p' \
+    bundled/containers/__modu__.cod > "$work/vector/containers/__modu__.cod"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/vector/containers/"
 cp examples/projects/vector/*.cod "$work/vector/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.

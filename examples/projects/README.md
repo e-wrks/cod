@@ -497,7 +497,9 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 ## Read the vector declaration through len
 
 [Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
-through line 160 and adds the complete [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
+through the [indexed transfer](../../bundled/containers/vector/__modu__.cod#L181),
+omitting the three configuration blocks. It adds the complete
+[pointer append](../../bundled/containers/vector/__modu__.cod#L218).
 It preserves both relative siblings. The
 excerpt and [selecting client](vector/Client.cod) are project entries.
 The catalog and `cod/lang` still come from the bundled root.
@@ -547,7 +549,8 @@ and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.
 The [project reader](Read.cod) follows `len` with the complete
 [`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
 the [four copy loops](#read-the-access-on-an-indexed-operand),
-both `grow_unfilled` bodies and the pointer append.
+both `grow_unfilled` bodies, the three indexed bodies outside their
+configuration blocks and the pointer append.
 The observer distinguishes `(val) E` calling
 `reserve_values` from `(ref) E` calling `reserve_targets`, and checks
 `(ptr) E` through the indexed assignment. The following `I` and
@@ -563,7 +566,8 @@ and `return 42` intact.
 
 The [reader](../../compiler/Parser.cod) supports a leading parenthesized
 mode on ordinary named functions and procedures with a result arrow,
-including named methods. It accepts a single `val`, `ref` or `ptr`,
+including named methods, and on the free bracket families below.
+It accepts a single `val`, `ref` or `ptr`,
 or the distinct pair `val` and `ref` in either order. Family heads
 retain their own alternative counts. Neither overload selection nor element
 access is checked here. See CoD v0.8.8 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind),
@@ -597,12 +601,33 @@ higher rank first. The two expression kinds keep their own spelling
 in the [observer](../syntax/Infix.cod). Reading the syntax grants no
 access or change of owner. See CoD v0.8.8 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
 
+## Select the free bracket families
+
+The two [indexed reads](../../bundled/containers/vector/__modu__.cod#L161)
+share `([])`. The transfer at line 181 introduces `([]<-)`. A reference
+binding would use the separate `([]=)` family. The [client](vector/Client.cod)
+selects the first two families directly and through the corresponding
+selection and standalone marks from the [containers entry](../../bundled/containers/__modu__.cod#L13).
+Both paths must bring in the same defining families.
+
+[Formation](../../compiler/Formation.cod) looks up the spelling after
+selection. Only an absent binding lets the first local overload create
+a family. Further overloads use that binding and its extension permission.
+A standalone mark publishes the family without granting permission or
+installing an infix rank. The [reader](../../compiler/Families.cod)
+keeps the inner bytes as the key, so trivia inside `[]`, `[]<-` or `[]=`
+is still unsupported. Trivia between that key and either parenthesis works.
+See CoD v0.8.8 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities)
+and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
+
 On the intact file the four comparisons at lines 53, 78, 108 and 133
-lack a visible `(>)`. The reader stops at the opening bracket of
-[`([])`](../../bundled/containers/vector/__modu__.cod#L161) at 161:14.
-The prepared project selects `(+)`, `(>)`, `(==)` and `(*)` privately
-for its nine routines and omits the indexed declarations. Neither the
-installed file nor its public selections change.
+lack a visible `(>)`. The reader stops at the opening quote of
+[`'unless`](../../bundled/containers/vector/__modu__.cod#L163) at 163:5.
+Removing only the configuration delimiters and selecting `(>=)` still
+leaves a positional throw outside the supported grammar. The prepared
+project omits those guarded statements and selects `(+)`, `(>)`, `(==)`
+and `(*)` privately for its twelve routines. The installed checks and
+public selections stay unchanged.
 
 ## Read the two fixed extent requests
 
