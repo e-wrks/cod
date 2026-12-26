@@ -280,8 +280,13 @@ func term_name(source:const SourceBytes in I, token:const Lexeme in L)
 # remain ordinary calls when x is a value.
 func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "(")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    return symbolic_suffix(source, token, constructor, next)
+}
+
+func symbolic_suffix(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!spells(source, token, "(")) return false
     scan(source, token.past, source.size, next)
     if (next.kind != (Symbolic:TokenKind)) return false
     scan(source, next.past, source.size, next)
@@ -3216,11 +3221,10 @@ func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
     }
     if (!spells(source, next, "func")) return false
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
+    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, next.past, source.size, word)
+    if (!receiver_suffix(source, word, next)) return false
     if (spells(source, next, "[")) {
-        const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
         scan(source, next.past, source.size, next)
     }
@@ -4023,9 +4027,15 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
 
 func short_receiver(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (symbolic_head(source, token, false)) return true
-    if (!identifier(source, token)) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    return receiver_suffix(source, token, next)
+}
+
+# The declaration can commit at the dot or opening bracket. A selector
+# boundary can continue from there to distinguish @name from a method.
+func receiver_suffix(source:const SourceBytes in I, token:const Lexeme in L, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!identifier(source, token)) return symbolic_suffix(source, token, false, next)
     scan(source, token.past, source.size, next)
     return spells(source, next, ".") || spells(source, next, "[")
 }
