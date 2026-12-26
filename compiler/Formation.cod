@@ -1784,6 +1784,19 @@ func public_capability(unit:const Unit in N, capability:const Binding in N, sour
     return false
 }
 
+# Keep a resolved non-type for the denial. Local synonyms have been
+# collected but have no binding of their own yet.
+func parent_binding(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
+    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    case selected of {
+        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
+        _ -> {}
+    }
+    return selected
+}
+
 # Only the installed string entry contributes this applied parent.
 # Resolve both spellings here. The receiving world needs only their keys.
 func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding in N, source:const SourceBytes in I,
@@ -1810,13 +1823,7 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         run.register_diagnostic(issue)
         return
     }
-    # A resolved non-type still has an origin for the denial. Local
-    # synonyms have been collected but have no binding of their own yet.
-    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
-    case selected of {
-        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
-        _ -> {}
-    }
+    ptr selected:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
     case selected of {
         null -> {
             issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "installed Iterable")
@@ -1859,7 +1866,7 @@ func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const Source
                 type_denial("imported plain product", target, source, first, past, run, issue)
                 return
             }
-            ptr resolved:const Binding in N = nominal(aliases, scope, source, parent.first, parent.past, run, issue)
+            ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
             case resolved of {
                 null -> {
                     issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "plain abstract parent")
