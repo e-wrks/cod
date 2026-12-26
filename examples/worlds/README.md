@@ -113,6 +113,24 @@ damaged byte, it sees the comma at 21 and the first malformed byte at 25.
 Both inputs discard the whole request. The scanner keeps the quote opaque
 through its unescaped closing delimiter, physical line end or input limit.
 
+## Select one public type spelling by default
+
+[Score](Score.cod) uses the two-word product from the
+[UUID module](../../bundled/uuid/__modu__.cod#L12). In `Wire.cod`,
+`default { Id }` precedes a private product called `Id` and the
+publication of the original `UUID` as both `Id` and `Other`.
+The completed public table determines which definition a client gets.
+Selecting `UUID` directly as `Id` must agree. The original default
+still selects `UUID` from `Ids.cod`. An
+omitted selector leaves `Other` unavailable, even though the same
+type is public under both names.
+
+An omitted `import` selector permits a method on `Id`. The same
+selection with `using` rejects that extension. The default chooses
+the spelling and the verb controls the grant.
+See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module).
+
 ## Publish without a local binding
 
 [Score](Score.cod) supplies a private `answer` returning 2 in a façade
