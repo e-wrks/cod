@@ -605,7 +605,8 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
   let destination := if fn.observers.isEmpty then "" else match spec, fn.signature.single with
     | some r, _ => s!"    frame.delivery = (Delivery)\{.kind = PRODUCT_RESULT, .p{r.product.index} = out};\n"
     | _, some (.bits .boolean) => "    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n"
-    | _, some (.bits .word) | _, some (.bits (.variable _)) => "    frame.delivery = (Delivery){.kind = WORD_RESULT, .word = out};\n"
+    | _, some (.bits .word) | _, some (.bits (.brand _)) | _, some (.bits (.variable _)) =>
+      "    frame.delivery = (Delivery){.kind = WORD_RESULT, .word = out};\n"
     | _, _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
     -- With no incoming here parameter a function can only supply its own

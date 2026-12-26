@@ -31,12 +31,13 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
     | _ => false
-  let recordName := fun id => (record id).map fun i => rows[i].1
+  let typeName := fun id =>
+    (record id <|> receiver (.brand id)).map fun i => rows[i].1
   let evidence := fun (contract : ViewContract) => rows.findFinIdx? fun row =>
     match row.2 with
     | .viewHead family => family.sameOperation contract
     | _ => false
-  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, recordName, evidence, (fun i => rows[i].2), []⟩)
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, typeName, evidence, (fun i => rows[i].2), []⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
@@ -53,7 +54,10 @@ private def actionType (types : Bindings) (cap : Capability) (input : Option Tok
   let scalar := fun (t : Token) => match t.text with
     | "UInt64" => pure ValueType.word
     | "bool" => pure ValueType.boolean
-    | _ => throw (t.error "unsupported action value type")
+    | _ => do
+      let some (.type (.brand id) _) := types.lookup t.text
+        | throw (t.error "unsupported action value type")
+      pure (.brand id)
   let argument ← input.mapM scalar
   let output ← match types.lookup result.text with
     | some (.type (.record shape) _) =>
@@ -1010,8 +1014,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         pure FunctorHead.plain
       | .qualified name => do
         let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
-        unless params matches [] | [.bits .boolean] | [.bits .word] do
-          throw (fn.name.error "expected a stateless rule taking no arguments, one bool or one UInt64")
+        unless params.isEmpty do
+          let [.bits kind] := params | throw (fn.name.error "expected one scalar rule input")
+          unless kind.actionScalar?.isSome do
+            throw (fn.name.error "expected bool, UInt64 or a UInt64 brand")
         pure (.qualified (fn.name, cap))
     let sig := Signature.mk fn.kind (← fresh next) params fields single
       allocators [] parameters fn.raises.isSome rule none

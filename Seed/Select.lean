@@ -7,7 +7,7 @@ structure View (X : Type) where
   find : String → Option X
   receiver : Layout → Option X
   record : Link → Option X
-  recordName : Link → Option String
+  typeName : Link → Option String
   evidence : ViewContract → Option X
   read : X → Fact
   parameters : List (String × Link) := []
@@ -265,7 +265,8 @@ private def actionMismatch (view : View X) (site : Token) (expected : Option Val
   let spelling : ValueType → Option String
     | .boolean => some "bool"
     | .word => some "UInt64"
-    | .product id _ => view.recordName id
+    | .brand id => some ((view.typeName id).getD "a branded word")
+    | .product id _ => view.typeName id
     | _ => none
   let formal := (expected.bind spelling).getD "a value"
   let inputs := ((shape.input.bind spelling).map (· ++ " ")).getD ""
@@ -631,8 +632,8 @@ private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : B
     | [] => pure none
     | [.bits k] => pure (some k)
     | _ => throw (ty.error "unsupported action inputs")
-  unless (result :: input.toList).all (· matches .word | .boolean) && head.kind == .procedure do
-    throw (ty.error "expected a bool or UInt64 procedure")
+  unless (result :: input.toList).all (·.actionScalar?.isSome) && head.kind == .procedure do
+    throw (ty.error "expected a procedure on bool, UInt64 or UInt64 brands")
   let shape : ActionType := ⟨contract, input, result⟩
   modify fun s => { s with demands := .present cap contract head.link result :: s.demands }
   let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
@@ -1004,9 +1005,9 @@ private def namedRule (name : Token) (sig : Signature) : Except String (ActionTy
   let some (.qualified (_, cap)) := sig.rule
     | throw (name.error "seed presents only cap-qualified procedure rules")
   let some (.bits result) := sig.single | throw (name.error "expected a bits result")
-  unless (result matches .word | .boolean | .product ..) && sig.parameters.isEmpty &&
+  unless (result.actionScalar?.isSome || result matches .product ..) && sig.parameters.isEmpty &&
       sig.allocators.isEmpty && !sig.throwsIO do
-    throw (name.error "expected a nonthrowing bool, UInt64 or flat bits product rule")
+    throw (name.error "expected a nonthrowing scalar or bits product rule")
   let input ← match sig.params with
     | [] => pure none
     | [.bits kind] => pure (some kind)
@@ -1084,10 +1085,8 @@ private def bindingTarget (view : View X) (env : Env) (target : Expr) :
   if (env.lookup name.text).isSome then throw (name.error "expected a named binding target")
   let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned binding target")
   let (shape, plan) ← namedRule name sig
-  let input ← match shape.input with
-    | some .boolean => pure Element.boolean
-    | some .word => pure Element.word
-    | _ => throw (name.error "expected a unary bool or UInt64 rule")
+  let some input := shape.input.bind ValueType.actionScalar?
+    | throw (name.error "expected a unary bool, UInt64 or branded word rule")
   return ⟨sig.link, plan, input, { shape with input := none }⟩
 
 -- Bind the leading bits of a unary owned rule, leaving an empty tail.
@@ -2102,6 +2101,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let outward := match sig.single with
     | some (.bits .boolean) => some ValueType.boolean
     | some (.bits .word) => some .word
+    | some (.bits (.brand id)) => some (.brand id)
     | some (.bits (.variable id)) => some (.variable id)
     | _ => none
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
