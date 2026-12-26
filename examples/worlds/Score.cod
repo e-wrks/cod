@@ -209,6 +209,21 @@ proc type_defaults() -> void {
     rejected(sources, "NoGrant.cod", "using \"./Wire.cod\"; func Id.valid() -> bool { return true }", 25:ByteOffset, 27:ByteOffset, "")
 }
 
+# The Gate alias carries accept from the implementation, without a short binding.
+proc public_operation() -> void {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Base.cod", "export knowhow Admission[T] {\nfunc accept(k:const T in S) -> bool ∀[const owner S]\nfunc deny(k:const T in S) -> bool ∀[const owner S]\n}")
+    supply(sources, "Offer.cod", "import \"./Base.cod\" Admission\nexport data Key { ready:bool }\nexport accept;\nexport knowhow Admission[Key] {\nfunc deny(k:const Key in S) -> bool ∀[const owner S] { return !Admission::accept(k) }\nfunc accept(k:const Key in S) -> bool ∀[const owner S] { return k.ready }\n}")
+    supply(sources, "Gate.cod", "export from \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" { Admission as Gate, Key }")
+    supply(sources, "Call.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::accept(k) }")
+    rejected(sources, "Hidden.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::deny(k) }",
+        103:ByteOffset, 107:ByteOffset, "no visible member Gate::deny from Base.cod Admission")
+    rejected(sources, "Short.cod", "using \"./Gate.cod\" accept",
+        19:ByteOffset, 25:ByteOffset, "")
+    rejected(sources, "Original.cod", "using \"./Base.cod\" Admission\nusing \"./Offer.cod\" Key\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Admission::accept(k) }",
+        128:ByteOffset, 134:ByteOffset, "no visible member Admission::accept from Base.cod Admission")
+}
+
 # A private homonym must not replace a public selection, even in defaults.
 proc publication(operators:const String in S) -> void ∀[const owner S] {
     const ref sources = make Sources { first = null }
@@ -235,6 +250,7 @@ export proc verify(operators:const String in S)
     { val other <- loose, val another <- tight } := compare(operators, true)
     assert loose == other && tight == another
     type_defaults()
+    public_operation()
     publication(operators)
     failed_shadow(operators)
     shadow(operators)

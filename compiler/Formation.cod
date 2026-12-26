@@ -107,7 +107,11 @@ data Binding {
 export data Operators { ptr first:const Operator }
 # These local operations may have fixities and individual publication
 # marks without introducing a bare binding in the declaring world.
-data LocalOperation { const ref family:Binding, ptr next:LocalOperation }
+# A body has its own short publication. An inherited public slot alone
+# must not turn it into a public short name here.
+data LocalOperation {
+    const ref head:Binding, const ref slot:Binding, const ref family:Binding, ptr next:LocalOperation,
+}
 # No local selection or extension is implied by export from. Its written
 # site remains available until all separate export marks have been read.
 data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
@@ -370,6 +374,56 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     return item
 }
 
+# Equal head keys can arrive with different public operations. Only the
+# matching family gains visibility. Defaults and grants stay per spelling.
+func merge_operations(target:Binding in W, origin:const Binding in O) -> void ∀[owner W, const owner O] {
+    ptr found:Binding in W = null
+    ptr cursor:const Binding in O = origin.operations
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref op:const Binding in O -> {
+                if (op.published) {
+                    found = operation_slot(target, 0:ByteOffset, op.spelling.size, op.spelling)
+                    case found of {
+                        null -> {};
+                        ref slot:Binding in W -> {
+                            if (same_head(slot, op)) { slot.published <- true }
+                        }
+                    }
+                }
+                cursor = op.next
+            }
+        }
+    }
+}
+
+# Existing aliases already agree. Join a new contribution with them,
+# within either the receiving scope or the separate publication.
+func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[owner W] {
+    if (head.kind != (Constraint:Head)) return;
+    ptr cursor:Binding in W = dest.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref prior:Binding in W -> {
+                if (same_head(head, prior)) {
+                    merge_operations(head, prior)
+                    merge_operations(prior, head)
+                }
+                cursor = prior.next
+            }
+        }
+    }
+}
+
+func merge_view(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
+    -> void ∀[owner W, const owner O] {
+    copy_parents(dest, target, origin)
+    merge_operations(target, origin)
+    share_operations(dest, target)
+}
+
 func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool, publication:bool) -> ref Binding in W ∀[owner W, const owner O] {
     const ref item = copy_binding(true, dest, name, origin, published, extend)
@@ -396,6 +450,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
             }
         }
     }
+    share_operations(dest, item)
     item.next = dest.first
     dest.first = item
     return item
@@ -465,7 +520,7 @@ func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void �
         null -> {};
         ref published:Binding in D -> {
             if (same_head(published, item)) {
-                copy_parents(entries, published, item)
+                merge_view(entries, published, item)
                 return
             }
         }
@@ -589,7 +644,7 @@ func merge(scope:Bindings in W, source:const SourceBytes in I, first:ByteOffset,
                 conflict(existing, other, source, first, past, run, issue)
                 return null in W
             }
-            copy_parents(scope, existing, other)
+            merge_view(scope, existing, other)
             existing.published <- existing.published || published
             existing.extend <- existing.extend || extend
             return existing
@@ -756,7 +811,7 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Se
     case prior of {
         null -> {};
         ref earlier:Binding in W -> {
-            if (same_head(earlier, item)) { copy_parents(isolated, earlier, item) }
+            if (same_head(earlier, item)) { merge_view(isolated, earlier, item) }
             else { conflict(earlier, item, source, first, past, run, issue) }
             return
         }
@@ -1213,7 +1268,7 @@ func collect_operation(scope:Bindings in N, pending:PendingUses in N, head:Bindi
     op.operator_name <- requirement.operator_name
     op.next = head.operations
     head.operations = op
-    const ref fresh = make LocalOperation in N { family = op; next = scope.fresh }
+    const ref fresh = make LocalOperation in N { head = head; slot = op; family = op; next = scope.fresh }
     scope.fresh = fresh
 }
 
@@ -2774,10 +2829,10 @@ func grants_body(scope:const Bindings in N, head:const Binding in N, slot:const 
 func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    ptr selected:const Binding in N = operation_slot(head, op.name.first, op.name.past, source)
+    ptr selected:Binding in N = operation_slot(head, op.name.first, op.name.past, source)
     case selected of {
         null -> {};
-        ref slot:const Binding in N -> {
+        ref slot:Binding in N -> {
             case slot.declaring of {
                 null -> {
                     if (!grants_body(scope, head, slot)) {
@@ -2797,7 +2852,9 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
             # Only a downstream selection installs the slot's fixity.
             const ref family = copy_binding(false, scope, slot.spelling, slot, op.published, false)
             case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
-            const ref entry = make LocalOperation in N { family = family; next = scope.fresh }
+            const ref entry = make LocalOperation in N {
+                head = head; slot = slot; family = family; next = scope.fresh
+            }
             scope.fresh = entry
             return
         }
@@ -3080,6 +3137,48 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
                         if (allowed) { offer(scope, head, op, source, run, issue) }
                     }
                 }
+                cursor = op.next
+            }
+        }
+    }
+}
+
+# Apply both prefix and standalone marks to the authorized slot.
+# Another head's operation or a free homonym cannot confer visibility.
+func publish_operations(scope:Bindings in N) -> void ∀[owner N] {
+    ptr cursor:LocalOperation in N = scope.fresh
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref entry:LocalOperation in N -> {
+                if (entry.family.published && !entry.slot.published) {
+                    entry.slot.published <- true
+                    share_operations(scope, entry.head)
+                }
+                cursor = entry.next
+            }
+        }
+    }
+}
+
+# A later implementation can publish a slot used by an earlier body.
+func implementation_uses(scope:const Bindings in N, unit:const Unit in N, file:const SourceBytes in N,
+    package:Package, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr heads:const Knowhow in N = unit.heads
+    ptr cursor:const KnowhowOperation in N = null
+    while (true) {
+        case cursor of {
+            null -> {
+                case heads of {
+                    null -> { return };
+                    ref head:const Knowhow in N -> {
+                        if (head.implementation) { cursor = head.operations }
+                        heads = head.next
+                    }
+                }
+            };
+            ref op:const KnowhowOperation in N -> {
                 case op.uses of {
                     null -> {};
                     ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
@@ -3370,10 +3469,6 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
     # grants on their written head, after all selections have merged.
     val executable <- false
     case unit.statements of { null -> {}; _ -> { executable <- true } }
-    case unit.uses of {
-        null -> {};
-        ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
-    }
     heads = unit.heads
     more <- true
     while (more) {
@@ -3405,6 +3500,25 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
                         else { check_receiver(scope, receiver, source, run, issue) }
                     }
                 }
+                members = routine.next
+            }
+        }
+    }
+    mark_exports(unit, scope, source, run, issue)
+    check_forwarded(scope, source, run, issue)
+    publish_operations(scope)
+    check_defaults(unit, scope, source, run, issue)
+    case unit.uses of {
+        null -> {};
+        ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
+    }
+    implementation_uses(scope, unit, file, package, source, run, issue)
+    members = unit.first
+    more <- true
+    while (more) {
+        case members of {
+            null -> { more <- false };
+            ref routine:const Routine in N -> {
                 case routine.uses of {
                     null -> {};
                     ref first:const Qualification in N -> { qualifications(scope, file, package, first, source, run, issue) }
@@ -3413,9 +3527,6 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
             }
         }
     }
-    mark_exports(unit, scope, source, run, issue)
-    check_forwarded(scope, source, run, issue)
-    check_defaults(unit, scope, source, run, issue)
     if (executable) {
         fixed(scope, "=", "100", Rightward:Associativity)
         fixed(scope, "<-", "100", Rightward:Associativity)
