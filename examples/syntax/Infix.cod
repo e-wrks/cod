@@ -173,7 +173,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     if (kind == (MissingOperand:ExpressionKind)) {
         assert value.first == value.past
         val close <- utf8_byte(text, value.first)
-        assert close == 44 || close == 41
+        assert close == 44 || close == 41 || close == 93
         out.append("<operand>")
         return
     }
