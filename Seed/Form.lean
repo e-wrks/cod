@@ -114,6 +114,7 @@ private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except 
     unless byValue do throw (t.error "expected val for a record result")
     return .bits kind
   | .sum shape => return .bits (.sum shape.link)
+  | .brand id => return .bits (.brand id)
   | .enumeration id _ => return .bits (.enumeration id)
   | _ => throw (t.error "unsupported scalar result")
 
@@ -143,11 +144,12 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     if t.text == "bool" then return .bits .boolean
     match ← layout types t with
     | .word => return .bits .word
+    | .brand id => return .bits (.brand id)
     | .enumeration id _ => return .bits (.enumeration id)
     | .record row =>
       let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
       return .bits kind
-    | _ => throw (t.error "seed expects a UInt64, enum or flat product value parameter")
+    | _ => throw (t.error "seed expects a UInt64, numeric brand, enum or flat product value parameter")
   | .observer inputs =>
     unique (inputs.map (Sum.elim id (·.name)))
     return .observer (← inputs.mapM fun input => do

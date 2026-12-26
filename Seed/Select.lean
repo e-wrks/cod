@@ -1357,6 +1357,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure (a, ← value view env right (some a.kind))
       let supported : Bool := match a.kind with
         | .word => true
+        | .brand _ => family == .add || family == .lt || family == .eq
         | .byte => family.result == .boolean || family == .sub
         | .boolean | .enumeration _ => family == .eq
         | _ => false

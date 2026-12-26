@@ -132,12 +132,26 @@ access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storag
 
 ## Prefixes and postfixes in the same chain
 
-The [working mixed precedence rule after v0.8.5](https://github.com/e-wrks/cod-lang/blob/3c5a4297fdceceb765ae50684a57a9d7e7210b9a/spec/Source.md#user-defined-infix-fixity)
+The [CoD v0.8.6 mixed precedence rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#user-defined-infix-fixity)
 gives the infix priority at equality. The reader saves each written postfix with
 its closing byte and any name and arguments. Grouping decides which
 expression is its head. For each unary boundary the vocabulary counts all strictly lower
 ranks, using the same order as the infix table. This works even when
 the exact boundary rank is absent.
+
+The [vocabulary](../../compiler/Vocabulary.cod) compares significant
+digits directly, including ranks larger than a machine word. A fixed
+threshold such as 1800 is a bound for that comparison. The number of
+visible operators below it is a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#numeric-brands)
+called `RankOrdinal`. Both unary boundaries and individual operator
+ranks use this type. Only the [pcl table](../../bundled/pcl/Fixities.cod)
+stores ordinals as `UInt64`. The conversion sites are the vocabulary's
+write to `Fixity.rank` and [Grouping.rank_of](../../compiler/Grouping.cod).
+
+The [build checks](../positions/check.sh) substitute the table size for
+the prefix ordinal and a byte offset for the postfix ordinal. Both edits
+now fail before C emission. They used to produce the lower column of
+the first two rows below even at equality.
 
 | Source | Lower | Equal | Higher |
 | --- | --- | --- | --- |

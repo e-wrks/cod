@@ -181,7 +181,7 @@ def Operator.result : Operator → ValueType
   | .add | .sub | .mul | .div | .rem => .word
 
 def Operator.resultFor (op : Operator) (operand : ValueType) : ValueType :=
-  if op == .sub then operand else op.result
+  if op == .add || op == .sub then operand else op.result
 
 structure Variant where
   name : String
