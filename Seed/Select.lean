@@ -18,8 +18,12 @@ private def lookup (view : View X) (key : String) : Option Fact :=
   | some id => some (.type (.parameter id) {})
   | none => (view.find key).map view.read
 
-private def resolve (view : View X) (name : Token) : Except String Fact := do
+private def selected (view : View X) (name : Token) : Except String Fact := do
   let some fact := lookup view name.text | throw (name.error "no selected declaration")
+  return fact
+
+private def resolve (view : View X) (name : Token) : Except String Fact := do
+  let fact ← selected view name
   if fact matches .template .. then throw (name.error "unsupported generic instantiation")
   return fact
 
@@ -242,11 +246,24 @@ private def readProduct (base : Loan) (shape : RecordShape) (name : Token) : Bui
     return (i, ← load ⟨element, base, .field offset⟩)
   return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
 
-private def readField (base : Loan) (name : Token) : Build Value := do
+-- A ready action is still an action. Describe the selected contract
+-- without loading the receiver or implicitly invoking it.
+private def actionMismatch (site : Token) (expected : Option ValueType) (shape : ActionType) : String :=
+  let scalar : ValueType → Option String
+    | .boolean => some "bool"
+    | .word => some "UInt64"
+    | _ => none
+  let formal := (expected.bind scalar).getD "a value"
+  let inputs := ((shape.input.bind scalar).map (· ++ " ")).getD ""
+  let result := (scalar shape.result).getD "a bits product"
+  site.error s!"expected {formal}, received action [{inputs}-> {result}] with {shape.cap.name}"
+
+private def readField (base : Loan) (name : Token) (expected : Option ValueType) : Build Value := do
   let f ← member base name
   match f.kind with
   | .bits kind => load ⟨kind, base, .field f.offset⟩
   | .embedded shape => readProduct (← embedded base shape f.offset) shape name
+  | .action shape => throw (actionMismatch name expected shape)
   | _ => throw (name.error "expected a bits field")
 
 private def capSlot (view : View X) (cap name : Token) : Build CapSlot := do
@@ -939,9 +956,9 @@ private structure ActionPlan where
   prepare : Owner → Build Action
   deriving Inhabited
 
--- A bare rule needs a receiver in the owner chosen for this expression.
--- Preparation uses the declared cap but does not invoke the rule.
-private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
+-- The contract is known before the owner. Preparation alone materializes
+-- the receiver, without invoking the rule.
+private def namedRule (name : Token) (sig : Signature) : Except String (ActionType × ActionPlan) := do
   let some (.qualified (_, cap)) := sig.rule
     | throw (name.error "seed presents only cap-qualified procedure rules")
   let some (.bits result) := sig.single | throw (name.error "expected a bits result")
@@ -953,11 +970,11 @@ private def namedRule (name : Token) (sig : Signature) : Build ActionPlan := do
     | [.bits kind] => pure (some kind)
     | _ => throw (name.error "expected a scalar continuation")
   let shape : ActionType := ⟨cap, input, result⟩
-  return ⟨none, fun owner => do
+  return (shape, ⟨none, fun owner => do
     let storage ← backing name owner
     modify fun s => { s with demands := .present name cap sig.link result :: s.demands }
     let id ← fresh fun i => .ruleAction i name.site storage sig.link
-    return ⟨shape, owner, .temporary id⟩⟩
+    return ⟨shape, owner, .temporary id⟩⟩)
 
 -- The factory supplies a ready source and a stateless unary function.
 -- No mapper lookup is left to the call site of the resulting action.
@@ -1013,15 +1030,20 @@ private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
       let target ← prepare owner
       mappedAction op factory (← source.prepare owner) sig target⟩
 
+private def bindingTarget (view : View X) (env : Env) (target : Expr) :
+    Except String (Link × ActionPlan × ActionType) := do
+  let .atom name := target | throw ((exprSite target).error "expected a named binding target")
+  if (env.lookup name.text).isSome then throw (name.error "expected a named binding target")
+  let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned binding target")
+  let (shape, plan) ← namedRule name sig
+  let some .boolean := shape.input | throw (name.error "expected a unary Boolean rule")
+  return (sig.link, plan, { shape with input := none })
+
 -- Bind the leading bits of a unary owned rule, leaving an empty tail.
 -- The target, the saved value and the receiver are prepared in that order.
 private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : ReceiverFactory BoundRole)
     (target actual : Expr) (read : Expr → ValueType → Build Value) : Build ActionPlan := do
-  let .atom name := target | throw ((exprSite target).error "expected a named binding target")
-  if (← localBinding env name).isSome then throw (name.error "expected a named binding target")
-  let some (.owned sig) := lookup view name.text | throw (name.error "expected an owned binding target")
-  let plan ← namedRule name sig
-  let [.bits .boolean] := sig.params | throw (name.error "expected a unary Boolean rule")
+  let (link, plan, residual) ← ofExcept (bindingTarget view env target)
   return ⟨none, fun owner => do
     let action ← plan.prepare owner
     let value ← read actual .boolean
@@ -1041,11 +1063,11 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
       .load 1 ⟨.boolean, self, .field saved.offset⟩,
       .runAction 2 { action with operand := .temporary 0 } (some ⟨.boolean, .temporary 1⟩),
       .deliver ⟨action.shape.result, .temporary 2⟩]
-    let call : ReceiverCall := ⟨factory.factory, factory.method, sig.link, slot.offset,
+    let call : ReceiverCall := ⟨factory.factory, factory.method, link, slot.offset,
       action.shape, action.shape.result, steps⟩
     modify fun s => { s with demands := .receiver op call :: s.demands }
     let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
-    return ⟨{ action.shape with input := none }, owner, .temporary id⟩⟩
+    return ⟨residual, owner, .temporary id⟩⟩
 
 -- Every admitted operation relates both operands and its result to one
 -- owner. A right operand may establish it for the entire left subtree.
@@ -1058,7 +1080,7 @@ private partial def planAction (view : View X) (env : Env) (read : Expr → Valu
     | some _ => throw (t.error "expected an action")
     | none =>
       let some (.owned sig) := lookup view t.text | throw (t.error "expected an action")
-      namedRule t sig
+      return (← ofExcept (namedRule t sig)).2
   | .field receiver name =>
     let (action, reads) ← nested do
       let base ← container view env receiver
@@ -1225,7 +1247,15 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure ⟨.boolean, .temporary id⟩
         | _ => throw (t.error "expected a callable value")
       else
-        match ← ofExcept (resolve view t) with
+        match ← ofExcept (selected view t) with
+        | .template _ checked =>
+          -- Check the inner actual once before attributing a residual
+          -- signature to f $ (g $ x). No receiver is needed on this path.
+          if let (.ok (.binding _), [target, actual]) := (checked, args) then
+            if let .ok (_, _, residual) := bindingTarget view env target then
+              discard (read actual .boolean)
+              throw (actionMismatch t expected residual)
+          throw (t.error "unsupported generic instantiation")
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")
           let text ← directLoan view env source .text
@@ -1289,13 +1319,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | some (.slot k target) =>
             -- A later argument can write this same slot through a loan.
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
+          | some (.action action) => throw (actionMismatch t expected action.shape)
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
       if let some v ← localValue? env e then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
-      else readField l f
+      else readField l f expected
     | .index n idx => do
       let l ← container view env n
       let k ← value view env idx (some .word)

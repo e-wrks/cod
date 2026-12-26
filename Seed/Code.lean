@@ -64,6 +64,7 @@ structure SymbolRef where
 
 structure Capability where
   link : Link
+  name : String
   ceiling : List SymbolRef
   /-- The single admitted extends chain, starting at the immediate parent. -/
   ancestors : List Link

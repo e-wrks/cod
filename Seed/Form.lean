@@ -611,7 +611,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (unique (members.map Prod.fst))
         let symbols ← members.mapM fun (sym, _, _) => do
           return SymbolRef.mk (← fresh next) (name.text ++ "::" ++ sym.text)
-        let cap := Capability.mk (← fresh next) symbols []
+        let cap := Capability.mk (← fresh next) name.text symbols []
         caps := ⟨name, parent, cap, members⟩ :: caps
         continue
       | .lexical name roles fields =>
