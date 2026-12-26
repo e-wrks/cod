@@ -3839,6 +3839,19 @@ func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:
     run.register_diagnostic(finding)
 }
 
+# Consume the separator and any closing braces. A comma just after the
+# member close still belongs to the outer group. Leave it for the scan.
+func recover_separator(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L, in_members:bool) -> bool ∀[const owner I, const owner P, const owner L] {
+    advance(source, run, token)
+    if (in_members && spells(source, token, "}")) {
+        advance(source, run, token)
+        if (spells(source, token, ",")) return false
+    }
+    if (spells(source, token, "}")) { advance(source, run, token) }
+    return true
+}
+
 # Synchronize only a committed selection. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
 func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
@@ -3849,15 +3862,20 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
     }
     if (token.first != run.state.offset) { look(source, run, token) }
     val depth <- nested
+    val selector_name <- false
     while (token.kind != (End:TokenKind)) {
-        if ((depth == 0 || depth == nested) && (spells(source, token, ";") || following_item(source, token, false))) {
-            run.register_diagnostic(original)
-            if (spells(source, token, ";")) {
-                advance(source, run, token)
-                if (depth != 0 && spells(source, token, "}")) { advance(source, run, token) }
-                if (spells(source, token, "}")) { advance(source, run, token) }
+        if (depth == 0 || depth == nested) {
+            if (following_item(source, token, selector_name)) {
+                run.register_diagnostic(original)
+                return
             }
-            return
+            if (spells(source, token, ";")) {
+                if (recover_separator(source, run, token, depth != 0)) {
+                    run.register_diagnostic(original)
+                    return
+                }
+                depth <- 0
+            }
         }
         if (depth == 0 && spells(source, token, "}")) {
             run.register_diagnostic(original)
@@ -3867,6 +3885,10 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
         if (token.kind == (Malformed:TokenKind) && token.first != original.offset) {
             report_malformed(run, original, token.first)
         }
+        # After leaving the member list, a comma or as can introduce a
+        # contextual selector name. Keep a real following item for its rule.
+        selector_name <- nested != 0 && depth == 0 &&
+            (spells(source, token, ",") || spells(source, token, "as"))
         if (spells(source, token, "{")) { depth <- depth + 1 }
         if (spells(source, token, "}")) { depth <- depth - 1 }
         advance(source, run, token)

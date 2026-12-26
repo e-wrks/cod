@@ -53,17 +53,22 @@ The [damaged project](Read.cod) supplies this unit with LF between lines.
 ```cod
 using "cod/operators" (+)
 using "low/Math.cod" { (⊗) as (⊙), (⊗), , (⊗) }
+using "./Missing.cod" { E { ..; }, func as renamed, default { X }, }
 using "high/Math.cod" (⊗)
 func score(a:T,b:T,c:T)->T { return a ⊗ b + c }
 func lost(a:T,b:T)->T { return a ⊙ b }
 ```
 
-The second comma at [72,73) rejects the group. The earlier addition
-survives, and the following selection supplies the only `⊗`, so the
-[observer](Score.cod) gets 10. The tentative alias `⊙` remains unavailable
-at [193,196). Both findings survive in order. The tree reaches EOF with
-two requests and two routines. It fails `parsed_cleanly` and contributes
-no public definitions.
+The second comma at [72,73) rejects the first group. The semicolon at
+[112,113) interrupts the next member list. Recovery consumes its close
+and uses the comma to resume scanning the outer group. The alias and
+`default` member selection belong to that discarded request.
+
+The earlier addition survives. The selection from high supplies the only
+`⊗`, so the [observer](Score.cod) gets 10. The tentative alias `⊙` remains
+unavailable at [262,265). All three findings survive in order. The tree
+reaches EOF with two requests and two routines. It fails `parsed_cleanly`
+and contributes no public definitions.
 
 The [reader](../../compiler/Parser.cod) gives each selection its own
 [pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state).
