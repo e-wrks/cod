@@ -171,6 +171,19 @@ for example in indexed revisions runes predicates unicode lines state expectatio
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# Both substitutions used to compile and change the tree at a unary tie.
+for boundary in prefix postfix; do
+    case "$boundary" in
+        prefix)  actual=table.count ;;
+        postfix) actual=step.first ;;
+    esac
+    sed "s/table, ranks\.$boundary)/table, $actual)/" compiler/Grouping.cod > "$work/compiler/Grouping.cod"
+    expect_status 1 "$seed" "$work" "$syntax" > "$work/rejected.c" 2> "$work/actual"
+    test ! -s "$work/rejected.c"
+    grep -Fq "incompatible value type, found '${actual#*.}'" "$work/actual"
+done
+cp compiler/Grouping.cod "$work/compiler/Grouping.cod"
+
 # The example stays inside the doclet. Its first quote is escaped.
 cat > "$work/examples/positions/Doc.cod" <<'COD'
 default {}

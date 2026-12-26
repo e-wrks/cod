@@ -9,7 +9,7 @@ using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, form, select_group }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
-using "./Grouping.cod" { Chain, Ranks, group_chain }
+using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 export data Revision {
@@ -96,7 +96,10 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
         supply(request_file, sources, dest, file, role, source, request, run, scratch)
     }, path, role, unit, source, run, scratch)
     case cursor of { null -> { return scope }; _ -> {} }
-    const ref ranks = make Ranks { transfer <- 0; tighter <- 0; prefix <- 0; postfix <- 0 }
+    const ref ranks = make Ranks {
+        transfer <- 0:RankOrdinal; tighter <- 0:RankOrdinal
+        prefix <- 0:RankOrdinal; postfix <- 0:RankOrdinal
+    }
     const ref table = vocabulary(scope.operators, run, ranks)
     val more <- true
     while (more) {

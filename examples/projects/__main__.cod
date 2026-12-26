@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, vector_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, vector_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -486,13 +486,15 @@ fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
     "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:UInt64..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
 const ref grouping = make StringBuilder()
-grouping.append("append\nappend_operator\nset_operand\nlast_operand\nappend_postfix\nreduce\nsign\npop\npush\napply_postfix\n")
+grouping.append("append\nappend_operator\nset_operand\nlast_operand\nappend_postfix\nreduce\nsign\npop\n")
+grouping.append("rank_of table:const InfixTable in G step:const Step in N -> RankOrdinal const owner G const owner N\n{\n")
+grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\napply_postfix\n")
 grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
 grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
-grouping.append("val rank table.rows[step.row].rank\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
+grouping.append("val rank rank_of(table,step)\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
 grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\ngroup_chain\n")
 const ref grouping_text = make String(grouping)
-source_routines("compiler/Grouping.cod", 12, 10, 11, grouping_text)
+grouping_source(grouping_text)
 const ref working = make StringBuilder()
 working.append("diagnostic_scratch\ncopy_spelling\nprepend_item\nrecord_expectation\nexpect\ncontinuation_label\nexpect_byte\n")
 working.append("contains_token_span ref item:const ExpectedItem in P ref source:const SourceBytes in S first:UInt64 past:UInt64 -> bool const owner P const owner S\n{\n")

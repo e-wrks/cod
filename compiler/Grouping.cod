@@ -5,8 +5,12 @@ using "cod/operators" { (-), (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, ErasureSite }
 
+# Count visible operators with strictly lower precedence. Tied operators
+# have the same ordinal even when they occupy different rows.
+export type RankOrdinal =: UInt64
+
 # The counts below 100 and 101 delimit a tie with the transfer marker.
-export data Ranks { transfer:UInt64, tighter:UInt64, prefix:UInt64, postfix:UInt64 }
+export data Ranks { transfer:RankOrdinal, tighter:RankOrdinal, prefix:RankOrdinal, postfix:RankOrdinal }
 
 export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause, ptr trailing:const CallbackLiteral, ptr erasure:const ErasureSite }
 
@@ -135,9 +139,14 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
     chain.top = step.below
 }
 
-func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:UInt64)
+func rank_of(table:const InfixTable in G, step:const Step in N)
+    -> RankOrdinal ∀[const owner G, const owner N] {
+    return table.rows[step.row].rank:RankOrdinal
+}
+
+func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:RankOrdinal)
     -> bool ∀[owner N, const owner G] {
-    val rank <- table.rows[step.row].rank
+    val rank <- rank_of(table, step)
     val direction <- table.rows[step.row].associativity
     val ready <- false
     while (!ready) {
@@ -147,12 +156,12 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
                 if (top.kind != (Binary:ExpressionKind)) {
                     ready <- !(rank < prefix_rank)
                 } else {
-                    if (table.rows[top.row].rank == rank) {
+                    if (rank_of(table, top) == rank) {
                         if (direction == (Nonassociative:Associativity) ||
                             direction != table.rows[top.row].associativity) return false
                         ready <- direction == (Rightward:Associativity)
                     } else {
-                        ready <- table.rows[top.row].rank < rank
+                        ready <- rank_of(table, top) < rank
                     }
                 }
                 if (!ready) { pop(chain, top) }
@@ -166,15 +175,15 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
-func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N, table:const InfixTable in G, postfix_rank:UInt64)
-    -> void ∀[owner N, const owner G] {
+func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N,
+    table:const InfixTable in G, postfix_rank:RankOrdinal) -> void ∀[owner N, const owner G] {
     # A pending prefix still needs its operand. Never reduce through it.
     val ready <- false
     while (!ready) {
         case chain.top of {
             null -> { ready <- true };
             ref top:Step in N -> {
-                ready <- top.kind != (Binary:ExpressionKind) || table.rows[top.row].rank < postfix_rank
+                ready <- top.kind != (Binary:ExpressionKind) || rank_of(table, top) < postfix_rank
                 if (!ready) { pop(chain, top) }
             }
         }
@@ -196,7 +205,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
 func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:const Ranks in R)
     -> bool ∀[const owner N, const owner G, const owner R] {
     if ((edge != (Destination:Edge) && edge != (Source:Edge)) || step.kind != (Binary:ExpressionKind)) return true
-    val rank <- table.rows[step.row].rank
+    val rank <- rank_of(table, step)
     if (!(rank < ranks.tighter)) return true
     return edge == (Source:Edge) && !(rank < ranks.transfer) &&
         table.rows[step.row].associativity == (Rightward:Associativity)
