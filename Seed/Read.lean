@@ -418,6 +418,11 @@ private def placementClause : Parser (Option (Token × Token)) := do
   expect "]"
   return some (actual, binder)
 
+-- These tokens continue a name or destination and cannot start the
+-- right operand of a word operator. A newline alone decides neither.
+private def nameSuffix (t : Token) : Bool :=
+  [".", "::", ":", "[", "=", "<-", "<-:+"].contains t.text
+
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
@@ -428,7 +433,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       pure inner
     else do
       let t ← pop
-      if t.text == "!" then
+      if t.text == "!" || (t.text == "not" && !nameSuffix (← peek)) then
         pure (Expr.negate t (← expression ops 1800))
       else if t.text == "case" then
         let subject ← expression ops 0
@@ -514,9 +519,14 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
-    let logical := t.text == "&&" || t.text == "||"
+    if t.text == "and" || t.text == "or" then
+      let cursor ← get
+      -- A direct case arm can be followed by another label without a separator.
+      if cursor.tokens[cursor.next + 1]?.any (fun next => nameSuffix next || next.text == "->") then break
+    let conjunction := t.text == "&&" || t.text == "and"
+    let logical := conjunction || t.text == "||" || t.text == "or"
     let family := if t.text == "!=" then "==" else t.text
-    let some op := if logical then some (Infix.mk t none (if t.text == "&&" then 1100 else 1000) false)
+    let some op := if logical then some (Infix.mk t none (if conjunction then 1100 else 1000) false)
                    else ops.lookup family | break
     if op.rank < minRank then break
     if prior.any (fun (n,r) => n == op.rank && r != op.right) then
@@ -524,7 +534,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     prior := some (op.rank, op.right)
     discard pop
     let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior
-    lhs := if logical then .logical t lhs rhs else match op.family with
+    lhs := if logical then .logical t conjunction lhs rhs else match op.family with
       | some builtin => .binary t builtin lhs rhs
       | none => .call t [lhs, rhs]
     if t.text == "!=" then lhs := .negate t lhs
