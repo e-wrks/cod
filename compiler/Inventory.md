@@ -107,8 +107,11 @@ exponents at the numeral. See the [grouping examples](../examples/syntax/README.
 [Parser](Parser.cod) gives [combine](../bundled/pcl/Parsing.cod) two
 explicit alternatives. The first checks the whole `..` lexeme.
 `described("")` hides this tentative expectation so an empty list
-reports `member name`. Success saves the span and advances exactly once.
-Both alternatives leave the close to `member_list`. See the
+reports `member name`. On success `take` saves the accepted token's
+`ByteSpan` and advances through trivia. Ordinary names, symbol names and
+operators share this operation. For `( <- )` the family name covers
+just `<-`. A call method's `(())` retains both pairs of parentheses.
+Both member alternatives leave the close to `member_list`. See the
 [failed request](../examples/worlds/README.md) with `X, ..`.
 
 On re-entry, compare the cached token with the session cursor. A restored

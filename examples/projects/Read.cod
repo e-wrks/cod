@@ -786,9 +786,9 @@ func check_reader(doc:const Document in N, errors:UInt64, inherited:bool, symbol
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/Parser.cod:23:17: error\n      behave not::@active()\n")
-    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\ncompiler/Parser.cod:57:25: error\n")
+    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\ncompiler/Parser.cod:65:25: error\n")
     failures.append("          behave Grammar::@active()\n  no visible member Grammar::@active from compiler/Parser.cod Grammar\n")
-    failures.append("compiler/Parser.cod:60:21: error\n      behave Grammar::@active()\n")
+    failures.append("compiler/Parser.cod:68:21: error\n      behave Grammar::@active()\n")
     failures.append("  no visible member Grammar::@active from compiler/Parser.cod Grammar\n")
 }
 

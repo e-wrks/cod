@@ -41,6 +41,14 @@ func advance(source:const SourceBytes in I, run:ParseSession in P,
     look(source, run, token)
 }
 
+# Save the accepted token before advance replaces it and skips trivia.
+func take(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, const owner P, const owner L] {
+    val span <- make ByteSpan { first <- token.first; past <- token.past }
+    advance(source, run, token)
+    return span
+}
+
 # A bad lookahead belongs to the next required item. Finish a closed
 # selector or declaration before reporting damage in its successor.
 proc reject(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -87,10 +95,7 @@ proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic
     if (!identifier(source, token)) {
         reject(source, run, issue, token, Label:Expectation, "identifier")
     }
-    val first <- token.first
-    val past <- token.past
-    advance(source, run, token)
-    return make ByteSpan { first <- first; past <- past }
+    return take(source, run, token)
 }
 
 proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -201,10 +206,7 @@ proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
     if (token.kind != (SymbolName:TokenKind)) {
         reject(source, run, issue, token, Label:Expectation, "symbol name")
     }
-    val first <- token.first
-    val past <- token.past
-    advance(source, run, token)
-    return make ByteSpan { first <- first; past <- past }
+    return take(source, run, token)
 }
 
 data Pending {
@@ -3006,10 +3008,7 @@ proc operator_span(source:const SourceBytes in I, run:ParseSession in P, issue:D
     if (fixed_symbol(source, token)) {
         reject(source, run, issue, token, Label:Expectation, "infix family spelling")
     }
-    val first <- token.first
-    val past <- token.past
-    advance(source, run, token)
-    return make ByteSpan { first <- first; past <- past }
+    return take(source, run, token)
 }
 
 enum NameSite:UInt8 { OrdinaryName, MethodName, FreeFamily }
@@ -3021,11 +3020,9 @@ proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession 
     advance(source, run, token)
     # Transfer has a selectable free family but no user-defined fixity.
     if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
-        val start <- token.first
-        val past <- token.past
-        advance(source, run, token)
+        val transfer <- take(source, run, token)
         expect(")", source, run, issue, token)
-        return make ByteSpan { first <- start; past <- past }
+        return transfer
     }
     if (site == (MethodName:NameSite)) {
         expect("(", source, run, issue, token)
@@ -3036,7 +3033,7 @@ proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession 
     }
     val spelling <- operator_span(source, run, issue, token)
     expect(")", source, run, issue, token)
-    return make ByteSpan { first <- spelling.first; past <- spelling.past }
+    return spelling
 }
 
 proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -3179,9 +3176,7 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     # Choice restores the cursor but leaves the lexeme and list as written.
     combine(() => {{
         described("") {{ require("..", source, run, issue, token) }}
-        val dots <- make ByteSpan { first <- token.first; past <- token.past }
-        advance(source, run, token)
-        append_member(members, dots, true)
+        append_member(members, take(source, run, token), true)
     }}, () => {{
         comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
             if (spells(source, token, "}") || following_item(source, token, false)) {
