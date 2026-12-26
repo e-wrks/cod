@@ -2501,6 +2501,7 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
     val first <- routine.name.first
     val past <- routine.name.past
     val explicit <- false
+    val placed_application <- false
     case routine.result_type of {
         null -> { return false };
         ref result:const TypeUse in N -> {
@@ -2509,6 +2510,7 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
                 null -> {};
                 ref arg:const Argument in N -> {
                     case arg.mode of { null -> {}; _ -> { explicit <- true } }
+                    case result.owner_name of { null -> {}; _ -> { placed_application <- true } }
                 }
             }
         }
@@ -2518,7 +2520,11 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
         null -> {};
         ref item:const Binding in N -> {
             if (item.shape == (ByMode:ProductShape)) return explicit
-            return routine.procedure && item.shape != (Other:ProductShape)
+            if (routine.procedure) return item.shape != (Other:ProductShape)
+            # Product lookup still precedes selections and aliases. A zero-input
+            # function such as deque() writes both deque[T] and its owner.
+            if (item.shape != (General:ProductShape) || !placed_application) return false
+            case routine.parameters of { null -> { return true }; _ -> { return false } }
         }
     }
     return false
