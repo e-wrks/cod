@@ -838,6 +838,26 @@ export proc missing_arms() -> void {
         "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(diagnostic.custom){null->false;_-><case result>}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&<operand>) -><case result>;_|<missing> ->!{<operand>}}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+export proc missing_installations() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
+    const ref findings = make StringBuilder()
+    findings.append("Effects.cod:4:27: error\n  effect @fs_root_parent <- ;\n  unexpected \";\"\n  expected label \"installation payload\"\n")
+    findings.append("Effects.cod:5:75: error\n  proc during(log:StringBuilder in L) -> void ∀[owner L] { effect @sout = }\n  unexpected \"}\"\n  expected label \"installation payload\"\n")
+    findings.append("Effects.cod:6:35: error\n  proc later() -> UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref reports = make String(findings)
+    try {
+        observe("writers", "Effects.cod", "bundled", false, reports, damaged.root)
+        observe("writers", "WholeEffects.cod", "bundled", true, "", repaired.root)
+    } catch (failure:const IOException) { assert false }
+    executable_prefix(repaired.root, "effect @fs_root_parent <- [FollowHost:RootParentMode]\n", 0, true)
+    compiler_routines(repaired.root, 2, 0, 2,
+        "during log:StringBuilder in L -> void owner L\n{\neffect @sout = log\n}\nlater -> UInt64\n{\nval x 1\nreturn 42\n}\n")
+    executable_prefix(damaged.root, "effect @fs_root_parent <- ?\n", 3, true)
+    compiler_routines(damaged.root, 2, 0, 2,
+        "during log:StringBuilder in L -> void owner L\n{\neffect @sout = ?\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
+}
+
 export proc missing_operators() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
