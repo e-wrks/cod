@@ -857,6 +857,32 @@ exercises execution. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
 
+## Retain the path policy symbol
+
+[prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode
+declaration, policy symbol and installation from the installed
+[os/path entry](../../bundled/os/path/__modu__.cod). It puts the
+original read of `@fs_root_parent` inside a small function. This excerpt
+stops short of the rest of path lookup. The bootstrap names
+`raise_lookup_io` and `raise_lookup_oom` have their own keys under
+`std:os-storage`. They are implementation linkage only. See the
+[bootstrap catalog](https://github.com/e-wrks/cod-seed/blob/37994a028fd8b160ecd1f94876e296a98bb81a90/booter/shared/lang_intrinsic_catalog.h#L16-L18)
+linked by CoD v0.8.6 [BuiltinModules](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md).
+
+The public `symbol @fs_root_parent:RootParentMode` uses the bare
+type-based form. The syntax distinguishes it from explicit `val symbol`
+and `ref symbol`. [Traversal.cod](writers/Traversal.cod) selects the
+variable directly and through [PolicyName.cod](writers/PolicyName.cod).
+The two paths retain one identity under `@policy`. The separate
+installation keeps the written `<-` and grouped enumeration operand.
+The writer examples retain their `=` installations.
+
+CoD v0.8.6 [Root traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Paths.md#root-traversal)
+uses a bits value here. See [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
+General type-based classification, installation checking, restoration
+and execution remain open.
+
 ## Read the installed reuse policy
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)

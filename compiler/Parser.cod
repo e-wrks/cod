@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawField, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
@@ -100,6 +100,17 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
     return next.kind == (SymbolName:TokenKind)
 }
 
+# The symbol name distinguishes val symbol @x from val symbol <- x,
+# and symbol @x from symbol from "..." and an ordinary symbol(x) call.
+func variable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (symbol_after(source, token, "symbol")) return true
+    if (!spells(source, token, "val") && !spells(source, token, "ref")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    return symbol_after(source, next, "symbol")
+}
+
 func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "action")) return false
@@ -146,7 +157,7 @@ proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
 
 data Pending {
     ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:UInt64,
-    ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:RefSymbol,
+    ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_default:DefaultGroup, ptr last_export:ExportName,
     ptr newest:Request, depth:UInt64,
 }
@@ -2189,7 +2200,7 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
     const ref body = control_body(context, kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- body.past; value = condition
-        target = null; group = body; qualification = null; alternative = null; arms = null; transfer = null
+        target = null; group = body; qualification = null; alternative = null; arms = null; transfer = null; installation = null
         binding = binding; receipt = null; handler = null; next = null
     }
     if (kind == (Branch:StatementKind) && spells(source, token, "else") && qualified_head(source, token) == (Neither:QualifiedHead)) {
@@ -2314,7 +2325,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
-        binding = null; target = null; receipt = null; transfer = null; group = null; qualification = null; alternative = null
+        binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null
         arms = list.first; handler = null; next = null
     }
     return current
@@ -2469,7 +2480,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         const ref body = group(draft, source, run, issue, token)
         const ref nested = make Statement in N {
             kind <- kind; first <- start; past <- body.past; group = body
-            binding = null; target = null; value = null; receipt = null; transfer = null
+            binding = null; target = null; value = null; receipt = null; transfer = null; installation = null
             qualification = null; alternative = null; arms = null; handler = null; next = null
         }
         if (kind == (Try:StatementKind)) {
@@ -2521,6 +2532,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             }
         }
     }
+    ptr installation:const ByteSpan in N = null
     if (kind == (Installation:StatementKind)) {
         advance(source, run, token)
         if (identifier(source, token)) {
@@ -2531,7 +2543,10 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
             binding = span
         }
-        expect("=", source, run, issue, token)
+        const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
+        installation = marker
+        if (spells(source, token, "<-")) { advance(source, run, token) }
+        else { expect("=", source, run, issue, token) }
     }
     if (kind == (Reception:StatementKind)) {
         const ref list = receipt(source, run, issue, token) where [N -> N]
@@ -2546,7 +2561,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (kind == (Return:StatementKind) && ((context != (ModulePrefix:StatementSite) && spells(source, token, "}")) || spells(source, token, ";"))) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
-                binding = null; target = null; receipt = null; transfer = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+                binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
             }
             return bare
         }
@@ -2565,7 +2580,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                 ref literal:const CallbackLiteral in N -> {
                     const ref scope = make Statement in N {
                         kind <- Scoped:StatementKind; first <- first; past <- dest.past; group = literal.body
-                        binding = null; target = null; value = null; receipt = null; transfer = null
+                        binding = null; target = null; value = null; receipt = null; transfer = null; installation = null
                         qualification = null; alternative = null; arms = null; handler = null; next = null
                     }
                     return scope
@@ -2578,7 +2593,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             }
             const ref standalone = make Statement in N {
                 kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest
-                binding = null; target = null; receipt = null; transfer = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+                binding = null; target = null; receipt = null; transfer = null; installation = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
             }
             return standalone
         }
@@ -2596,7 +2611,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     const ref expr = payload(kind, context != (ModulePrefix:StatementSite), draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
-        target = ty; receipt = receivers; transfer = transfer; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
+        target = ty; receipt = receivers; transfer = transfer; installation = installation; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
     }
     return current
 }
@@ -2761,6 +2776,7 @@ func nested_default(after_export:bool, source:const SourceBytes in I, brace:cons
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
+    if (variable_symbol(source, token)) return true
     val binding <- spells(source, token, "val")
     if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
@@ -2907,10 +2923,11 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (transfer_marker(source, next)) return true
     if (!following_item(source, token, true)) return false
-    if (spells(source, token, "val")) return true
+    if (spells(source, token, "val") || variable_symbol(source, token)) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
     if (view_head(source, next, false) || throw_head(source, next)) return false
+    if (variable_symbol(source, next)) return spells(source, token, "export")
     if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, true)) return false
     }
@@ -3429,7 +3446,7 @@ func type_start(source:const SourceBytes in I, token:const Lexeme in L)
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) || spells(source, token, "default") ||
-        spells(source, token, "symbol") || spells(source, token, "ref") ||
+        spells(source, token, "symbol") || spells(source, token, "ref") || variable_symbol(source, token) ||
         spells(source, token, "using") || spells(source, token, "import") ||
         spells(source, token, "export") || spells(source, token, "infix") ||
         spells(source, token, "func") || spells(source, token, "proc")
@@ -3873,12 +3890,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
-    val reference <- false
-    if (spells(source, token, "ref")) {
-        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
-        scan(source, token.past, source.size, next)
-        reference <- symbol_after(source, next, "symbol")
-    }
+    val variable <- variable_symbol(source, token)
     val dotted <- const_method(source, token)
     ptr qualifier:const ByteSpan in N = null
     if (dotted) {
@@ -3886,7 +3898,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = mode
         advance(source, run, token)
     }
-    val mark <- published && !reference && !dotted && standalone(source, token)
+    val mark <- published && !variable && !dotted && standalone(source, token)
     case doclet of {
         null -> {};
         _ -> {
@@ -3907,7 +3919,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         export_name(unit, pending, first, source, run, issue, token)
         return
     }
-    if (spells(source, token, "symbol") || spells(source, token, "using") || spells(source, token, "import")) {
+    if ((!variable && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
         # Only the recovery arm for this invocation needs the extra open brace.
         val nested <- 0:UInt64
         with_recovery(
@@ -3940,22 +3952,30 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     const ref draft = new_draft(pending)
-    if (reference) {
-        advance(source, run, token)
-        expect("symbol", source, run, issue, token)
+    if (variable) {
+        val form <- ByType:SymbolForm
+        ptr mode:const ByteSpan in N = null
+        if (!spells(source, token, "symbol")) {
+            form <- if (spells(source, token, "ref")) { ByReference:SymbolForm } else { ByValue:SymbolForm }
+            const ref written = make ByteSpan in N { first <- token.first; past <- token.past }
+            mode = written
+            advance(source, run, token)
+        }
+        val keyword <- name(source, run, issue, token)
         val symbol <- symbol_name(source, run, issue, token)
         expect(":", source, run, issue, token)
         const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
-        binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
+        if (form == (ByReference:SymbolForm)) { binder_clause(OwnerList:BinderSite, draft, source, run, issue, token) }
         require(";", source, run, issue, token)
-        const ref declared = make RefSymbol in N {
-            first <- first; past <- token.past; published <- published
+        const ref declared = make VariableSymbol in N {
+            first <- first; past <- token.past; published <- published; form <- form; mode = mode
+            keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
             target = target; owners = draft.binders; next = null
         }
         case pending.last_symbol of {
             null -> { unit.symbols = declared };
-            ref previous:RefSymbol in N -> { previous.next = declared }
+            ref previous:VariableSymbol in N -> { previous.next = declared }
         }
         pending.last_symbol = declared
         run.state.published <- run.state.published + 1

@@ -232,15 +232,15 @@ func renderer_bodies(out:StringBuilder in D) -> void ∀[owner D] {
     out.append("func ++ left:const StringBuilder in A right:const StringBuilder in B -> ref StringBuilder in D const owner A const owner B owner D\n")
     out.append("{\nreturn result_in_scope(make StringBuilder(left,right) in D)\n}\n")
     out.append("proc ++ left:const L in A right:const R in B -> ref StringBuilder in D L R const owner A const owner B owner D\n")
-    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall emit_concat_piece(left)\ncall emit_concat_piece(right)\n}}\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout = scratch\ncall emit_concat_piece(left)\ncall emit_concat_piece(right)\n}}\n")
     out.append("return result_in_scope(prepare_display_operands(make StringBuilder(scratch,\"\") in D))\n}\n")
     out.append("emit_concat_piece piece:const String in S -> void const owner S\n{\ncall emit(piece)\n}\n")
     out.append("emit_concat_piece piece:const StringBuilder in S -> void const owner S\n{\ncall emit(piece)\n}\n")
     out.append("emit_concat_piece value:const T in V -> void T<:DisplayRenderable const owner V\n{\ncall value.emitStr()\n}\n")
     out.append("str value:const T in V -> ref const String in D T<:DisplayRenderable const owner V owner D\n")
-    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall value.emitStr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout = scratch\ncall value.emitStr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
     out.append("repr value:const T in V -> ref const String in D T<:DiagnosticRenderable const owner V owner D\n")
-    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall value.emitRepr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
+    out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout = scratch\ncall value.emitRepr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
 }
 
 export proc string_source() -> void {
@@ -367,6 +367,16 @@ export proc path_primitives() -> void {
     out.append("proc \"C\" host_path_read_anchor handle lookup:HostPathLookup in H -> UInt8 owner H\n;\n")
     const ref expected = make String(out)
     compiler_routines(tree.root, 12, 0, 0, expected)
+}
+
+export proc root_policy() -> void {
+    own region policy:SyntaxTree <- new_tree(32)
+    try { observe("writers", "RootPolicy.cod", "bundled", true, "", policy.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(policy.root, "enum RootParentMode:UInt8 FollowHost=1 StayAtRoot=2 RejectCrossing=3\n")
+    executable_prefix(policy.root, "effect @fs_root_parent <- [FollowHost:RootParentMode]\n", 0, true)
+    compiler_routines(policy.root, 1, 0, 1,
+        "\nexport symbol @fs_root_parent:RootParentMode;\ntraversal_mode -> RootParentMode\n{\nval mode @fs_root_parent\nreturn mode\n}\n")
 }
 
 export proc path_components() -> void {
@@ -503,7 +513,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("fail_at run:ParseSession in P issue:Diagnostic in P at:UInt64 message:const String in T -> ⊥ owner P const owner T\n{\n")
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
-    expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\ntype_name\nsymbol_after\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
+    expected.append("()\n}\nlook\nadvance\nreject\nrequire\nexpect\nidentifier\nname\ntype_name\nsymbol_after\nvariable_symbol\naction_head\nqualified_head\nsymbol_statement\nsymbol_name\n")
     expected.append("trim\nstage\nfinish_requests\nanother\nname_run\nterm_name\nsymbolic_head\nclause_word\ntarget_word\ntarget_follows\nfunction_type\nnamed_type\nbound_contract\ncheck_result_name\ncheck_signature_type\ncheck_action\ncheck_inputs\nparameter_mark\nowner_tail\nmissing_term\ncontract_term\ncontract_set\nsignature_input\naction_contract\nargument_demand\nparameter\nalternatives_of\nelement_mode\nbinder\nbinder_list\n")
     expected.append("comma_list here element()->void close:const String in T source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P token:Lexeme in L -> void const owner T const owner I owner P const owner L\n")
     expected.append("result_field\nresult_type\nlink\nargument\nname_argument\ntype_arguments\nforwarding\nmissing_node\nmissing_expression\noperand_gap\nreport_operand\nbracket_argument\nbranches\ncondition_head\nconditional\nclaim_clause\ncall_clause\nreject_span\ncall_argument\nreport_gaps\npostfix\n")
@@ -513,7 +523,7 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\nshort_receiver\noperation\nnew_draft\nknowhow_names\ntype_parameters\nmapping_name\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 159, 0, 1, text)
+    compiler_routines(doc, 160, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {

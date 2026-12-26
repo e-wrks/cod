@@ -69,7 +69,7 @@ export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, V
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
-    ptr receipt:const Receipt, ptr transfer:const Transfer,
+    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const ByteSpan,
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 
@@ -202,9 +202,11 @@ export data Cap {
     short:bool, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
-export data RefSymbol {
-    first:UInt64, past:UInt64, published:bool, name:ByteSpan,
-    const ref target:const TypeUse, ptr owners:Binder, ptr next:RefSymbol,
+export enum SymbolForm:UInt8 { ByType, ByValue, ByReference }
+export data VariableSymbol {
+    first:UInt64, past:UInt64, published:bool, form:SymbolForm,
+    ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,
+    const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }
 
 export data KnowhowOperation {
@@ -237,7 +239,7 @@ export data Knowhow {
 export data Unit {
     ptr statements:Statement, ptr uses:Qualification,
     ptr heads:Knowhow,
-    ptr caps:Cap, ptr symbols:RefSymbol,
+    ptr caps:Cap, ptr symbols:VariableSymbol,
     ptr exports:ExportName,
     ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,
     ptr selections:Request, ptr last_selection:Request,
