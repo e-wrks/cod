@@ -277,22 +277,24 @@ private def invokePrepared (callee : Token) (sig : Signature) (prepared : List A
   modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
   fresh fun i => .invoke i sig prepared destination handler
 
--- The receiver is already selected, including any effectful subscript.
--- Use the same loan for the call without replaying its expression.
-private def readAccessor (view : View X) (base : Loan) (name : Token) : Build Value := do
-  let some row := view.receiver base.layout | throw (name.error "unknown field")
+-- Select on the actual receiver once. Neither an index nor a product
+-- producer is evaluated again to prepare self.
+private def readAccessor (view : View X) (row : Option X) (name : Token)
+    (prepare : Layout → Build Argument) : Build Value := do
+  let some row := row | throw (name.error "unknown field")
   let .type _ members := view.read row | throw (name.error "expected a receiver type")
   let some sig := members.methods.lookup ("@" ++ name.text) | throw (name.error "unknown field")
   let [.borrow ty _ false] := sig.params | throw (name.error "expected a readonly receiver")
-  unless ty.sameType base.layout do throw (name.error "incompatible receiver type")
   let some (.bits kind) := sig.single | throw (name.error "expected a bits accessor result")
-  let id ← invokePrepared name { sig with family := [sig.link] }
-    [.loan { base with writable := false }] none .propagate
+  let id ← invokePrepared name { sig with family := [sig.link] } [← prepare ty] none .propagate
   return ⟨kind, .temporary id⟩
 
 private def readField (view : View X) (base : Loan) (name : Token)
     (expected : Option ValueType) : Build Value := do
-  let some f := base.layout.field? name.text | return ← readAccessor view base name
+  let some f := base.layout.field? name.text
+    | return ← readAccessor view (view.receiver base.layout) name fun ty => do
+        unless ty.sameType base.layout do throw (name.error "incompatible receiver type")
+        return .loan { base with writable := false }
   match f.kind with
   | .bits kind => load ⟨kind, base, .field f.offset⟩
   | .embedded shape => readProduct (← embedded base shape f.offset) shape name
@@ -344,11 +346,13 @@ private def valueSlot? (env : Env) (base : Expr) (name : Token) :
   let .bits kind := part | return none
   return some (record, i, kind)
 
--- Follow a path rooted in a received value or lexical value slot. A
+-- Follow a path rooted in a local, a lexical slot or a call result. A
 -- stored reference takes the separate object path below. Each projection
 -- reads the preceding snapshot without invoking the producer again.
-private partial def localValue? (env : Env) (e : Expr) : Build (Option Value) := do
+private partial def localValue? (view : View X) (env : Env) (e : Expr)
+    (read : Expr → Build Value) : Build (Option Value) := do
   match e with
+  | .call .. => return some (← read e)
   | .atom name =>
     match env.lookup name.text with
     | some (.bits v) => return some v
@@ -359,10 +363,14 @@ private partial def localValue? (env : Env) (e : Expr) : Build (Option Value) :=
     if let some (record, i, kind) ← valueSlot? env base label then
       let id ← fresh fun id => .localVal id ⟨kind, .viewField record.place i⟩
       return some ⟨kind, .temporary id⟩
-    let some v ← localValue? env base | return none
-    let .product _ fields := v.kind | throw (label.error "expected a product")
+    let some v ← localValue? view env base read | return none
+    let .product link fields := v.kind | throw (label.error "expected a product")
     let some (field, index) := fields.zipIdx.find? (·.1.name == label.text)
-      | throw (label.error "unknown value field")
+      | return some (← readAccessor view (view.record link) label fun ty => do
+          let .record shape := ty | throw (label.error "expected a record receiver")
+          unless shape.flatProduct? == some v.kind do
+            throw (label.error "expected a flat value receiver")
+          return .valueSelf link fields v.operand)
     let id ← fresh fun i => .project i v index field.kind
     return some ⟨field.kind, .temporary id⟩
   | _ => return none
@@ -1359,7 +1367,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | some (.action action) => throw (actionMismatch view t expected action.shape)
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
-      if let some v ← localValue? env e then return ← requireKind e v expected
+      if let some v ← localValue? view env e (fun arg => value view env arg) then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
       match f.text, arrayShape? l.layout with
       | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩

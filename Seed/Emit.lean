@@ -188,11 +188,30 @@ private def callback : Callback → String
 private def carriesBindings (sig : Signature) : Bool :=
   sig.kind == .procedure || sig.params.any (· matches .observer _)
 
+-- Graph loads on automatic storage need the same field offsets on both
+-- widths. A slot at zero would look absent after weakening to a pointer.
+private def checkProductSlot (offset : String) (id : Link) (members : List ProductField) : String :=
+  let offsets := members.zipIdx.map fun (field, j) =>
+    let atField := s!"offsetof(product{id.index}, f{j})"
+    let fixed := field.offset.narrow
+    let agrees := if fixed == field.offset.wide then s!"{atField} == {fixed}" else "0"
+    s!"_Static_assert({agrees}, \"product layout\");\n"
+  s!"_Static_assert({offset} != 0, \"present slot\");\n" ++ String.join offsets
+
 private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
     (destination : Option Backing) (handler : IOExit) : String :=
   let scalar := readValue spec
   let n := sig.link.index
+  -- The const image lives through this one synchronous call, including
+  -- any nested calls and cleanup. Only the bits result outlives the block.
+  let setup := match args with
+    | [.valueSelf link fields source] =>
+      let v := scalar ⟨.product link fields, source⟩
+      s!"const struct Receipt \{ unsigned char reserved; product{link.index} value; } receipt = \{.value = {v}};\n" ++
+      checkProductSlot "offsetof(struct Receipt, value)" link fields
+    | _ => ""
   let params := args.map fun
+    | .valueSelf .. => "(Ref){NULL, (const unsigned char *)&receipt, offsetof(struct Receipt, value)}"
     | .constrained (.selected place target) => s!"{viewAddress place}, evidence{target.index}"
     | .constrained (.forwarded i) => s!"p{i}, operation{i}"
     | .lexical record => viewAddress record
@@ -244,7 +263,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
     | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
   let exit := if sig.single matches some .bottom then leave pending "d"
     else s!"if (d.failed || d.target) {leave pending "d"}"
-  decl ++ s!"\{ Departure d = {call}; {route}{exit} }\n"
+  decl ++ s!"\{ {setup}Departure d = {call}; {route}{exit} }\n"
 
 private def pointer (source : Option StoredRef) : String :=
   (source.map fun r => operand r.operand).getD "(Ref){0}"
@@ -538,12 +557,7 @@ private def viewType (shape : LexicalRecord) : String :=
   let checks := shape.components.zipIdx.map fun ((_, part), i) =>
     match part with
     | .bits (.product id members) =>
-      let offsets := members.zipIdx.map fun (field, j) =>
-        let atField := s!"offsetof(product{id.index}, f{j})"
-        let fixed := field.offset.narrow
-        let agrees := if fixed == field.offset.wide then s!"{atField} == {fixed}" else "0"
-        s!"_Static_assert({agrees}, \"product layout\");\n"
-      s!"_Static_assert(offsetof(view{shape.link.index}, f{i}) != 0, \"present slot\");\n" ++ String.join offsets
+      checkProductSlot s!"offsetof(view{shape.link.index}, f{i})" id members
     | _ => ""
   "typedef struct { " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks
 
