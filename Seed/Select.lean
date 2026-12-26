@@ -203,6 +203,13 @@ private def arrayShape? : Layout → Option ArrayShape
   | .array _ shape => some shape
   | _ => none
 
+-- The bootstrap UTF-8 operations borrow a named byte array. Both bounds
+-- are positions on its axis, independent of the returned width in bytes.
+private def byteAxis (site : Token) (bytes : Loan) : Build ValueType := do
+  let .array _ (shape@⟨_, .scalar .byte⟩) := bytes.layout
+    | throw (site.error "expected a named byte array")
+  return shape.indexType
+
 private def indexAt (site : Site) (base : Loan) (read : ValueType → Build Value) :
     Build (ArrayElement × Nat) := do
   let some shape := arrayShape? base.layout | throw s!"{site.describe}: expected an array"
@@ -1349,10 +1356,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             throw (dest.error "expected a writable builder")
           requireAllocator dest out.owner
           let bytes ← container view env source
-          unless bytes.layout matches .array _ ⟨none, .scalar .byte⟩ do
-            throw ((exprSite source).error "expected a named byte array")
-          let start ← read first .word
-          let stop ← read past .word
+          let axis ← byteAxis (exprSite source) bytes
+          let start ← read first axis
+          let stop ← read past axis
           let id ← fresh fun i => .appendSpan i t.site out bytes start stop
           pure ⟨.boolean, .temporary id⟩
         | .decodeUtf8 =>
@@ -1360,10 +1366,11 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             | throw (t.error "expected a Rune slot, first, limit and byte array")
           let some (.slot .rune (.localVal target _)) := env.lookup dest.text
             | throw (dest.error "expected a writable Rune local")
-          let start ← read first .word
-          let stop ← read limit .word
+          -- Looking up the named loan emits no evaluation steps.
           let bytes ← loan env source
-          unless bytes.layout matches .array _ ⟨none, .scalar .byte⟩ do throw (source.error "expected a named byte array")
+          let axis ← byteAxis source bytes
+          let start ← read first axis
+          let stop ← read limit axis
           let id ← fresh fun i => .decodeUtf8 i target start stop bytes t.site
           pure ⟨.word, .temporary id⟩
         | fact =>
