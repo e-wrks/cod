@@ -495,8 +495,15 @@ site for an interior gap. See CoD v0.8.6
 These syntax observations decide no layout, fitness or allocation.
 Nested applications here are limited to field types. Value brackets
 remain distinct, and formation still accepts only flat applied synonyms.
-The formal of `find_slot` and the ordinary nullable pointer formal of
-`attach_child` still limit the full files.
+The nested formal of `find_slot` still limits the full hash index.
+
+The prepared Links.cod takes the same two tree products and the original
+`attach_child` and `replace_node` routines. Their `ptr child` and
+`ptr replacement` inputs keep the marker, name, target and owner.
+A colon immediately after `ptr` makes it the parameter name. These inputs
+are distinct from the typed `ref` receivers in the case arms and from
+`raw ptr` requests. The complete tree index still needs the manager
+clause on `insert_node` and explicit operator selections.
 
 ## Group the path writes
 
