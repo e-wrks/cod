@@ -1533,7 +1533,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot .boolean target => (key, Binding.outer .boolean target)
     | .observer cb inputs => (key, Binding.outerCallback cb inputs)
     | .bits v => match v.kind with
-      | .word | .boolean | .variable _ => (key, Binding.outerBits v)
+      | .word | .boolean | .enumeration _ | .variable _ => (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
     | _ => (key, Binding.unsupportedCapture)

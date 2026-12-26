@@ -44,9 +44,11 @@ The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Sourc
 also applies before the action result arrow. That path still checks the
 whole token with `another`. A single Rune cannot identify `->`.
 
-Two local copies of `site` let the current seed capture an enum in a
-callback. The grammar still passes the source, session and lookahead
-explicitly. Sharing the selector and binding decision remains open.
+The binder and type argument rules use their `site` parameters directly
+inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
+type when capturing these immutable values. The grammar still passes the
+source, session and lookahead explicitly. Sharing the selector and
+binding decision remains open.
 
 ## Change a spelling or a grant
 
