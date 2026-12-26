@@ -1163,6 +1163,34 @@ private def compose (view : View X) (env : Env) (e : Expr) (placement : Option T
   let some owner := plan.owner | throw ((exprSite e).error "expected an action owner")
   plan.prepare owner
 
+-- Both operands have already run, in source order. The result context
+-- cannot choose an extension or reinterpret same-brand arithmetic.
+private def applyOperator (view : View X) (op : Token) (family : Operator)
+    (a b : Value) : Build Value := do
+  if a.kind != b.kind then
+    let (.brand first, .brand second) := (a.kind, b.kind)
+      | throw (op.error "incompatible value type")
+    let some (.catalog selected methods) := lookup view op.text
+      | throw (op.error "expected a selected operator family")
+    unless selected == family do throw (op.error "different operator family")
+    let some sig := methods.lookup (first,second)
+      | throw (op.error "no selected operator method for these brands")
+    let some (.bits result) := sig.single | throw (op.error "expected a bits result")
+    let sig := { sig with family := methods.map (·.2.link) }
+    let id ← invokePrepared op sig [.bits a, .bits b] none .propagate
+    return ⟨result, .temporary id⟩
+  let supported : Bool := match a.kind with
+    | .word => true
+    -- Addition and subtraction retain the operand brand.
+    | .brand _ => family == .add || family == .sub || family.result == .boolean
+    | .byte => family.result == .boolean || family == .sub
+    | .boolean | .enumeration _ => family == .eq
+    | _ => false
+  unless supported do
+    throw (op.error "unsupported operand type")
+  let id ← fresh fun i => .binary i op.site family a b
+  pure (Value.mk (family.resultFor a.kind) (.temporary id))
+
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
 private inductive CommandSite where
@@ -1384,19 +1412,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure (← literal t b.kind, b)
         else do
           let a ← value view env left none
-          pure (a, ← value view env right (some a.kind))
-      let supported : Bool := match a.kind with
-        | .word => true
-        -- Both operands already have the same nominal word type. Addition
-        -- and subtraction retain it, and every comparison returns bool.
-        | .brand _ => family == .add || family == .sub || family.result == .boolean
-        | .byte => family.result == .boolean || family == .sub
-        | .boolean | .enumeration _ => family == .eq
-        | _ => false
-      unless supported do
-        throw (op.error "unsupported operand type")
-      let id ← fresh fun i => .binary i op.site family a b
-      pure (Value.mk (family.resultFor a.kind) (.temporary id))
+          -- For a possible extension, read the other typed operand on
+          -- its own. A bare numeral still needs its original context.
+          let independent := (a.kind matches .brand _) && (family matches .add | .sub) &&
+            right.bareNumeral?.isNone
+          pure (a, ← value view env right (if independent then none else some a.kind))
+      applyOperator view op family a b
   if transfer && expected == some .word && v.kind == .byte then
     return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected

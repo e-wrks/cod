@@ -424,7 +424,12 @@ inductive ActionFactory where
   | mapping (plan : ReceiverFactory MapRole) (first : MapRole)
   | binding (plan : ReceiverFactory BoundRole)
 
+/-- A checked extension of a catalog family, indexed by the actual
+    operand types. The desired result never participates in selection. -/
+abbrev BrandMethods := List ((Link × Link) × Signature)
+
 inductive Fact where
+  | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
   | ioException
   | handle (identity : Link)

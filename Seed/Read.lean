@@ -983,14 +983,14 @@ private def binders : Parser (List Token × List (Token × Bool) × List (Token 
   return (params, owners, demands)
 
 private def function (ops : Vocabulary) (kind : CallableKind) (constant := false)
-    (inHead := false) : Parser Function := do
+    (inHead := false) (symbolic := false) : Parser Function := do
   let native ← accept "\"C\""
   let short ← if constant then do
       let ty ← name
       expect "."
       pure (some ty)
     else pure none
-  let receiver ← if !constant && (← peek).text == "(" then do
+  let receiver ← if !constant && !symbolic && (← peek).text == "(" then do
       expect "("
       let readonly ← accept "const"
       let ty ← name
@@ -1001,7 +1001,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
       pure (some (ty, owner, readonly))
     else pure none
   let accessor := short.isSome && kind == .function && (← peek).text == "@"
-  let fn ← if accessor then do
+  let fn ← if symbolic then operatorName else if accessor then do
       let mark ← pop
       let label ← name
       unless label.site.offset == mark.site.offset + 1 do throw (mark.error "expected an accessor name")
@@ -1391,6 +1391,11 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     let fn ← function ops kind
     if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
     return .function { fn with rule := some head }
+  if published && (← peek).text == "(" then
+    let op ← operatorName
+    unless (ops.lookup op.text).any (·.family.isSome) do
+      throw (op.error "expected a selected catalog operator")
+    return .publication op
   if published && (← peek).isName then
     let next := cursor.next + 1
     if cursor.tokens[next]?.any (fun t => t.text.isEmpty || t.text == ";") ||
@@ -1464,6 +1469,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       return .acquire ty
     let c ← get
     if (← peek).text == "(" then
+      if let some op := c.tokens[c.next+1]? then
+        if ["+", "-"].contains op.text then
+          let some fixity := ops.lookup op.text | throw (op.error "expected a selected or declared fixity")
+          if fixity.family.isSome then return .function (← function ops .function (symbolic := true))
       if c.tokens[c.next+1]?.any (fun t => !t.isName) ||
           (← ahead [")"]).contains "[" then return ← templateMethod ops .function
     else

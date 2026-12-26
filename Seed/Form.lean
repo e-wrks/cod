@@ -5,6 +5,7 @@ import Seed.Supply
 namespace Seed.Form
 
 inductive Use where
+  | catalog (item : Selector) (family : Operator) (mode : SelectionMode)
   | earlier (step : Nat) (names : List Selector) (mode : SelectionMode)
   | textStorage (names : List Selector)
   | exceptions (names : List Selector)
@@ -545,6 +546,25 @@ private def constrainedFormal (types : Bindings) (fn : Function) (params : List 
   let some (.viewHead family) := types.lookup head.text | throw (head.error "expected a view operation head")
   return .constrained ⟨id, family.toViewContract, writable⟩
 
+-- An extension belongs to the original family. A second path to the
+-- same body adds nothing, but a competing body conflicts even if unused.
+private def addBrandMethod (site : Token) (methods : BrandMethods) (inputs : Link × Link)
+    (method : Signature) : Except String BrandMethods := do
+  if let some old := methods.lookup inputs then
+    unless old.link == method.link do throw (site.error "competing operator methods")
+    return methods
+  return (inputs, method) :: methods
+
+private def extendOperator (fn : Function) (sig : Signature)
+    (methods : BrandMethods) : Except String BrandMethods := do
+  let site := fn.name
+  let [.bits (.brand a), .bits (.brand b)] := sig.params
+    | throw (site.error "expected two branded operands")
+  unless a != b && (sig.single matches some (.bits (.brand _))) &&
+      fn.kind == .function && fn.owners.isEmpty && fn.parameters.isEmpty && !sig.throwsIO do
+    throw (site.error "expected distinct brands and a branded operator result")
+  addBrandMethod site methods (a,b) sig
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × List SumShape) := do
   let mut types := selected.visible
@@ -1020,6 +1040,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
             let heads ← addMethod fn.name fn.name.text sig members.methods
             return (key, .type other { members with methods := heads })
         return (key, fact))
+    else if let some (.catalog op methods) := bindings.lookup fn.name.text then
+      unless selected.imports.contains fn.name.text do
+        throw (fn.name.error "extending a selected operator requires import")
+      let extended ← ofExcept (extendOperator fn sig methods)
+      bindings := (fn.name.text, .catalog op extended) :: bindings.filter (·.1 != fn.name.text)
+      if publicHead then publish := fn.name :: publish
     else
       if (bindings.lookup fn.name.text).isSome then throw (fn.name.error "duplicate name")
       let key := fn.name.text
@@ -1084,7 +1110,14 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | _, _ => false
 
 private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except String Bindings := do
-  let rows ← match visible.lookup t.text with
+  let existing := visible.lookup t.text
+  if let (.catalog op additions, some (.catalog prior methods)) := (fact, existing) then
+    unless op == prior do throw (t.error "conflicting operator families")
+    let mut merged := methods
+    for (inputs, method) in additions do
+      merged ← addBrandMethod t merged inputs method
+    return (t.text, .catalog op merged) :: visible.filter (·.1 != t.text)
+  let rows ← match existing with
     | some old => do
       unless sameDeclaration old fact do throw (t.error "conflicting selections")
       pure visible
@@ -1113,6 +1146,8 @@ private def merge (earlier : Array Publication) (uses : List Use) :
   let mut forwarded := []
   for use in uses do
     let (published, selectors, mode) ← match use with
+      | .catalog item family mode =>
+        pure (Publication.mk [(item.name.text, Fact.catalog family [])] [], [item], mode)
       | .earlier step names mode => do
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, mode)

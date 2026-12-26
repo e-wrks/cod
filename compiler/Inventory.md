@@ -307,6 +307,22 @@ product can supply a projected flat field. Lending the whole nested
 value, arbitrary receiver expressions, writable accessors and the
 public v0.8.8 byte operations remain open.
 
+For the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md#moving-between-endpoints),
+the seed can extend the selected catalog `(+)` and `(-)` with ordinary
+functions of two distinct UInt64 brands returning one branded word.
+The [reader](../Main.lean) carries the original rank through a prefix
+or separate publication mark. [Formation](../Seed/Form.lean) checks
+the import grant and merges the selected methods. Two paths to one
+definition agree. Two different bodies for one operand pair conflict
+even without a call.
+
+For `past - first` on two offsets the intrinsic result is still an
+offset. For `past - count` on an offset and a length, [selection](../Seed/Select.lean)
+uses the ordered operand types and passes the two evaluated values to
+the selected body. The expected result cannot select a different
+method. Symbolic renames, general numeric promotion and mixed compound
+assignments remain outside this seed subset.
+
 [Revision](Revision.cod) coordinates a full read. Its `parse_source`
 calls `collect` once to fill the unit and receive the head of the saved
 chains in the same owner. Formation runs even when that head is null.
