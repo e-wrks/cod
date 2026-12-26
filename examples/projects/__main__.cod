@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, interfaces, path_primitives, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, iterator, interfaces, path_primitives, path_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -218,6 +218,7 @@ const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
 backing_source()
 in_roots("types", "PathProbe.cod", "bundled", true, "")
+iterator()
 interfaces()
 in_roots("writers", "Interfaces.cod", "bundled", true, "")
 path_primitives()
@@ -391,7 +392,7 @@ lookup.append("copy_row\nadd_nested\nadd_parent\nsame_head\ncopy_parents\ncopy_k
 lookup.append("nested\nmissing_nested\ncheck_members\nappend_alias\nappend_rename\ntype_denial\nsymbol_kind\nselect_entry\nfind\nfile_suffix\npath_text\ntake_defaults\nselect_defaults\nselect_group\nresource_head\nselect_resource\nstarts_with\n")
 lookup.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 lookup.append("select_source here request_file(ref query:const FileRequest in N)->void sources:Sources in D scope:Bindings in N file:const SourceBytes in N package:Package source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
-lookup.append("declare\nnew_head\ndefine_head\ndeclare_name\noperation_slot\ncollect_operation\nshare_operation\ncollect_knowhow\nfresh_family\nmember_slots\nspecialize\nrelate_product\ncollect_nested\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\nforbidden_type\ncheck_type_name\npublic_capability\ncontribute\nabstract_arguments\nabstract_parent\ncheck_receiver\ncheck_default\ncheck_defaults\nmark_exports\n")
+lookup.append("declare\nnew_head\ndefine_head\ndeclare_name\noperation_slot\ncollect_operation\nshare_operation\ncollect_knowhow\nfresh_family\nmember_slots\nspecialize\nrelate_product\ncollect_nested\ncollect_type\nnominal\napply_product\nresolve\nsynonyms\nnamed\nforbidden_type\ncheck_type_name\npublic_capability\ncontribute\nfamily_arguments\nabstract_parent\ncheck_receiver\ncheck_default\ncheck_defaults\nmark_exports\n")
 lookup.append("copy_contract\ncopy_member\ncopy_ceiling\nrole_count\nrecord_roles\nsame_word\nrole_index\nduplicate_role\nbind_roles\nview_contract\nlocal_view\nmember_named\nrequirement\ndeclare_cap\nqualify\nnative_constructor\nproduct_operation\nqualifications\ngrants_body\noffer\nhas_second\ninvalid_names\nsecond_is\nrule_arguments\nmapped_slot\nreduce_pair\nrelate\nactual_argument\nimplement\n")
 lookup.append("form here request_file(ref query:const FileRequest in N)->void sources:Sources in D path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner D const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)

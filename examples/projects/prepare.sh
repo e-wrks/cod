@@ -86,6 +86,12 @@ cp bundled/pcl/*.cod "$work/streams/pcl/"
 
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
+{
+    echo 'import "string/Output.cod" String'
+    echo 'using "cod/operators" (<)'
+    echo 'using "std:text-storage" { utf8_size, utf8_rune_at, utf8_width_at }'
+    sed -n '/^export view RuneIter/,/^export Utf8StreamOut/{ /^export Utf8StreamOut/!p; }' bundled/string/__modu__.cod
+} > "$work/writers/Iterator.cod"
 cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"
 
 sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"

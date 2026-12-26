@@ -52,7 +52,7 @@ data Requirement {
 # The admitted native constructor is private. Only this world's head
 # refers to its written declaration.
 data LocalHandle { ptr constructor:const Routine }
-enum Abstraction:UInt8 { NotAbstract, PlainAbstract, AbstractFamily }
+enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, OwnerView }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
@@ -81,7 +81,7 @@ data Binding {
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
-    kind:Head, abstraction:Abstraction, ptr parents:Parent,
+    kind:Head, nominal_form:NominalForm, ptr parents:Parent,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator, enumeration:bool, defaulted:bool, ptr nested_names:NestedName,
     # Top-level declaration key in this one-project input.
@@ -329,7 +329,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; argument = argument
-        kind <- origin.kind; abstraction <- origin.abstraction; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
@@ -915,6 +915,8 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     }
     resource_head(entries, resource, "utf8_byte", Family:Head)
     resource_head(entries, resource, "utf8_size", Family:Head)
+    resource_head(entries, resource, "utf8_rune_at", Family:Head)
+    resource_head(entries, resource, "utf8_width_at", Family:Head)
     resource_head(entries, resource, "utf8_slice", Family:Head)
     resource_head(entries, resource, "try_decode_utf8", Family:Head)
     resource_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
@@ -1077,7 +1079,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; abstraction <- NotAbstract:Abstraction; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- exported; extend <- true; next = scope.first
     }
     scope.first = item
@@ -1103,7 +1105,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = null
-        kind <- kind; abstraction <- NotAbstract:Abstraction; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
     }
     return item
@@ -1454,10 +1456,16 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         }
         const ref parent = define_head(scope, file, package, source, decl.name.first, decl.name.past,
             Nominal:Head, decl.published)
+        if (decl.form == (LexicalRecord:TypeForm)) {
+            case decl.binders of {
+                null -> {};
+                _ -> { parent.nominal_form <- OwnerView:NominalForm }
+            }
+        }
         if (decl.form == (Abstract:TypeForm)) {
             case decl.binders of {
-                null -> { parent.abstraction <- PlainAbstract:Abstraction };
-                _ -> { parent.abstraction <- AbstractFamily:Abstraction }
+                null -> { parent.nominal_form <- PlainAbstract:NominalForm };
+                _ -> { parent.nominal_form <- AbstractFamily:NominalForm }
             }
         }
         if (decl.form == (Product:TypeForm)) {
@@ -1564,7 +1572,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         declaring = null; operator_name <- false; operations = null
         cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; argument = key
-        kind <- Nominal:Head; abstraction <- NotAbstract:Abstraction; parents = null
+        kind <- Nominal:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
         fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- false; extend <- false; next = null
@@ -1728,7 +1736,7 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
     case selected of {
         null -> {};
         ref capability:const Binding in N -> {
-            if (capability.abstraction == (PlainAbstract:Abstraction) && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
+            if (capability.nominal_form == (PlainAbstract:NominalForm) && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
                 same(capability.filename, file) &&
                 ((collections && named(source, parent.first, parent.past, "Hashable")) ||
                 (render && (named(source, parent.first, parent.past, "DisplayRenderable") ||
@@ -1760,9 +1768,9 @@ func contribute(unit:const Unit in N, scope:Bindings in N, file:const SourceByte
     run.register_diagnostic(issue)
 }
 
-# All parameters of the admitted abstract families are types. A
-# mode-qualified argument already had its type spelling checked.
-func abstract_arguments(first:const Argument in N, source:const SourceBytes in I,
+# The admitted abstract families bind types and lexical records bind
+# owners. An explicit element mode already established a type position.
+func family_arguments(owners:bool, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     val more <- true
@@ -1771,8 +1779,15 @@ func abstract_arguments(first:const Argument in N, source:const SourceBytes in I
             null -> { more <- false };
             ref arg:const Argument in N -> {
                 case arg.mode of {
-                    null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
-                    _ -> {}
+                    null -> {
+                        if (!owners) { check_type_name(source, arg.value.first, arg.value.past, run, issue) }
+                    };
+                    ref mode:const ByteSpan in N -> {
+                        if (owners) {
+                            issue.expected_failure(source, mode.first, mode.past - mode.first, Label:Expectation, "owner name")
+                            run.register_diagnostic(issue)
+                        }
+                    }
                 }
                 cursor = arg.next
             }
@@ -1793,8 +1808,8 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
                     case target of {
                         null -> {};
                         ref item:const Binding in N -> {
-                            if (item.abstraction == (AbstractFamily:Abstraction)) {
-                                abstract_arguments(first, source, run, issue)
+                            if (item.nominal_form == (AbstractFamily:NominalForm)) {
+                                family_arguments(false, first, source, run, issue)
                             }
                         }
                     }
@@ -1820,8 +1835,9 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
                     null -> { return };
                     ref arg:const Argument in N -> {
                         if (item.shape == (General:ProductShape)) return;
-                        if (item.abstraction == (AbstractFamily:Abstraction)) {
-                            abstract_arguments(arg, source, run, issue)
+                        val owners <- item.nominal_form == (OwnerView:NominalForm)
+                        if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
+                            family_arguments(owners, arg, source, run, issue)
                             return
                         }
                         if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {

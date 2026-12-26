@@ -298,8 +298,9 @@ The production lexer uses `utf8_byte` and `utf8_size`. The bounded
 pcl decoder selects `try_decode_utf8`. The builder needs
 `Utf8BuilderStorage` and `append_utf8`. Formation also uses
 `try_append_utf8_span`. The [diagnostic renderer](../../bundled/pcl/Diagnostics.cod)
-selects `utf8_slice`. These six families and the storage type form the
-current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#choosing-standard-receiver-members)
+selects `utf8_slice`. The [iterator](#read-the-string-iterator) selects
+`utf8_rune_at` and `utf8_width_at`. These eight families and the storage type form the
+current [text storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#choosing-standard-receiver-members)
 surface here. The resource uses its canonical name in the
 [declaration key](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation)
 and the builtin package. The separately supplied operator file keeps
@@ -632,6 +633,27 @@ a semicolon or block. See CoD v0.8.5 [nominal declarations and construction](htt
 and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 The project uses the intrinsic type identity of `Utf8BuilderStorage`.
 Conformance checks, dispatch and general inheritance remain open.
+
+## Read the string iterator
+
+[Preparation](prepare.sh) takes the unchanged `RuneIter` declaration and
+four methods from the [string entry](../../bundled/string/__modu__.cod).
+The temporary `writers/Iterator.cod` imports `String` from the installed
+output library and selects `(<)` and the three text storage operations
+used there. This isolates the receivers while the applied `Iterable[Rune]`
+contribution and the remaining string declarations are pending.
+
+[The observer](Read.cod) checks the owner of the stored source and the
+explicit receiver on `iter`. Both `has_current` and `current` have a
+leading `const`. The writable short receiver on `advance` has none. Its
+body updates `self.offset` and ends with a bare return. For all three,
+`RuneIter[O]` carries an owner argument. The spelling may be `val`, which
+cannot be a type argument of an abstract receiver such as `map[K,V]`.
+Formation checks the extension grant at the receiver spelling. Argument
+matching and access checking remain for later.
+
+See CoD v0.8.6 [Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#short-and-explicit-instance-receivers)
+and [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records).
 
 ## Read the collection interfaces
 
