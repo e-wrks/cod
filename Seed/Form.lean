@@ -56,7 +56,10 @@ private def viewComponent (types : Bindings) (roles : List Token) (field : ViewF
     let kind ← match ty.text with
       | "bool" => pure ValueType.boolean
       | "UInt64" => pure ValueType.word
-      | _ => throw (ty.error "unsupported view value slot")
+      | _ => do
+        let .record row ← layout types ty | throw (ty.error "unsupported view value slot")
+        let some kind := row.flatProduct? | throw (ty.error "unsupported view product")
+        pure kind
     return (slot.text, .bits kind)
   | .fixed target =>
     unless roles.any (·.text == target.owner.text) do throw (target.owner.error "undeclared view owner")
@@ -118,9 +121,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     | .word => return .bits .word
     | .enumeration id _ => return .bits (.enumeration id)
     | .record row =>
-      let some kind := row.wordProduct? | throw (t.error "expected a record of words")
+      let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
       return .bits kind
-    | _ => throw (t.error "seed expects a UInt64, enum or word record value parameter")
+    | _ => throw (t.error "seed expects a UInt64, enum or flat product value parameter")
   | .observer inputs =>
     unique (inputs.map (Sum.elim id (·.name)))
     return .observer (← inputs.mapM fun input => do
@@ -844,7 +847,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if t.text == "bool" then return .bits .boolean
         match ← layout localTypes t with
         | .record row =>
-          let some kind := row.wordProduct? | throw (t.error "expected a record of words")
+          let some kind := row.flatProduct? | throw (t.error "expected a flat product of words or enum tags")
           unless byValue do throw (t.error "expected val for a record result")
           return .bits kind
         | .sum shape => return .bits (.sum shape.link)
@@ -1005,8 +1008,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
       if let .lexical _ shape := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
       if let .type (.record row) _ := fact then
-        if row.wordProduct?.isSome && (products.lookup row.link).isNone then
-          products := (row.link, row.fields.length) :: products
+        if let some (.product id fields) := row.flatProduct? then
+          if (products.lookup id).isNone then products := (id, fields) :: products
       if let .cap _ members := fact then
         for (_, slot) in members do
           unless slots.any (·.link == slot.link) do slots := slot :: slots
