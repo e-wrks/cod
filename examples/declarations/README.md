@@ -52,11 +52,14 @@ For example, `const ref target:Node` has a fixed binding and a writable
 target. See CoD v0.8.5 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
 and [binding and access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
 
-The [parser](../../compiler/Parser.cod) offers two callers of one private
-collector. An independent outline request returns a readonly `Outline`
+The [parser](../../compiler/Parser.cod) collects once per request.
+An independent outline request returns a readonly `Outline`
 with unresolved requests and type declarations under the input owner.
-Inspect the findings before releasing the parse run. A compilation request
-uses its own single collection, forms the vocabulary and groups its saved
+The last example records `./Absent.cod` and reaches the private type
+`Later` after `a ⊗ b + c`. It needs neither the file nor ranks for
+those operators. Inspect the findings before releasing the parse run.
+A [compilation request](../../compiler/Revision.cod) uses its own
+collection, forms the vocabulary and groups its saved
 chains. There is no conversion from an outline to a successful revision
 or a publication. [Integrated formation](../../compiler/Formation.cod) now selects
 [ordinary types](../projects/README.md#follow-the-defining-type) and operator families.

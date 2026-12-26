@@ -757,15 +757,14 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\nread_group\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nraw_mode\nnamed_head\nreference_or_fixed\nthrow_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\ndefault_prefix\nnested_default\nfollowing_item\nselected_member\nmember_list\nselector_kind\nselected_name\nselector\nomitted\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nenum_code\nmember\nfields\nvariant\nvariants\n")
     expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\nshort_receiver\noperation\nnew_draft\nknowhow_names\ntype_parameters\nmapping_name\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
-    expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 164, 0, 1, text)
+    compiler_routines(doc, 162, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {
-    failures.append("compiler/Parser.cod:23:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
-    failures.append("compiler/Parser.cod:53:21: error\n          behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
-    failures.append("compiler/Parser.cod:56:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+    failures.append("compiler/Parser.cod:22:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+    failures.append("compiler/Parser.cod:52:21: error\n          behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+    failures.append("compiler/Parser.cod:55:17: error\n      behave not::@active()\n  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
 }
 
 # Check the original revision after reading the damage and its repair.
@@ -796,8 +795,8 @@ export proc regional_sources() -> void {
 
     check_declarations(retained.root,
         "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
-    compiler_routines(retained.root, 5, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\n")
+    compiler_routines(retained.root, 7, 0, 1,
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
@@ -818,7 +817,7 @@ export proc input_sources() -> void {
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
     parser_findings(graph)
-    graph.append("compiler/Revision.cod:8:8: error\n  using \\\"./Parser.cod\\\" { new_unit, parse_unit, parse_source }\n  unexpected \"./Parser.cod\"\n  expected label \"usable module\"\n")
+    graph.append("compiler/Revision.cod:8:8: error\n  using \\\"./Parser.cod\\\" { new_unit, collect }\n  unexpected \"./Parser.cod\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Files.cod:11:8: error\n  using \\\"./Revision.cod\\\" { Document, read_module }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Project.cod:9:8: error\n  using \\\"./Files.cod\\\" { read_bytes, file_present }\n  unexpected \"./Files.cod\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Project.cod:10:8: error\n  using \\\"./Revision.cod\\\" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")

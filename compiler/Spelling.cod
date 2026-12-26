@@ -1,0 +1,48 @@
+"""Compare written names in one revision, independently of lookup."""
+default {}
+
+using "cod/operators" { (+), (-), (<), (==) }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
+
+export func named(source:const SourceBytes in I, first:UInt64, past:UInt64, text:const String in T)
+    -> bool ∀[const owner I, const owner T] {
+    val size <- utf8_size(text)
+    if (past - first != size) return false
+    for (i in 0:UInt64 .. size) {
+        if (source[first + i] != utf8_byte(text, i)) return false
+    }
+    return true
+}
+
+export func starts_with(source:const SourceBytes in I, first:UInt64, past:UInt64, text:const String in T)
+    -> bool ∀[const owner I, const owner T] {
+    val size <- utf8_size(text)
+    if (past - first < size) return false
+    return named(source, first, first + size, text)
+}
+
+export func forbidden_type(source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> bool ∀[const owner I] {
+    return named(source, first, past, "val") || named(source, first, past, "ref") ||
+        named(source, first, past, "ptr") || named(source, first, past, "const") ||
+        named(source, first, past, "forall")
+}
+
+# The caller establishes that this spelling occupies a type position.
+export func check_type_name(source:const SourceBytes in I, first:UInt64, past:UInt64,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner I, owner P] {
+    if (forbidden_type(source, first, past)) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "type name")
+        run.register_diagnostic(issue)
+    }
+}
+
+export func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:UInt64, end:UInt64)
+    -> bool ∀[const owner I] {
+    if (past - first != end - start) return false
+    for (i in 0:UInt64 .. (past - first)) {
+        if (source[first + i] != source[start + i]) return false
+    }
+    return true
+}

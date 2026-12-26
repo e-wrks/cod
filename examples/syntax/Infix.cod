@@ -7,7 +7,8 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
-using "compiler/Parser.cod" { new_unit, parse_unit }
+using "compiler/Parser.cod" new_unit
+using "compiler/Revision.cod" parse_unit
 using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ManagerField, ErasureSite, RawMode }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 

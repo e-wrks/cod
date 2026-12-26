@@ -3,6 +3,7 @@ default {}
 
 using "cod/operators" { (+), (-), (*), (<), (==) }
 using "pcl" { Associativity, SourceBytes, ParseSession, Fixity, Fixities, InfixTable, infix_table }
+using "./Grouping.cod" Ranks
 using "./Formation.cod" { Operators, Operator }
 
 # Formation copied significant digits. Compare length first, then bytes.
@@ -30,9 +31,6 @@ func ordinal(scope:const Operators in N, binding:const Operator in N) -> UInt64 
     }
     return count
 }
-
-# The counts below 100 and 101 delimit a tie with the transfer marker.
-export data Ranks { transfer:UInt64, tighter:UInt64, prefix:UInt64, postfix:UInt64 }
 
 # Accumulate only until a fixed boundary is reached.
 func below(digits:const SourceBytes in N, boundary:UInt64) -> bool ∀[const owner N] {

@@ -3,16 +3,15 @@ default {}
 
 using "cod/operators" { (+), (-), (==) }
 using "pcl" {
-    SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
+    SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
 using "pcl/Parsing.cod" { item, separated, FirstItem }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
-using "./Vocabulary.cod" { vocabulary, Ranks }
-using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
+using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
@@ -4524,9 +4523,11 @@ proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     end_of_input(run, issue, source)
 }
 
-proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+# Only the completed chains need a later vocabulary. The caller owns the
+# unit and chains together. The collection draft stays private to this pass.
+export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
-    -> ref Pending in N ∀[owner N, const owner I, owner P] {
+    -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
         last_statement = null; last_use = null; indexed_where <- 0
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null; newest = null; depth <- 0
@@ -4535,7 +4536,7 @@ proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLi
         item() {{ declarations(unit, pending, source, run, issue) }}
     }}
     finish_requests(unit, pending, run)
-    return pending
+    return pending.latest
 }
 
 export func new_unit() -> ref Unit in N ∀[owner N] {
@@ -4558,40 +4559,9 @@ export data Outline {
 export proc read_outline(source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P) -> ref const Outline in N ∀[owner N, owner P] {
     const ref unit = new_unit() where [N -> N]
-    const ref pending = collect(unit, source, lines, run, issue)
+    ptr ungrouped:Chain in N = collect(unit, source, lines, run, issue)
     const ref outline = make Outline in N {
         source = source; lines = lines; requests = unit.selections; types = unit.types
     }
     return outline
-}
-
-export proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
-    unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
-    -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
-    const ref pending = collect(unit, source, lines, run, issue)
-    # Preserve a terminal syntax failure while forming bindings and grouping.
-    const ref scratch = diagnostic_scratch(issue)
-    const ref scope = form(request_file, sources, path, role, unit, source, run, scratch)
-    case pending.latest of { null -> { return scope }; _ -> {} }
-    const ref ranks = make Ranks { transfer <- 0; tighter <- 0; prefix <- 0; postfix <- 0 }
-    const ref table = vocabulary(scope.operators, run, ranks)
-    ptr cursor:Chain in N = pending.latest
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref chain:Chain in N -> {
-                group_chain(chain, table, ranks, source, run, scratch)
-                cursor = chain.previous
-            }
-        }
-    }
-    return scope
-}
-
-export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    const ref empty = make Sources { first = null }
-    const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, empty, "", ProjectFile:SourceRole)
 }

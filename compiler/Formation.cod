@@ -5,6 +5,7 @@ using "cod/operators" { (+), (-), (<), (<=), (==) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
+using "./Spelling.cod" { starts_with, named, forbidden_type, check_type_name, same_word }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, CapMember, Qualification, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -1003,16 +1004,6 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     select_group(entries, scope, source, request, run, issue)
 }
 
-func starts_with(source:const SourceBytes in I, first:UInt64, past:UInt64, text:const String in T)
-    -> bool ∀[const owner I, const owner T] {
-    val size <- utf8_size(text)
-    if (past - first < size) return false
-    for (i in 0:UInt64 .. size) {
-        if (source[first + i] != utf8_byte(text, i)) return false
-    }
-    return true
-}
-
 func obtain(here request_file(ref query:const FileRequest in N) -> void, sources:Sources in D,
     query:FileRequest in N, demand:Demand) -> ptr const Publication in D ∀[const owner D, owner N] {
     val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
@@ -1787,27 +1778,6 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
     }
 }
 
-func named(source:const SourceBytes in I, first:UInt64, past:UInt64, text:const String in T)
-    -> bool ∀[const owner I, const owner T] {
-    return past - first == utf8_size(text) && starts_with(source, first, past, text)
-}
-
-export func forbidden_type(source:const SourceBytes in I, first:UInt64, past:UInt64)
-    -> bool ∀[const owner I] {
-    return named(source, first, past, "val") || named(source, first, past, "ref") ||
-        named(source, first, past, "ptr") || named(source, first, past, "const") ||
-        named(source, first, past, "forall")
-}
-
-# A selected spelling becomes a type name only once its declaration is known.
-export func check_type_name(source:const SourceBytes in I, first:UInt64, past:UInt64,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner I, owner P] {
-    if (forbidden_type(source, first, past)) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "type name")
-        run.register_diagnostic(issue)
-    }
-}
-
 # Standalone marks are complete at collection. The capability can be
 # published independently of any builtin view that names it.
 func public_capability(unit:const Unit in N, capability:const Binding in N, source:const SourceBytes in I)
@@ -2293,15 +2263,6 @@ func record_roles(readonly:Restrictions in W, member:const CapMember in N)
             }
         }
     }
-}
-
-export func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:UInt64, end:UInt64)
-    -> bool ∀[const owner I] {
-    if (past - first != end - start) return false
-    for (i in 0:UInt64 .. (past - first)) {
-        if (source[first + i] != source[start + i]) return false
-    }
-    return true
 }
 
 # A miss reaches the binder count. Compare each declaration's first

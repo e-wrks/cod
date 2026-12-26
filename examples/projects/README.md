@@ -1382,9 +1382,9 @@ and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its five compiler
-dependencies are Lexer, Syntax, Formation, Vocabulary and Grouping.
-Each of these six files selects the [installed pcl entry](../../bundled/pcl/__modu__.cod).
+[compiler/Parser.cod](../../compiler/Parser.cod). Its four compiler
+dependencies are Lexer, Syntax, Spelling and Grouping.
+Each of these five files selects the [installed pcl entry](../../bundled/pcl/__modu__.cod).
 Their explicit child selections meet the same publications. None of the
 three project roots supplies a local pcl file.
 
@@ -1400,7 +1400,7 @@ introduce a prefix expression. See CoD v0.8.5
 and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module).
 
 After all three requests finish, the observer checks the routines in
-written order through `parse_unit`, their extents, the leading callback
+written order through `read_outline`, their extents, the leading callback
 signatures and the grouped body of `fail_at` in each tree, newest first.
 This is a syntax and formation check. The native reader is still built
 with the Lean seed.
@@ -1411,7 +1411,10 @@ The installed pcl entry also selects the
 [DiagnosticBundle](../../bundled/pcl/DiagnosticBundles.cod) and
 [ParseRun](../../bundled/pcl/Run.cod) declarations.
 [Revision.cod](../../compiler/Revision.cod) reaches the parser through
-the same graph and shares the entry with SourcePosition and Parser. The [observer](Read.cod) reads the unchanged
+the same graph and shares the entry with SourcePosition and Parser.
+Its `parse_source` receives the saved chains from the parser, forms
+the world and groups the chains. The [observer](Read.cod) checks the
+request callback on this routine and reads the unchanged
 Run and DiagnosticBundles children as entries in the streams project
 to retain those trees separately.
 
@@ -1521,7 +1524,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 ## Read the project driver
 
 Using [Project.cod](../../compiler/Project.cod) as the entry now reaches
-all ten compiler files. The clean read expects no findings or shadow
+all eleven compiler files. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
 publication in a disposable copy leaves the definition in its child
