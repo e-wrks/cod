@@ -320,16 +320,18 @@ private def equation (cap : Token) (op : Operation) : Except String ActionEquati
 
 -- The two declarations may spell the owner differently. Compare the
 -- actual input type and access, and check each signature's own binder.
-private def viewContract (types : Bindings) (arg : Token) (fn : Function) :
+private def viewContract (types : Bindings) (arg : Token) (fn : Function) (roles : List Token := []) :
     Except String (Bool × Layout × String) := do
   unless fn.receiver.isNone && !fn.native && fn.raises.isNone && fn.parameters.isEmpty &&
       fn.fields.isEmpty && fn.single.isNone && fn.demands.isEmpty do
     throw (fn.name.error "expected a nonthrowing void operation")
   unique (fn.params.map Prod.fst)
   let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
-  let [(_, .lexical q [] writable), (_, input@(.borrow t _ _ [])), (_, .number)] := fn.params
+  let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [])), (_, .number)] := fn.params
     | throw (fn.name.error "expected a view, a named borrowed input and a UInt64")
-  unless q.text == arg.text do throw (q.error "expected the head argument")
+  unless q.text == arg.text && args.map Token.text == roles.map Token.text do
+    throw (q.error "expected the head argument")
+  unique (owner :: roles)
   if fn.requirement then
     unique [arg, owner]
     if t.text == arg.text then throw (t.error "expected an independent input type")
@@ -590,12 +592,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then throw (factory.receiver.error "unsupported public constructor")
         factories := factory :: factories
         continue
-      | .viewOperation head arg visible fn =>
+      | .viewOperation head arg borrowed visible fn =>
         if fn.requirement then
           viewHeads := (head, arg, visible, fn) :: viewHeads
         else
           if visible then throw (fn.name.error "unsupported operation publication on a body")
-          viewBodies := (head, arg, fn) :: viewBodies
+          viewBodies := (head, arg, borrowed, fn) :: viewBodies
         if d.published then publish := head :: publish
         continue
       | .requirement head param op =>
@@ -860,12 +862,15 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
-  for (head, actual, fn) in viewBodies do
+  for (head, actual, borrowed, fn) in viewBodies do
     let some (.viewHead family) := bindings.lookup head.text | throw (head.error "expected a view operation head")
     unless selected.imports.contains head.text || viewHeads.any (fun h => h.1.text == head.text) do
       throw (head.error "implementing a selected head requires import")
-    let shape ← ofExcept (applyView types [] actual [])
-    let (writable, input, role) ← ofExcept (viewContract types actual fn)
+    -- Index by the view link only for a uniform implementation. Every
+    -- declared slot must use the bound owner, independently of the input.
+    let roles := borrowed.toList
+    let shape ← ofExcept (applyView types roles actual roles)
+    let (writable, input, role) ← ofExcept (viewContract types actual fn roles)
     unless fn.name.text == family.name && writable == family.writable && input.sameType family.input do
       throw (fn.name.error "incompatible view operation")
     let params := [Formal.lexical shape writable, .borrow input role false, .bits .word]

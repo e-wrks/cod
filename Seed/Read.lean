@@ -1081,7 +1081,15 @@ private def knowhow (ops : Vocabulary) : Parser Item := do
   expect "["
   let abstractCap ← accept "cap"
   let arg ← name
+  let roles ← if abstractCap then pure [] else typeArguments
+  discard (accept ",")
   expect "]"
+  let borrowed ← if roles.isEmpty then pure none else do
+    let [role] := roles | throw (arg.error "seed supports one view owner in this pattern")
+    let ([], [(binder, false)], []) ← binders
+      | throw (role.error "expected a single const owner binder on the implementation")
+    unless role.text == binder.text do throw (role.error "expected the implementation owner")
+    pure (some binder)
   expect "{"
   let visible ← accept "export"
   if !abstractCap && (← peek).text == "func" then
@@ -1089,7 +1097,9 @@ private def knowhow (ops : Vocabulary) : Parser Item := do
     let fn ← function ops .function (inHead := true)
     discard (accept ";")
     expect "}"
-    return .viewOperation head arg visible fn
+    if borrowed.isSome && fn.requirement then throw (fn.name.error "expected an implementation body")
+    return .viewOperation head arg borrowed visible fn
+  if borrowed.isSome then throw ((← peek).error "expected a view operation")
   unless visible do throw ((← peek).error "expected an exported operation")
   expect "proc"
   let op ← operatorName
