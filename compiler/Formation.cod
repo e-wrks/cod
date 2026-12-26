@@ -637,6 +637,15 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
     }
 }
 
+func append_rename(out:StringBuilder in B, item:const Binding in D) -> void ∀[owner B, const owner D] {
+    if (!same(item.spelling, item.original)) {
+        out.append(" for ")
+        append(out, item.spelling)
+        out.append(" from ")
+        identify(out, item)
+    }
+}
+
 func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     source:const SourceBytes in I, first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
@@ -650,12 +659,7 @@ func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     const ref out = make StringBuilder()
     if (procedure) { out.append("procedure symbol ") } else { out.append("variable symbol ") }
     if (publication) { out.append("publication") } else { out.append("selector") }
-    if (!same(item.spelling, item.original)) {
-        out.append(" for ")
-        append(out, item.spelling)
-        out.append(" from ")
-        identify(out, item)
-    }
+    append_rename(out, item)
     const ref label = make String(out)
     issue.expected_failure(source, first, past - first, Label:Expectation, label)
     run.register_diagnostic(issue)
@@ -2260,8 +2264,11 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const DefaultVia in N, 
     val local <- head.package == package && same(head.filename, file) && !head.cap_parameter
     case head.prerequisite of { null -> {}; _ -> { local <- false } }
     if (!local) {
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
-            Label:Expectation, "local type knowhow without a previous fallback")
+        const ref out = make StringBuilder()
+        out.append("local type knowhow without a previous fallback")
+        append_rename(out, head)
+        const ref label = make String(out)
+        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, label)
         run.register_diagnostic(issue)
         return false
     }
@@ -2285,8 +2292,11 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const DefaultVia in N, 
             }
         }
     }
-    issue.expected_failure(source, rule.head.first, rule.head.past - rule.head.first,
-        Label:Expectation, "visible unary type knowhow")
+    const ref out = make StringBuilder()
+    out.append("visible unary type knowhow")
+    case target of { null -> {}; ref right:const Binding in N -> { append_rename(out, right) } }
+    const ref label = make String(out)
+    issue.expected_failure(source, rule.head.first, rule.head.past - rule.head.first, Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
@@ -2307,11 +2317,11 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
             if (!head.cap_parameter && item.kind == (Nominal:Head)) return true
         }
     }
-    if (head.cap_parameter) {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "cap argument")
-    } else {
-        issue.expected_failure(source, first, past - first, Label:Expectation, "type argument")
-    }
+    const ref out = make StringBuilder()
+    if (head.cap_parameter) { out.append("cap argument") } else { out.append("type argument") }
+    case actual of { null -> {}; ref item:const Binding in N -> { append_rename(out, item) } }
+    const ref label = make String(out)
+    issue.expected_failure(source, first, past - first, Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
@@ -2341,8 +2351,11 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
         }
     }
     if (!granted) {
-        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first,
-            Label:Expectation, "extendible knowhow binding")
+        const ref out = make StringBuilder()
+        out.append("extendible knowhow binding")
+        case target of { null -> {}; ref head:const Binding in N -> { append_rename(out, head) } }
+        const ref label = make String(out)
+        issue.expected_failure(source, decl.name.first, decl.name.past - decl.name.first, Label:Expectation, label)
         run.register_diagnostic(issue)
     }
     ptr cursor:const KnowhowOperation in N = decl.operations
