@@ -224,6 +224,20 @@ private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Bu
   let id ← fresh fun i => .embedded i base (.field offset)
   return ⟨.record shape, base.owner, base.writable, .temporary id⟩
 
+-- Read the entire bits value now. A later actual can overwrite the
+-- containing record or grow its region before the callee starts.
+private def readField (base : Loan) (name : Token) : Build Value := do
+  let f ← member base name
+  match f.kind with
+  | .bits kind => load ⟨kind, base, .field f.offset⟩
+  | .embedded shape =>
+    let some kind := shape.wordProduct? | throw (name.error "expected a record of words")
+    let part ← embedded base shape f.offset
+    let parts ← shape.fields.zipIdx.mapM fun (word, i) => do
+      return (i, ← load ⟨.word, part, .field word.offset⟩)
+    return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
+  | _ => throw (name.error "expected a bits field")
+
 private def capSlot (view : View X) (cap name : Token) : Build CapSlot := do
   if (← get).caller != .procedure then throw (name.error "symbol use requires a procedure")
   let .cap _ members ← ofExcept (resolve view cap) | throw (cap.error "expected a cap")
@@ -997,7 +1011,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let l ← object view env n (fun e k => value view env e (some k))
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
-      else load (← field l f)
+      else readField l f
     | .index n idx => do
       let l ← container view env n
       let k ← value view env idx (some .word)

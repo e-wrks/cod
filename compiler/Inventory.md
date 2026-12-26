@@ -81,6 +81,10 @@ checks the cap name, `::` and `functor` at their own sites, including
 after renaming the cap. [Formation](Formation.cod) binds the nominal
 type, resolves its cap after selections, and copies both defining keys
 through publication. The declaration adds no free overload.
+The resolver takes the written cap name as a `ByteSpan` value. For
+this read the seed snapshots the embedded words using their field
+offsets in the actual owner. This covers nominal products of `UInt64`
+fields. Other layouts and borrowing the field remain separate.
 
 [CoD v0.8.6 Calls § Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
 requires admission even for an unused rule. For the direct zero-input
