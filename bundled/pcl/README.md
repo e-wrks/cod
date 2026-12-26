@@ -6,9 +6,9 @@ Use the [production grammar](../../design/Parsing.md#use-the-compiler-to-improve
 to find hard-to-write rules and measure behavior under load. Verify a
 library improvement in that caller and show how it affects independent clients.
 
-The [CoD v0.8.5 parser namespace](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#parser-combinator-library-namespace)
+The [CoD v0.8.7 parser namespace](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Modules.md#parser-combinator-library-namespace)
 is `pcl`. Its [entry](__modu__.cod) requires explicit selection. The first
-[parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
 client locates both ends of a diagnostic span.
 
 | Implemented selection | Defining source | Client observation |
@@ -85,7 +85,7 @@ changes its unreleased defining key. Both sources and the entry publish it.
 
 Select `separated` and `FirstItem` from [pcl/Parsing.cod](Parsing.cod).
 This is a proposed addition for review in the production compiler.
-The [v0.8.6 API](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#parser-library-api)
+The [v0.8.7 API](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/libraries/Parser.md#parser-library-api)
 and the `pcl` entry are unchanged.
 
 Inside `during` and `item`, the [tag reader](../../examples/context/Grammar.cod)
@@ -122,7 +122,17 @@ when a parser needs to try a closing rule and checkpoint each advancing item.
 
 ## Unicode data
 
-[Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#unicode-names-and-operator-characters).
-[CharacterData.cod](CharacterData.cod) contains the compact tables from the
-[pinned generator and input digests](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/workloads/level-2/unicode-profile/generate.py).
+[Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters).
+The [generator](../../examples/unicode/generate.py) checks the SHA-256
+digests of [DerivedCoreProperties.txt](https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt)
+and [extracted/DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt).
+From the repository root, preserve those paths under the input directory
+and verify [CharacterData.cod](CharacterData.cod) with
+`python3 examples/unicode/generate.py /path/to/ucd`. Add `--write` to
+refresh the two packed strings and the table bound. The build reads
+the checked-in data directly.
+
+The [previous profile](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/workloads/level-2/unicode-profile/generate.py)
+included ASCII dot in Symbol. CoD v0.8.7 removes U+002E and keeps
+U+00B7 (middle dot).
 Keep the [Unicode notice](UNICODE-LICENSE.txt) with the data.

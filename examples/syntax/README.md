@@ -111,6 +111,15 @@ uses `start ..= used`. Keep all three operator bytes together, including
 in `1..=3`. With two bounds, `..` and `..=` are nonassociative at 1400.
 An explicit group closes the inner range.
 
+[CoD v0.8.7 dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens)
+leave the minus separate in `1..=-3` and both fractions intact in
+`1.5..=2.5`. [Check.cod](Check.cod) observes the full exponent in
+`1.25e-3` and the boundaries of `..==+....·..+`. The first dot pair
+takes the first equals sign. Four dots split into three and one.
+[The caller](__main__.cod) compares the signed decimal at two infix
+ranks and rejects a decimal rank, enum code or dot-bearing alias at
+its original byte span.
+
 In `val odd <- 1 ..= 5 by (2)`, the step would otherwise read cleanly
 as a second statement. The draft retains the word and the last range
 operator's position. Only a range still pending when grouping finishes
@@ -183,8 +192,8 @@ can distinguish indexing, a static array literal and type application.
 ## Current scope
 
 This first path accepts a sequence of `func` and `proc` bodies with named
-parameter and result types. Initializers and returns can use names, decimal
-digits, explicit groups, positional and labeled calls, prefixes (`+`, `-`, `!`, `not`) and
+parameter and result types. Initializers and returns can use names, integer and
+decimal numerals, explicit groups, positional and labeled calls, prefixes (`+`, `-`, `!`, `not`) and
 locally declared infix families. The [line queries](../projects/README.md#read-both-line-queries)
 use fixed logical spellings, a call statement, named field writes and
 single returns in unbraced branches. The [fixity table reader](../projects/README.md#read-the-fixity-table-implementation)

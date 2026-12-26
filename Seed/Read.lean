@@ -8,7 +8,17 @@ private def wordPart (c : Char) : Bool := wordStart c || c.isDigit
 private def Token.isName (t : Token) : Bool :=
   t.text.front?.any wordStart
 
-private def symbolic (c : Char) : Bool := "!$%&*+-./:<=>\\|".contains c
+private def symbolic (c : Char) : Bool := "!$%&*+-/:<=>\\|".contains c
+
+-- The seed translates integer literals only. Keep a decimal point or
+-- exponent with its leading digits rather than parsing a member or infix.
+private def decimalSuffix (bytes : ByteArray) (c : Char) (next : Nat) : Bool :=
+  let digit := fun i => bytes[i]?.any fun b => b >= 48 && b <= 57
+  if c == '.' then digit next
+  else if c == 'e' || c == 'E' then
+    let signed := bytes[next]? == some 43 || bytes[next]? == some 45
+    digit (if signed then next + 1 else next)
+  else false
 
 /-- Scan original bytes. Only LF advances the line in a CRLF pair. -/
 private def scan (file : String) (bytes : ByteArray) : Except String (Array Token) := do
@@ -51,6 +61,8 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
       escaped := c == '\\' && !escaped
       continue
     if !buf.isEmpty then
+      if buf.front.isDigit && decimalSuffix bytes c pos.offset then
+        throw s!"{beginAt.describe}: seed supports only integer numerals"
       if (wordPart buf.front && wordPart c) || (symbolic buf.front && symbolic c) then
         buf := buf.push c
         continue
@@ -59,6 +71,13 @@ private def scan (file : String) (bytes : ByteArray) : Except String (Array Toke
     if c.isWhitespace then continue
     if c == '#' then
       comment := true
+    else if c == '.' then
+      let tail := if bytes[pos.offset]? != some 46 then ""
+        else if bytes[pos.offset + 1]? == some 46 then ".."
+        else if bytes[pos.offset + 1]? == some 61 then ".="
+        else "."
+      tokens := tokens.push ⟨here, "." ++ tail⟩
+      pos := { pos with offset := pos.offset + tail.utf8ByteSize }
     else if wordPart c || symbolic c || c == '"' then
       beginAt := here
       quoted := c == '"'
@@ -166,6 +185,7 @@ private def decodeText (t : Token) : Parser String := do
 private def operatorName : Parser Token := do
   expect "("
   let t ← pop
+  if t.text.startsWith "." then throw (t.error "expected a symbolic operator")
   expect ")"
   return t
 

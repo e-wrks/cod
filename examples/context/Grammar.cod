@@ -176,3 +176,31 @@ proc read_tags(source:const SourceBytes in S, lines:const SourceLines in S,
     assert issue.expects_only(Label:Expectation, "tag")
     return 0
 }
+
+# The Symbol predicate stops before a dot. Literal tokens still match prefixes.
+export proc operators(input:const array[UInt8, UInt64] in B) -> void ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(32)
+    during(source, lines, run.session, run.issue) {{
+        item() {{
+            val op <- token(symbol, "operator")
+            assert op.first == 0 && op.past == 1
+        }}
+        item() {{ token(symbol, "operator"):void }}
+        assert run.session.outcome == (EmptyFailure:ParseOutcome) && offset() == 1
+        assert run.issue.offset == 1 && run.issue.unexpected_past == 2
+        item() {{
+            token(".")
+            token("+")
+            token("..")
+            assert offset() == 5
+            token("=")
+            val middle <- token(symbol, "operator")
+            assert middle.first == 6 && middle.past == 8
+        }}
+    }}
+    assert run.session.outcome == (ConsumedSuccess:ParseOutcome)
+}

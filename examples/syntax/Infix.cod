@@ -422,7 +422,8 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append(utf8_slice(text, value.first, value.past))
         return
     }
-    if (kind == (Integer:ExpressionKind) || kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
+    if (kind == (Integer:ExpressionKind) || kind == (Decimal:ExpressionKind) ||
+        kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
         out.append(utf8_slice(text, value.first, value.past))
         return
     }
