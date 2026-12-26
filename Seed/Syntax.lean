@@ -68,7 +68,7 @@ inductive Expr where
   | enumCase (site : Token) (subject : Expr) (arms : List (Token × Expr))
   | choice (site : Token) (test yes no : Expr)
   | text (literal : Token) (contents : String)
-  | logical (op : Token) (left right : Expr)
+  | logical (op : Token) (conjunction : Bool) (left right : Expr)
   | bytes (site : Token) (items : List Token)
   | field (base : Expr) (name : Token)
   | index (base : Expr) (coordinate : Expr)

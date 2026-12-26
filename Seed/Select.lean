@@ -862,12 +862,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let (a, left) ← nested (value view env yes expected)
       let (b, right) ← nested (value view env no (some a.kind))
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
-    | .logical op left right => do
+    | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
       let (_, rhs) ← nested do
         emit (.assign (.localVal id .here) (← value view env right (some .boolean)))
-      emit (if op.text == "&&" then .branch a rhs #[] else .branch a #[] rhs)
+      emit (if conjunction then .branch a rhs #[] else .branch a #[] rhs)
       pure ⟨.boolean, .temporary id⟩
     | .construct t fields => do
       let fact ← ofExcept (resolve view t)
