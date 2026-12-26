@@ -33,6 +33,10 @@ production owns both delimiters, its draft and any missing node.
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item. The surrounding application
   records the closing bracket.
+* For a value bracket, `postfix` uses the same required policy with
+  `bracket_argument`. An index and a static element both need the operand
+  in `a[i + ]`. That finding belongs to the bracket even inside a rejected
+  callback header. The closing bracket stays with `postfix`.
 * `fields` chooses `RequireFirst` for an enum and `AllowEmpty` for a product.
   Only the required path delivers an immediate close to the item, where
   the reader reports “enum member”. The same decision preserves the
@@ -47,8 +51,26 @@ whole token with `another`. A single Rune cannot identify `->`.
 The binder and type argument rules use their `site` parameters directly
 inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
 type when capturing these immutable values. The grammar still passes the
-source, session and lookahead explicitly. Sharing the selector and
-binding decision remains open.
+source, session and lookahead explicitly.
+
+## Change a local binding head
+
+After `using "./Names.cod"`, the line `const ptr current:Node in O = start`
+starts a fixed binding even if the file exports a function called `const`.
+For `val`, `ref`, `ptr` and the supported `const` and `raw` prefixes,
+edit `binding_or_transfer` in [Parser](Parser.cod). Its bounded lookahead
+reads whole lexemes without moving the session or staging a request.
+
+* `BesideSelector` requires the name and distinguishing marker. Omitted
+  selections, interrupted groups and alias recovery use this decision
+  through `begins_binding`. A grouped or terminated selector stays explicit.
+* `InStatement` lets the binding reader report a missing marker after
+  `ptr current`. The fixed pointer still requires its colon. The reader
+  retains the binding qualifier separately from target access.
+
+Alias precedence remains local to `selector`. For example, a singleton
+`one as val` can finish before a value transfer. See
+[CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
 ## Change a spelling or a grant
 
