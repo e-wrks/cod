@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawPointer, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
@@ -1017,7 +1017,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     const ref current = make Binder in N {
         first <- first; past <- label.past; kind <- kind
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; demand = null; next = null
+        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; schema = null; demand = null; next = null
     }
     if ((kind == (ModeParameter:BinderKind) && site != (ArrayHead:BinderSite)) || kind == (NarrowMode:BinderKind)) {
         if (spells(source, token, ",")) { advance(source, run, token) }
@@ -1048,25 +1048,38 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
         check_type_name(source, label.first, label.past, run, issue)
     }
-    val bounded <- signature && spells(source, token, "<:")
-    if (current.kind == (TypeParameter:BinderKind) && (bounded || (family && spells(source, token, "=")))) {
+    val parameter <- current.kind == (TypeParameter:BinderKind)
+    val bounded <- parameter && signature && spells(source, token, "<:")
+    val defaulted <- parameter && family && spells(source, token, "=")
+    val schema <- site == (DataHead:BinderSite) && current.kind == (Owner:BinderKind) && spells(source, token, ":")
+    if (schema || bounded || defaulted) {
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
-        # The written <: commits this binder to a bound. Leave the
-        # following delimiter for binder_list, even with no target.
+        # A written bound or owner schema needs a target. Its empty
+        # span leaves the following delimiter for binder_list.
         val ty <- make ByteSpan { first <- token.first; past <- token.first }
-        if (bounded && (spells(source, token, ",") || spells(source, token, "]"))) {
-            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "bound type")
+        if ((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) {
+            if (schema) {
+                issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "owner schema")
+            } else { issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "bound type") }
             run.register_diagnostic(issue)
         } else { ty <- type_name(source, run, issue, token) }
+        if (schema) {
+            const ref requirement = make OwnerSchema in N {
+                colon <- make ByteSpan { first <- left; past <- right }
+                name <- make ByteSpan { first <- ty.first; past <- ty.past }
+            }
+            current.schema = requirement
+        }
         if (bounded) {
             const ref bound = make TypeBound in N {
                 marker <- make ByteSpan { first <- left; past <- right }
                 name <- make ByteSpan { first <- ty.first; past <- ty.past }
             }
             current.bound = bound
-        } else {
+        }
+        if (defaulted) {
             const ref fallback = make TypeDefault in N {
                 marker <- make ByteSpan { first <- left; past <- right }
                 name <- make ByteSpan { first <- ty.first; past <- ty.past }

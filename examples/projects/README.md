@@ -41,7 +41,8 @@ segments remain unsupported. See CoD v0.8.6
 The installed [deque](../../bundled/containers/deque/__modu__.cod)
 selects `./../Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagnostics/__modu__.cod)
 select `./../PathComponents.cod`. These paths now reach their actual
-dependencies. Reading all declarations of either library remains open.
+dependencies. The [deque prefix](#read-the-deque-placement-owner)
+exercises the product declaration.
 The prepared `writers/Facade.cod` reaches the installed builder via
 `./../string/Builder.cod` while the project has its own `string/Builder.cod`.
 
@@ -558,6 +559,27 @@ four of `>=`, one each of `*`, `/`, `<` and `-`, and four comparisons
 using `==`. The separate `Eq` selection supplies the head for five
 demands. These selections give the client no short operator names.
 See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+
+## Read the deque placement owner
+
+The prepared `queue` project uses the opening declarations of the
+[deque module](../../bundled/containers/deque/__modu__.cod) through the
+last field of `deque`. Project copies of Reuse and Backing preserve the
+two relative requests. The client selects `QueueStore` and `deque`
+and gets one warning for the project entry shadowing the installed one.
+
+`queue_prefix` checks the private region `DequeStore`, its public
+synonym `QueueStore`, and the fields and binders of all three products.
+In `deque[T, owner O:DequeStore]`, only `T` is a type parameter. The
+owner retains its own name and the spans of the colon and schema name.
+An owner written without a colon has no schema. A colon immediately
+before a comma or closing bracket leaves a zero-width name there with a
+finding. The list reader still owns that delimiter.
+
+This covers product heads. Structural matching, callable association
+and the later construction using `by queue.reuser` remain open.
+See CoD v0.8.6 [Structural roots on general owners](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#structural-roots-on-general-owners)
+and [Element modes and placement in a family head](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/DomainLanguageDesign.md#element-modes-and-placement-in-a-family-head).
 
 ## Read nested bucket inputs
 
