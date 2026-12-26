@@ -654,6 +654,9 @@ The parameter, parent argument and parent lists each accept one trailing
 comma. Formation uses the written receiver's extension permission. A known
 abstract family establishes type-name positions in the receiver and parent
 arguments. It cannot supply a product application for a flat synonym.
+For denied receivers and product applications, a renamed type keeps the
+[written name and its defining origin](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#declaration-identities)
+even when the client introduces another synonym.
 General parent resolution, binder uniqueness, arity, subtyping, method
 coverage and dispatch remain open.
 
