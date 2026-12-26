@@ -65,15 +65,23 @@ at [193,196). Both findings survive in order. The tree reaches EOF with
 two requests and two routines. It fails `parsed_cleanly` and contributes
 no public definitions.
 
-The [reader](../../compiler/Parser.cod) gives each selector item its own
-[pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state).
-Opening the group commits the item. After the first complete selector,
-the session mark includes its request. The item extends only its new
-request. On rejection pcl restores the previous mark. Before another
-request or the final publication, the reader discards hidden links.
-Only after parsing ends does it put the surviving requests in source
-order for formation. The mark counts requests independently of the
-cursor and the number of completed declarations.
+The [reader](../../compiler/Parser.cod) gives each selection its own
+[pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state).
+Opening the group commits the item. The comma list requires a first
+selector and leaves the closing brace for the selection rule. All
+selectors, aliases and nested members stay on one private request until
+that rule succeeds. A damaged group leaves no link for discovery to
+follow, even when its earlier selectors were complete.
+
+The last step appends the request to the unit in source order. The
+session mark counts completed requests independently of the cursor
+and the count of published items. A later failure leaves this prefix
+available for the outline and for formation. The declaration loop never
+retries a completed selection. If it ever runs inside a retryable branch,
+the branch must keep its requests private until it succeeds. Restoring
+the mark cannot undo an ordinary write to the unit. The separate
+[choice client](../choice/Frame.cod) exercises rollback of the mark
+itself.
 
 The [raw byte client](../syntax/__main__.cod) places a malformed byte
 at 23 in a quoted token containing `} func fake()->T {return y}`.
