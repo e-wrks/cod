@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, enum_sources, text_literals, entry_sources, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -310,6 +310,7 @@ const ref word_text = make String(word)
 const ref damaged_word_text = make String(damaged_word)
 source_routines("pcl/ByteInput.cod", 17, 4, 5, word_text)
 missing_guard(damaged_word_text)
+keyword_operands()
 control_source("Suffix.cod", 615, "suffix trailing{{489-607 trailing{525-595\n")
 control_source("pcl/Checkpoint.cod", 2836, "attempt 877;\nlook_ahead 2119;\nsucceed\n")
 const ref choices = make StringBuilder()

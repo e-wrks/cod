@@ -1811,8 +1811,10 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
+    val braced <- chain.edge == (BracedItem:Edge) || chain.edge == (Source:Edge)
+    val statement <- braced || chain.edge == (ModuleItem:Edge) || chain.edge == (ModuleSource:Edge)
     if ((chain.edge == (GuardItem:Edge) && spells(source, token, "->")) ||
-        (chain.edge == (ArmItem:Edge) && (spells(source, token, ";") || spells(source, token, "}")))) {
+        (statement && spells(source, token, ";")) || (braced && spells(source, token, "}"))) {
         const ref gap = missing_expression(MissingOperand:ExpressionKind, "operand", source, run, issue, token) where [N -> N]
         set_operand(chain, gap)
         return
@@ -1898,6 +1900,8 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             postfix(chain, draft, source, run, issue, token)
         }
     }
+    # Module and enclosed transfers use the same rank after collection.
+    if (edge == (ModuleSource:Edge)) { chain.edge <- Source:Edge }
     if (edge == (TailItem:Edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
@@ -1943,7 +1947,8 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
         return gap
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
-        val edge <- if (write) { Source:Edge } else { Free:Edge }
+        val edge <- if (enclosed) { BracedItem:Edge } else { ModuleItem:Edge }
+        if (write) { edge <- if (enclosed) { Source:Edge } else { ModuleSource:Edge } }
         if (kind == (Behavior:StatementKind)) { edge <- Invocation:Edge }
         return expression(draft, source, run, issue, token, edge)
     }
@@ -2189,7 +2194,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
             value = gap
         } else {
-            val edge <- if (result) { ArmItem:Edge } else { Free:Edge }
+            val edge <- if (result) { BracedItem:Edge } else { Free:Edge }
             value = expression(draft, source, run, issue, token, edge)
         }
     }

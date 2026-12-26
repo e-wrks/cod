@@ -565,6 +565,36 @@ export proc fields_source() -> void {
     compiler_routines(tree.root, 9, 8, 9, expected)
 }
 
+func check_keyword(doc:const Document in N, first:const String in F, offset:const String in O)
+    -> void ∀[const owner N, const owner F, const owner O] {
+    const ref out = make StringBuilder()
+    out.append("matches_chunk_at\nmatch_chunk\nreject_token\nexpect_chunk\nmatch_word\n")
+    out.append("match_keyword continues_name:func(UInt8)->bool ref session:ParseSession in P ref source:const SourceBytes in S ref diagnostic:Diagnostic in P spelling:const String in T -> bool owner P const owner S const owner T\n{\n")
+    out.append("val first session.state.offset\nval count utf8_size(spelling)\nif !{matches_chunk_at(source,first,spelling,count)}\n{\n")
+    out.append("call reject_token(session,source,diagnostic,count,Token:Expectation,spelling)\nreturn false\n}\nval past (first+")
+    out.append(first)
+    out.append(")\nif ((past<source.size)&&continues_name(source[past]))\n{\ncall diagnostic.unexpected_failure(source,past,1:UInt64)\nsession.error.offset<-")
+    out.append(offset)
+    out.append("\nsession.outcome<-EmptyFailure:ParseOutcome\nreturn false\n}\ncall session.move_cursor(past)\n")
+    out.append("session.outcome<-if((count==0:UInt64)){EmptySuccess:ParseOutcome}else{ConsumedSuccess:ParseOutcome}\nreturn true\n}\n")
+    out.append("byte_run_end\ntake_byte_run\ntake_byte_run\nline_comment_end\nline_trivia_end\nskip_line_trivia\ntake_line_trivia\ntake_bounded_bytes\nskip_line\nrecover_line\n")
+    out.append("with_line_recovery here parser()->void ref source:const SourceBytes in S ref lines:const SourceLines in S ref session:ParseSession in P ref issue:Diagnostic in P -> void const owner S owner P\n")
+    const ref expected = make String(out)
+    compiler_routines(doc, 17, 5, 6, expected)
+}
+
+export proc keyword_operands() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    own region repaired:SyntaxTree <- new_tree(64)
+    try {
+        observe("types", "pcl/MissingOperands.cod", "installed", false,
+            "pcl/MissingOperands.cod:99:25: error\n      val past <- first + ;\n  unexpected \";\"\n  expected label \"operand\"\npcl/MissingOperands.cod:102:40: error\n          session.error.offset <- past + ;\n  unexpected \";\"\n  expected label \"operand\"\n", damaged.root)
+        observe("types", "pcl/ByteInput.cod", "installed", true, "", repaired.root)
+    } catch (failure:const IOException) { assert false }
+    check_keyword(repaired.root, "count", "past")
+    check_keyword(damaged.root, "<operand>", "(past+<operand>)")
+}
+
 export proc missing_arms() -> void {
     own region damaged:SyntaxTree <- new_tree(64)
     own region repaired:SyntaxTree <- new_tree(32)

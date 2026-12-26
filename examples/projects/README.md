@@ -1467,6 +1467,25 @@ at a semicolon or closing brace. A written block keeps its own
 statements. A statement case implies no required result here. See
 CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
+## Keep the rest of a routine after an incomplete expression
+
+The [project client](Read.cod) reads a [two-site edit](prepare.sh)
+of `match_keyword`, then the complete original [ByteInput.cod](../../bundled/pcl/ByteInput.cod)
+in a second region. The older tree still has `val past <- first + ;`
+and `session.error.offset <- past + ;`. Both additions keep their left
+operand, operation and zero-width right operand. The cursor stays
+at the semicolon for the statement reader. Both findings prevent
+acceptance. The observer compares the remaining statements, all three
+returns and all 17 routine names in both trees.
+
+A closing brace also works for an enclosed statement. At module level
+only the semicolon serves this purpose. A missing initializer or
+transfer source with no expression remains a different finding.
+A bare return has no expression. An unfinished call, group or index
+still needs its own close. The reader makes no insertion from a line
+break alone. See CoD v0.8.6 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#delimiters-and-literals)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+
 ## Read the routines that group expressions
 
 The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
