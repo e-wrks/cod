@@ -106,11 +106,12 @@ export data HereInput {
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner }
-export data ModePair { left:ByteSpan, bar:ByteSpan, right:ByteSpan }
+export data FinalMode { bar:ByteSpan, name:ByteSpan }
+export data ModeChoices { first:ByteSpan, bar:ByteSpan, second:ByteSpan, ptr last:const FinalMode }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data Binder {
     first:UInt64, past:UInt64, kind:BinderKind, name:ByteSpan,
-    ptr prefix:const ByteSpan, ptr modes:const ModePair, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr next:Binder,
+    ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr next:Binder,
 }
 
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }

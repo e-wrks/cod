@@ -404,6 +404,27 @@ closing brace. This stage supports
 named sum alternatives and enum members. Wildcards, member aliases, general member
 selection and checking a constructor use remain open.
 
+## Read the installed Maybe family
+
+The [installed declaration](../../bundled/containers/maybe/__modu__.cod)
+binds a single element parameter in `Maybe[(val | ref | ptr) T]`.
+The [observer](../declarations/Check.cod) checks each mode name and
+each bar in order, followed by `T`, the empty arm `Nothing` and the
+`value:T` field of `Just`. A repeated mode fails at the repeated token.
+
+[ChooseMaybe.cod](types/ChooseMaybe.cod) selects `Nothing` directly
+and `Just` through [Option.cod](types/Option.cod). Both selections
+name the same defining type. The missing constructor in
+[MissingMaybe.cod](types/MissingMaybe.cod) reports both the selected
+name and `bundled/containers/maybe/__modu__.cod Maybe`.
+
+The three-mode list is currently admitted on a named sum with one
+binder. The two-choice products retain their existing narrower heads.
+Array families, checking a concrete element mode and computing a member
+layout remain separate. See CoD v0.8.6
+[Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#type-family-specializations-and-callable-kind)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
+
 ## Read the ASCII member table
 
 The [client](Read.cod) reads the unchanged [ASCII entry](../../bundled/ASCII/__modu__.cod).
