@@ -448,14 +448,10 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
-        val opening <- token.first
-        advance(source, run, token)
-        type_arguments(list, args, source, run, issue, token)
-        const ref extent = make ByteSpan in N { first <- opening; past <- token.past }
+        const ref extent = application(list, args, source, run, issue, token) where [N -> N]
         current.brackets = extent
         current.arguments = args.first
-        current.past <- token.past
-        expect("]", source, run, issue, token)
+        current.past <- extent.past
     }
     if (site == (ShortReceiver:TypeSite) || !spells(source, token, "in")) return current
     advance(source, run, token)
@@ -1061,15 +1057,18 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
-        # A written bound or owner schema needs a target. Its empty
-        # span leaves the following delimiter for binder_list.
+        # Keep the delimiter with the binder list or the application
+        # even when the bound name is missing.
+        val applicable <- bounded && site == (RoutineClause:BinderSite)
         val ty <- make ByteSpan { first <- token.first; past <- token.first }
-        if ((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) {
+        if (((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) ||
+            (applicable && spells(source, token, "["))) {
             if (schema) {
                 issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "owner schema")
             } else { issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "bound type") }
             run.register_diagnostic(issue)
         } else { ty <- type_name(source, run, issue, token) }
+        current.past <- ty.past
         if (schema) {
             const ref requirement = make OwnerSchema in N {
                 colon <- make ByteSpan { first <- left; past <- right }
@@ -1081,6 +1080,14 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             const ref bound = make TypeBound in N {
                 marker <- make ByteSpan { first <- left; past <- right }
                 name <- make ByteSpan { first <- ty.first; past <- ty.past }
+                brackets = null; arguments = null
+            }
+            if (applicable && spells(source, token, "[")) {
+                const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+                const ref extent = application(FlatArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
+                bound.brackets = extent
+                bound.arguments = args.first
+                current.past <- extent.past
             }
             current.bound = bound
         }
@@ -1091,7 +1098,6 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             }
             current.fallback = fallback
         }
-        current.past <- ty.past
     }
     case list.last of {
         null -> { list.first = current };
@@ -1257,6 +1263,17 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
 }
 
 # A bracket immediately after the type name belongs to that type.
+proc application(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const ByteSpan in N ∀[owner N, const owner I, owner P, const owner L] {
+    val opening <- token.first
+    advance(source, run, token)
+    type_arguments(site, args, source, run, issue, token)
+    const ref extent = make ByteSpan in N { first <- opening; past <- token.past }
+    expect("]", source, run, issue, token)
+    return extent
+}
+
 proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -4336,6 +4353,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     ptr failure:const ThrowsClause in N = null
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
+    ptr yields:const ByteSpan in N = null
     val result <- make ByteSpan { first <- closing; past <- closing }
     if (candidate) {
         case inputs.first of {
@@ -4344,7 +4362,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         if (published) { reject(source, run, issue, token, Label:Expectation, "private native handle constructor") }
     } else {
-        expect("->", source, run, issue, token)
+        if (!native && !family && !method && !operator_name && spells(source, token, "yields")) {
+            const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
+            yields = word
+            advance(source, run, token)
+            require("{", source, run, issue, token)
+        } else { expect("->", source, run, issue, token) }
         result <- result_type(draft, source, run, issue, token)
     }
     val named_failure <- spells(source, token, "throws")
@@ -4399,7 +4422,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         past <- written.past
     }
     const ref routine = make Routine in N {
-        symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
+        symbol = symbol_mark; native = external; yields = yields; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- label.first; past <- label.past }
