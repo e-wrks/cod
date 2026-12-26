@@ -7,6 +7,7 @@ structure View (X : Type) where
   find : String → Option X
   receiver : Layout → Option X
   record : Link → Option X
+  recordName : Link → Option String
   evidence : ViewContract → Option X
   read : X → Fact
   parameters : List (String × Link) := []
@@ -248,22 +249,25 @@ private def readProduct (base : Loan) (shape : RecordShape) (name : Token) : Bui
 
 -- A ready action is still an action. Describe the selected contract
 -- without loading the receiver or implicitly invoking it.
-private def actionMismatch (site : Token) (expected : Option ValueType) (shape : ActionType) : String :=
-  let scalar : ValueType → Option String
+private def actionMismatch (view : View X) (site : Token) (expected : Option ValueType)
+    (shape : ActionType) : String :=
+  let spelling : ValueType → Option String
     | .boolean => some "bool"
     | .word => some "UInt64"
+    | .product id _ => view.recordName id
     | _ => none
-  let formal := (expected.bind scalar).getD "a value"
-  let inputs := ((shape.input.bind scalar).map (· ++ " ")).getD ""
-  let result := (scalar shape.result).getD "a bits product"
+  let formal := (expected.bind spelling).getD "a value"
+  let inputs := ((shape.input.bind spelling).map (· ++ " ")).getD ""
+  let result := (spelling shape.result).getD "a bits product"
   site.error s!"expected {formal}, received action [{inputs}-> {result}] with {shape.cap.name}"
 
-private def readField (base : Loan) (name : Token) (expected : Option ValueType) : Build Value := do
+private def readField (view : View X) (base : Loan) (name : Token)
+    (expected : Option ValueType) : Build Value := do
   let f ← member base name
   match f.kind with
   | .bits kind => load ⟨kind, base, .field f.offset⟩
   | .embedded shape => readProduct (← embedded base shape f.offset) shape name
-  | .action shape => throw (actionMismatch name expected shape)
+  | .action shape => throw (actionMismatch view name expected shape)
   | _ => throw (name.error "expected a bits field")
 
 private def capSlot (view : View X) (cap name : Token) : Build CapSlot := do
@@ -1254,7 +1258,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           if let (.ok (.binding _), [target, actual]) := (checked, args) then
             if let .ok (_, _, residual) := bindingTarget view env target then
               discard (read actual .boolean)
-              throw (actionMismatch t expected residual)
+              throw (actionMismatch view t expected residual)
           throw (t.error "unsupported generic instantiation")
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")
@@ -1319,14 +1323,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | some (.slot k target) =>
             -- A later argument can write this same slot through a loan.
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
-          | some (.action action) => throw (actionMismatch t expected action.shape)
+          | some (.action action) => throw (actionMismatch view t expected action.shape)
           | _ => throw (t.error "expected a scalar")
     | .field n f => do
       if let some v ← localValue? env e then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
       if f.text == "size" && (l.layout matches .array .. | .bytes) then
         pure (Value.mk .word (.temporary (← fresh fun i => .size i l)))
-      else readField l f expected
+      else readField view l f expected
     | .index n idx => do
       let l ← container view env n
       let k ← value view env idx (some .word)

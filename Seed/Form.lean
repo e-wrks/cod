@@ -30,11 +30,12 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
     | _ => false
+  let recordName := fun id => (record id).map fun i => rows[i].1
   let evidence := fun (contract : ViewContract) => rows.findFinIdx? fun row =>
     match row.2 with
     | .viewHead family => family.sameOperation contract
     | _ => false
-  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, evidence, (fun i => rows[i].2), []⟩)
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, recordName, evidence, (fun i => rows[i].2), []⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
