@@ -112,8 +112,9 @@ after selections and preserves the defining keys through publication.
 Neither form adds a free overload.
 The resolver takes the written cap name as a `ByteSpan` value. For
 this read the seed snapshots the embedded words using their field
-offsets in the actual owner. This covers nominal products of `UInt64`
-fields. Other layouts and borrowing the field remain separate.
+offsets in the actual owner. Flat input products can contain `UInt64`,
+numeric brands on that backing and enum tags. Borrowing the embedded
+field as an ordinary argument remains separate.
 
 [CoD v0.8.6 Calls § Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
 requires admission even for an unused rule. For the direct zero-input
@@ -286,9 +287,16 @@ Spelling has no access to bindings.
 The [readonly accessor fixture](../examples/projects/README.md#locate-a-readonly-accessor)
 exercises `const func T.@name()`. The routine retains the short receiver,
 the `@` and the identifier separately. The reader requires an empty input
-list and checks the receiver grant. Writable accessor heads, lookup of
-computed members and execution remain open. This syntax step alone
-does not supply the v0.8.8 byte accessors.
+list and checks the receiver grant. Writable accessor heads and
+production member lookup and execution remain open.
+
+The [seed](../Seed/Select.lean) can invoke an exported accessor on a
+borrowed record or array. It selects the receiver once, including any
+subscript, then passes that readonly loan to the type's `@name` function.
+A stored field of the same name conflicts during formation. Only an array
+has an intrinsic `size`. These [member rules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#member-selection-and-receiver-access)
+are prerequisites for the byte library update. A bits value as receiver
+and the public v0.8.8 byte operations remain separate work.
 
 [Revision](Revision.cod) coordinates a full read. Its `parse_source`
 calls `collect` once to fill the unit and receive the head of the saved

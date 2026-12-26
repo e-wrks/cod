@@ -183,8 +183,8 @@ private def loan (env : Env) (name : Token) : Build Loan := do
   return l
 
 private def member (base : Loan) (name : Token) : Build Field := do
-  let .record shape := base.layout | throw (name.error "expected a record")
-  let some f := shape.fields.find? (·.name == name.text) | throw (name.error "unknown field")
+  unless base.layout matches .record _ do throw (name.error "expected a record")
+  let some f := base.layout.field? name.text | throw (name.error "unknown field")
   return f
 
 private def field (base : Loan) (name : Token) : Build Place := do
@@ -265,9 +265,34 @@ private def actionMismatch (view : View X) (site : Token) (expected : Option Val
   let result := (spelling shape.result).getD "a bits product"
   site.error s!"expected {formal}, received action [{inputs}-> {result}] with {shape.cap.name}"
 
+private def invokePrepared (callee : Token) (sig : Signature) (prepared : List Argument)
+    (destination : Option Backing) (handler : IOExit) : Build Nat := do
+  let mut actuals := []
+  for arg in prepared, i in [:prepared.length] do
+    match arg with
+    | .forward cb => actuals := (i, HereSource.forwarded cb.formal) :: actuals
+    | .observer _ index .. => actuals := (i, .body index) :: actuals
+    | _ => pure ()
+  let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
+  modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
+  fresh fun i => .invoke i sig prepared destination handler
+
+-- The receiver is already selected, including any effectful subscript.
+-- Use the same loan for the call without replaying its expression.
+private def readAccessor (view : View X) (base : Loan) (name : Token) : Build Value := do
+  let some row := view.receiver base.layout | throw (name.error "unknown field")
+  let .type _ members := view.read row | throw (name.error "expected a receiver type")
+  let some sig := members.methods.lookup ("@" ++ name.text) | throw (name.error "unknown field")
+  let [.borrow ty _ false] := sig.params | throw (name.error "expected a readonly receiver")
+  unless ty.sameType base.layout do throw (name.error "incompatible receiver type")
+  let some (.bits kind) := sig.single | throw (name.error "expected a bits accessor result")
+  let id ← invokePrepared name { sig with family := [sig.link] }
+    [.loan { base with writable := false }] none .propagate
+  return ⟨kind, .temporary id⟩
+
 private def readField (view : View X) (base : Loan) (name : Token)
     (expected : Option ValueType) : Build Value := do
-  let f ← member base name
+  let some f := base.layout.field? name.text | return ← readAccessor view base name
   match f.kind with
   | .bits kind => load ⟨kind, base, .field f.offset⟩
   | .embedded shape => readProduct (← embedded base shape f.offset) shape name
@@ -801,15 +826,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     else requireAllocator callee actual
   let sig ← instantiate view callee sig equations
   let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
-  let mut actuals := []
-  for arg in prepared, i in [:prepared.length] do
-    match arg with
-    | .forward cb => actuals := (i, HereSource.forwarded cb.formal) :: actuals
-    | .observer _ index .. => actuals := (i, .body index) :: actuals
-    | _ => pure ()
-  let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
-  modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
-  return (← fresh fun i => .invoke i sig prepared destination handler, owners)
+  return (← invokePrepared callee sig prepared destination handler, owners)
 
 end
 
