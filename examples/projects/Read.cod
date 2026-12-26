@@ -687,7 +687,7 @@ export proc reuse_policy() -> void {
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, original.root)
         observe("writers", "Offer.cod", "bundled", true, "", adapter.root)
     } catch (failure:const IOException) { assert false }
-    check_request(adapter.root, 58:ByteLength, "export import cod/lang Reuse proc @reuse as @offer\n")
+    check_request(adapter.root, 58:ByteLength, 0, "export import cod/lang Reuse proc @reuse as @offer\n")
     check_declarations(original.root, "abstract Reuse\n")
     compiler_routines(original.root, 1, 0, 1,
         "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\n")
@@ -1241,6 +1241,20 @@ proc nested_arguments() -> void {
     compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc routine_after_alias() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("RoutineAfterAs.cod:4:1: error\n  proc f() -> T { return 1 }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:6:1: error\n  func g -> T { return 2 }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:6:8: error\n  func g -> T { return 2 }\n  unexpected \"->\"\n  expected label \"parameter list\"\n")
+    messages.append("RoutineAfterAs.cod:7:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "RoutineAfterAs.cod", "installed", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 3, 0, 3, "f -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    check_request(tree.root, 206:ByteLength, 4, "using ./ReadResult.cod Missing as func\n")
+}
+
 proc parameter_lists() -> void {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -1311,6 +1325,7 @@ export proc missing_signature_parts() -> void {
     later.append("Main.cod:2:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref two = make String(later)
+    routine_after_alias()
     parameter_lists()
     parameter_types(two)
     receiver_arguments()
@@ -1342,7 +1357,7 @@ export proc monad_source() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     try { observe("bundled", "monad/__modu__.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
-    check_request(tree.root, 8846:ByteLength, "export import ./Operations.cod Monad Alternative (>>=) (<|>)\n")
+    check_request(tree.root, 8846:ByteLength, 0, "export import ./Operations.cod Monad Alternative (>>=) (<|>)\n")
     const ref types = make StringBuilder()
     types.append("private data Bound type A type K... type B type X type Y owner G action first:[-> A] with Ordinary throwing X in G action next:[K... -> B] with Ordinary throwing Y in G\ndata pure (val|ref) A\nprivate data pure val A value:A\nprivate data pure ref A const ref target:A\n")
     types.append("data join type A type X1 type X2 type F1 type F2 owner O action select:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O\n")
@@ -1565,7 +1580,7 @@ export proc enum_sources() -> void {
         observe("types", "DefaultControl.cod", "bundled", true, "", adapter.root)
         observe("types", "Paths.cod", "bundled", true, "", paths.root)
     } catch (failure:const IOException) { assert false }
-    check_request(adapter.root, 33:ByteLength, "export import ./Characters.cod\n")
+    check_request(adapter.root, 33:ByteLength, 0, "export import ./Characters.cod\n")
     compiler_routines(guide.root, 2, 0, 2, "scan byte:UInt8 prior:bool -> bool\n{\nval comment prior\ncomment<-((byte!=LF)&&[(comment||(byte==HASH))])\nreturn comment\n}\nescape byte:UInt8 -> bool\n{\nreturn (byte==ESC:ASCII)\n}\n")
     check_declarations(ordering.root, "default export enum Ordering:Int8 LT=-1 EQ=0 GT=1\ndefault Ordering { .. }\ndefault Comparable\ndefault cmp\n")
     compiler_routines(ordering.root, 0, 0, 0,

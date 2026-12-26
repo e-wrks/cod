@@ -1,0 +1,7 @@
+using "./ReadResult.cod" Missing as func
+f():void
+import "./AbsentFile.cod" X as
+proc f() -> T { return 1 }
+using "./AbsentFile.cod" Y as
+func g -> T { return 2 }
+proc later() -> T { val x <- ; return 42 }
