@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -362,7 +362,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         if (!spells(source, token, "in")) return current
     }
     if (spells(source, token, "[")) {
-        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         const ref extent = application(list, args, source, run, issue, token) where [N -> N]
         current.brackets = extent
         current.arguments = args.first
@@ -1031,7 +1031,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
                 brackets = null; arguments = null
             }
             if (applicable && spells(source, token, "[")) {
-                const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+                const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
                 const ref extent = application(FlatArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
                 bound.brackets = extent
                 bound.arguments = args.first
@@ -1216,11 +1216,11 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
     if (marked || applied) { check_type_name(source, ty.first, ty.past, run, issue) }
     const ref item = make Expression in N {
         kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
-        label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     if (applied) {
         const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
-        const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+        const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         val extent <- type_arguments(site, inner, source, run, issue, token)
         item.kind <- AppliedType:ExpressionKind
         item.label = head
@@ -1268,7 +1268,7 @@ func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
 func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {
     const ref gap = make Expression in N {
         kind <- kind; first <- at; past <- at
-        label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
         operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     return gap
@@ -1334,7 +1334,7 @@ proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     }
     const ref node = make Expression in N {
         kind <- Conditional:ExpressionKind; first <- first; past <- past
-        child = test; alternatives = arms; arms = null; options = null; type_arguments = null; qualification = null; literal = null; label = null; placement = null; manager = null; erasure = null
+        child = test; alternatives = arms; arms = null; options = null; type_arguments = null; qualification = null; literal = null; label = null; placement = null; manager = null; access = null
         arguments = null; clause = null; operation = null
     }
     return node
@@ -1486,11 +1486,58 @@ func erasure_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "in")
 }
 
+# Before a statement or value tail only the target's own in commits.
+# Within an argument or group a separate name cannot start a statement.
+# Leave word operators with the expression even there.
+func access_head(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "ref") && !spells(source, token, "ptr")) return false
+    const ref target = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, target)
+    if (spells(source, target, "const") && target_follows(FlatArgument:ArgumentSite, source, target)) {
+        scan(source, target.past, source.size, target)
+    }
+    if (!identifier(source, target)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, target.past, source.size, next)
+    if (spells(source, next, "in")) return true
+    return (edge == (CallItem:Edge) || edge == (BracketItem:Edge) || edge == (Parenthesized:Edge)) &&
+        !continues(source, target, edge)
+}
+
+# Keep the written mode, target access and explicit owner together.
+# This suffix has a plain target and requires the complete in-clause.
+proc access_site(colon:ByteSpan, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const AccessSite in N ∀[owner N, const owner I, owner P, const owner L] {
+    ptr raw:const ByteSpan in N = null
+    ptr readonly:const ByteSpan in N = null
+    if (spells(source, token, "raw")) {
+        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
+        raw = qualifier
+        advance(source, run, token)
+    }
+    val mode <- name(source, run, issue, token)
+    if (spells(source, token, "const") && target_follows(FlatArgument:ArgumentSite, source, token)) {
+        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
+        readonly = qualifier
+        advance(source, run, token)
+    }
+    val target <- type_name(source, run, issue, token)
+    require("in", source, run, issue, token)
+    val keyword <- take(source, run, token)
+    val owner <- name(source, run, issue, token)
+    return make AccessSite in N {
+        colon <- colon; raw = raw; mode <- mode; readonly = readonly
+        target <- target; keyword <- keyword; owner <- owner
+    }
+}
+
 proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
-    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; erasure = null }
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     # Keep the gaps until the suffix decides which list owns them.
     # An ordinary call reports even on an early departure before ")".
     val gaps <- false
@@ -1561,24 +1608,16 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     val kind <- Brackets:ExpressionKind
     if (!spells(source, token, "[")) {
         kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
-        val marker_past <- token.past
-        advance(source, run, token)
-        if (kind == (Annotation:ExpressionKind) && erasure_head(source, token)) {
-            const ref words = raw_mode(source, run, issue, token) where [N -> N]
-            advance(source, run, token)
-            val target <- name(source, run, issue, token)
-            val keyword <- name(source, run, issue, token)
-            val owner <- name(source, run, issue, token)
-            const ref site = make ErasureSite in N {
-                colon <- make ByteSpan { first <- first; past <- marker_past }
-                words = words
-                target <- make ByteSpan { first <- target.first; past <- target.past }
-                keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
-                owner <- make ByteSpan { first <- owner.first; past <- owner.past }
+        val marker <- take(source, run, token)
+        if (kind == (Annotation:ExpressionKind)) {
+            val erase <- erasure_head(source, token)
+            if (erase || access_head(chain.edge, source, token)) {
+                const ref site = access_site(marker, source, run, issue, token) where [N -> N]
+                args.access = site
+                kind <- if (erase) { Erasure:ExpressionKind } else { AccessAnnotation:ExpressionKind }
+                append_postfix(chain, kind, first, site.owner.past, args)
+                return
             }
-            args.erasure = site
-            append_postfix(chain, Erasure:ExpressionKind, first, owner.past, args)
-            return
         }
         val discard <- kind == (Annotation:ExpressionKind) && spells(source, token, "void")
         val label <- name(source, run, issue, token)
@@ -1650,7 +1689,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     val ty <- family_name(OrdinaryName:NameSite, source, run, issue, token)
     check_type_name(source, ty.first, ty.past, run, issue)
     const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
-    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
     if (acquire) { require("(", source, run, issue, token) }
     val past <- ty.past
     ptr types:const Argument in N = null
@@ -1747,7 +1786,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     }
     const ref node = make Expression in N {
         kind <- kind; first <- first; past <- past
-        label = head; arguments = args.first; placement = placement; manager = manager; erasure = null; child = null; clause = null; operation = null; alternatives = null; arms = null; options = options; type_arguments = types; qualification = null; literal = null
+        label = head; arguments = args.first; placement = placement; manager = manager; access = null; child = null; clause = null; operation = null; alternatives = null; arms = null; options = options; type_arguments = types; qualification = null; literal = null
     }
     return node
 }
@@ -1866,7 +1905,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         const ref literal = make CallbackLiteral in N { head = null; body = body }
         const ref node = make Expression in N {
             kind <- Immediate:ExpressionKind; first <- first; past <- body.past; literal = literal
-            label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
+            label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
             operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null
         }
         return node
@@ -1876,7 +1915,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
             const ref literal = callback_literal(draft, source, run, issue, token)
             const ref node = make Expression in N {
                 kind <- Callback:ExpressionKind; first <- first; past <- literal.body.past
-                label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
+                label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
                 operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = literal
             }
             return node
@@ -1893,7 +1932,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
         report_operand(inner, source, run, issue)
         const ref group = make Expression in N {
-            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; manager = null; erasure = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return group
     }
@@ -1904,7 +1943,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
             kind <- CaseValue:ExpressionKind; first <- first; past <- past
-            label = null; placement = null; manager = null; erasure = null; child = subject; arguments = null; clause = null
+            label = null; placement = null; manager = null; access = null; child = subject; arguments = null; clause = null
             operation = null; alternatives = null; arms = list.first; options = null; type_arguments = null; qualification = null; literal = null
         }
         return matched
@@ -1917,7 +1956,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         const ref read = make Expression in N {
             kind <- if (symbol) { SymbolRead:ExpressionKind } else { QualifiedName:ExpressionKind }
             first <- first; past <- use.suffix.past
-            label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
+            label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
             operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = use; literal = null
         }
         return read
@@ -1951,7 +1990,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
         const ref placed = make Expression in N {
             kind <- PlacedNull:ExpressionKind; first <- first; past <- role.past
-            label = null; placement = owner_name; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            label = null; placement = owner_name; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return placed
     }
@@ -1975,7 +2014,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
             return construction(first, draft, source, run, issue, token)
         }
     }
-    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null }
+    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null }
     return leaf
 }
 
@@ -2095,7 +2134,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     }
     const ref result = make Expression in N {
         kind <- Ungrouped:ExpressionKind; first <- first; past <- first
-        label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
         edge <- edge; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
@@ -2168,7 +2207,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     if (kind == (Throw:StatementKind)) {
         val ty <- type_name(source, run, issue, token)
         const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
-        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         expect("{", source, run, issue, token)
         while (!spells(source, token, "}")) {
             initializer(args, draft, source, run, issue, token)
@@ -2177,7 +2216,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
         expect("}", source, run, issue, token)
         const ref exception = make Expression in N {
             kind <- ExceptionConstruction:ExpressionKind; first <- ty.first; past <- past
-            label = head; arguments = args.first; placement = null; manager = null; erasure = null; child = null; clause = null; operation = null
+            label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
             alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return exception
@@ -2210,7 +2249,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     }
     val first <- token.first
     advance(source, run, token)
-    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; erasure = null }
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
         if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
         const ref value = expression(draft, source, run, issue, token, Free:Edge)
@@ -2218,7 +2257,7 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     }}
     const ref result = make Expression in N {
         kind <- NamedReturn:ExpressionKind; first <- first; past <- token.past
-        label = null; placement = null; manager = null; erasure = null; child = null; arguments = args.first; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = args.first; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     expect("}", source, run, issue, token)
     return result
@@ -3423,7 +3462,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
                 entry.owner_name = role
             } else {
                 if (spells(source, token, "[")) {
-                    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+                    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
                     const ref extent = application(NestedArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
                     entry.brackets = extent
                     entry.type_arguments = args.first
@@ -3609,7 +3648,7 @@ proc type_declaration(source:const SourceBytes in I,
         if (family_parent) { require("[", source, run, issue, token) }
         val applied_parent <- parent_clause && spells(source, token, "[")
         if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
-            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+            const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
             val span <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
             decl.arguments = args.first
             decl.past <- span.past
@@ -4176,7 +4215,7 @@ proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issu
 proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const KnowhowApplication in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; erasure = null }
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
     val inner <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
     if (spells(source, token, ",")) { advance(source, run, token) }
     params.past <- token.past

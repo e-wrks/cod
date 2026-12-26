@@ -60,15 +60,13 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
-# Keep the original prefix through len, claim_counted and three complete
-# methods. Only the pointer append needs the private operators below.
+# Keep the complete vector prefix before the indexed declarations,
+# then the pointer append. The four operator selections stay private.
 mkdir -p "$work/vector/containers/vector"
 sed -n '
     /^using "std:exceptions"/i\
 using "cod/operators" { (+), (>), (==), (*) }
-    1,/^export const func vector.*\.len(/p
-    /^proc claim_counted(/,/^}/p
-    /^export proc .*\.grow_unfilled(/,/^}/p
+    1,/^export func (\[\])/ { /^export func (\[\])/!p; }
     /^export proc .*\.append(ptr /,/^}/p
 ' bundled/containers/vector/__modu__.cod > "$work/vector/containers/vector/__modu__.cod"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/vector/containers/"

@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ManagerField, ErasureSite, RawMode }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -617,22 +617,39 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 out.append("]")
                 return
             }
-            if (kind == (Erasure:ExpressionKind)) {
-                case value.erasure of {
+            if (kind == (Erasure:ExpressionKind) || kind == (AccessAnnotation:ExpressionKind)) {
+                case value.access of {
                     null -> { assert false };
-                    ref site:const ErasureSite in N -> {
+                    ref site:const AccessSite in N -> {
                         assert value.first == child.first && child.past <= site.colon.first
-                        assert site.colon.past <= site.words.qualifier.first && site.words.qualifier.past < site.words.marker.first
-                        assert site.words.marker.past < site.target.first && site.target.past < site.keyword.first
-                        assert site.keyword.past < site.owner.first && site.owner.past == value.past
-                        out.append("erase{")
+                        assert site.colon.past <= site.mode.first && site.mode.past < site.target.first
+                        assert site.target.past < site.keyword.first && site.keyword.past < site.owner.first
+                        assert site.owner.past == value.past
+                        if (kind == (Erasure:ExpressionKind)) { out.append("erase{") }
+                        else { out.append("access{") }
                         show(out, text, child)
                         out.append("}")
                         append_written(out, text, site.colon.first, site.colon.past)
-                        append_written(out, text, site.words.qualifier.first, site.words.qualifier.past)
+                        case site.raw of {
+                            null -> { assert kind == (AccessAnnotation:ExpressionKind) };
+                            ref raw:const ByteSpan in N -> {
+                                assert kind == (Erasure:ExpressionKind)
+                                assert site.colon.past <= raw.first && raw.past < site.mode.first
+                                append_written(out, text, raw.first, raw.past)
+                                out.append(" ")
+                            }
+                        }
+                        append_written(out, text, site.mode.first, site.mode.past)
                         out.append(" ")
-                        append_written(out, text, site.words.marker.first, site.words.marker.past)
-                        out.append(" ")
+                        case site.readonly of {
+                            null -> {};
+                            ref qualifier:const ByteSpan in N -> {
+                                assert kind == (AccessAnnotation:ExpressionKind)
+                                assert site.mode.past < qualifier.first && qualifier.past < site.target.first
+                                append_written(out, text, qualifier.first, qualifier.past)
+                                out.append(" ")
+                            }
+                        }
                         append_written(out, text, site.target.first, site.target.past)
                         out.append(" ")
                         append_written(out, text, site.keyword.first, site.keyword.past)

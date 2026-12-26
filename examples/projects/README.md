@@ -497,8 +497,8 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 ## Read the vector declaration through len
 
 [Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
-through `len`, then takes [four complete routines](#read-the-vector-routine-binders)
-from later in the file. It preserves both relative siblings. The
+through line 160 and adds the complete [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
+It preserves both relative siblings. The
 excerpt and [selecting client](vector/Client.cod) are project entries.
 The catalog and `cod/lang` still come from the bundled root.
 
@@ -546,9 +546,9 @@ and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.
 
 The [project reader](Read.cod) follows `len` with the complete
 [`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
-both `grow_unfilled` bodies and the [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
-The excerpt selects `(+)`, `(>)`, `(==)` and `(*)` privately for the
-append body. The observer distinguishes `(val) E` calling
+the [four copy loops](#read-the-access-on-an-indexed-operand),
+both `grow_unfilled` bodies and the pointer append.
+The observer distinguishes `(val) E` calling
 `reserve_values` from `(ref) E` calling `reserve_targets`, and checks
 `(ptr) E` through the indexed assignment. The following `I` and
 `owner O` each have their own binder.
@@ -565,12 +565,44 @@ The [reader](../../compiler/Parser.cod) supports a leading parenthesized
 mode on ordinary named functions and procedures with a result arrow,
 including named methods. It accepts a single `val`, `ref` or `ptr`,
 or the distinct pair `val` and `ref` in either order. Family heads
-retain their own alternative counts. The original file still reaches
-an unsupported [indexed operand annotation](../../bundled/containers/vector/__modu__.cod#L65)
-before the indexed declaration. Neither overload selection nor element
+retain their own alternative counts. Neither overload selection nor element
 access is checked here. See CoD v0.8.8 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind),
 [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations)
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
+
+## Read the access on an indexed operand
+
+In [grow_filled](../../bundled/containers/vector/__modu__.cod#L65)
+and [reserve_values](../../bundled/containers/vector/__modu__.cod#L90),
+`replacement[offset:I] <- previous[offset:I] : ref const E in O`
+annotates the source of the transfer. In
+[reserve_targets](../../bundled/containers/vector/__modu__.cod#L120)
+and [reserve_pointers](../../bundled/containers/vector/__modu__.cod#L145)
+the right side of `=` is a group containing the indexed operand with
+`: ref E in O` or `: ptr E in O`. The outer `:void` discards the result.
+[Pair.cod](vector/Pair.cod) keeps the two written return expressions
+from lines [168](../../bundled/containers/vector/__modu__.cod#L168) and
+[178](../../bundled/containers/vector/__modu__.cod#L178) under ordinary
+names. A forbidden target spelling leaves its type-name finding ahead
+of the independent binder and initializer errors. In `f(x:ref, y:ptr and z)`
+both modes occupy ordinary type positions. The reader reports both names,
+keeps the two arguments and groups `and` with its operands.
+
+[AccessSite](../../compiler/Syntax.cod) retains the colon, mode, optional
+`const`, plain target name, `in` and owner separately. The
+[raw pointer annotation](#read-the-raw-pointer-annotation) shares this
+storage and records `raw` too. [Grouping](../../compiler/Grouping.cod)
+attaches either suffix at rank 1900, reducing an infix of equal or
+higher rank first. The two expression kinds keep their own spelling
+in the [observer](../syntax/Infix.cod). Reading the syntax grants no
+access or change of owner. See CoD v0.8.8 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
+
+On the intact file the four comparisons at lines 53, 78, 108 and 133
+lack a visible `(>)`. The reader stops at the opening bracket of
+[`([])`](../../bundled/containers/vector/__modu__.cod#L161) at 161:14.
+The prepared project selects `(+)`, `(>)`, `(==)` and `(*)` privately
+for its nine routines and omits the indexed declarations. Neither the
+installed file nor its public selections change.
 
 ## Read the two fixed extent requests
 
