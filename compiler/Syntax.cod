@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
+export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data ErasureSite {
@@ -208,8 +208,9 @@ export data DefaultGroup {
 
 export data ExportName { first:UInt64, kind:SelectionKind, name:ByteSpan, ptr next:ExportName }
 
+export enum QualificationKind:UInt8 { SymbolAccess, CapAssertion, NamedCall }
 export data Qualification {
-    cap_name:ByteSpan, separator:ByteSpan, suffix:ByteSpan, assertion:bool, ptr next:Qualification,
+    qualifier:ByteSpan, separator:ByteSpan, suffix:ByteSpan, kind:QualificationKind, ptr next:Qualification,
 }
 
 export data CapMember {

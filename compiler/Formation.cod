@@ -6,7 +6,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Routine, OwnedHead, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, SelectedMember, Request, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -2416,6 +2416,11 @@ func qualify_member(head:const Binding in N, file:const SourceBytes in N, packag
         }
     }
     case selected of { null -> {}; _ -> { return } }
+    missing_member(head, source, first, past, run, issue)
+}
+
+func missing_member(head:const Binding in N, source:const SourceBytes in I, first:UInt64, past:UInt64,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     const ref out = make StringBuilder()
     out.append("no visible member ")
     append(out, head.spelling)
@@ -2430,23 +2435,60 @@ func qualify_member(head:const Binding in N, file:const SourceBytes in N, packag
     run.register_diagnostic(issue)
 }
 
+# A head carries its private requirements too. Only a published operation
+# can be called through that head outside the declaring source.
+func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:Package,
+    use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val first <- use.suffix.first
+    val past <- use.suffix.past
+    ptr cursor:const Binding in N = head.operations
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref slot:const Binding in N -> {
+                if (!slot.operator_name && matches(slot.spelling, source, first, past)) {
+                    if (slot.published || (head.package == package && same(head.filename, file))) { return }
+                    more <- false
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    missing_member(head, source, first, past, run, issue)
+}
+
 func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
-    val first <- use.cap_name.first
-    val past <- use.cap_name.past
+    val first <- use.qualifier.first
+    val past <- use.qualifier.past
     ptr found:const Binding in N = lookup(scope, source, first, past)
+    val call <- use.kind == (NamedCall:QualificationKind)
     case found of {
         null -> {};
         ref head:const Binding in N -> {
+            if (call) {
+                if (head.kind == (Constraint:Head)) {
+                    qualify_call(head, file, package, use, source, run, issue)
+                } else {
+                    type_denial("knowhow head", head, source, first, past, run, issue)
+                }
+                return
+            }
             if (head.kind == (Capability:Head)) {
                 # A local action asserts the cap itself. Only a symbol use names a member.
-                if (!use.assertion) { qualify_member(head, file, package, use, source, run, issue) }
+                if (use.kind == (SymbolAccess:QualificationKind)) { qualify_member(head, file, package, use, source, run, issue) }
                 return
             }
         }
     }
-    issue.expected_failure(source, first, past - first, Label:Expectation, "cap name")
+    if (call) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "knowhow head")
+    } else {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "cap name")
+    }
     run.register_diagnostic(issue)
 }
 

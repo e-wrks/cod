@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, SuperCap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -136,7 +136,7 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     return NoAction:ActionHead
 }
 
-enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, LocalAction, OwnedRule }
+enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, CallHead, LocalAction, OwnedRule }
 
 func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> QualifiedHead ∀[const owner I, const owner L] {
@@ -148,10 +148,12 @@ func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     if (next.kind == (SymbolName:TokenKind)) return SymbolUse:QualifiedHead
     if (action_head(source, next) == (PlainAction:ActionHead)) return LocalAction:QualifiedHead
-    # T::functor() has no declared type name between functor and (.
-    if (spells(source, next, "functor")) {
-        scan(source, next.past, source.size, next)
-        if (!identifier(source, next)) return Neither:QualifiedHead
+    if (!identifier(source, next)) return Neither:QualifiedHead
+    val owned <- spells(source, next, "functor")
+    scan(source, next.past, source.size, next)
+    # T::functor() and T::action() both name calls.
+    if (spells(source, next, "(")) return CallHead:QualifiedHead
+    if (owned && identifier(source, next)) {
         scan(source, next.past, source.size, next)
         if (spells(source, next, "(")) return OwnedRule:QualifiedHead
     }
@@ -1846,19 +1848,20 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     return literal
 }
 
-proc qualify(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref const Qualification in N
     ∀[owner N, const owner I, owner P, const owner L] {
-    val cap_name <- name(source, run, issue, token)
+    val qualifier <- name(source, run, issue, token)
     val first <- token.first
     val past <- token.past
     expect("::", source, run, issue, token)
-    val assertion <- spells(source, token, "action")
-    val suffix <- if (assertion) { name(source, run, issue, token) } else { symbol_name(source, run, issue, token) }
+    val suffix <- if (kind == (SymbolAccess:QualificationKind)) {
+        symbol_name(source, run, issue, token)
+    } else { name(source, run, issue, token) }
     const ref use = make Qualification in N {
-        cap_name <- make ByteSpan { first <- cap_name.first; past <- cap_name.past }
+        qualifier <- make ByteSpan { first <- qualifier.first; past <- qualifier.past }
         separator <- make ByteSpan { first <- first; past <- past }
-        suffix <- make ByteSpan { first <- suffix.first; past <- suffix.past }; assertion <- assertion
+        suffix <- make ByteSpan { first <- suffix.first; past <- suffix.past }; kind <- kind
         next = null
     }
     case draft.last_use of {
@@ -1925,10 +1928,14 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
         return matched
     }
-    if (qualified_head(source, token) == (SymbolUse:QualifiedHead)) {
-        const ref use = qualify(draft, source, run, issue, token)
+    val head <- qualified_head(source, token)
+    if (head == (SymbolUse:QualifiedHead) || head == (CallHead:QualifiedHead)) {
+        val symbol <- head == (SymbolUse:QualifiedHead)
+        val role <- if (symbol) { SymbolAccess:QualificationKind } else { NamedCall:QualificationKind }
+        const ref use = qualify(role, draft, source, run, issue, token)
         const ref read = make Expression in N {
-            kind <- SymbolRead:ExpressionKind; first <- first; past <- use.suffix.past
+            kind <- if (symbol) { SymbolRead:ExpressionKind } else { QualifiedName:ExpressionKind }
+            first <- first; past <- use.suffix.past
             label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null
             operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = use; literal = null
         }
@@ -2654,9 +2661,9 @@ func throw_head(source:const SourceBytes in I, token:const Lexeme in L)
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
-    # A contextual word before a dot or a qualified symbol starts an operand.
+    # A dotted or qualified operand can begin with a contextual word.
     val form <- qualified_head(source, token)
-    if (form == (Dotted:QualifiedHead) || form == (SymbolUse:QualifiedHead)) return ValueTransfer:StatementKind
+    if (form == (Dotted:QualifiedHead) || form == (SymbolUse:QualifiedHead) || form == (CallHead:QualifiedHead)) return ValueTransfer:StatementKind
     if (form == (LocalAction:QualifiedHead) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
@@ -2794,7 +2801,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             raw = written
         }
         if (kind == (ActionBinding:StatementKind) && action_head(source, token) == (NoAction:ActionHead)) {
-            qualification = qualify(draft, source, run, issue, token)
+            qualification = qualify(CapAssertion:QualificationKind, draft, source, run, issue, token)
         } else { advance(source, run, token) }
         if (kind == (OwnedHandle:StatementKind)) { expect("handle", source, run, issue, token) }
         if (kind == (OwnedRegion:StatementKind)) { expect("region", source, run, issue, token) }
@@ -2834,7 +2841,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (Installation:StatementKind)) {
         advance(source, run, token)
         if (identifier(source, token)) {
-            const ref use = qualify(draft, source, run, issue, token)
+            const ref use = qualify(SymbolAccess:QualificationKind, draft, source, run, issue, token)
             qualification = use
         } else {
             val label <- symbol_name(source, run, issue, token)
@@ -3069,13 +3076,19 @@ func nested_default(after_export:bool, source:const SourceBytes in I, brace:cons
     return spells(source, next, "{") || (after_export && (spells(source, next, ",") || spells(source, next, "}")))
 }
 
+func qualified_item(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val form <- qualified_head(source, token)
+    return form == (OwnedRule:QualifiedHead) || form == (CallHead:QualifiedHead)
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
     if (variable_symbol(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
-    if (qualified_head(source, token) == (OwnedRule:QualifiedHead)) return true
+    if (qualified_item(source, token)) return true
     if (!declaration_start(source, token)) return false
     # declaration_start already checked the contextual cap head.
     if (spells(source, token, "cap")) return true
@@ -3171,12 +3184,12 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     val original <- selected_name(kind, source, run, issue, token)
     val first <- original.first
     val past <- original.past
-    if (spells(source, token, "as") && qualified_head(source, token) != (OwnedRule:QualifiedHead)) {
+    if (spells(source, token, "as") && !qualified_item(source, token)) {
         advance(source, run, token)
         # "as val" can finish before a bare symbol declaration or a
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
-            throw_head(source, token) || qualified_head(source, token) == (OwnedRule:QualifiedHead) ||
+            throw_head(source, token) || qualified_item(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -3218,13 +3231,16 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (transfer_marker(source, next)) return true
+    if (spells(source, next, "::")) return qualified_item(source, token)
     if (variable_symbol(source, token) || begins_binding(source, token)) return true
     if (!following_item(source, token, true)) return false
     # In export using::functor Read(...) the cap belongs to the
     # published head. It cannot start a separate using request.
-    if (spells(source, token, "export") && qualified_head(source, next) == (OwnedRule:QualifiedHead)) return true
+    val form <- qualified_head(source, next)
+    if (spells(source, token, "export") && form == (OwnedRule:QualifiedHead)) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
+    if (form == (CallHead:QualifiedHead)) return false
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(source, next) ||
         symbol_statement(source, next, "effect")) return false
     if (variable_symbol(source, next)) return spells(source, token, "export")

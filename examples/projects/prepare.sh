@@ -261,6 +261,8 @@ val n <- 4
 func(n);
 export()
 behave Log::@abort()
+using "ordering" Comparable as not
+val order <- not::cmp("a":Rune, "b":Rune)
 COD
 echo 'symbol from "std:io" @prnt' > "$work/rates/Typo.cod"
 echo 'using "std:io" var @print' > "$work/rates/Variable.cod"
