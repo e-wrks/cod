@@ -243,26 +243,29 @@ func renderer_bodies(out:StringBuilder in D) -> void ∀[owner D] {
     out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout scratch\ncall value.emitRepr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
 }
 
-export proc renderers() -> void {
-    own region tree:SyntaxTree <- new_tree(64)
-    try { observe("writers", "Renderers.cod", "bundled", true, "", tree.root) }
-    catch (failure:const IOException) { assert false }
-    const ref out = make StringBuilder()
-    renderer_bodies(out)
-    const ref expected = make String(out)
-    results(tree.root, expected)
-}
-
-export proc iterator() -> void {
+export proc string_source() -> void {
+    const ref sources = make Sources { first = null }
+    own region operators:SyntaxTree <- new_tree(64)
+    own region collection:SyntaxTree <- new_tree(64)
+    own region builder:SyntaxTree <- new_tree(64)
+    own region output:SyntaxTree <- new_tree(64)
     own region tree:SyntaxTree <- new_tree(32)
-    try { observe("writers", "Iterator.cod", "bundled", true, "", tree.root) }
-    catch (failure:const IOException) { assert false }
-    check_declarations(tree.root, "view RuneIter owner O const ref source:const String in O val offset:UInt64\n")
+    try {
+        supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, collection.root)
+        supplied(sources, "string/Builder.cod", BundledFile:SourceRole, builder.root)
+        supplied(sources, "string/Output.cod", RenderingLibrary:SourceRole, output.root)
+        supplied(sources, "string/__modu__.cod", StringLibrary:SourceRole, tree.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "private conformance String<:Iterable[Rune]\nview RuneIter owner O const ref source:const String in O val offset:UInt64\ndata Utf8WriteError<:Error code:UInt64\ndefault str\ndefault repr\ndefault ++\n")
     const ref out = make StringBuilder()
+    out.append("export [DisplayRenderable]\nexport [DiagnosticRenderable]\nexport [UInt64]\nexport [String]\n")
+    out.append("export [Utf8StreamOut]\nexport [StringBuilder]\nexport var [@sout]\nexport [emit]\n")
     out.append("(const String in O).iter -> RuneIter[O] const owner O\n{\nself -> source\n0:UInt64 -> offset\n}\n")
     out.append("const (RuneIter[O]).has_current -> bool const owner O\n{\nreturn (self.offset<utf8_size(self.source))\n}\n")
     out.append("const (RuneIter[O]).current -> Rune const owner O\n{\nreturn utf8_rune_at(self.source,self.offset)\n}\n")
     out.append("(RuneIter[O]).advance -> void const owner O\n{\nself.offset<-:+utf8_width_at(self.source,self.offset)\nreturn\n}\n")
+    renderer_bodies(out)
     const ref expected = make String(out)
     results(tree.root, expected)
 }
@@ -497,8 +500,8 @@ export proc regional_sources() -> void {
 
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:93:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    damage.append("compiler/DamagedProject.cod:97:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    damage.append("compiler/DamagedProject.cod:94:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    damage.append("compiler/DamagedProject.cod:98:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
     parser_findings(graph)

@@ -637,10 +637,10 @@ Conformance checks, dispatch and general inheritance remain open.
 
 ## Read the string renderers
 
-[Preparation](prepare.sh) takes the [string entry](../../bundled/string/__modu__.cod)
-from its `infix left 1500 (++)` declaration through the final default
-group unchanged. Its temporary header selects the required names from
-the installed builder, output library and text storage resource. The
+The [string entry](../../bundled/string/__modu__.cod) is read in full.
+The retained read supplies the installed operator catalog, collection
+interfaces, builder and output library in dependency order. It keeps
+the original names, including the relative requests in the entry. The
 [observer](Read.cod) retains all five `(++)` declarations, the three
 `emit_concat_piece` routines and both collectors. It checks the written
 bound in each of `T <: DisplayRenderable` and `T <: DiagnosticRenderable`.
@@ -649,8 +649,11 @@ on a routine type parameter is covered. A family parameter default
 such as `D = T` stays a different field. Conformance and invocation
 checks remain open.
 
-[Format.cod](writers/Format.cod) omits the selector and re-exports
-`str` and `repr`. Its expression uses the selected `++`. A default
+[Format.cod](writers/Format.cod) starts a fresh project and discovers
+the same installed files through `using "string"`. It re-exports the
+default names `str` and `repr` and uses the third default, `++`, between
+the two calls. An explicit selection supplies the two bounds for its
+readonly inputs and the builder type for its result in `D`. A default
 group resolves against the completed public bindings. A receiver
 method alone cannot supply a free family. See CoD v0.8.6
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publication-prefixes-and-module-defaults)
@@ -664,12 +667,15 @@ or implementation dependency on the bootstrap compiler.
 
 ## Read the string iterator
 
-[Preparation](prepare.sh) takes the unchanged `RuneIter` declaration and
-four methods from the [string entry](../../bundled/string/__modu__.cod).
-The temporary `writers/Iterator.cod` imports `String` from the installed
-output library and selects `(<)` and the three text storage operations
-used there. This isolates the receivers while the applied `Iterable[Rune]`
-contribution and the remaining string declarations are pending.
+The [installed string entry](../../bundled/string/__modu__.cod) imports
+`String` from its output library and selects `Iterable` from the collection
+interfaces. Formation checks the grant on that spelling of the builtin
+and resolves the parent by its original bundled declaration. Only the
+installed string entry can add this [traversal capability](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#traversal-capabilities).
+The parent key includes the builtin `Rune` argument. Aliases and re-exports
+keep that application alongside the two rendering parents and, when also
+selected, `Hashable`. This step admits only this applied builtin parent.
+General parent applications and checking the implementation remain open.
 
 [The observer](Read.cod) checks the owner of the stored source and the
 explicit receiver on `iter`. Both `has_current` and `current` have a
@@ -978,7 +984,8 @@ The Input tree keeps the handle type, its zero-input constructor, four
 bodyless C procedures and both CoD wrappers. The observer checks the
 written linkage and parameter lists, handle loans, acquisitions and
 simple `throws IOException` clauses. The [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#standard-exceptions-and-output)
-catalog supplies separate nominal heads for Exception and IOException.
+catalog supplies separate nominal heads for `Exception`, `IOException` and
+`Error`. The string entry selects `Error` for `Utf8WriteError`.
 
 Formation attaches the private constructor only to the matching local
 handle after collecting type heads. Its name is scoped under that type.
