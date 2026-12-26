@@ -131,6 +131,13 @@ END
 cat > "$work/types/Inner.cod" <<'END'
 proc test() -> T { val v <- f(a,g(x,,y,),z,) return 42 }
 END
+# Keep the original is_custom and the repaired caller beside the edit.
+sed -n '/^func is_custom(/,/^}/p' bundled/pcl/WorkingDiagnostics.cod > "$work/types/WholeArms.cod"
+cat >> "$work/types/WholeArms.cod" <<'END'
+proc check() -> T { return case x of { null | ready && ok -> a; _ | test -> !b } }
+proc later() -> T { val x <- 1; return 42 }
+END
+sed 's/_ -> true }/_ -> }/; s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)
 infix right 1500 (⊕)

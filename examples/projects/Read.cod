@@ -565,6 +565,20 @@ export proc fields_source() -> void {
     compiler_routines(tree.root, 9, 8, 9, expected)
 }
 
+export proc missing_arms() -> void {
+    own region damaged:SyntaxTree <- new_tree(64)
+    own region repaired:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Arms.cod", "installed", false,
+            "Arms.cod:2:60: error\n      return case diagnostic.custom of { null -> false; _ -> }\n  unexpected \"}\"\n  expected label \"case result\"\nArms.cod:4:56: error\n  proc check() -> T { return case x of { null | ready && -> ; _ | -> ! } }\n  unexpected \"->\"\n  expected label \"operand\"\nArms.cod:4:59: error\n  proc check() -> T { return case x of { null | ready && -> ; _ | -> ! } }\n  unexpected \";\"\n  expected label \"case result\"\nArms.cod:4:65: error\n  proc check() -> T { return case x of { null | ready && -> ; _ | -> ! } }\n  unexpected \"->\"\n  expected label \"case guard\"\nArms.cod:4:70: error\n  proc check() -> T { return case x of { null | ready && -> ; _ | -> ! } }\n  unexpected \"}\"\n  expected label \"operand\"\nArms.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
+        observe("types", "WholeArms.cod", "installed", true, "", repaired.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(repaired.root, 3, 0, 3,
+        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(diagnostic.custom){null->false;_->true}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&ok) ->a;_|test ->!{b}}\n}\nlater -> T\n{\nval x 1\nreturn 42\n}\n")
+    compiler_routines(damaged.root, 3, 0, 3,
+        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(diagnostic.custom){null->false;_-><case result>}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&<operand>) -><case result>;_|<missing> ->!{<operand>}}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 export proc missing_operators() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
