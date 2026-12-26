@@ -3103,9 +3103,9 @@ proc variants(decl:TypeDeclaration in N, source:const SourceBytes in I, run:Pars
     }
 }
 
-proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
+proc type_declaration(source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:UInt64, published:bool, default_past:UInt64)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    -> ref TypeDeclaration in N ∀[owner N, const owner I, owner P, const owner L] {
     val named <- spells(source, token, "type")
     val array_decl <- spells(source, token, "array")
     val lexical <- spells(source, token, "view")
@@ -3121,7 +3121,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     check_type_name(source, label.first, label.past, run, issue)
     if (symbolic) { require("[", source, run, issue, token) }
     const ref decl = make TypeDeclaration in N {
-        operator_name <- symbolic; default_export = null
+        operator_name <- symbolic; doclet = null; default_export = null
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
@@ -3233,12 +3233,7 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
             decl.members = list.first
         }
     }
-    case pending.last_type of {
-        null -> { unit.types = decl };
-        ref previous:TypeDeclaration in N -> { previous.next = decl }
-    }
-    pending.last_type = decl
-    run.state.published <- run.state.published + 1
+    return decl
 }
 
 func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
@@ -3807,8 +3802,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!spells(source, token, "proc") && !spells(source, token, "func"))) {
-                reject(source, run, issue, token, Label:Expectation, "documented routine")
+            if (mark || (!spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
+                reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
     }
@@ -3846,7 +3841,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (type_start(source, token)) {
-        type_declaration(unit, pending, source, run, issue, token, first, published, default_past)
+        const ref decl = type_declaration(source, run, issue, token, first, published, default_past) where [N -> N]
+        decl.doclet = doclet
+        case pending.last_type of {
+            null -> { unit.types = decl };
+            ref previous:TypeDeclaration in N -> { previous.next = decl }
+        }
+        pending.last_type = decl
+        run.state.published <- run.state.published + 1
         return
     }
     const ref draft = new_draft(pending)

@@ -237,6 +237,14 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
 
 func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const TypeDeclaration in N)
     -> void ∀[owner D, const owner N] {
+    case decl.doclet of {
+        null -> {};
+        ref doc:const ByteSpan in N -> {
+            assert doc.first < doc.past && doc.past <= decl.first
+            append(out, source, doc.first, doc.past)
+            out.append("\n")
+        }
+    }
     if (!decl.published) { out.append("private ") }
     case decl.default_export of {
         null -> {};
@@ -255,6 +263,10 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     if (decl.form == (Synonym:TypeForm)) { out.append("type ") }
     if (decl.form == (Brand:TypeForm)) { out.append("brand ") }
     if (decl.form == (Sum:TypeForm)) { out.append("sum ") }
+    if (decl.form == (Conformance:TypeForm)) {
+        assert source[decl.past - 1] == 59
+        out.append("conformance ")
+    }
     if (decl.form == (Product:TypeForm)) { out.append("data ") }
     if (decl.form == (RegionSchema:TypeForm)) { out.append("region ") }
     if (decl.form == (Handle:TypeForm)) { out.append("handle type ") }
@@ -303,7 +315,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     case decl.base of {
         null -> { assert decl.form == (Handle:TypeForm) || decl.form == (LexicalRecord:TypeForm) || decl.form == (RegionSchema:TypeForm) || decl.form == (Product:TypeForm) || decl.form == (Sum:TypeForm) || decl.form == (Abstract:TypeForm) };
         ref base:const ByteSpan in N -> {
-            if (decl.form == (Product:TypeForm) || decl.form == (Abstract:TypeForm)) {
+            if (decl.form == (Product:TypeForm) || decl.form == (Abstract:TypeForm) || decl.form == (Conformance:TypeForm)) {
                 case decl.relation of {
                     null -> { assert false };
                     ref marker:const ByteSpan in N -> {

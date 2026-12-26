@@ -223,12 +223,25 @@ export proc maybe_family() -> void {
 }
 
 export proc interfaces() -> void {
+    const ref sources = make Sources { first = null }
+    own region operators:SyntaxTree <- new_tree(64)
     own region tree:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "Interfaces.cod", "bundled", true, "", tree.root)
+        supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, tree.root)
     } catch (failure:const IOException) { assert false }
-    check_declarations(tree.root, "abstract map type K type V\nabstract set type K\nabstract series\nabstract sorted_map type K type V<:map[K,V]\nabstract sorted_set type K<:set[K]\n")
+    module_doclet(tree.root, "\"\"\"Select collection interfaces, traversal and builtin key operations.\"\"\"")
+    const ref declarations = make StringBuilder()
+    declarations.append("abstract Iterable type T\n")
+    declarations.append("\"\"\"Key equality must be an equivalence relation. Equal keys must hash alike across\nowners. Both results must be stable for unchanged keys while indexed. Violating\nthese laws in a hash collection has undefined behavior.\"\"\"\nabstract Hashable\n")
+    declarations.append("private conformance String<:Hashable\nprivate conformance UInt32<:Hashable\nprivate conformance UInt64<:Hashable\n")
+    declarations.append("abstract map type K type V\nabstract set type K\nabstract series\nabstract sorted_map type K type V<:map[K,V]\nabstract sorted_set type K<:set[K]\n")
+    const ref headers = make String(declarations)
+    check_declarations(tree.root, headers)
     const ref out = make StringBuilder()
+    out.append("const (Hashable).hash -> UInt64\n;\nconst (UInt64).hash -> UInt64\n{\nreturn self\n}\nconst (UInt32).hash -> UInt64\n{\nreturn self\n}\n")
+    out.append("const (String).hash -> UInt64\n{\nval code 0:UInt64\nfor index (0:UInt64..utf8_size(self))\n{\n")
+    out.append("discard [(code<-([(((code*131:UInt64)+[utf8_byte(self,index):UInt64])+1:UInt64)]%72057594037927936:UInt64))]:void\n}\nreturn code\n}\n")
     out.append("const (map[K,V]).len -> UInt64 K V\n;\n")
     out.append("(const map[K,V] in O).lookup key:const K in S -> ptr const V in O K V const owner O const owner S\n;\n")
     out.append("(map[K,V] in O).lookup key:const K in S -> ptr V in O K V const owner O const owner S\n;\n")
@@ -243,7 +256,7 @@ export proc interfaces() -> void {
     out.append("(map[K,V] in O).visit here member(ref key:const K in O,ref value:V in O)->void -> void K V const owner O\n;\n")
     out.append("(const set[K] in O).visit here member(ref key:const K in O)->void -> void K const owner O\n;\n")
     const ref expected = make String(out)
-    compiler_routines(tree.root, 14, 0, 14, expected)
+    compiler_routines(tree.root, 18, 0, 18, expected)
 }
 
 export proc path_primitives() -> void {
@@ -439,8 +452,8 @@ export proc regional_sources() -> void {
 
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:92:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    damage.append("compiler/DamagedProject.cod:96:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    damage.append("compiler/DamagedProject.cod:93:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    damage.append("compiler/DamagedProject.cod:97:21: error\n      val rendered <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
     parser_findings(graph)
