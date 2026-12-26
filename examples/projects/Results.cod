@@ -645,6 +645,14 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
             null -> { more <- false };
             ref op:const KnowhowOperation in N -> {
                 assert previous < op.first && op.past < head.past
+                case op.doclet of {
+                    null -> {};
+                    ref doc:const ByteSpan in N -> {
+                        assert previous < doc.first && doc.past <= op.first
+                        out.append(utf8_slice(text, doc.first, doc.past))
+                        out.append("\n")
+                    }
+                }
                 case op.block of {
                     null -> { assert !head.implementation };
                     _ -> { assert head.implementation }
@@ -1129,7 +1137,25 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     }
     case cursor of { null -> {}; _ -> { assert false } }
     if (past < last_head) { past <- last_head }
-    assert past + 1 == rev.source.size
+    assert past + 1 == rev.source.size ||
+        (past + 2 == rev.source.size && rev.source[past] == 13 && rev.source[past + 1] == 10)
+}
+
+export func module_doclet(doc:const Document in N, expected:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            case rev.syntax.doclet of {
+                null -> { assert false };
+                ref site:const ByteSpan in N -> {
+                    const ref out = make StringBuilder()
+                    assert try_append_utf8_span(out, rev.source, site.first, site.past)
+                    compare(out, expected)
+                }
+            }
+        }
+    }
 }
 
 export func compiler_routines(doc:const Document in N, count:UInt64, first:UInt64, past:UInt64,

@@ -3481,6 +3481,12 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
 
 proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
+    ptr doclet:const ByteSpan in N = null
+    if (token.kind == (TripleQuoted:TokenKind)) {
+        const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
+        doclet = doc
+        advance(source, run, token)
+    }
     val first <- token.first
     case head.relation of {
         null -> {};
@@ -3545,7 +3551,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
         ref contract:const ActionContract in N -> { check_action(names, contract, source, run, issue) }
     }
     const ref op = make KnowhowOperation in N {
-        first <- first; past <- roles.past; published <- published; default_export = prefix
+        doclet = doclet; first <- first; past <- roles.past; published <- published; default_export = prefix
         introducer <- make ByteSpan { first <- intro; past <- end }
         sharing = sharing; operator_name <- symbolic; name <- make ByteSpan { first <- label.first; past <- label.past }
         inputs <- make ByteSpan { first <- opening; past <- closing }

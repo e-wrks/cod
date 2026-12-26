@@ -2,6 +2,7 @@
 default { Comparable, cmp }
 import "./Vocabulary.cod" Comparable;
 using "./Vocabulary.cod" Ordering {..};
+using "cod/operators" { (<), (==) };
 
 default export knowhow Comparable[Rune] {
     """Unicode scalar order."""

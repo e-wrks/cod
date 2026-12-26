@@ -2468,7 +2468,8 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     case actual of {
         null -> {
             if (!head.cap_parameter && (named(source, first, past, "UInt32") ||
-                named(source, first, past, "UInt64") || named(source, first, past, "String"))) return true
+                named(source, first, past, "UInt64") || named(source, first, past, "Rune") ||
+                named(source, first, past, "String"))) return true
         };
         ref item:const Binding in N -> {
             if (head.cap_parameter && item.kind == (Capability:Head)) return true

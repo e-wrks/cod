@@ -1,0 +1,5 @@
+using "ordering"
+using "ordering/RuneOrder.cod" { Comparable, cmp }
+using "ordering/Scalar.cod" { Comparable, cmp }
+
+proc compare(a:Rune,b:Rune) -> Ordering { return cmp(a,b) }

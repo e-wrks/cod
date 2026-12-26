@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, reuse_source, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_operators, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -460,6 +460,7 @@ installed_client("types", "Logic.cod", 2, 0, 2,
     "and b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
 equality_source()
 ordering_source()
+rune_order()
 enum_sources()
 in_roots("types", "WrongMember.cod", "bundled", false,
     "WrongMember.cod:1:15: error\n  default { A { LF } }\n  expected a public enum member of A from WrongMember.cod A\n")
