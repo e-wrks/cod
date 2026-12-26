@@ -66,6 +66,23 @@ unfinished routine unpublished, even after a missing argument.
 See CoD v0.8.5 [call matching](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md)
 and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
 
+## Keep labels on ordinary call arguments
+
+The first [zip overload](../../bundled/containers/Zip.cod) calls
+`yield(ca.current() -> first, cb.current() -> second)`.
+The [expression observer](Infix.cod) reads each actual, arrow and
+label in source order. A positional argument can precede a labeled
+nested call or a callback literal. The optional final comma adds
+no argument. In an expression, `if(a -> first)` is a call. A following
+branch block requires a single unlabeled condition. A list introducing
+a callback with `=>` requires bare names.
+
+This slice covers labels on supplied values. Explicit requests for a
+default with no value remain unsupported. Matching names, positions
+and defaults to a signature belongs to checking. See CoD v0.8.6
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults)
+and [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#generator-and-loop-body).
+
 ## Group after reading the declarations
 
 The [infix observer](Infix.cod) supplies a routine containing `a ⊗ b ⊕ c`
@@ -152,7 +169,7 @@ can distinguish indexing, a static array literal and type application.
 
 This first path accepts a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, decimal
-digits, explicit groups, positional calls, prefixes (`+`, `-`, `!`, `not`) and
+digits, explicit groups, positional and labeled calls, prefixes (`+`, `-`, `!`, `not`) and
 locally declared infix families. The [line queries](../projects/README.md#read-both-line-queries)
 use fixed logical spellings, a call statement, named field writes and
 single returns in unbraced branches. The [fixity table reader](../projects/README.md#read-the-fixity-table-implementation)
@@ -181,5 +198,6 @@ transfer source at a semicolon retains the next assignment.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)
-follows explicit operator, type and free family selections. General literal syntax, labeled arguments, wider recovery and
-delivery through `cod` and `cfe` remain ahead.
+follows explicit operator, type and free family selections. Explicit
+default requests, argument matching, general literal syntax, wider
+recovery and delivery through `cod` and `cfe` remain ahead.
