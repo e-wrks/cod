@@ -467,8 +467,8 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 ## Read the two fixed extent requests
 
 [prepare.sh](prepare.sh) takes the [tree prefix](../../bundled/containers/TreeIndex.cod)
-through `claim_fixed`. It also takes the relative Reuse selection, Entry
-declaration and `claim_fixed` from [HashIndex.cod](../../bundled/containers/HashIndex.cod).
+through `claim_fixed`. It also takes the relative Backing and Reuse requests,
+Entry and HashIndex declarations and `claim_fixed` from [HashIndex.cod](../../bundled/containers/HashIndex.cod).
 These project excerpts use copies of the original Reuse and Backing
 siblings. They cover neither complete index nor a new installed entry.
 
@@ -484,9 +484,19 @@ See CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 The design record illustrates [typed null requests](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/ConstructionAndAcquisition.md#raw-places-and-explicit-readiness-assertions)
 and [fitting storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#fitting-and-reusing-storage).
-These are syntax observations. They decide no layout, fitness or
-allocation. Nested type arguments and the ordinary nullable pointer
-formal of `attach_child` still limit the full files.
+[Check.cod](../declarations/Check.cod) also reads the buckets field.
+In `VectorCells[ptr Entry[K,V], UInt64]` the field type name ends at
+`VectorCells`. Its bracket span includes both arguments. The first has
+its own `ptr` marker, an applied head `Entry` and two arguments. Each
+list consumes its own optional final comma and retains an empty argument
+site for an interior gap. See CoD v0.8.6
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
+
+These syntax observations decide no layout, fitness or allocation.
+Nested applications here are limited to field types. Value brackets
+remain distinct, and formation still accepts only flat applied synonyms.
+The formal of `find_slot` and the ordinary nullable pointer formal of
+`attach_child` still limit the full files.
 
 ## Group the path writes
 

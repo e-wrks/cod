@@ -6,7 +6,7 @@ work=$1
 mkdir -p "$work/claims"
 cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/claims/"
 sed '/^func claim_fixed(/,/^}/ { /^}/q; }' bundled/containers/TreeIndex.cod > "$work/claims/TreeIndex.cod"
-sed -n '/^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^func claim_fixed(/,/^}/p' bundled/containers/HashIndex.cod > "$work/claims/HashIndex.cod"
+sed -n '/^using "\.\/Backing.cod"/p; /^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^export data HashIndex\[/,/^}/p; /^func claim_fixed(/,/^}/p' bundled/containers/HashIndex.cod > "$work/claims/HashIndex.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \
     '\u{D800}""" }' 'proc word() -> String { return "界\z" }' \

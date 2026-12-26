@@ -451,8 +451,8 @@ export proc path_source(expected:const String in E) -> void ∀[const owner E] {
     compiler_routines(tree.root, 9, 6, 9, expected)
 }
 
-export proc claim_source(path:const String in T, target:const String in S)
-    -> void ∀[const owner T, const owner S] {
+export proc claim_source(path:const String in T, target:const String in S, headers:const String in H)
+    -> void ∀[const owner T, const owner S, const owner H] {
     const ref out = make StringBuilder()
     out.append("claim_fixed manager:SizeClassReuse in O -> raw ptr ")
     out.append(target)
@@ -468,7 +468,11 @@ export proc claim_source(path:const String in T, target:const String in S)
     out.append("if ((fitted.prefix.nbytes!=0:UInt64)||(fitted.leftover.nbytes!=0:UInt64))\nsingle return null in O\n")
     out.append("call withdraw_extent(manager,size_class,available)\nreturn fitted\n}\n}\n}\n}\n")
     const ref expected = make String(out)
-    installed_client("claims", path, 1, 0, 1, expected)
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe("claims", path, "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, headers)
+    compiler_routines(tree.root, 1, 0, 1, expected)
 }
 
 export proc reuse_source(expected:const String in E) -> void ∀[const owner E] {
