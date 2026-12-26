@@ -48,9 +48,9 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 ## From source to native calls
 
 The seed reads all 25 sources and forms their declarations. The [client
-suite](../../examples/positions/check.sh) exercises **230 separately
+suite](../../examples/positions/check.sh) exercises **231 separately
 emitted pcl callable bodies**. This count includes private helpers.
-Of these, 228 are ordinary declarations, including the 12 generic
+Of these, 229 are ordinary declarations, including the 12 generic
 expression bodies below. The other two are the call methods of `Bound`
 and `Branch`. The two Rules constructors and the two operation bodies
 are translated at the uses into allocation, field initialization and
@@ -140,5 +140,7 @@ a trace at each selected C function entry. The unchanged examples reached
 228 distinct bodies. The missing-leaf edit also reached `missing_result`.
 The [context client](../../examples/context/README.md) now also reaches
 `reject_with_hints` directly after a missing optional suffix.
+The [choice client](../../examples/choice/README.md) reaches
+`choice_hints` at entry and after recovery at the failed frame field.
 These observations establish that the calls ran. They do not exhaust
 possible inputs, type arguments, failures or branches.
