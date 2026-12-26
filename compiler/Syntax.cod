@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, Discard }
+export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish
@@ -65,7 +65,7 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try, ActionBinding }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
@@ -96,7 +96,10 @@ export data ArgumentDemand {
     source:ByteSpan, arrow:ByteSpan, target:ByteSpan,
 }
 
+export data InitialPlace { keyword:ByteSpan, mode:ByteSpan, variable:ByteSpan }
+
 export data Parameter {
+    ptr place:const InitialPlace,
     ptr raw:const ByteSpan, ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,
     ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }

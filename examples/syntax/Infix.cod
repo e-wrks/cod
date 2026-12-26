@@ -283,9 +283,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     val acquire <- kind == (HandleAcquisition:ExpressionKind)
-    if (kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
+    val raising <- kind == (ExceptionConstruction:ExpressionKind)
+    if (raising || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
         val positional <- kind == (Positional:ExpressionKind) || acquire
-        out.append("make ")
+        if (!raising) { out.append("make ") }
         if (acquire) { out.append("own handle ") }
         case value.label of {
             null -> { assert false };

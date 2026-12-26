@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
 using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
 
@@ -303,6 +303,18 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             out.append(utf8_slice(text, demand.arrow.first, demand.arrow.past))
             out.append(utf8_slice(text, demand.target.first, demand.target.past))
             out.append("] ")
+        }
+    }
+    case item.place of {
+        null -> {};
+        ref place:const InitialPlace in N -> {
+            assert place.keyword.past < place.mode.first && place.mode.past < place.variable.first && place.variable.past < item.name.first
+            out.append(utf8_slice(text, place.keyword.first, place.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, place.mode.first, place.mode.past))
+            out.append(" ")
+            out.append(utf8_slice(text, place.variable.first, place.variable.past))
+            out.append(" ")
         }
     }
     case item.raw of {
@@ -826,6 +838,11 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     if (item.kind == (ExpressionStatement:StatementKind)) {
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
         else { assert expr.kind == (Call:ExpressionKind) out.append("call ") }
+    }
+    if (item.kind == (Throw:StatementKind)) {
+        assert expr.kind == (ExceptionConstruction:ExpressionKind) && item.first + 5 < expr.first
+        out.append(utf8_slice(text, item.first, item.first + 5))
+        out.append(" ")
     }
     if (item.kind == (Behavior:StatementKind)) { out.append("behave ") }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }

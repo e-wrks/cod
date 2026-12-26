@@ -349,6 +349,37 @@ export proc path_primitives() -> void {
     compiler_routines(tree.root, 12, 0, 0, expected)
 }
 
+export proc path_components() -> void {
+    const ref sources = make Sources { first = null }
+    own region operators:SyntaxTree <- new_tree(32)
+    own region tree:SyntaxTree <- new_tree(64)
+    try {
+        supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "os/path/PathComponents.cod", BundledFile:SourceRole, tree.root)
+    } catch (failure:const IOException) { assert false }
+    const ref types = make StringBuilder()
+    types.append("enum InvalidPathComponentReason:UInt8 EmptyComponent ContainsSeparator ContainsNul\n")
+    types.append("sum PathComponent | CurrentDir | ParentDir | PathName spelling:String | InvalidPathComponent spelling:String reason:InvalidPathComponentReason byte_offset:UInt64\n")
+    types.append("data InvalidPathComponentException<:Exception spelling:String reason:InvalidPathComponentReason byte_offset:UInt64\n")
+    const ref declarations = make String(types)
+    check_declarations(tree.root, declarations)
+    const ref out = make StringBuilder()
+    out.append("func <- init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
+    out.append("reject_component text:const String in S reason:InvalidPathComponentReason offset:UInt64 -> ⊥ throws InvalidPathComponentException const owner S\n")
+    out.append("{\nthrow InvalidPathComponentException{spelling<-text;reason<-reason;byte_offset<-offset}\n}\n")
+    out.append("component_fault text:const String in S length:UInt64 -> UInt64 const owner S\n{\nval byte 0:UInt8\nfor offset (0:UInt64..length)\n{\n")
+    out.append("byte<-utf8_byte(text,offset)\nif ((byte==0:UInt8)||(byte==47:UInt8))\nsingle return offset\n}\nreturn length\n}\n")
+    out.append("parse_component text:const String in S -> ref const PathComponent in D const owner S owner D\n{\nval length utf8_size(text)\n")
+    out.append("if (length==0:UInt64)\n{\nconst ref empty make InvalidPathComponent in D{spelling<-text;reason<-EmptyComponent:InvalidPathComponentReason;byte_offset<-0:UInt64}\nreturn empty\n}\n")
+    out.append("if (utf8_byte(text,0:UInt64)==46:UInt8)\n{\nif (length==1:UInt64)\n{\nconst ref current make CurrentDir in D{}\nreturn current\n}\n")
+    out.append("if ((length==2:UInt64)&&(utf8_byte(text,1:UInt64)==46:UInt8))\n{\nconst ref parent make ParentDir in D{}\nreturn parent\n}\n}\n")
+    out.append("val offset component_fault(text,length)\nif (offset<length)\n{\nval reason if((utf8_byte(text,offset)==0:UInt8)){ContainsNul:InvalidPathComponentReason}else{ContainsSeparator:InvalidPathComponentReason}\n")
+    out.append("const ref invalid make InvalidPathComponent in D{spelling<-text;reason<-reason;byte_offset<-offset}\nreturn invalid\n}\n")
+    out.append("const ref name make PathName in D{spelling<-text}\nreturn name\n}\n")
+    const ref expected = make String(out)
+    compiler_routines(tree.root, 4, 0, 4, expected)
+}
+
 export proc path_source(expected:const String in E) -> void ∀[const owner E] {
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(32)
