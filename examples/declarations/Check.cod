@@ -51,7 +51,6 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
         case cursor of {
             null -> { more <- false };
             ref item:const Argument in N -> {
-                assert item.value.kind == (Name:ExpressionKind)
                 case item.mode of {
                     null -> {};
                     ref mode:const ByteSpan in N -> {
@@ -59,7 +58,14 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
                         out.append(" ")
                     }
                 }
-                append(out, source, item.value.first, item.value.past)
+                if (item.value.kind == (MissingTypeArgument:ExpressionKind)) {
+                    assert item.value.first == item.value.past
+                    assert source[item.value.first] == 44 || source[item.value.first] == 93
+                    out.append("<argument>")
+                } else {
+                    assert item.value.kind == (Name:ExpressionKind)
+                    append(out, source, item.value.first, item.value.past)
+                }
                 cursor = item.next
                 case cursor of { null -> {}; _ -> { out.append(",") } }
             }

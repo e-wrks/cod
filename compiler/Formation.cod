@@ -1602,6 +1602,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
             case head.decl.arguments of {
                 null -> { head.target = family };
                 ref argument:const Argument in N -> {
+                    if (argument.value.kind == (MissingTypeArgument:ExpressionKind)) return null in N;
                     if (family.shape != (Unary:ProductShape)) {
                         type_denial("single-parameter product", family, source, first, past, run, issue)
                         return null in N
@@ -1609,6 +1610,7 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                     case argument.next of {
                         null -> {};
                         ref extra:const Argument in N -> {
+                            if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) return null in N;
                             issue.expected_failure(source, extra.value.first, extra.value.past - extra.value.first,
                                 Label:Expectation, "one product argument")
                             run.register_diagnostic(issue)
@@ -2167,6 +2169,18 @@ func requirement(scope:Bindings in N, head:Binding in N, member:const CapMember 
                 }
             }
             if (!local_view(scope, entry, member, ty, unit, source)) {
+                # A missing role already has a finding at its own delimiter.
+                ptr args:const Argument in N = ty.arguments
+                val more <- true
+                while (more) {
+                    case args of {
+                        null -> { more <- false };
+                        ref part:const Argument in N -> {
+                            if (part.value.kind == (MissingTypeArgument:ExpressionKind)) return;
+                            args = part.next
+                        }
+                    }
+                }
                 issue.expected_failure(source, ty.type_name.first, ty.past - ty.type_name.first,
                     Label:Expectation, "local lexical record with bound owner arguments")
                 run.register_diagnostic(issue)

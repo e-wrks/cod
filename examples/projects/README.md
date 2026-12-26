@@ -1449,6 +1449,23 @@ assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
 also checks that an unclosed call cannot publish the routine.
 
+## Keep a missing argument on an applied type
+
+Once a name is known to introduce a flat type application, a missing
+entry has its own zero-width `MissingTypeArgument` at the comma or the
+closing bracket of an empty list. The [reader](../../compiler/Parser.cod)
+leaves that delimiter for the list. A final comma after an actual name
+adds no slot. See CoD v0.8.6 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
+
+The [receiver pair](prepare.sh) has a view with three owner roles.
+The [client](Read.cod) keeps `V[O,,P].step` live through the repair to
+`V[O,A,P,].step`. It checks all three positions, the missing argument
+finding and two later initializer findings, including the surviving
+`return 42`. The damaged revision fails. A gap cannot supply a product
+argument or an owner in a cap contract. Value brackets keep their own
+recovery. A missing closing bracket or a malformed nonempty entry
+can still stop collection.
+
 ## Keep the delimiter after a missing parameter type
 
 In `proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T` each

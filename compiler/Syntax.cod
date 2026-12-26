@@ -3,7 +3,7 @@ default {}
 
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, Discard }
+export enum ExpressionKind:UInt8 { Name, SymbolRead, PlacedNull, Integer, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, MissingInitializer, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, Discard }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
     # Keep the written head of each postfix. Only lookup can distinguish

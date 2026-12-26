@@ -772,6 +772,22 @@ func check_gap(doc:const Document in N, both:bool, second:UInt64) -> void ∀[co
     }
 }
 
+proc receiver_arguments() -> void {
+    own region broken:SyntaxTree <- new_tree(32)
+    own region fixed:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("Main.cod:2:10: error\n  proc V[O,,P].step() -> void;\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("Main.cod:3:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("Main.cod:3:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try {
+        observe("receivers", "Main.cod", "installed", false, expected, broken.root)
+        observe("receivers-fixed", "Main.cod", "installed", true, "", fixed.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(fixed.root, 2, 0, 2, "(V[O,A,P]).step -> void\n;\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
+    compiler_routines(broken.root, 2, 0, 2, "(V[O,<argument>,P]).step -> void\n;\nlater -> UInt64\n{\nval a ?\nval b ?\nreturn 42\n}\n")
+}
+
 proc parameter_types(later:const String in S) -> void ∀[const owner S] {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -799,6 +815,7 @@ export proc missing_signature_parts() -> void {
     later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref two = make String(later)
     parameter_types(two)
+    receiver_arguments()
     const ref all = make StringBuilder()
     all.append("Main.cod:1:28: error\n  proc first() -> A from X | {return x}\n  unexpected \"{\"\n  expected label \"identifier\"\n")
     all.append(two)
