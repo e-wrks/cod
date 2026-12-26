@@ -6,8 +6,15 @@
 in one grammar record. Both local bindings expire when `prepare` returns.
 
 ```cod
+action length in G = frame_length $ settings.limit
+Parsing::action body = make Body in G { empty <- true }
 return make Readers in G { first = length; next = body }
 ```
+
+[Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Monad.md#binding-one-argument)
+saves the current UInt64 limit in G. Each invocation of
+`frame_length(maximum:UInt64)` reads the count from its active session.
+Changing settings.limit later leaves the saved value intact.
 
 The caller owns the storage in G. Both fields must be initialized
 before the caller receives the readonly reference. The [request reader](../rules/Requests.cod)
@@ -15,8 +22,8 @@ returns its prepared rule in the same way. See CoD v0.8.6
 [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
 The length reader keeps its original maximum of three after a second
-pair is built with a maximum of zero. Each [receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#short-and-explicit-instance-receivers)
-uses the [Parsing cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
+pair is built with a maximum of zero. Each action
+uses the [Parsing cap](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#asserting-and-forwarding-a-cap)
 at invocation. The outer session pauses after its count at byte 1. A
 second session uses the same two actions, then the outer one resumes at
 byte 1 to read its own payload.
@@ -39,9 +46,9 @@ independent widths and lifetimes.
 
 The seed checks the selected procedure's requirements against the cap
 even for an unused action. Invocation requires the entire cap, including
-private symbols. The [executable selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#executable-identity-in-graph-nodes)
+private symbols. The [executable selection](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Regions.md#executable-identity-in-graph-nodes)
 uses a UInt64 tag and a receiver offset at the grammar region's width.
-A [field read](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#callable-selection-and-storage)
+A [field read](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#callable-selection-and-storage)
 prepares the current selection before the call's arguments. This caller
 uses zero or one scalar input and one Boolean or UInt64 result. The [quota reader](../rules/README.md) composes actions with generic
 [Rules](../../bundled/pcl/Rules.cod) receivers.

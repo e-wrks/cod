@@ -951,24 +951,26 @@ export proc frame_source() -> void {
     try { observe(".", "examples/actions/Frame.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
     const ref types = make StringBuilder()
-    types.append("private data Count maximum:UInt64\nprivate data Fixed size:UInt64\nprivate data Body empty:bool\n")
+    types.append("private data Fixed size:UInt64\nprivate data Body empty:bool\n")
     types.append("private data Settings limit:UInt64\nprivate region Grammar ref settings:Settings\n")
     types.append("private data Readers owner G action first:[-> UInt64] with Parsing in G action next:[UInt64 -> bool] with Parsing in G\n")
     const ref declarations = make String(types)
     check_declarations(tree.root, declarations)
     const ref out = make StringBuilder()
-    out.append("const (Count).(()) -> UInt64\nconst (Fixed).(()) -> UInt64\nconst (Body).(()) count:UInt64 -> bool\n")
+    out.append("Parsing::functor frame_length maximum:UInt64 -> UInt64\n{\nreturn byte_count(maximum,\"length\")\n}\nconst (Fixed).(()) -> UInt64\nconst (Body).(()) count:UInt64 -> bool\n")
     out.append("frame here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G -> bool const owner G\n")
     out.append("parse here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G session:ParseSession in P issue:Diagnostic in P source:const SourceBytes in S lines:const SourceLines in S expected:bool success:bool -> UInt64 const owner G owner P const owner S\n")
     out.append("apply here after_count()->void action length:[->UInt64] with Parsing in G action body:[UInt64->bool] with Parsing in G input:const array[UInt8,UInt64] in B expected:bool success:bool width:UInt64 -> UInt64 const owner G const owner B\n")
     out.append("grammar\nprepare settings:const Settings in G -> ref const Readers in G owner G\n{\n")
-    out.append("Parsing::action length make Count in G{maximum<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
+    out.append("action length in G (frame_length$settings.limit)\nParsing::action body make Body in G{empty<-true}\n")
     out.append("return make Readers in G{first=length;next=body}\n}\n")
     out.append("fixed settings:const Settings in G -> ref const Readers in G owner G\n{\n")
     out.append("Parsing::action length make Fixed in G{size<-settings.limit}\nParsing::action body make Body in G{empty<-true}\n")
     out.append("return make Readers in G{first=length;next=body}\n}\nexercise\nframes\n")
     const ref expected = make String(out)
-    compiler_routines(tree.root, 11, 7, 9, expected)
+    const ref factories = make BodyRange { first <- 7; past <- 9; next = null }
+    const ref rule = make BodyRange { first <- 0; past <- 1; next = factories }
+    selected_routines(tree.root, 11, rule, expected)
 }
 
 export proc rule_source() -> void {

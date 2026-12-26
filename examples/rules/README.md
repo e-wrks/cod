@@ -203,8 +203,9 @@ therefore uses the stored mapper link within the selected method. Sharing
 this code leaves each source's full cap on the resulting action.
 A polymorphic or configured mapper would need a fresh review of that key.
 
-For `$` and `\`, the seed supports binding one Boolean to a named
-procedure rule. It selects the value overload and checks the two
+For `$` and `\`, the seed supports binding a Boolean or a
+[UInt64](../actions/README.md) to a named procedure rule.
+It selects the value overload and checks the two
 initializers against that factory's receiver. Each binding has fresh
 storage even when it reuses a stateless target. Before dispatch, all
 presentations of a receiver method must agree where to read the stored

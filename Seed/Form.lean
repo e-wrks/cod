@@ -961,8 +961,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         pure FunctorHead.plain
       | .qualified name => do
         let some (.cap cap _) := types.lookup name.text | throw (name.error "expected a cap")
-        unless params matches [] | [.bits .boolean] do
-          throw (fn.name.error "seed supports a stateless rule with no inputs or one bool input")
+        unless params matches [] | [.bits .boolean] | [.bits .word] do
+          throw (fn.name.error "expected a stateless rule taking no arguments, one bool or one UInt64")
         pure (.qualified (fn.name, cap))
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
       allocators [] parameters fn.raises.isSome rule none
