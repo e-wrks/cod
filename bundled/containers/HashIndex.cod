@@ -2,7 +2,7 @@
 default {}
 
 using "./interfaces" { String, Hashable };
-using "cod/operators" (==);
+using "cod/operators" { (==), (%), (+), (*), (>=), (/), (<), (-) };
 using "cod/operators/Vocabulary.cod" Eq;
 using "std:text-storage" { utf8_size, utf8_byte };
 using "cod/lang" Reuse;

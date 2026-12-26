@@ -466,12 +466,10 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 
 ## Read the two fixed extent requests
 
-The [installed tree index](#read-the-installed-tree-index) and a
-[prepared hash index excerpt](prepare.sh) both define `claim_fixed`.
-The excerpt keeps the relative Backing and Reuse requests, Entry and
-HashIndex declarations and that routine from
-[HashIndex.cod](../../bundled/containers/HashIndex.cod). Its Reuse and
-Backing siblings are copies of the original sources.
+The [installed tree index](#read-the-installed-tree-index) and
+[installed hash index](#read-the-installed-hash-index) both define
+`claim_fixed`. Each reaches the original extent manager through
+`./Reuse.cod`.
 
 [Read.cod](Read.cod) checks both returns and the local request. Each
 `raw ptr` retains the two words independently. The local target adds
@@ -538,14 +536,32 @@ binding even when the module also publishes a callable named
 `ref` or `const`. A grouped or terminated selector remains explicit.
 Access and assignment checking remain open. See CoD v0.8.6 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
+## Read the installed hash index
+
+[ExtentClient.cod](types/ExtentClient.cod) selects the public Entry and
+HashIndex products and four routines from
+[HashIndex.cod](../../bundled/containers/HashIndex.cod). Its relative
+requests resolve inside the installed tree. The client, two indexes,
+Reuse, Backing, the interfaces entry, cod/lang, the catalog, its
+Vocabulary and ordering/Scalar make ten distinct sources.
+
+[Read.cod](Read.cod) separately supplies those nine dependencies to
+the file reader, preserving the catalog and collection roles. It
+checks both products, all 21 hash routine names and seven bodies,
+including the fixed extent request, the three slot routines and the
+three constructions below. It checks the earlier tree index and
+Reuse after reading the hash index. No project copies of the index
+sources or their siblings are needed.
+
+The hash index privately selects five uses of `%`, three of `+`,
+four of `>=`, one each of `*`, `/`, `<` and `-`, and four comparisons
+using `==`. The separate `Eq` selection supplies the head for five
+demands. These selections give the client no short operator names.
+See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+
 ## Read nested bucket inputs
 
-The prepared Slots.cod takes the original Backing request, Entry
-declaration, `find_slot`, `empty_slot` and `index_entry` from
-[HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
-adds a private selection of `(%)` and `(+)` for the four remainders
-and two sums. The installed file still has its original selections.
-
+The slot observation covers `find_slot`, `empty_slot` and `index_entry`.
 The formal and typed case receiver use the same nested argument reader
 as the field. Their TypeUse keeps the bracket extent through `]`
 separate from the following `in O`. The formals differ in target
@@ -557,8 +573,7 @@ and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 ## Keep the equality demand on find_slot
 
-Slots.cod also keeps both selections from the installed file for
-`find_slot`. The `Eq` head from the operator vocabulary is needed in
+In `find_slot`, the `Eq` head from the operator vocabulary is needed in
 `∀[K,V,const owner O,const owner S, Eq[K]]`. The distinct `(==)`
 selection is needed for four comparisons in that routine. Removing
 either selection leaves the other visible.
@@ -577,10 +592,9 @@ argument resolution and dispatch remain open.
 
 ## Keep the manager with its construction
 
-The prepared Allocations.cod takes `install_first_entry`, `grow_index` and `insert_entry`
-from [HashIndex.cod](../../bundled/containers/HashIndex.cod). The excerpt
-selects `(%)`, `(*)`, `(>=)` and `(/)`, one use each. The same observer checks
-`insert_node` in the complete [tree index](#read-the-installed-tree-index).
+The observer checks `install_first_entry`, `grow_index` and `insert_entry`
+in the [hash index](#read-the-installed-hash-index) and `insert_node`
+in the [tree index](#read-the-installed-tree-index).
 
 The positional `make VectorCells` keeps `capacity` and `null in O`
 inside its argument list. Placement follows the close. The two
@@ -603,8 +617,7 @@ through `in` to distinguish this suffix from an ordinary annotation
 See CoD v0.8.6 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
 and the design example in [Fitting and reusing storage](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/RegionalOwnership.md#fitting-and-reusing-storage).
 This step covers only the written void target with an owner. It checks
-no access or storage properties. The installed hash index reaches the
-end with 16 unavailable operator uses across seven families.
+no access or storage properties.
 
 ## Group the path writes
 
