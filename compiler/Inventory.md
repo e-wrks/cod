@@ -283,6 +283,13 @@ declaration establishes a type slot. Change extension permission on a
 renamed receiver in Formation, where the grant on that spelling is known.
 Spelling has no access to bindings.
 
+The [readonly accessor fixture](../examples/projects/README.md#locate-a-readonly-accessor)
+exercises `const func T.@name()`. The routine retains the short receiver,
+the `@` and the identifier separately. The reader requires an empty input
+list and checks the receiver grant. Writable accessor heads, lookup of
+computed members and execution remain open. This syntax step alone
+does not supply the v0.8.8 byte accessors.
+
 [Revision](Revision.cod) coordinates a full read. Its `parse_source`
 calls `collect` once to fill the unit and receive the head of the saved
 chains in the same owner. Formation runs even when that head is null.

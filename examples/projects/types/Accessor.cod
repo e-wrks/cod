@@ -1,0 +1,5 @@
+import "pcl" ByteSpan
+using "cod/operators" (==)
+
+export const func ByteSpan.@empty() -> bool { return self.first == self.past }
+func empty() -> bool { return false }

@@ -168,6 +168,7 @@ const ref syntax = make StringBuilder()
 syntax_types(syntax)
 const ref tree_text = make String(syntax)
 storage("compiler/Syntax.cod", tree_text)
+routines("Accessor.cod", "export const (ByteSpan).@empty -> bool\n{\nreturn (self.first==self.past)\n}\nempty -> bool\n{\nreturn false\n}\n")
 routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
 reports("types", "compiler/BadSyntax.cod", false,
     "compiler/BadSyntax.cod:4:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")

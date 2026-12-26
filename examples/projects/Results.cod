@@ -388,6 +388,16 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append(" ")
         }
     }
+    case routine.accessor of {
+        null -> {};
+        ref marker:const ByteSpan in N -> {
+            assert !routine.procedure && !routine.operator_name
+            assert marker.first + 1 == marker.past && marker.past == routine.name.first
+            assert utf8_byte(text, marker.first) == 64
+            case routine.parameters of { null -> {}; _ -> { assert false } }
+            if (routine.published) { out.append("export ") }
+        }
+    }
     case routine.qualifier of {
         null -> {};
         ref prefix:const ByteSpan in N -> {
@@ -430,6 +440,13 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append("(")
             target(out, text, receiver)
             out.append(").")
+            case routine.accessor of {
+                null -> { assert utf8_byte(text, routine.name.first) != 64 };
+                ref marker:const ByteSpan in N -> {
+                    assert receiver.past < marker.first
+                    out.append(utf8_slice(text, marker.first, marker.past))
+                }
+            }
         }
     }
     case routine.native of {
