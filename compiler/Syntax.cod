@@ -150,7 +150,9 @@ export data Routine {
     # The symbol keyword marks a bodyless procedure family.
     ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr yields:const ByteSpan, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:UInt64, past:UInt64, name:ByteSpan, result:ByteSpan,
-    ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
+    # In T.@label the accessor marks @ and name covers label.
+    ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
+    ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:Routine,
 }

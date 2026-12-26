@@ -120,6 +120,19 @@ The [formation step](../../compiler/Formation.cod) uses the defining key
 within this project. The [vocabulary](../../compiler/Vocabulary.cod)
 receives only operator spellings, ranks and associativities.
 
+## Locate a readonly accessor
+
+[Accessor.cod](types/Accessor.cod) adds `const func ByteSpan.@empty()` to
+the imported type and declares a private free function `empty()`. Only
+the accessor carries the publication mark. Reading its signature checks
+the receiver, the single byte `@` and the adjacent identifier separately.
+The free function has neither receiver nor marker.
+
+After an interrupted `as`, the reader keeps the readonly declaration
+together. In `as const` followed by `func T.method()`, the ordinary
+method still permits `const` as the alias. See CoD v0.8.8
+[Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
+
 ## Keep each result list in source order
 
 [Preparation](prepare.sh) copies the complete

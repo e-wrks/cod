@@ -10,7 +10,7 @@ using "pcl/Parsing.cod" { item, combine, described, separated, FirstItem, offset
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
-using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
+using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -68,9 +68,13 @@ proc expect(text:const String in T, source:const SourceBytes in I, run:ParseSess
     advance(source, run, token)
 }
 
+func reserved(source:const SourceBytes in I, first:UInt64, past:UInt64) -> bool ∀[const owner I] {
+    return named(source, first, past, "while") || named(source, first, past, "knowhow")
+}
+
 func identifier(source:const SourceBytes in I, token:const Lexeme in L) -> bool
     ∀[const owner I, const owner L] {
-    return token.kind == (Word:TokenKind) && !spells(source, token, "while") && !spells(source, token, "knowhow")
+    return token.kind == (Word:TokenKind) && !reserved(source, token.first, token.past)
 }
 
 proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -276,8 +280,13 @@ func term_name(source:const SourceBytes in I, token:const Lexeme in L)
 # remain ordinary calls when x is a value.
 func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "(")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    return symbolic_suffix(source, token, constructor, next)
+}
+
+func symbolic_suffix(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!spells(source, token, "(")) return false
     scan(source, token.past, source.size, next)
     if (next.kind != (Symbolic:TokenKind)) return false
     scan(source, next.past, source.size, next)
@@ -3199,6 +3208,31 @@ proc selected_name(kind:SelectionKind, source:const SourceBytes in I, run:ParseS
 
 enum SelectorSite:UInt8 { SingleSelector, GroupedSelector, SymbolSelector }
 
+# After as, const can still be an alias before func T.method().
+# Require the accessor token before preserving the readonly head.
+func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val published <- spells(source, token, "export")
+    if (!published && !spells(source, token, "const")) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
+    if (published) {
+        if (!spells(source, next, "const")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, "func")) return false
+    const ref word = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, next.past, source.size, word)
+    if (!receiver_suffix(source, word, next)) return false
+    if (spells(source, next, "[")) {
+        if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, ".")) return false
+    scan(source, next.past, source.size, next)
+    return next.kind == (SymbolName:TokenKind)
+}
+
 proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, ref nested:UInt64 in R)
     -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
@@ -3220,6 +3254,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
+            accessor_head(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -3266,6 +3301,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, next, "::")) return false
     if (variable_symbol(source, token) || begins_binding(source, token)) return true
     if (!following_item(source, token, true)) return false
+    if (const_method(source, next)) return spells(source, token, "export")
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
@@ -3991,9 +4027,15 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
 
 func short_receiver(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (symbolic_head(source, token, false)) return true
-    if (!identifier(source, token)) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    return receiver_suffix(source, token, next)
+}
+
+# The declaration can commit at the dot or opening bracket. A selector
+# boundary can continue from there to distinguish @name from a method.
+func receiver_suffix(source:const SourceBytes in I, token:const Lexeme in L, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!identifier(source, token)) return symbolic_suffix(source, token, false, next)
     scan(source, token.past, source.size, next)
     return spells(source, next, ".") || spells(source, next, "[")
 }
@@ -4505,15 +4547,28 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val method <- false
     case receiver_type of { null -> {}; _ -> { method <- true } }
     val spelling_site <- if (method) { MethodName:NameSite } else { FreeFamily:NameSite }
-    val label <- if (family) { symbol_name(source, run, issue, token) }
+    val accessor <- dotted && !procedure && token.kind == (SymbolName:TokenKind)
+    val label <- if (family || accessor) { symbol_name(source, run, issue, token) }
         else { family_name(spelling_site, source, run, issue, token) }
+    ptr accessor_mark:const ByteSpan in N = null
+    val name_start <- label.first
+    if (accessor) {
+        name_start <- label.first + 1
+        if (reserved(source, name_start, label.past)) {
+            reject_span(source, run, issue, name_start, label.past, "identifier")
+        }
+        const ref mark_site = make ByteSpan in N { first <- label.first; past <- name_start }
+        accessor_mark = mark_site
+    }
     if (owned) { check_type_name(source, label.first, label.past, run, issue) }
     val opening <- token.first
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
-        parameter(inputs, source, run, issue, token)
-    }}
+    if (!accessor) {
+        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
+            parameter(inputs, source, run, issue, token)
+        }}
+    }
     val closing <- token.past
     expect(")", source, run, issue, token)
     val candidate <- native && !procedure
@@ -4601,9 +4656,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         owned = rule; symbol = symbol_mark; native = external; yields = yields; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
         procedure <- procedure; first <- first; past <- past
-        name <- make ByteSpan { first <- label.first; past <- label.past }
+        name <- make ByteSpan { first <- name_start; past <- label.past }
         result <- make ByteSpan { first <- result.first; past <- result.past }
-        qualifier = qualifier; receiver = receiver_type; result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
+        qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
+        result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders
         uses = draft.uses; block = body; next = null
     }
