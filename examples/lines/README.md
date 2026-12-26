@@ -1,6 +1,6 @@
 # A diagnostic excerpt with one line of context
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 indexed source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Excerpt.cod](Excerpt.cod) indexes the supplied bytes using the compiler's
 [revision helpers](../../compiler/SourcePosition.cod). It asks

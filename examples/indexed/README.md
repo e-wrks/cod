@@ -24,7 +24,7 @@ Reusing the old line starts based on byte count alone would miss the change.
 
 ## Who owns the inputs and results?
 
-The [pcl indexed source contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+The [pcl indexed source contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 keeps the bytes and their line index separate. The following choices are local
 to this implementation.
 

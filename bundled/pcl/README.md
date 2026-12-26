@@ -13,8 +13,10 @@ client locates both ends of a diagnostic span.
 
 For [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 select `ByteOffset` and `ByteLength` from `pcl` or [bytes](../bytes/__modu__.cod).
-They have the same defining declarations on both paths. Use `first` and
-`past` to index the source. Use `span.byte_length` for a count.
+They have the same defining declarations on both paths. A span covers
+`[first,past)`. Read `source[i]` only for `first <= i && i < past`.
+An empty span at EOF has no readable byte. Use `span.byte_length` for
+the byte count.
 The [spelling comparison](../../compiler/Spelling.cod) takes a length
 from one buffer and advances from a different origin in each input.
 
