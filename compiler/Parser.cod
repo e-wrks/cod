@@ -3461,6 +3461,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
     expect("proc", source, run, issue, token)
+    val symbolic <- spells(source, token, "(")
     val label <- family_name(false, source, run, issue, token)
     val opening <- token.first
     expect("(", source, run, issue, token)
@@ -3495,7 +3496,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     }
     const ref op = make KnowhowOperation in N {
         first <- first; past <- roles.past; published <- published; default_export = prefix
-        name <- make ByteSpan { first <- label.first; past <- label.past }
+        operator_name <- symbolic; name <- make ByteSpan { first <- label.first; past <- label.past }
         inputs <- make ByteSpan { first <- opening; past <- closing }
         parameters = inputs.first
         arrow <- make ByteSpan { first <- left; past <- right }

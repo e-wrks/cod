@@ -66,7 +66,7 @@ data AppliedTo {
 
 data Binding {
     # Fresh operation keys include their declaring head's original name.
-    ptr declaring:const SourceBytes, ptr operations:Binding,
+    ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr argument:const AppliedTo,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:Requirement,
@@ -292,7 +292,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0, owner.size) }
     }
     const ref item = make Binding in W {
-        declaring = declaring; operations = null
+        declaring = declaring; operator_name <- origin.operator_name; operations = null
         shape <- origin.shape; argument = argument
         kind <- origin.kind; abstract <- origin.abstract; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
@@ -462,16 +462,12 @@ func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[own
         null -> {};
         ref owner:const SourceBytes in W -> {
             append(out, owner)
-            out.append("::(")
-            append(out, family.original)
-            out.append(")")
-            return
+            out.append("::")
         }
     }
-    case family.fixity of {
-        null -> { append(out, family.original) };
-        _ -> { out.append("(") append(out, family.original) out.append(")") }
-    }
+    if (family.operator_name) { out.append("(") }
+    append(out, family.original)
+    if (family.operator_name) { out.append(")") }
     case family.argument of {
         null -> {};
         ref actual:const AppliedTo in W -> {
@@ -660,12 +656,10 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     case found of {
         null -> {};
         ref item:const Binding in D -> {
-            if (item.kind == (Nominal:Head)) {
-                check_type_name(source, select.local.first, select.local.past, run, issue)
-            }
-            if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
+            # A published operation can share a spelling with a different
+            # kind of entry. Resolve the original before checking its alias.
             ptr remaining:const Binding in D = item.next
-            val checking <- item.kind == (Family:Head)
+            val checking <- true
             while (checking) {
                 case remaining of {
                     null -> { checking <- false };
@@ -678,6 +672,10 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                     }
                 }
             }
+            if (item.kind == (Nominal:Head)) {
+                check_type_name(source, select.local.first, select.local.past, run, issue)
+            }
+            if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
             ptr target:Binding in W = merge(scope, source, select.local.first, select.local.past,
                 source, select.local.first, select.local.past, request.published, request.extend, item, run, issue)
             case target of {
@@ -1015,7 +1013,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        declaring = null; operations = null
+        declaring = null; operator_name <- true; operations = null
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; abstract <- false; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
@@ -1041,7 +1039,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
-        declaring = null; operations = null
+        declaring = null; operator_name <- false; operations = null
         shape <- Other:ProductShape; argument = null
         kind <- kind; abstract <- false; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
@@ -1112,6 +1110,7 @@ func collect_operation(scope:Bindings in N, head:Binding in N, source:const Sour
     const ref op = new_head(scope, head.filename, head.package, source, first, past, Family:Head, requirement.published)
     case requirement.default_export of { null -> {}; _ -> { op.defaulted <- true } }
     op.declaring = head.original
+    op.operator_name <- requirement.operator_name
     op.next = head.operations
     head.operations = op
     const ref fresh = make LocalOperation in N { family = op; next = scope.fresh }
@@ -1430,7 +1429,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
-        declaring = null; operations = null
+        declaring = null; operator_name <- false; operations = null
         shape <- Other:ProductShape; argument = key
         kind <- Nominal:Head; abstract <- false; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
