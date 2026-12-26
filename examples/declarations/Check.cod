@@ -375,7 +375,10 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
                     }
                 }
             } else { out.append(":") }
-            append(out, source, base.first, base.past)
+            if (base.first == base.past) {
+                assert decl.form == (Product:TypeForm) && source[base.first] == 91
+                out.append("?")
+            } else { append(out, source, base.first, base.past) }
             case decl.arguments of {
                 null -> {};
                 ref first:const Argument in N -> {
@@ -637,11 +640,16 @@ export func check_request(doc:const Document in N, size:UInt64, expected:const S
 
 export func check_declarations(doc:const Document in N, expected:const String in E)
     -> void ∀[const owner N, const owner E] {
+    retained_declarations(doc, expected, 0)
+}
+
+export func retained_declarations(doc:const Document in N, expected:const String in E,
+    errors:UInt64) -> void ∀[const owner N, const owner E] {
     const ref out = make StringBuilder()
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert parsed_cleanly(rev)
+            assert rev.complete && rev.errors == errors && parsed_cleanly(rev) == (errors == 0)
             case rev.syntax.types of {
                 null -> { assert false };
                 ref decl:const TypeDeclaration in N -> {

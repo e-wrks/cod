@@ -3574,8 +3574,14 @@ proc type_declaration(source:const SourceBytes in I,
             const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
             decl.relation = marker
             advance(source, run, token)
-            val parent <- type_name(source, run, issue, token)
-            const ref base = make ByteSpan in N { first <- parent.first; past <- parent.past }
+            const ref base = make ByteSpan in N { first <- token.first; past <- token.first }
+            if (family_parent && spells(source, token, "[")) {
+                issue.expected_failure(source, token.first, 1, Label:Expectation, "parent type")
+                run.register_diagnostic(issue)
+            } else {
+                val parent <- type_name(source, run, issue, token)
+                base.past <- parent.past
+            }
             decl.base = base
         }
         if (family_parent) { require("[", source, run, issue, token) }

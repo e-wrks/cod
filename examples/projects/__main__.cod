@@ -1,4 +1,4 @@
-using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { backing_source, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, reuse_policy, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -524,6 +524,7 @@ missing_operands()
 reports("types", "Condition.cod", false,
     "Condition.cod:1:34: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected label \"expression\"\nCondition.cod:1:41: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \"{\"\n  expected label \"one condition\"\n")
 missing_local_types()
+missing_parent()
 missing_signature_parts()
 monad_source()
 installed_client(".", "examples/projects/types/Mapping.cod", 4, 0, 4,
