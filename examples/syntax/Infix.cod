@@ -8,7 +8,7 @@ using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" { new_unit, parse_unit }
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, Operation, Alternatives, CaseArm, CaseGuard, Receipt, TypeUse, Argument, CallClause, RegionOptions }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> UInt64 ∀[const owner N] {
@@ -79,6 +79,52 @@ export proc rejected_at(text:const String in T, first:UInt64, past:UInt64)
     -> void ∀[const owner T] {
     const ref unit = new_unit() where [here -> N]
     read(unit, text, 1, first, past)
+}
+
+export func show_raw(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:UInt64)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case arm.raw of {
+        null -> {};
+        ref word:const ByteSpan in N -> {
+            assert past <= word.first && word.past < arm.head.first
+            case arm.target of { null -> {}; _ -> { assert false } }
+            case arm.binding of {
+                null -> { assert false };
+                ref label:const ByteSpan in N -> { assert arm.head.past < label.first && label.past <= arm.arrow.first }
+            }
+            out.append(utf8_slice(text, word.first, word.past))
+            out.append(" ")
+        }
+    }
+}
+
+# The bytes arms each have a single written tail or explicit return.
+func show_tail(out:StringBuilder in D, text:const String in T, body:const Block in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val width <- if (body.form == (FullScope:BlockForm)) { 2:UInt64 } else { 1:UInt64 }
+    assert body.form == (Group:BlockForm) || body.form == (FullScope:BlockForm)
+    out.append(utf8_slice(text, body.first, body.first + width))
+    case body.body of {
+        null -> { assert false };
+        ref item:const Statement in N -> {
+            assert body.first + width <= item.first && item.past <= body.past - width
+            case item.next of { null -> {}; _ -> { assert false } }
+            if (item.kind == (Return:StatementKind)) { out.append("return ") }
+            else { assert item.kind == (ExpressionStatement:StatementKind) }
+            case item.value of {
+                null -> { assert false };
+                ref value:const Expression in N -> {
+                    assert item.first <= value.first && value.past <= item.past
+                    show(out, text, value)
+                    if (value.past < item.past) {
+                        assert utf8_byte(text, item.past - 1) == 59
+                        out.append(";")
+                    }
+                }
+            }
+        }
+    }
+    out.append(utf8_slice(text, body.past - width, body.past))
 }
 
 export func show_guard(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N)
@@ -344,13 +390,18 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     case cursor of {
                         null -> { more <- false };
                         ref arm:const CaseArm in N -> {
+                            show_raw(out, text, arm, past)
                             assert past <= arm.head.first && arm.head.past <= arm.arrow.first
                             out.append(utf8_slice(text, arm.head.first, arm.head.past))
                             case arm.binding of {
                                 null -> {};
                                 ref name:const ByteSpan in N -> {
                                     case arm.target of {
-                                        null -> { assert false };
+                                        null -> {
+                                            case arm.raw of { null -> { assert false }; _ -> {} }
+                                            out.append(" ")
+                                            out.append(utf8_slice(text, name.first, name.past))
+                                        };
                                         ref ty:const TypeUse in N -> {
                                             assert arm.head.past <= name.first && name.past <= ty.type_name.first && ty.past <= arm.arrow.first
                                             out.append(" ")
@@ -361,10 +412,19 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             }
                             show_guard(out, text, arm)
                             out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
-                            case arm.body of { null -> {}; _ -> { assert false } }
                             case arm.value of {
-                                null -> { assert false };
+                                null -> {
+                                    case arm.body of {
+                                        null -> { assert false };
+                                        ref body:const Block in N -> {
+                                            assert arm.arrow.past <= body.first && body.past <= value.past
+                                            show_tail(out, text, body)
+                                            past <- body.past
+                                        }
+                                    }
+                                };
                                 ref result:const Expression in N -> {
+                                    case arm.body of { null -> {}; _ -> { assert false } }
                                     assert arm.arrow.past <= result.first && result.past <= value.past
                                     show(out, text, result)
                                     past <- result.past

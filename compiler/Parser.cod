@@ -9,7 +9,7 @@ using "pcl" {
 using "pcl/Parsing.cod" item
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, RefSymbol, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, FieldMode }
+using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawField, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
@@ -110,13 +110,14 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "=")
 }
 
-enum QualifiedHead:UInt8 { Neither, SymbolUse, LocalAction }
+enum QualifiedHead:UInt8 { Neither, Dotted, SymbolUse, LocalAction }
 
 func qualified_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> QualifiedHead ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return Neither:QualifiedHead
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
+    if (spells(source, next, ".")) return Dotted:QualifiedHead
     if (!spells(source, next, "::")) return Neither:QualifiedHead
     scan(source, next.past, source.size, next)
     if (next.kind == (SymbolName:TokenKind)) return SymbolUse:QualifiedHead
@@ -779,9 +780,16 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         }
     }
     ptr ellipsis:const ByteSpan in N = null
+    val pointer <- named_head(source, token, "raw", "ptr")
+    ptr raw:const ByteSpan in N = null
+    if (pointer) {
+        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
+        raw = qualifier
+        advance(source, run, token)
+    }
     val maybe_here <- spells(source, token, "here")
     val action_input <- spells(source, token, "action") && followed_by_name(source, token)
-    val marked <- parameter_mark(source, token)
+    val marked <- pointer || parameter_mark(source, token)
     val label <- name(source, run, issue, token)
     ptr reference:const ByteSpan in N = null
     if (marked && identifier(source, token)) {
@@ -828,7 +836,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         }
     }
     const ref current = make Parameter in N {
-        ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
+        raw = raw; ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
         target = ty; callback = callback; contract = contract; next = null
     }
     case list.last of {
@@ -838,7 +846,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, RoutineClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, RoutineClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:UInt64 }
 
 proc alternatives_of(callable:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -921,8 +929,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         prefix = mark
         advance(source, run, token)
     }
-    val product <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite)
-    if (product && kind == (TypeParameter:BinderKind) &&
+    val family <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite) || site == (ArrayHead:BinderSite)
+    if (family && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "(") || (element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
             null -> {};
@@ -947,7 +955,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         name <- make ByteSpan { first <- label.first; past <- label.past }
         prefix = prefix; modes = modes; pack = null; fallback = null; next = null
     }
-    if (kind == (ModeParameter:BinderKind) || kind == (NarrowMode:BinderKind)) {
+    if ((kind == (ModeParameter:BinderKind) && site != (ArrayHead:BinderSite)) || kind == (NarrowMode:BinderKind)) {
         if (spells(source, token, ",")) { advance(source, run, token) }
         require("]", source, run, issue, token)
     }
@@ -958,11 +966,15 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.past <- token.past
         advance(source, run, token)
     }
+    if (site == (ArrayHead:BinderSite) && current.kind != (ModeParameter:BinderKind) &&
+        current.kind != (TypeParameter:BinderKind)) {
+        reject_span(source, run, issue, first, current.past, "array family parameter")
+    }
     if (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
         current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
         check_type_name(source, label.first, label.past, run, issue)
     }
-    if (product && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
+    if (family && current.kind == (TypeParameter:BinderKind) && spells(source, token, "=")) {
         val left <- token.first
         val right <- token.past
         advance(source, run, token)
@@ -1707,7 +1719,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     if (spells(source, token, "case") && followed_by_name(source, token)) {
         advance(source, run, token)
         const ref subject = expression(draft, source, run, issue, token, Free:Edge)
-        const ref list = make Arms in N { first = null; last = null }
+        const ref list = make Arms in N { site <- TailStatement:StatementSite; first = null; last = null }
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
             kind <- CaseValue:ExpressionKind; first <- first; past <- past
@@ -1880,7 +1892,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             postfix(chain, draft, source, run, issue, token)
         }
     }
-    if (edge == (ScopeItem:Edge)) {
+    if (edge == (TailItem:Edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
     if (chain.edge == (Destination:Edge) && !transfer_marker(source, token)) {
@@ -2018,6 +2030,12 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
 proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
+    return read_group(GroupItem:StatementSite, draft, source, run, issue, token)
+}
+
+proc read_group(site:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref block = make Block in N {
         form <- Group:BlockForm; first <- token.first; past <- token.past; body = null; last = null
     }
@@ -2030,7 +2048,7 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
         }
     }
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
-        statement(block, draft, source, run, issue, token)
+        statement(site, block, draft, source, run, issue, token)
     }
     if (block.form == (FullScope:BlockForm)) { expect("}", source, run, issue, token) }
     block.past <- token.past
@@ -2038,7 +2056,7 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
     return block
 }
 
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, ScopeStatement }
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement }
 
 proc control_body(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -2091,7 +2109,7 @@ proc control(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I
     return current
 }
 
-data Arms { ptr first:CaseArm, ptr last:CaseArm }
+data Arms { site:StatementSite, ptr first:CaseArm, ptr last:CaseArm }
 
 proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -2108,17 +2126,26 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val wildcard <- spells(source, token, "_")
     val maybe_ref <- spells(source, token, "ref")
+    val pointer <- named_head(source, token, "raw", "ptr")
+    ptr raw:const ByteSpan in N = null
+    if (pointer) {
+        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
+        raw = qualifier
+        advance(source, run, token)
+    }
     val head <- name(source, run, issue, token)
-    val receiving <- maybe_ref && identifier(source, token)
+    val receiving <- pointer || (maybe_ref && identifier(source, token))
     ptr binding:const ByteSpan in N = null
     ptr ty:const TypeUse in N = null
     if (receiving) {
         val local <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
-        expect(":", source, run, issue, token)
-        const ref named = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
-        ty = named
+        if (!pointer) {
+            expect(":", source, run, issue, token)
+            const ref named = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+            ty = named
+        }
     }
     ptr fields:Receipt in N = null
     if (!wildcard && !receiving && spells(source, token, "{")) {
@@ -2149,12 +2176,12 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     ptr body:const Block in N = null
     ptr value:const Expression in N = null
     if (spells(source, token, "{")) {
-        body = group(draft, source, run, issue, token)
+        body = read_group(list.site, draft, source, run, issue, token)
     } else {
         value = expression(draft, source, run, issue, token, Free:Edge)
     }
     const ref arm = make CaseArm in N {
-        head <- make ByteSpan { first <- head.first; past <- head.past }
+        raw = raw; head <- make ByteSpan { first <- head.first; past <- head.past }
         binding = binding; target = ty
         arrow <- make ByteSpan { first <- first; past <- past }
         receipt = fields; guard = guard; body = body; value = value; next = null
@@ -2184,7 +2211,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     val first <- token.first
     advance(source, run, token)
     const ref subject = expression(draft, source, run, issue, token, Free:Edge)
-    const ref list = make Arms in N { first = null; last = null }
+    const ref list = make Arms in N { site <- GroupItem:StatementSite; first = null; last = null }
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
@@ -2217,9 +2244,9 @@ func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:co
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
-    # Even a contextual word can name the cap of a transfer destination.
+    # A contextual word before a dot or a qualified symbol starts an operand.
     val form <- qualified_head(source, token)
-    if (form == (SymbolUse:QualifiedHead)) return ValueTransfer:StatementKind
+    if (form == (Dotted:QualifiedHead) || form == (SymbolUse:QualifiedHead)) return ValueTransfer:StatementKind
     if (form == (LocalAction:QualifiedHead) || action_head(source, token)) return ActionBinding:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
@@ -2231,7 +2258,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     }
     if (spells(source, token, "ptr") && followed_by_name(source, token)) return PointerBinding:StatementKind
     if (spells(source, token, "ref") && followed_by_name(source, token)) return ReferenceBinding:StatementKind
-    if (spells(source, token, "val")) return ValueBinding:StatementKind
+    if (spells(source, token, "val") && followed_by_name(source, token)) return ValueBinding:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
@@ -2416,12 +2443,12 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     }
     if (kind == (ValueTransfer:StatementKind)) {
         # An indexed where following a call cannot begin at byte zero.
-        val full <- context == (ScopeStatement:StatementSite)
+        val tail <- context == (TailStatement:StatementSite)
         val indexed <- first != 0 && first == draft.indexed_where
         val past <- token.past
-        val site <- if (full) { ScopeItem:Edge } else { Destination:Edge }
+        val site <- if (tail) { TailItem:Edge } else { Destination:Edge }
         const ref dest = expression(draft, source, run, issue, token, site)
-        val last <- dest.kind != (Ungrouped:ExpressionKind) && full && final_item(source, token)
+        val last <- dest.kind != (Ungrouped:ExpressionKind) && tail && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
             case dest.literal of {
                 null -> { assert false };
@@ -2464,10 +2491,10 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     return current
 }
 
-proc statement(block:Block in N, draft:Draft in N, source:const SourceBytes in I,
+proc statement(site:StatementSite, block:Block in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val context <- if (block.form == (FullScope:BlockForm)) { ScopeStatement:StatementSite } else { GroupItem:StatementSite }
+    val context <- if (block.form == (FullScope:BlockForm)) { TailStatement:StatementSite } else { site }
     const ref current = read_statement(context, draft, source, run, issue, token)
     if (spells(source, token, ";")) {
         current.past <- token.past
@@ -2873,6 +2900,15 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
+    ptr raw:const RawField in N = null
+    if (list.form == (Product:TypeForm) && named_head(source, token, "raw", "ptr")) {
+        val start <- name(source, run, issue, token)
+        const ref written = make RawField in N {
+            qualifier <- make ByteSpan { first <- start.first; past <- start.past }
+            marker <- make ByteSpan { first <- token.first; past <- token.past }
+        }
+        raw = written
+    }
     val mode <- Plain:FieldMode
     if (product) {
         if (spells(source, token, "ref")) { mode <- Required:FieldMode }
@@ -2889,7 +2925,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     }
     val label <- name(source, run, issue, token)
     const ref entry = make Member in N {
-        first <- first; mode <- mode; fixed <- fixed; readonly <- false
+        first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
         field_type = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
     }
@@ -3054,6 +3090,14 @@ proc type_declaration(unit:Unit in N, pending:Pending in N, source:const SourceB
     if (!handle && !schema && !lexical && !product && decl.form != (Abstract:TypeForm)) {
         if (array_decl) {
             decl.form <- NamedArray:TypeForm
+            require("[", source, run, issue, token)
+            const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+            scan(source, token.past, source.size, next)
+            if (spells(source, next, "(")) {
+                const ref parameters = binder_list(ArrayHead:BinderSite, source, run, issue, token) where [N -> N]
+                decl.binders = parameters.first
+            }
+            # The axis is one type, independent of the family binder list.
             expect("[", source, run, issue, token)
             val index <- type_name(source, run, issue, token)
             const ref axis = make ByteSpan in N { first <- index.first; past <- index.past }
@@ -3310,6 +3354,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         # symbolic family or receiver. Both ordinary parameter heads need :.
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
+        if (named_head(source, next, "raw", "ptr")) return false
         val marked <- parameter_mark(source, next)
         scan(source, next.past, source.size, next)
         if (marked && identifier(source, next)) { scan(source, next.past, source.size, next) }

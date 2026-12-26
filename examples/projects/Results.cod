@@ -10,7 +10,7 @@ using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, Qualification,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, RefSymbol, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
 }
-using "examples/syntax/Infix.cod" { show, show_guard, show_types }
+using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -303,6 +303,17 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             out.append(utf8_slice(text, demand.arrow.first, demand.arrow.past))
             out.append(utf8_slice(text, demand.target.first, demand.target.past))
             out.append("] ")
+        }
+    }
+    case item.raw of {
+        null -> {};
+        ref word:const ByteSpan in N -> {
+            case item.mode of {
+                null -> { assert false };
+                ref marker:const ByteSpan in N -> { assert word.past < marker.first && marker.past < item.name.first }
+            }
+            out.append(utf8_slice(text, word.first, word.past))
+            out.append(" ")
         }
     }
     case item.mode of {
@@ -643,6 +654,7 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
         case cursor of {
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
+                show_raw(out, text, arm, past)
                 assert past <= arm.head.first && arm.head.past <= arm.arrow.first
                 out.append(utf8_slice(text, arm.head.first, arm.head.past))
                 out.append(" ")
@@ -652,7 +664,7 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                         assert arm.head.past <= name.first
                         out.append(utf8_slice(text, name.first, name.past))
                         case arm.target of {
-                            null -> { assert false };
+                            null -> { case arm.raw of { null -> { assert false }; _ -> {} } };
                             ref ty:const TypeUse in N -> {
                                 assert ty.past <= arm.arrow.first
                                 binding_type(out, text, name, ty)
