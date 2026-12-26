@@ -76,7 +76,7 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
     ptr qualification:const Qualification, ptr raw:const RawPointer, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,

@@ -867,6 +867,11 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
             if (item.kind == (ReferenceBinding:StatementKind)) { out.append("ref ") }
+            if (item.kind == (FixedPointer:StatementKind)) {
+                assert item.first + 5 < variable.first
+                out.append(utf8_slice(text, item.first, item.first + 5))
+                out.append(" ptr ")
+            }
             if (item.kind == (FixedValue:StatementKind)) { out.append("const val ") }
             if (item.kind == (ValueBinding:StatementKind)) { out.append("val ") }
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
@@ -883,8 +888,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             }
             if (item.kind == (OwnedHandle:StatementKind)) { out.append("own handle ") }
             if (item.kind == (OwnedRegion:StatementKind)) { out.append("own region ") }
-            val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind) ||
-                item.kind == (OwnedRegion:StatementKind)
+            val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
+                item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             out.append(utf8_slice(text, variable.first, variable.past))
             if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
             case item.target of {
