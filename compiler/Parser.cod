@@ -1114,9 +1114,8 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
     expect("[", source, run, issue, token)
-    val role <- site
     comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
-        binder(role, list, source, run, issue, token)
+        binder(site, list, source, run, issue, token)
     }}
     list.past <- token.past
     expect("]", source, run, issue, token)
@@ -1276,9 +1275,8 @@ proc application(site:ArgumentSite, args:Arguments in N, source:const SourceByte
 proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val role <- site
     comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
-        name_argument(role, args, source, run, issue, token)
+        name_argument(site, args, source, run, issue, token)
     }}
 }
 
