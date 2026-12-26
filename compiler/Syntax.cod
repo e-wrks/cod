@@ -41,8 +41,11 @@ export data RegionOptions { first:UInt64, past:UInt64, ptr entries:const Argumen
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.
+# An ignored positional slot keeps its underscore. A named positional
+# slot has no marker. With a marker the source label can be omitted.
 export data Receiver {
-    first:UInt64, past:UInt64, name:ByteSpan, marker:ByteSpan,
+    first:UInt64, past:UInt64, ptr qualifier:const ByteSpan, ptr mode:const ByteSpan,
+    name:ByteSpan, ptr marker:const ByteSpan,
     ptr label:const ByteSpan, ptr next:Receiver,
 }
 

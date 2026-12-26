@@ -1,4 +1,5 @@
 import "cod/operators" (/)
+using "cod/operators" { (==), (<), (<=), (>), (>=), (+), (-) };
 using "./PathComposition.cod" { invalid_path_length, measure_path_join, write_joined_path };
 using "std:exceptions" IOException;
 using "./diagnostics" InvalidPathComponentException;

@@ -8,9 +8,9 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, Receiver,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt,
 }
-using "examples/syntax/Infix.cod" { show, show_raw, show_guard, show_types }
+using "examples/syntax/Infix.cod" { show, show_raw, show_arm_suffix, show_receivers, show_types }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -64,32 +64,6 @@ func returns(out:StringBuilder in D, text:const String in S, value:const Express
                     }
                 }
                 out.append("\n")
-                cursor = item.next
-            }
-        }
-    }
-}
-
-func receivers(out:StringBuilder in D, text:const String in S, list:const Receipt in N)
-    -> void ∀[owner D, const owner S, const owner N] {
-    assert utf8_byte(text, list.first) == 123 && utf8_byte(text, list.past - 1) == 125
-    ptr cursor:const Receiver in N = list.items
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref item:const Receiver in N -> {
-                assert list.first <= item.first && item.past <= list.past
-                out.append(utf8_slice(text, item.name.first, item.name.past))
-                out.append(utf8_slice(text, item.marker.first, item.marker.past))
-                case item.label of {
-                    null -> { assert item.past == item.marker.past };
-                    ref label:const ByteSpan in N -> {
-                        assert item.past == label.past
-                        out.append(utf8_slice(text, label.first, label.past))
-                    }
-                }
-                out.append(" ")
                 cursor = item.next
             }
         }
@@ -800,14 +774,7 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                         out.append(" ")
                     }
                 }
-                case arm.receipt of {
-                    null -> {};
-                    ref received:const Receipt in N -> {
-                        assert received.marker.first == arm.arrow.first && received.marker.past == arm.arrow.past
-                        receivers(out, text, received)
-                    }
-                }
-                show_guard(out, text, arm)
+                show_arm_suffix(out, text, arm)
                 out.append(utf8_slice(text, arm.arrow.first, arm.arrow.past))
                 out.append("\n")
                 case arm.body of {
@@ -911,7 +878,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> {};
         ref list:const Receipt in N -> {
             assert item.kind == (Reception:StatementKind) && expr.kind == (Call:ExpressionKind)
-            receivers(out, text, list)
+            show_receivers(out, text, list)
             out.append(utf8_slice(text, list.marker.first, list.marker.past))
             out.append(" ")
         }
