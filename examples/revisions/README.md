@@ -85,7 +85,9 @@ brackets supplies no argument and is rejected at the bracket.
 The seed rejects such mutable slots in a view symbol. Its current
 installation copies the fixed references and could lose a slot update.
 Nested product values, allocating view inputs, capturing a whole view in
-a supplier, generic view inputs and forwarding an entire result remain open.
+a supplier and forwarding an entire result remain open. The seed can
+[pass an owner-free view to a constrained helper](../../compiler/Inventory.md#pass-a-borrowed-query-to-a-helper).
+That subset does not cover the owner parameter of `Revision`.
 
 ### Lend a product slot
 

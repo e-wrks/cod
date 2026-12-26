@@ -163,6 +163,8 @@ private def invoke (pending : Bool) (id : Nat) (sig : Signature) (args : List Ar
     (destination : Option Backing) (handler : IOExit) : String :=
   let n := sig.link.index
   let params := args.map fun
+    | .constrained (.selected place target) => s!"{viewAddress place}, evidence{target.index}"
+    | .constrained (.forwarded i) => s!"p{i}, operation{i}"
     | .lexical record => viewAddress record
     | .handle i => s!"v{i}"
     | .forward cb => callback cb
@@ -438,10 +440,15 @@ private partial def steps (ops : Array Step) (pending := false) : String := Id.r
         let args := if cells.isEmpty then "NULL" else
           "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
         checked pending s!"{f}.call(&{f}, {args}, active)"
+      | .invokeEvidence i source offset =>
+        checked pending s!"operation{i}(p{i}, {operand source.operand}, {scalar offset})"
       | .invoke i sig args dest handler => invoke pending i sig args dest handler
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
   return code
+
+private def borrowedView (writable : Bool) : String :=
+  if writable then "void *" else "const void *"
 
 private def header (sig : Signature) : String :=
   let params := sig.params.zipIdx.map fun (param, i) =>
@@ -451,6 +458,8 @@ private def header (sig : Signature) : String :=
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
     | .wordSlot _ => s!"WordSlot p{i}"
+    | .constrained query =>
+      s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
     | .lexical shape writable =>
       (if writable then "" else "const ") ++ s!"view{shape.link.index} *p{i}"
     | .borrow .. => s!"Ref p{i}"
@@ -496,7 +505,14 @@ private def prototype (sig : Signature) : String :=
       s!"static inline Departure adapt{sig.link.index}(Bindings b, Ref dest, Ref piece) \{\n" ++
       s!"    (void)b;\n    return call{sig.link.index}(dest, piece);\n" ++ "}\n"
     else ""
-  decl ++ header sig ++ ";\n" ++ adapter
+  -- Only the synchronous view pointer is erased at this boundary.
+  -- The adapter itself has exactly the required function pointer type.
+  let evidence := match sig.implements with
+    | none => ""
+    | some op =>
+      s!"static inline Departure evidence{sig.link.index}({borrowedView op.writable}q, Ref input, uint64_t offset) \{\n" ++
+      s!"    return call{sig.link.index}(q, input, offset);\n}\n"
+  decl ++ header sig ++ ";\n" ++ adapter ++ evidence
 
 private def definition (fn : Definition) : String :=
   let result := if fn.outputs.isEmpty then "" else
@@ -509,7 +525,8 @@ private def definition (fn : Definition) : String :=
     s!"static Departure observe{fn.signature.link.index}_{i}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
     "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps body.steps) ++
     indent success ++ "}\n\n"
-  let params := fn.signature.params.zipIdx.map fun (_, i) => s!"    (void)p{i};\n"
+  let params := fn.signature.params.zipIdx.map fun (param, i) =>
+    s!"    (void)p{i};\n" ++ (if param matches .constrained _ then s!"    (void)operation{i};\n" else "")
   let params := if fn.signature.needsBacking then "    (void)destination;\n" :: params else params
   let run := match fn.drain with
     | none =>

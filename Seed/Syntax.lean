@@ -195,6 +195,7 @@ structure Function where
   native : Bool
   raises : Option Token
   rule : Option Token := none
+  demands : List (Token × Token) := []
 
 inductive ViewField where
   | fixed (target : Pattern)

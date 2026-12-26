@@ -210,7 +210,23 @@ structure LexicalRecord where
   link : Link
   components : List (String × ViewPart ViewTarget)
 
+/-- The selected operation without any visibility or implementation facts. -/
+structure ViewContract where
+  head : Link
+  operation : Link
+  writable : Bool
+  input : Layout
+
+def ViewContract.sameOperation (a b : ViewContract) : Bool :=
+  a.head == b.head && a.operation == b.operation
+
+structure ConstrainedView where
+  parameter : Link
+  contract : ViewContract
+  writable : Bool
+
 inductive Formal where
+  | constrained (query : ConstrainedView)
   | lexical (shape : LexicalRecord) (writable : Bool)
   | handle (identity : Link) (role : String)
   | action (shape : ActionType) (owner : String)
@@ -243,6 +259,7 @@ structure Signature where
   throwsIO : Bool := false
   /-- A direct call needs the declared ceiling even if the body reads less. -/
   rule : Option (Token × Capability) := none
+  implements : Option ViewContract := none
 
 def Signature.needsBacking (sig : Signature) : Bool :=
   sig.allocators.any (·.2.isNone)
@@ -335,13 +352,9 @@ def ActionFamily.implementation? (family : ActionFamily) (actual : Capability) :
 
 /-- One ordinary operation on a lexical argument. The implementation block
     binds the requirement even if direct qualification is unavailable. -/
-structure ViewFamily where
-  head : Link
-  operation : Link
+structure ViewFamily extends ViewContract where
   name : String
   callable : Bool
-  writable : Bool
-  input : Layout
   implementations : List (Link × Signature) := []
 
 inductive Fact where
@@ -515,7 +528,14 @@ inductive ReturnTarget where
   | unavailable | localFrame | enclosing
   deriving Inhabited
 
+/-- The evidence travels with this exact synchronous loan. Forwarding
+    cannot replace it with an implementation from an intermediate world. -/
+inductive ViewArgument where
+  | selected (place : ViewPlace) (target : Link)
+  | forwarded (formal : Nat)
+
 inductive Argument where
+  | constrained (arg : ViewArgument)
   | lexical (source : ViewPlace)
   | handle (id : Nat)
   | action (value : Action)
@@ -567,6 +587,7 @@ inductive IOExit where
   deriving Inhabited
 
 inductive Step where
+  | invokeEvidence (formal : Nat) (source : Loan) (offset : Value)
   | acquire (id : Nat) (name : String)
   | native (name : String) (bytes : Option Bool) (result : NativeResult)
   | protect (id : Nat) (body handler : Array Step)

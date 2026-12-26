@@ -29,7 +29,11 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
     | _ => false
-  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, (fun i => rows[i].2), []⟩)
+  let evidence := fun (contract : ViewContract) => rows.findFinIdx? fun row =>
+    match row.2 with
+    | .viewHead family => family.sameOperation contract
+    | _ => false
+  ofExcept (use (X := Fin rows.size) ⟨find, receiver, record, evidence, (fun i => rows[i].2), []⟩)
 
 private def unique (names : List Token) : Except String Unit := do
   let mut seen := []
@@ -319,7 +323,7 @@ private def equation (cap : Token) (op : Operation) : Except String ActionEquati
 private def viewContract (types : Bindings) (arg : Token) (fn : Function) :
     Except String (Bool × Layout × String) := do
   unless fn.receiver.isNone && !fn.native && fn.raises.isNone && fn.parameters.isEmpty &&
-      fn.fields.isEmpty && fn.single.isNone do
+      fn.fields.isEmpty && fn.single.isNone && fn.demands.isEmpty do
     throw (fn.name.error "expected a nonthrowing void operation")
   unique (fn.params.map Prod.fst)
   let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
@@ -458,9 +462,9 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [])], some ty,
-    [], [(owner,false)], [], some (.named app.result []), app.body, [], false, false, none, none⟩
+    [], [(owner,false)], [], some (.named app.result []), app.body, [], false, false, none, none, []⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
-    some (.bits last), [], [], [], false, none⟩
+    some (.bits last), [], [], [], false, none, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
 private structure SourceTemplate where
@@ -519,6 +523,17 @@ private structure Publication where
   /-- These operations can currently be called only through a head.
       A free homonym must not silently win an unqualified selection. -/
   qualifiedOnly : List String
+
+private def constrainedFormal (types : Bindings) (fn : Function) (params : List (String × Link)) :
+    Except String Formal := do
+  let [(head, arg)] := fn.demands | throw (fn.name.error "expected a single view demand")
+  let [(name, id)] := params | throw (arg.error "expected one type parameter")
+  let [(_, .lexical ty [] writable)] := fn.params | throw (fn.name.error "expected a single view input")
+  unless fn.owners.isEmpty && fn.single.isNone && fn.fields.isEmpty && fn.raises.isNone &&
+      !fn.native && fn.rule.isNone do throw (fn.name.error "expected a nonthrowing void helper")
+  unless ty.text == name && arg.text == name do throw (arg.error "expected the view parameter")
+  let some (.viewHead family) := types.lookup head.text | throw (head.error "expected a view operation head")
+  return .constrained ⟨id, family.toViewContract, writable⟩
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × List SumShape) := do
@@ -799,7 +814,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (head, arg, visible, fn) in viewHeads do
     if (types.lookup head.text).isSome then throw (head.error "duplicate head")
     let (writable, input, _) ← ofExcept (viewContract types arg fn)
-    let family := ViewFamily.mk (← fresh next) (← fresh next) fn.name.text true writable input []
+    let family := ViewFamily.mk ⟨← fresh next, ← fresh next, writable, input⟩ fn.name.text true []
     if visible then qualifiedOnly := fn.name.text :: qualifiedOnly
     else privateOperations := family.operation :: privateOperations
     types := (head.text, .viewHead family) :: types
@@ -854,7 +869,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     unless fn.name.text == family.name && writable == family.writable && input.sameType family.input do
       throw (fn.name.error "incompatible view operation")
     let params := [Formal.lexical shape writable, .borrow input role false, .bits .word]
-    let sig := Signature.mk .function (← fresh next) params [] none [] [] [] false none
+    let sig := Signature.mk .function (← fresh next) params [] none [] [] [] false none (some family.toViewContract)
     definitions := (fn, sig) :: definitions
     bindings ← ofExcept (combineViews head { family with implementations := [(shape.link, sig)] } bindings)
   ofExcept (unique (receivers.map (·.name)))
@@ -891,7 +906,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let parameters ← typeParameters next fn.parameters
     let localTypes := withParameters types parameters
     ofExcept (unique fn.fields)
-    let params ← ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
+    let params ← if fn.demands.isEmpty then
+        ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
+      else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
       if let .lexical _ roles _ := input then
         if fn.native then throw (n.error "seed does not lend views to C")
@@ -935,7 +952,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         throw (fn.name.error "seed supports a stateless rule with no inputs or one bool input")
       pure (fn.name, cap)
     let sig := Signature.mk fn.kind (← fresh next) params (fn.fields.map (·.text)) single
-      allocators [] parameters fn.raises.isSome rule
+      allocators [] parameters fn.raises.isSome rule none
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")

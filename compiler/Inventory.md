@@ -138,6 +138,8 @@ Type-qualified calls still fail at the qualifier and symbolic calls
 such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
 evidence are separate checking work.
 
+## Pass a borrowed query to a helper
+
 The seed can translate a direct qualified call for one operation on a
 unary head. Its current signature is a nonthrowing void function with
 a borrowed view of the head argument, a readonly input in its own
@@ -147,12 +149,28 @@ publishes the operation. Only an implementation for that head and that
 nominal view supplies the call. A second path to the same body coalesces.
 A different body for that pair conflicts.
 
-This seed slice accepts owner-free view arguments and requires an
-explicit head selection across files. It refuses a short operation
-selector, even if a free function has that name in the same publication.
-Ordinary head aliases, separately publishing the body, and passing
-evidence to a generic caller remain open. No query interface is
-published by pcl.
+In the proposed helper the operation can stay private.
+
+```cod
+export proc inspect(view query:Q) -> void ∀[Q, InputQuery[Q]] {
+    InputQuery::inspect_at(query, Parsing::@active.source, offset())
+}
+```
+
+The seed resolves the qualified name in the helper's definition. Each
+concrete caller supplies its own selected implementation for that head,
+operation and nominal view. An intermediate helper forwarding the same
+demand passes on that entry with the same slot. Its own implementation
+cannot replace the caller's choice. The source and cursor come from the
+current invocation. See CoD v0.8.6 [Knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-constraints-and-operation-families).
+
+This slice covers one borrowed view input, one type parameter and one
+demand on it in a nonthrowing void helper. The concrete view has no
+owner parameters. The seed requires an explicit head selection across
+files and refuses a short operation selector, even if a free function
+has that name in the same publication. Ordinary head aliases, separately
+publishing the body and general evidence selection remain open. No query
+interface is published by pcl.
 
 ## Change a local binding head
 
