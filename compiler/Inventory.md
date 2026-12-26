@@ -463,6 +463,52 @@ as in `0 (null) -> 1`, can consume the head as call arguments and
 stop at the arrow. A terminated result, braced arm or short head
 avoids that reader limit.
 
+## Installed source survey at [ccf9842](https://github.com/e-wrks/cod/tree/ccf98423f146b5d4ca6702179a205f78095bc980)
+
+On 26 December 2026 the 67 tracked `.cod` files under `bundled/`
+totalled 292,281 bytes. Use the reader and inputs at that revision.
+For each path in `git ls-files 'bundled/*.cod'`, start each read with
+fresh result storage. These three questions have different answers.
+
+* **Installed lookup.** Write only `using "pcl/Rules.cod" DeliberatelyAbsent`
+  in `Project.cod`, substituting each path relative to `bundled/`.
+  For each `__modu__.cod` use its directory, e.g. `"pcl"`.
+  Call [read_project](Project.cod) with roots `.` and `bundled`
+  and no project shadow. All requests intentionally fail. **64** report
+  only `published name`, including all 25 pcl and both monad files.
+  The other three report an unusable dependency.
+* **Individual outlines.** Read the tracked path with [read_bytes](Files.cod),
+  build [source_lines](SourcePosition.cod) and call [read_outline](Parser.cod)
+  with a fresh run. For **64** files the read succeeds, the cursor reaches
+  `source.size` and the diagnostic bundle is empty. See the
+  [outline client](../examples/declarations/Check.cod). This checks the
+  file itself without resolving requests or grouping pending chains.
+* **Direct project entries.** Pass the tracked path including `bundled/`
+  as the entry to `read_project` with the same roots. Check the return,
+  the retained revision's `complete` flag and the report. **56** succeed,
+  eight complete with findings and three stop early.
+
+The same three files stop early in all three readings. Locations below
+are one-based line and byte column, with zero-based terminal byte offsets.
+
+| Installed entry | First finding | Terminal stop |
+| --- | --- | --- |
+| [containers](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/containers/__modu__.cod#L13) | At 13:29 the `[` in `([])` needs an operator selector. The discarded group leaves `export vector` without a binding at 22:8. | At [23:9](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/containers/__modu__.cod#L23) the `[` in `export ([])` stops the read at byte 569, expecting an expression. |
+| [containers/vector](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/containers/vector/__modu__.cod#L52) | At 52:9 the routine binder reader expects an identifier at `(` in `(val) E`. | Same token, byte 2,040. |
+| [uuid](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/uuid/__modu__.cod#L2) | At 2:63 the default member reader expects an identifier at `(` in `Eq { (==) }`. | Same token, byte 110. |
+
+The eight complete entries with findings have project identities.
+[The operator catalog](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/cod/operators/__modu__.cod#L2) first
+needs a local operator family at 2:18. In `containers/`, the entries
+`HashIndex.cod`, `Zip.cod` and the `dict`, `hash_set` and `interfaces`
+directories first need an imported plain product in
+[interfaces at 13:6](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/containers/interfaces/__modu__.cod#L13).
+The `string` entry and `string/Output.cod` first encounter the same
+requirement in [Output at 24:6](https://github.com/e-wrks/cod/blob/ccf98423f146b5d4ca6702179a205f78095bc980/bundled/string/Output.cod#L24).
+A project path beginning with `bundled/` does not confer the installed
+declaration identities. See CoD v0.8.8 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files)
+and [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities).
+
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)
 
 At this revision the [project command](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/README.md) uses the prepared roots. [input_sources](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/Read.cod) reads `compiler/Project.cod` three times. The first root is unchanged. In the second, [the edit](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/prepare.sh) selects `Parsing` as `not` and changes three legal `@reject` uses in Parser to private `@active`. The repair keeps the alias and restores the three members. The client checks all nine entry routines and the body of `analyze` in each tree after the repair.
