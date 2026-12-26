@@ -446,10 +446,11 @@ On an ordinary named `func` or `proc` with `->`, the first
 [routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
 can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.
-The intact [vector entry](../bundled/containers/vector/__modu__.cod#L65)
-first reports a type-name finding at `ref` (65:60) and stops at `const`
-(65:64) in `: ref const E in O`. The indexed declaration head
-`([])` is a separate limit.
+The [indexed copy loops](../examples/projects/README.md#read-the-access-on-an-indexed-operand)
+use rank-1900 annotations with `ref` or `ptr`, optional `const`, a plain
+type name and an explicit owner. The intact [vector entry](../bundled/containers/vector/__modu__.cod#L53)
+lacks a visible `(>)` at lines 53, 78, 108 and 133. Its first terminal
+stop is the opening bracket in [`([])` at 161:14](../bundled/containers/vector/__modu__.cod#L161).
 
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)

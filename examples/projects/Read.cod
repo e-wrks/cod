@@ -243,21 +243,63 @@ func deque_source(doc:const Document in N) -> void ∀[const owner N] {
     selected_routines(doc, 10, construct, methods)
 }
 
+func vector_copy(out:StringBuilder in D, table:const String in T,
+    initial:const String in I, copy:const String in C)
+    -> void ∀[owner D, const owner T, const owner I, const owner C] {
+    out.append("{\nif (count>")
+    out.append(table)
+    out.append(".cells.size:UInt64)\n{\nconst ref previous ")
+    out.append(table)
+    out.append(".cells\nconst ref manager ")
+    out.append(table)
+    out.append(".reuser\nptr staged:FreeExtent in O null in O\ncase manager\nref offered:SizeClassReuse in O ->\n{\n")
+    out.append("discard [(staged=stage_retirement(offered,")
+    out.append(table)
+    out.append(".extent))]:void\n}\n_ ->\n{\n}\nconst ref replacement make VectorCells[E,I](count,")
+    out.append(initial)
+    out.append(") in O by manager\nfor offset (0:UInt64..")
+    out.append(table)
+    out.append(".length)\n{\n")
+    out.append(copy)
+    out.append("}\ndiscard [(")
+    out.append(table)
+    out.append(".cells=replacement)]:void\ndiscard [(")
+    out.append(table)
+    out.append(".extent.span=erase{replacement}:raw ptr void in O)]:void\ncase staged\nnull ->\n{\n}\n")
+    out.append("ref ready:FreeExtent in O ->\n{\ncall publish_release(ready)\n}\n}\n}\n")
+}
+
+proc vector_returns() -> void {
+    own region pair:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("Pair.cod:6:37: error\n  func broken() -> T { return x : ref val in O }\n  unexpected \"val\"\n  expected label \"type name\"\n")
+    messages.append("Pair.cod:7:27: error\n  func bad() -> T ∀[(ptr) ref, I, owner O] { return 1 }\n  unexpected \"ref\"\n  expected label \"type name\"\n")
+    messages.append("Pair.cod:8:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref report = make String(messages)
+    try { observe("vector", "Pair.cod", "bundled", false, report, pair.root) }
+    catch (failure:const IOException) { assert false }
+    const ref body = make StringBuilder()
+    body.append("element table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\nreturn access{table.cells[id]}:ref const E in O\n}\n")
+    body.append("link table:const vector[E,I] in O id:I -> ptr const E in O (ptr) E I const owner O\n{\nreturn access{table.cells[id]}:ptr const E in O\n}\n")
+    body.append("broken -> T\n{\nreturn access{x}:ref val in O\n}\n")
+    body.append("bad -> T (ptr) ref I owner O\n{\nreturn 1\n}\n")
+    body.append("later -> T\n{\nval x ?\nreturn 42\n}\n")
+    const ref expected = make String(body)
+    compiler_routines(pair.root, 5, 0, 5, expected)
+}
+
 export proc vector_source() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     own region edited:SyntaxTree <- new_tree(64)
-    own region pair:SyntaxTree <- new_tree(64)
+    vector_returns()
     try {
         observe("vector", "BadIndex.cod", "bundled", false,
             "BadIndex.cod:2:16: error\n  const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }\n  unexpected \"forall\"\n  expected label \"type name\"\nBadIndex.cod:3:32: error\n  proc later() -> T { val bad <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
         observe("vector", "containers/vector/__modu__.cod", "bundled", true, "", tree.root)
-        observe("vector", "Pair.cod", "bundled", false,
-            "Pair.cod:4:27: error\n  func bad() -> T ∀[(ptr) ref, I, owner O] { return 1 }\n  unexpected \"ref\"\n  expected label \"type name\"\nPair.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", pair.root)
     }
     catch (failure:const IOException) { assert false }
     compiler_routines(edited.root, 2, 0, 2, "const (V[E,forall]).size -> UInt64 E I\n{\nreturn self.length\n}\nlater -> T\n{\nval bad ?\nreturn 42\n}\n")
     check_declarations(tree.root, "private region VectorStore ref reuser:Reuse\ntype PublicStore:VectorStore\ndata vector (val|ref|ptr) T type I=UInt32 owner O:VectorStore const ref reuser:Reuse raw ref cells:VectorCells[T,I] ref extent:SavedExtent length:UInt64\n")
-    compiler_routines(pair.root, 3, 0, 3, "element table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\nreturn table.cells[id]\n}\nbad -> T (ptr) ref I owner O\n{\nreturn 1\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     const ref body = make StringBuilder()
     body.append("const (vector[E,I]).len -> UInt64 E I\n{\nreturn self.length\n}\n")
     body.append("claim_counted manager:SizeClassReuse in O count:UInt64 -> raw ptr VectorCells[E,I] in O E I owner O\n{\n")
@@ -268,14 +310,22 @@ export proc vector_source() -> void {
     body.append("case available.span:VectorCells<E,I>(count)\nnull ->\n{\nreturn null in O\n}\nraw ptr fitted ->\n{\n")
     body.append("if ((fitted.prefix.nbytes!=0:UInt64)||(fitted.leftover.nbytes!=0:UInt64))\nsingle return null in O\n")
     body.append("call withdraw_extent(manager,size_class,available)\nreturn fitted\n}\n}\n}\n}\n")
+    body.append("(vector[E,I] in O).grow_filled count:UInt64 initial:const E in F -> void (val) E I owner O const owner F\n")
+    vector_copy(body, "self", "initial", "discard [(replacement[offset:I]<-access{previous[offset:I]}:ref const E in O)]:void\n")
+    body.append("reserve_values table:vector[E,I] in O count:UInt64 -> void (val) E I owner O\n")
+    vector_copy(body, "table", "raw", "discard [(replacement[offset:I]<-access{previous[offset:I]}:ref const E in O)]:void\n")
     body.append("(vector[E,I] in O).grow_unfilled count:UInt64 -> void (val) E I owner O\n{\ncall reserve_values(self,count)\n}\n")
+    body.append("reserve_targets table:vector[E,I] in O count:UInt64 -> void (ref) E I owner O\n")
+    vector_copy(body, "table", "raw", "discard [(replacement[offset:I]=[access{previous[offset:I]}:ref E in O])]:void\n")
+    body.append("reserve_pointers table:vector[E,I] in O count:UInt64 -> void (ptr) E I owner O\n")
+    vector_copy(body, "table", "raw", "discard [(replacement[offset:I]=[access{previous[offset:I]}:ptr E in O])]:void\n")
     body.append("(vector[E,I] in O).grow_unfilled count:UInt64 -> void (ref) E I owner O\n{\ncall reserve_targets(self,count)\n}\n")
     body.append("(vector[E,I] in O).append ptr item:E in O -> void (ptr) E I owner O\n{\n")
     body.append("val next (self.length+1:UInt64)\nval slot self.length:I\nif (next>self.cells.size:UInt64)\n{\n")
     body.append("val capacity if(((self.length==0:UInt64)||(self.length>9223372036854775807:UInt64))){next}else{(self.length*2:UInt64)}\n")
     body.append("call reserve_pointers(self,capacity)\n}\ndiscard [(self.cells[slot]=item)]:void\ndiscard [(self.length<-next)]:void\n}\n")
     const ref expected = make String(body)
-    compiler_routines(tree.root, 5, 0, 5, expected)
+    compiler_routines(tree.root, 9, 0, 9, expected)
 }
 
 export proc backing_source() -> void {

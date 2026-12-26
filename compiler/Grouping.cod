@@ -4,7 +4,7 @@ default {}
 using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, ErasureSite }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
 # have the same ordinal even when they occupy different rows.
@@ -13,7 +13,7 @@ export type RankOrdinal =: UInt64
 # The counts below 100 and 101 delimit a tie with the transfer marker.
 export data Ranks { transfer:RankOrdinal, tighter:RankOrdinal, prefix:RankOrdinal, postfix:RankOrdinal }
 
-export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause, ptr trailing:const CallbackLiteral, ptr erasure:const ErasureSite }
+export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause, ptr trailing:const CallbackLiteral, ptr access:const AccessSite }
 
 # Visit the written sites on next. Only pending prefixes and infixes
 # use below. A pending infix also retains its completed left operand.
@@ -86,7 +86,7 @@ func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:
     }
     const ref node = make Expression in N {
         kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
-        label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = op; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = op; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     chain.value = node
 }
@@ -107,7 +107,7 @@ func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N
             if (literal.kind == (Integer:ExpressionKind) || literal.kind == (Decimal:ExpressionKind)) {
                 const ref number = make Expression in N {
                     kind <- literal.kind; first <- node.first; past <- literal.past
-                    label = null; placement = null; manager = null; erasure = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+                    label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
                 }
                 node.kind <- Annotation:ExpressionKind
                 node.label = right.label
@@ -126,7 +126,7 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
                 null -> {
                     const ref unary = make Expression in N {
                         kind <- step.kind; first <- step.first; past <- right.past
-                        label = null; placement = null; manager = null; erasure = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+                        label = null; placement = null; manager = null; access = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
                     }
                     if (step.kind == (Negative:ExpressionKind) && step.past == right.first) {
                         sign(unary, right)
@@ -194,7 +194,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
         ref head:const Expression in N -> {
             const ref node = make Expression in N {
                 kind <- step.kind; first <- head.first; past <- step.past
-                label = suffix.label; placement = null; manager = null; erasure = suffix.erasure; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
+                label = suffix.label; placement = null; manager = null; access = suffix.access; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
             }
             chain.value = node
         }
@@ -302,7 +302,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
             chain.result.child = done.child
             chain.result.placement = done.placement
             chain.result.manager = done.manager
-            chain.result.erasure = done.erasure
+            chain.result.access = done.access
             chain.result.arguments = done.arguments
             chain.result.clause = done.clause
             chain.result.operation = done.operation
