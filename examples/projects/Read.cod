@@ -697,7 +697,7 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
     out.append("val first session.state.offset\nval count utf8_size(spelling)\nif !{matches_chunk_at(source,first,spelling,count)}\n{\n")
     out.append("call reject_with_hints(session,source,diagnostic,count,Token:Expectation,spelling)\nreturn false\n}\nval past (first+")
     out.append(first)
-    out.append(")\nif ((past<source.size)&&continues_name(source[past]))\n{\ncall diagnostic.unexpected_failure(source,past,1:UInt64)\nsession.error.offset<-")
+    out.append(")\nif ((past<source.size)&&continues_name(source[past]))\n{\ncall diagnostic.unexpected_failure(source,past,1:UInt64)\ncall include_continuation(session,diagnostic)\nsession.error.offset<-")
     out.append(offset)
     out.append("\nsession.outcome<-EmptyFailure:ParseOutcome\nreturn false\n}\ncall session.move_cursor(past)\n")
     out.append("session.outcome<-if((count==0:UInt64)){EmptySuccess:ParseOutcome}else{ConsumedSuccess:ParseOutcome}\nreturn true\n}\n")
@@ -712,7 +712,7 @@ export proc keyword_operands() -> void {
     own region repaired:SyntaxTree <- new_tree(64)
     try {
         observe("types", "pcl/MissingOperands.cod", "installed", false,
-            "pcl/MissingOperands.cod:98:25: error\n      val past <- first + ;\n  unexpected \";\"\n  expected label \"operand\"\npcl/MissingOperands.cod:101:40: error\n          session.error.offset <- past + ;\n  unexpected \";\"\n  expected label \"operand\"\n", damaged.root)
+            "pcl/MissingOperands.cod:99:25: error\n      val past <- first + ;\n  unexpected \";\"\n  expected label \"operand\"\npcl/MissingOperands.cod:103:40: error\n          session.error.offset <- past + ;\n  unexpected \";\"\n  expected label \"operand\"\n", damaged.root)
         observe("types", "pcl/ByteInput.cod", "installed", true, "", repaired.root)
     } catch (failure:const IOException) { assert false }
     check_keyword(repaired.root, "count", "past")

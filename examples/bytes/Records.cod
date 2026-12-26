@@ -18,13 +18,24 @@ func space(byte:UInt8) -> bool { return byte == 32 || byte == 9 }
 
 proc keyword(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[owner P, const owner S] {
+    # An empty prefix leaves the rejected continuation at entry.
+    suffix(session, issue, source)
+    assert !match_keyword(tail, session, source, issue, "")
+    assert issue.offset == 0 && issue.unexpected_past == 1 && issue.expects_only(Token:Expectation, "!")
+    suffix(session, issue, source)
+    assert !match_word(session, source, issue, "")
+    assert issue.offset == 0 && issue.unexpected_past == 1 && issue.expects_only(Token:Expectation, "!")
+    suffix(session, issue, source)
     assert !match_keyword(tail, session, source, issue, "le")
     assert session.state.offset == 0 && issue.offset == 2 && issue.unexpected_past == 3
+    case issue.expected of { null -> {}; _ -> { assert false } }
+    suffix(session, issue, source)
     assert !match_word(session, source, issue, "let")
     assert session.state.offset == 0 && issue.offset == 3 && issue.unexpected_past == 6
+    case issue.expected of { null -> {}; _ -> { assert false } }
 }
 
-# Probe an optional suffix immediately after the name.
+# Try an optional punctuation mark at the current byte.
 proc suffix(session:ParseSession in P, issue:Diagnostic in P, source:const SourceBytes in S)
     -> void ∀[owner P, const owner S] {
     assert optional(() => { expect_chunk(session, source, issue, "!"):void }, session, issue) == (Absent:OptionalMatch)
