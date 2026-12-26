@@ -165,7 +165,7 @@ In the entry, combine `export import "./Core.cod" answer` with
 order, even without a call. Dropping only the first `export` keeps
 the import private and a local call returns 1.
 
-The seed also admits the [borrowed query head and helper](../../compiler/Inventory.md#pass-a-borrowed-query-to-a-helper)
+The seed also admits the [unary knowhow head and constrained helper](../../compiler/Inventory.md#borrow-a-lexical-record-through-a-knowhow-constraint)
 under this form. The head's private operation stays private through
 publication. Only a receiving import authorizes an implementation.
 Other kinds of entries, aliases, nested members, operator selectors

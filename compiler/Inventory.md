@@ -143,8 +143,9 @@ The seed can also use [inherited parser operations](../bundled/pcl/Inventory.md#
 on a single chain. Production evidence selection, multiple parents
 and inclusions remain open.
 
-In a named call such as `InputQuery::inspect_at(q, source, at)`,
-the qualified name retains the qualifier, separator and suffix spans.
+In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
+`not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
+The qualified name retains the qualifier, separator and suffix spans.
 The ordinary postfix reader owns the arguments. `T::action()` and
 `T::functor()` follow this same path. A cap assertion or owned declaration
 has a further name before its marker or input list.
@@ -159,89 +160,54 @@ Type-qualified calls still fail at the qualifier and symbolic calls
 such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
 evidence are separate checking work.
 
-## Pass a borrowed query to a helper
+## Borrow a lexical record through a knowhow constraint
 
-The seed can translate a direct qualified call for one operation on a
-unary head. Its current signature is a nonthrowing void function with
-a borrowed view of the head argument, a readonly input in its own
-nonallocating owner and a UInt64. For example, the proposed input query
-can lend a token slot to the scanner. In the direct control the head
-publishes the operation. Only an implementation for that head and that
-nominal view supplies the call. A second path to the same body coalesces.
-A different body for that pair conflicts.
+The seed accepts one nonthrowing void function on a unary knowhow
+head. The operation takes a borrowed view of the type parameter,
+a readonly input in its own nonallocating owner and a UInt64.
+A direct qualified call requires a visible operation and an implementation
+for the head and nominal view. Two paths to one body coalesce.
+Different bodies for the same pair conflict.
 
-In the proposed helper the operation can stay private.
+A nonthrowing void helper can take one borrowed view, with one type
+parameter and one demand on it. Its defining world resolves the
+qualified operation, which can be private there. Each concrete caller
+supplies the implementation selected in its world. Forwarding the same
+demand preserves that implementation and the original slots, even if
+the intermediate helper has a different implementation in scope.
+See CoD v0.8.6 [Knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-constraints-and-operation-families).
 
-```cod
-export proc inspect(view query:Q) -> void ∀[Q, InputQuery[Q]] {
-    InputQuery::inspect_at(query, Parsing::@active.source, offset())
-}
-```
+The seed requires explicit head selection across files and refuses a
+short operation selector even beside a free homonym. The actual view
+can have zero owner parameters or a single uniformly borrowed owner.
+Ordinary head aliases, separately publishing the body and general
+evidence selection remain open.
 
-The seed resolves the qualified name in the helper's definition. Each
-concrete caller supplies its own selected implementation for that head,
-operation and nominal view. An intermediate helper forwarding the same
-demand passes on that entry with the same slot. Its own implementation
-cannot replace the caller's choice. The source and cursor come from the
-current invocation. See CoD v0.8.6 [Knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-constraints-and-operation-families).
+### Applied implementation heads
 
-This slice covers one borrowed view input, one type parameter and one
-demand on it in a nonthrowing void helper. The concrete view can have
-no owner parameters or [one borrowed owner](#read-a-query-that-borrows-its-spelling).
-The seed requires an explicit head selection across
-files and refuses a short operation selector, even if a free function
-has that name in the same publication. Ordinary head aliases, separately
-publishing the body and general evidence selection remain open. No query
-interface is published by pcl.
+For an implementation of the form `knowhow K[V[T]] ∀[const owner T]`
+with operation bodies, `Knowhow.brackets` covers `[V[T]]`.
+The first argument names `V`. Its optional `KnowhowApplication`
+records the inner `[T]` and the implementation clause. Production
+formation checks the selected type's slot roles, including through a
+rename. For `data Pair[owner O, A]`, receiver and implementation checks
+both reject the type spelling `ptr` in `Pair[T,ptr]`. The first slot
+in `Pair[ptr,UInt64]` allows that owner spelling.
+See CoD v0.8.6 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
 
-### Read a query that borrows its spelling
-
-The production reader also accepts the proposed implementation below
-when the head is imported and the view is in scope.
-
-```cod
-knowhow InputQuery[Spelling[T]] ∀[const owner T] {
-    func inspect_at(view q:Spelling[T], source:const SourceBytes in S, at:UInt64)
-        -> void ∀[const owner S] {
-        scan(source, at, source.size, q.token)
-        q.matches <- spells(source, q.token, q.text)
-    }
-}
-```
-
-`Knowhow.brackets` covers `[Spelling[T]]`. Its first argument names
-`Spelling`. The optional `KnowhowApplication` retains the inner `[T]`
-and the implementation clause. The operation binds `S` separately.
-Formation uses the selected type's slot roles, including through a
-rename. For `data Pair[owner O, A]`, both implementation and receiver
-positions check the second argument in `Pair[T,ptr]`. The first slot
-in `Pair[ptr,UInt64]` and a view's owner slot allow `ptr`. A known type slot
-rejects it under [CoD v0.8.6 Source § Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
-See also [Storage § Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records).
-
-This is a single applied type with flat arguments, a written owner
-clause and operation bodies. It does not extend declarations, cap
-arguments or relations. Arity, substitution, implementation coverage
-and general owner matching remain open.
-
-For translation the seed admits one uniform pattern. In
-`Spelling[T]`, the argument must be the implementation's single
-`const owner T`. The operation borrows the same application.
-A declaration such as `view Spelling[owner Text]` relates `Text`
-to `T` by slot. A fixed reference to readonly text uses that role.
-The operation binds its source owner `S` independently, so one
-implementation works whether the source and spelling share backing
-or have different owners. Neither binder grants allocation.
-
-These checks let the seed select by the head and nominal view.
-A pattern tied to one particular owner could not use that lookup.
-The selected body receives the caller's record through forwarding,
-so writes to `token` and `matches` remain visible. See
-[CoD v0.8.6 Storage § Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction).
+Production accepts a single applied type with flat arguments and a
+written owner clause here. Arity, substitution, implementation coverage
+and general owner matching remain open. The seed requires the operation
+to borrow the same application `V[T]`. Each fixed reference involving
+the view's owner uses `T` by slot, independently of the operation's
+readonly input owner. The actual owners can coincide or differ.
+Neither binder grants allocation. That uniformity permits lookup by
+head and nominal view. See [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction).
 
 ## Publish a selection without importing it
 
-For `export from "./Parsing.cod" { InputQuery, inspect }`, the
+For `export from "./Characters.cod" { initial, following }`, the
 [outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
 uses the same request and selection spans as an import. The
 `publication_only` predicate identifies the file request that publishes
@@ -322,7 +288,7 @@ The baseline is [CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 | Area | What the reader retains | Boundaries |
 | --- | --- | --- |
-| [Words and literals](../examples/projects/README.md#check-escapes-in-runtime-text) | Unicode names, symbol names, complete symbolic runs, integer digits, adjacent signed integers after grouping, ordinary and triple-quoted text, module, `type`, routine and [knowhow operation doclets](../examples/projects/README.md#keep-the-rune-comparison-doclets-separate) | Runtime escapes are validated. Decimal fractions, decoded values, Rune cardinality, general documentation positions and quoted type-level code remain open. |
+| [Words and literals](../examples/projects/README.md#check-escapes-in-runtime-text) | Unicode names, symbol names, [complete symbolic runs](../design/Parsing.md#recognize-the-complete-dot-spelling), integer digits, adjacent signed integers after grouping, ordinary and triple-quoted text, module, `type`, routine and [knowhow operation doclets](../examples/projects/README.md#keep-the-rune-comparison-doclets-separate) | Runtime escapes are validated. Decimal fractions, decoded values, Rune cardinality, general documentation positions and quoted type-level code remain open. |
 | [Selection](../examples/worlds/README.md#check-publication-and-lifetime) | Explicit names, grouped requests, aliases, publication marks, re-exports, nested sum constructors, explicit enum selections and [omitted selectors for named enum defaults](../examples/projects/README.md#select-the-default-ascii-names) and [nested `{..}` for enum and sum members](../examples/projects/README.md#select-all-members-of-ordering), [variable](../examples/projects/README.md#retain-the-path-policy-symbol) and [procedure symbols](../examples/projects/README.md#read-the-installed-reuse-policy), cap members, [independent knowhow head and operation defaults](../examples/projects/README.md#select-the-scalar-head-and-operation) and [the shared equality requirement, unary fallback and three implementations](../examples/projects/README.md#share-the-existing-equality-family) | Synchronous roots, a limited operator catalog and selected `std:io`, `std:exceptions`, `std:os-storage` and `std:text-storage` heads. No general packages, declaration cycles, UUID generation or module-wide wildcard selection. A product default such as `default { Unit }` or `default { Routine }` in Syntax.cod still stops at “supported default entry”. |
 | [Declarations](../examples/projects/README.md#follow-the-defining-type) | Products, sums including [a three-mode element binder](../examples/projects/README.md#read-the-installed-maybe-family), [enum codes and aliases](../examples/projects/README.md#read-the-ascii-member-table), arrays including [the VectorCells family and raw pointer syntax](../examples/projects/README.md#read-the-installed-backing-declarations), [pointer formals, raw pointer locals and results](../examples/projects/README.md#read-the-two-fixed-extent-requests), brands, transparent aliases, [lexical records and ordinary view inputs](../examples/projects/README.md#retain-both-loans-in-a-revision), region declarations, ordinary and bodyless routines including `proc symbol`, [parameterized abstract declarations and receivers](../examples/projects/README.md#read-the-collection-interfaces), [readonly and writable short view receivers](../examples/projects/README.md#read-the-string-iterator) and [private native handle constructors with optional throws](../examples/projects/README.md#read-a-native-handle-constructor-with-a-checked-departure) | Nested named arguments in [field types](../examples/projects/README.md#read-the-two-fixed-extent-requests), [formals and case receivers](../examples/projects/README.md#read-nested-bucket-inputs) and [make](../examples/projects/README.md#separate-nested-construction-from-an-indexed-destination). Other supported applications remain flat. Code assignment, alias checking, wider defaults, general inheritance and constructor resolution remain open. Procedure symbols still lack the alternative `symbol @name:proc` spelling, grouped declarations and handler methods. |
 | [Contracts](../examples/projects/README.md#read-the-generic-expression-drafts) | Type, view, cap and owner binders, [unary knowhow demands on routines](../examples/projects/README.md#keep-the-equality-demand-on-find_slot), [parameter-local argument contracts and named view reception](../examples/projects/README.md#read-an-action-parameter-with-a-local-contract), named defaults, mode specializations, formal packs, action and function contracts, checked exits and incoming requirements | The [monad cases](../examples/projects/README.md#read-all-three-binding-receivers) preserve distinct written callables. They establish neither general family coverage nor dispatch. Bare results can name a view binder from the same signature. |
