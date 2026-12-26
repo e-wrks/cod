@@ -123,7 +123,8 @@ export data HereInput {
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand }
 export data FinalMode { bar:ByteSpan, name:ByteSpan }
-export data ModeChoices { first:ByteSpan, bar:ByteSpan, second:ByteSpan, ptr last:const FinalMode }
+export data ModeTail { bar:ByteSpan, name:ByteSpan, ptr last:const FinalMode }
+export data ModeChoices { parentheses:ByteSpan, first:ByteSpan, ptr rest:const ModeTail }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data TypeBound { marker:ByteSpan, name:ByteSpan, ptr brackets:const ByteSpan, ptr arguments:const Argument }
 export data OwnerSchema { colon:ByteSpan, name:ByteSpan }
