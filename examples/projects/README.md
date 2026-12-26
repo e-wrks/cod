@@ -1119,6 +1119,24 @@ factory roles, checking calls and inferring requirements remain open.
 See CoD v0.8.5 [Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#operation-families)
 and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures).
 
+## Report each unavailable operator
+
+The [prepared input](prepare.sh) `Operators.cod` uses three arguments.
+In the first, an unavailable `⊗` prevents grouping. The reader can
+still identify another unavailable `⊗` at its own byte span. It cannot
+decide a precedence disagreement across the missing operation. In the
+third argument a visible tie between left and right operators at 1500
+precedes the unavailable `>=`, so both findings stand.
+
+The [observer](Read.cod) checks the two ungrouped spans, the grouped
+middle call `g(x + y)`, all four operator findings and a later missing
+initializer before `return 42`. [Grouping](../../compiler/Grouping.cod)
+visits each saved spelling once. Once grouping fails it only looks up
+remaining binary spellings on that chain. Other chains keep their own
+results. See CoD v0.8.6
+[Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
+and [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#user-defined-infix-fixity).
+
 ## Keep the missing argument in its slot
 
 In `f(a,,g(x,y),,z)` the [reader](Read.cod) sees all five argument

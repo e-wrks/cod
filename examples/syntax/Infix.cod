@@ -216,6 +216,13 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val kind <- value.kind
+    if (kind == (Ungrouped:ExpressionKind)) {
+        case value.operation of { null -> {}; _ -> { assert false } }
+        out.append("<ungrouped ")
+        out.append(utf8_slice(text, value.first, value.past))
+        out.append(">")
+        return
+    }
     if (kind == (MissingOperand:ExpressionKind)) {
         assert value.first == value.past
         val close <- utf8_byte(text, value.first)
