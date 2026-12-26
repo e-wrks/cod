@@ -1,10 +1,14 @@
-enum ref:UInt8 { Ready }
-enum const:UInt8 { Done }
+enum ReadyCode:UInt8 { Ready }
+enum DoneCode:UInt8 { Done }
 
-func status(x:T in A) -> ref forall[const owner A] { return Ready:ref }
-func finish(x:T in A) -> const # the result type
-    forall [const owner A] { return Done:const }
-enum val:UInt8 { Some }
-func result(x:T in A) -> val forall [const owner A] { return Some:val }
-func owner(x:T in in) -> ref in in ∀[const owner in] { return x }
-func other(x:T in in) -> val in in forall [const owner in] { return x }
+func status(x:T in A) -> ReadyCode forall[const owner A] { return Ready:ReadyCode }
+func finish(x:T in A) -> DoneCode # the result type
+    forall [const owner A] { return Done:DoneCode }
+enum SomeCode:UInt8 { Some }
+func result(x:T in A) -> val SomeCode forall [const owner A] { return Some:SomeCode }
+func owner(x:T in in) -> ref T in in ∀[const owner in] { return x }
+func other(x:T in val) -> ref const T in val forall [const owner val] { return x }
+func forall(x:T) -> T forall[T] { return x }
+proc relay(action x:[-> val] in G) -> val # the result contract
+    forall[view val, const owner G] { return x() }
+func forward(h:func(UInt64)->val) -> func(UInt64)->val ∀[view val] { return h }

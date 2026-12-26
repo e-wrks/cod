@@ -1,0 +1,5 @@
+proc relay(action x:[-> val] in G) -> val ∀[view val, const owner G] { return x() }
+func f(x:T) -> val forall[T] { return x }
+type Alias = val
+type Other = Missing
+func later() -> UInt64 { val a <- ; return 42 }

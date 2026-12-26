@@ -616,6 +616,9 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     case found of {
         null -> {};
         ref item:const Binding in D -> {
+            if (item.kind == (Nominal:Head)) {
+                check_type_name(source, select.local.first, select.local.past, run, issue)
+            }
             if (item.kind == (ProcedureSymbol:Head) && select.kind != (SymbolFrom:SelectionKind)) {
                 issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
                     Label:Expectation, "procedure symbol selector")
@@ -1396,6 +1399,9 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
     head.started <- true
     val first <- head.base.first
     val past <- head.base.past
+    # Syntax already diagnosed an invalid head. A plain argument becomes
+    # a type name here once we know the family takes a type parameter.
+    if (forbidden_type(source, first, past)) return null in N
     ptr base:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
     case base of {
         null -> {
@@ -1430,6 +1436,10 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                     }
                     first <- argument.value.first
                     past <- argument.value.past
+                    if (forbidden_type(source, first, past)) {
+                        check_type_name(source, first, past, run, issue)
+                        return null in N
+                    }
                     ptr target:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
                     case target of {
                         null -> {};
@@ -1479,6 +1489,22 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
 func named(source:const SourceBytes in I, first:UInt64, past:UInt64, text:const String in T)
     -> bool ∀[const owner I, const owner T] {
     return past - first == utf8_size(text) && starts_with(source, first, past, text)
+}
+
+export func forbidden_type(source:const SourceBytes in I, first:UInt64, past:UInt64)
+    -> bool ∀[const owner I] {
+    return named(source, first, past, "val") || named(source, first, past, "ref") ||
+        named(source, first, past, "ptr") || named(source, first, past, "const") ||
+        named(source, first, past, "forall")
+}
+
+# A selected spelling becomes a type name only once its declaration is known.
+export func check_type_name(source:const SourceBytes in I, first:UInt64, past:UInt64,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner I, owner P] {
+    if (forbidden_type(source, first, past)) {
+        issue.expected_failure(source, first, past - first, Label:Expectation, "type name")
+        run.register_diagnostic(issue)
+    }
 }
 
 # Standalone marks are complete at collection. The capability can be
@@ -1552,6 +1578,7 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- receiver.type_name.first
     val past <- receiver.type_name.past
+    if (forbidden_type(source, first, past)) return;
     ptr head:const Binding in N = lookup(scope, source, first, past)
     case head of {
         null -> {};
@@ -1559,7 +1586,16 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
             if (item.kind == (Nominal:Head) && item.extend) {
                 case receiver.arguments of {
                     null -> { return };
-                    _ -> { if (item.shape == (General:ProductShape) || item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) return }
+                    ref arg:const Argument in N -> {
+                        if (item.shape == (General:ProductShape)) return;
+                        if (item.shape == (Unary:ProductShape) || item.shape == (ByMode:ProductShape)) {
+                            case arg.mode of {
+                                null -> { check_type_name(source, arg.value.first, arg.value.past, run, issue) };
+                                _ -> {}
+                            }
+                            return
+                        }
+                    }
                 }
             }
         }
@@ -1714,7 +1750,7 @@ func record_roles(readonly:Restrictions in W, member:const CapMember in N)
     }
 }
 
-func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:UInt64, end:UInt64)
+export func same_word(source:const SourceBytes in I, first:UInt64, past:UInt64, start:UInt64, end:UInt64)
     -> bool ∀[const owner I] {
     if (past - first != end - start) return false
     for (i in 0:UInt64 .. (past - first)) {

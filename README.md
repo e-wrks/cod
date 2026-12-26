@@ -107,7 +107,7 @@ from disk and prints `10` after a dependency edit. Run
 | --- | --- |
 | [Engineering decisions](design/README.md) | Follow a caller from source selection to execution, or find the rule for a particular change. |
 | [Contributor instructions](AGENTS.md) | Scope, prohibitions, review and evidence. |
-| [CoD v0.8.5](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/README.md) · [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.5) | The current language contract, including [DBMR publication](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#publishing-a-private-graph). |
+| [CoD v0.8.6](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/README.md) · [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.6) | The current language contract, including [DBMR publication](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Regions.md#publishing-a-private-graph). |
 | [Bootstrap](design/Bootstrap.md) | Start with Lean 4. Build the [Lean seed](design/LeanSeed.md), then the production compiler written in CoD. Keep the seed after independent self-hosting. |
 | [First milestone](design/Building.md) | Build `cod` and `cfe` with the Lean seed. Use pcl in production to parse the compiler's own sources. |
 
