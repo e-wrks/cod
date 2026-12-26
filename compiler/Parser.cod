@@ -2566,7 +2566,7 @@ func nested_default(source:const SourceBytes in I, brace:const Lexeme in L)
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_statement(source, token, "behave")) return true
+    if (symbol_statement(source, token, "behave") || view_head(source, token, false)) return true
     val binding <- spells(source, token, "val")
     if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
@@ -2701,6 +2701,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "val")) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
+    if (view_head(source, next, false)) return false
     if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, true)) return false
     }
