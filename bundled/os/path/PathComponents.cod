@@ -1,5 +1,6 @@
 using "std:exceptions" Exception;
 using "std:text-storage" { utf8_byte, utf8_size };
+using "cod/operators" { (==), (<) };
 
 export enum InvalidPathComponentReason:UInt8 { EmptyComponent, ContainsSeparator, ContainsNul, }
 

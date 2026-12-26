@@ -741,6 +741,22 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                     }
                 }
             }
+            if (select.kind == (OperatorName:SelectionKind) && select.original.first != select.local.first &&
+                !matches(item.spelling, source, select.local.first, select.local.past) &&
+                (named(source, select.original.first, select.original.past, "<-") ||
+                 named(source, select.local.first, select.local.past, "<-"))) {
+                const ref out = make StringBuilder()
+                out.append("unrenamed transfer family for (")
+                val ok <- try_append_utf8_span(out, source, select.local.first, select.local.past)
+                assert ok
+                out.append(") from ")
+                identify(out, item)
+                const ref message = make String(out)
+                issue.expected_failure(source, select.local.first, select.local.past - select.local.first,
+                    Label:Expectation, message)
+                run.register_diagnostic(issue)
+                return
+            }
             if (item.kind == (Nominal:Head)) {
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
@@ -1159,6 +1175,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
         }
     }
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
+    item.operator_name <- kind == (Family:Head) && named(source, first, past, "<-")
 }
 
 func operation_slot(head:Binding in N, first:UInt64, past:UInt64, source:const SourceBytes in I)
@@ -2861,7 +2878,8 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                     null -> {
                         case routine.symbol of {
                             null -> {
-                                if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
+                                if ((!routine.operator_name || named(source, routine.name.first, routine.name.past, "<-")) &&
+                                    !constructor && !product_operation(scope, source, routine)) {
                                     declare_name(scope, file, package, source,
                                         routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
                                 }

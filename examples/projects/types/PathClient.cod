@@ -1,0 +1,5 @@
+using "os/path/PathComponents.cod" {
+    PathComponent { CurrentDir, ParentDir, PathName, InvalidPathComponent },
+    InvalidPathComponentReason { EmptyComponent, ContainsSeparator, ContainsNul },
+    InvalidPathComponentException, parse_component, reject_component,
+}

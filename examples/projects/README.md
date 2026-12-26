@@ -1032,6 +1032,30 @@ Other native functions, public constructors and constructors with
 arguments remain unsupported. Checking loan, cleanup and exception
 obligations and preparing native calls are separate from this read.
 
+### Read a path component and its rejection
+
+[PathClient.cod](types/PathClient.cod) selects the public functions, types
+and members of the installed [PathComponents.cod](../../bundled/os/path/PathComponents.cod).
+A second read retains the four routines, including the private `(<-)`
+family. Under CoD v0.8.6 [Transfer § Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Transfer.md#selecting-the-operation)
+the declaration has ordinary family visibility. [Source § Standard
+operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
+fixes right grouping at 100. The family contributes no rank.
+The first parameter retains the three sites in `init val var` on the
+direct place. The body assigns `make String(input) in D` with `=`.
+
+Under [Calls § Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#exception-construction-and-propagation)
+the reader keeps `throw`, the exception name and its three executable
+field writes in source order. The observer also checks the independent
+`⊥` result and checked departure. Removing the private operator selection
+gives eight missing `==` sites and one missing `<` site. Clients must
+select their own comparison families.
+
+This slice covers direct selection of `(<-)`, a separate publication
+mark and the braced throw without a cause. Transfer renaming, explicit
+operator calls, graph policies, other exception operands, checking and
+dispatch remain open.
+
 ### Read a native handle constructor with a checked departure
 
 [PathProbe.cod](types/PathProbe.cod) selects the installed
