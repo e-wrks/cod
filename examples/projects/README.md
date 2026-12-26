@@ -710,8 +710,11 @@ interfaces entry can contribute `Hashable` to `String`, `UInt32` and
 `string/Output.cod`. Each capability must be a public local abstract
 declaration. The copied parent keys use the original filename and name
 within the bundled package. Repeated paths add each key once and keep
-the rendering library's order. Aliases in one world share that list,
-while extension permission stays with the binding. Selecting only an
+the rendering library's order. On the first contribution to a spelling,
+formation looks for an existing list under the same original key in that
+world. This also covers a canonical builtin first introduced after a
+renamed selection. Aliases share the resulting list while extension
+permission stays with the binding. Selecting only an
 unrelated export leaves private type selections behind.
 See CoD v0.8.6 [named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#named-library-capabilities)
 and [visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#visibility-and-family-identity).
