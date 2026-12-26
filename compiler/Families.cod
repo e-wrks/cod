@@ -1,0 +1,80 @@
+"""Read a family spelling at the current significant token.
+Use family_name for a name or parenthesized spelling at a given site.
+Use operator_span for the operator alone. Leave binding and rank to the caller.
+"""
+default {}
+
+using "bytes" ByteLength
+using "cod/operators" (==)
+using "pcl" { ByteSpan, ParseSession, Diagnostic, Expectation, SourceBytes }
+using "./Lexer.cod" { Lexeme, TokenKind, spells }
+using "./TokenReader.cod" { name, take, expect, reject, advance }
+
+# Match the entire spelling. Fixed grammatical markers have no user
+# infix family, even when a longer spelling sharing the prefix does.
+func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val length <- token.byte_length
+    if (length == 1:ByteLength) {
+        return spells(source, token, ":") || spells(source, token, "=") ||
+            spells(source, token, "!") ||
+            spells(source, token, "|")
+    }
+    if (length == 2:ByteLength) {
+        return spells(source, token, "//") || spells(source, token, "::") ||
+            spells(source, token, "->") || spells(source, token, "<-") ||
+            spells(source, token, "=>") || spells(source, token, ":=") ||
+            spells(source, token, "=:") || spells(source, token, "<:") ||
+            spells(source, token, "&&") ||
+            spells(source, token, "||") || spells(source, token, "!=") ||
+            spells(source, token, "!>") || spells(source, token, "<!") ||
+            spells(source, token, "$>") || spells(source, token, "<$") ||
+            spells(source, token, "|>") || spells(source, token, "<|")
+    }
+    if (length == 3:ByteLength) {
+        return spells(source, token, "<=>") ||
+            spells(source, token, "<->")
+    }
+    if (length == 4:ByteLength) {
+        return spells(source, token, "<-:+") || spells(source, token, "<-:-") ||
+            spells(source, token, "<-:*") || spells(source, token, "<-:/") ||
+            spells(source, token, "<-:%")
+    }
+    return false
+}
+
+export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (token.kind != (Symbolic:TokenKind)) {
+        reject(source, run, issue, token, Label:Expectation, "operator")
+    }
+    if (fixed_symbol(source, token)) {
+        reject(source, run, issue, token, Label:Expectation, "infix family spelling")
+    }
+    return take(source, run, token)
+}
+
+export enum NameSite:UInt8 { OrdinaryName, MethodName, FreeFamily }
+
+export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (!spells(source, token, "(")) return name(source, run, issue, token)
+    val first <- token.first
+    advance(source, run, token)
+    # Transfer has a selectable free family but no user-defined fixity.
+    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
+        val transfer <- take(source, run, token)
+        expect(")", source, run, issue, token)
+        return transfer
+    }
+    if (site == (MethodName:NameSite)) {
+        expect("(", source, run, issue, token)
+        expect(")", source, run, issue, token)
+        val past <- token.past
+        expect(")", source, run, issue, token)
+        return make ByteSpan { first <- first; past <- past }
+    }
+    val spelling <- operator_span(source, run, issue, token)
+    expect(")", source, run, issue, token)
+    return spelling
+}

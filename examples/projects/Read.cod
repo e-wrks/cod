@@ -802,12 +802,16 @@ func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
 }
 
 func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
+    failures.append("compiler/Families.cod:11:8: error\n  using \\\"./TokenReader.cod\\\" { name, take, expect, reject, advance }\n")
+    failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:12:8: error\n  using \\\"./TokenReader.cod\\\" {\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span }\n")
+    failures.append("  unexpected \"./Families.cod\"\n  expected label \"usable module\"\n")
 }
 
 # The damaged parser reports all child findings but records only the
-# failed selection on its own revision. Keep both entry triples live.
+# two failed selections on its own revision. Keep both entry triples live.
 export proc reader_source() -> void {
     const ref failures = make StringBuilder()
     token_findings(failures)
@@ -829,7 +833,7 @@ export proc reader_source() -> void {
         observe("repaired-reader", "compiler/Parser.cod", "bundled", true, "", after.root)
     } catch (failure:const IOException) { assert false }
     check_parser(after.root, 0, true)
-    check_parser(damage.root, 1, true)
+    check_parser(damage.root, 2, true)
     check_parser(before.root, 0, false)
     check_tokens(repaired_tokens.root, 0, true, "not::@reject")
     check_tokens(damaged_tokens.root, 3, true, "not::@active")
