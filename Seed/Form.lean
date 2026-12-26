@@ -314,6 +314,39 @@ private def equation (cap : Token) (op : Operation) : Except String ActionEquati
     throw (op.name.error "expected a common result contract")
   return .sameResult
 
+-- The two declarations may spell the owner differently. Compare the
+-- actual input type and access, and check each signature's own binder.
+private def viewContract (types : Bindings) (arg : Token) (fn : Function) :
+    Except String (Bool × Layout × String) := do
+  unless fn.receiver.isNone && !fn.native && fn.raises.isNone && fn.parameters.isEmpty &&
+      fn.fields.isEmpty && fn.single.isNone do
+    throw (fn.name.error "expected a nonthrowing void operation")
+  unique (fn.params.map Prod.fst)
+  let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
+  let [(_, .lexical q [] writable), (_, input@(.borrow t _ _ [])), (_, .number)] := fn.params
+    | throw (fn.name.error "expected a view, a named borrowed input and a UInt64")
+  unless q.text == arg.text do throw (q.error "expected the head argument")
+  if fn.requirement then
+    unique [arg, owner]
+    if t.text == arg.text then throw (t.error "expected an independent input type")
+  let .borrow ty role false ← formal types [owner] input
+    | throw (fn.name.error "expected a readonly input")
+  return (writable, ty, role)
+
+private def combineViews (site : Token) (family : ViewFamily) (rows : Bindings) :
+    Except String Bindings := do
+  let mut evidence := family.implementations
+  for (_, row) in rows do
+    let .viewHead prior := row | continue
+    if prior.head != family.head then continue
+    for (actual, sig) in prior.implementations do
+      if let some other := evidence.lookup actual then
+        if other.link != sig.link then throw (site.error "conflicting implementations for this view")
+      else evidence := (actual, sig) :: evidence
+  return rows.map fun (name, row) => (name, match row with
+    | .viewHead f => if f.head == family.head then .viewHead { f with implementations := evidence } else row
+    | _ => row)
+
 private def combineFamily (site : Token) (family : ActionFamily) (rows : Bindings) :
     Except String Bindings := do
   let mut builds := family.implementations
@@ -481,8 +514,14 @@ private def orderCaps (selected : Bindings) (heads : List CapHead) :
     pending := waiting.reverse
   return (ceilings, ordered.reverse)
 
+private structure Publication where
+  bindings : Bindings
+  /-- These operations can currently be called only through a head.
+      A free homonym must not silently win an unqualified selection. -/
+  qualifiedOnly : List String
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
-    Build σ (Bodies × Bindings × List SumShape) := do
+    Build σ (Bodies × Publication × List SumShape) := do
   let mut types := selected.visible
   let mut publish : List Token := []
   let mut sums := []
@@ -500,6 +539,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut receivers : List ReceiverDecl := []
   let mut factories := []
   let mut calls := []
+  let mut viewHeads := []
+  let mut viewBodies := []
   let mut implementations := []
   let mut caps : List CapHead := []
   let mut handles := []
@@ -533,6 +574,14 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .factory factory =>
         if d.published then throw (factory.receiver.error "unsupported public constructor")
         factories := factory :: factories
+        continue
+      | .viewOperation head arg visible fn =>
+        if fn.requirement then
+          viewHeads := (head, arg, visible, fn) :: viewHeads
+        else
+          if visible then throw (fn.name.error "unsupported operation publication on a body")
+          viewBodies := (head, arg, fn) :: viewBodies
+        if d.published then publish := head :: publish
         continue
       | .requirement head param op =>
         unless d.published do throw (head.error "expected a published requirement")
@@ -745,6 +794,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let shape : LexicalRecord := ⟨← fresh next, components⟩
     types := (name.text, .lexical (roles.map (·.text)) shape) :: types
 
+  let mut privateOperations := []
+  let mut qualifiedOnly := []
+  for (head, arg, visible, fn) in viewHeads do
+    if (types.lookup head.text).isSome then throw (head.error "duplicate head")
+    let (writable, input, _) ← ofExcept (viewContract types arg fn)
+    let family := ViewFamily.mk (← fresh next) (← fresh next) fn.name.text true writable input []
+    if visible then qualifiedOnly := fn.name.text :: qualifiedOnly
+    else privateOperations := family.operation :: privateOperations
+    types := (head.text, .viewHead family) :: types
+
   -- The declaring world sees its entire cap. The publication carries
   -- only accessible members, with their original symbol identities.
   let mut publicCaps : Bindings := []
@@ -786,6 +845,18 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut bindings := types
   let mut definitions := []
+  for (head, actual, fn) in viewBodies do
+    let some (.viewHead family) := bindings.lookup head.text | throw (head.error "expected a view operation head")
+    unless selected.imports.contains head.text || viewHeads.any (fun h => h.1.text == head.text) do
+      throw (head.error "implementing a selected head requires import")
+    let shape ← ofExcept (applyView types [] actual [])
+    let (writable, input, role) ← ofExcept (viewContract types actual fn)
+    unless fn.name.text == family.name && writable == family.writable && input.sameType family.input do
+      throw (fn.name.error "incompatible view operation")
+    let params := [Formal.lexical shape writable, .borrow input role false, .bits .word]
+    let sig := Signature.mk .function (← fresh next) params [] none [] [] [] false none
+    definitions := (fn, sig) :: definitions
+    bindings ← ofExcept (combineViews head { family with implementations := [(shape.link, sig)] } bindings)
   ofExcept (unique (receivers.map (·.name)))
   ofExcept (unique (factories.map (·.receiver)))
   ofExcept (unique (calls.map (·.receiver)))
@@ -928,12 +999,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     if fact matches .handle .. then throw (name.error "seed needs private handles")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
+    let exposed := match exposed with
+      | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
+      | _ => exposed
     exports := (name.text, exposed) :: exports
-  return (⟨bindings, definitions, templates.reverse⟩, exports, sums.reverse)
+  return (⟨bindings, definitions, templates.reverse⟩, ⟨exports, qualifiedOnly⟩, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
   | .template a, .template b => a.map Prod.fst == b.map Prod.fst
+  | .viewHead a, .viewHead b => a.head == b.head
   | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
@@ -956,6 +1031,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
       pure visible
     | none => pure ((t.text, fact) :: visible)
   match fact with
+  | .viewHead f => return ← combineViews t f rows
   | .operation f | .knowhow f => return ← combineFamily t f rows
   | _ => pure ()
   let .type ty additions := fact | return rows
@@ -969,7 +1045,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)
 
-private def merge (earlier : Array Bindings) (uses : List Use) : Except String Selections := do
+private def merge (earlier : Array Publication) (uses : List Use) : Except String Selections := do
   let mut visible : Bindings := []
   let mut imports := []
   for use in uses do
@@ -977,15 +1053,17 @@ private def merge (earlier : Array Bindings) (uses : List Use) : Except String S
       | .earlier step names importing => do
         let some facts := earlier[step]? | throw "missing preceding publication"
         pure (facts, names, importing)
-      | .exceptions names => pure ([("IOException", Fact.ioException)], names, false)
+      | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, false)
       | .textStorage names =>
-        pure ([("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
+        pure (Publication.mk [("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
                ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
                ("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
-               ("utf8_size", Fact.utf8Size)], names, false)
+               ("utf8_size", Fact.utf8Size)] [], names, false)
     for item in selectors do
       let t := item.name
-      let some fact := published.lookup t.text | throw (t.error "no such exported name")
+      if published.qualifiedOnly.contains t.text then
+        throw (t.error "seed requires a qualified view operation")
+      let some fact := published.bindings.lookup t.text | throw (t.error "no such exported name")
       if importing then imports := item.binding.text :: imports
       visible ← incorporate visible item.binding fact
       for member in item.members do

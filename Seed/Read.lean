@@ -411,7 +411,7 @@ private def receiptAhead : Parser Bool := do
   return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
 
 private partial def iterationStatement : Command → Bool
-  | .localVal .. | .store .. | .check .. | .invoke .. | .discardCall .. => true
+  | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
   | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
   | _ => false
 
@@ -631,6 +631,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
   let start ← get
+  if t.isName && start.tokens[start.next+1]?.any (·.text == "::") &&
+      start.tokens[start.next+2]?.any Token.isName && start.tokens[start.next+3]?.any (·.text == "(") then
+    let head ← name
+    expect "::"
+    return .qualifiedCall head (← name) (← arguments ops block)
   if t.isName && start.tokens[start.next+1]?.any (·.text == "::") &&
       start.tokens[start.next+2]?.any (·.text == "action") &&
       start.tokens[start.next+3]?.any (·.isName) && start.tokens[start.next+4]?.any (·.text == "=") then
@@ -910,7 +915,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
-        | .invoke .. | .rebind .. | .install .. | .send .. | .scope ..
+        | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then iterationStatement cmd else
           simple || borrowed || (observer && iterationStatement cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
@@ -933,7 +938,8 @@ private def binders : Parser (List Token × List (Token × Bool)) := do
     return Sum.inl (← name)
   return (entries.filterMap Sum.getLeft?, entries.filterMap Sum.getRight?)
 
-private def function (ops : Vocabulary) (kind : CallableKind) (constant := false) : Parser Function := do
+private def function (ops : Vocabulary) (kind : CallableKind) (constant := false)
+    (inHead := false) : Parser Function := do
   let native ← accept "\"C\""
   let short ← if constant then do
       let ty ← name
@@ -988,7 +994,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
   let (parameters, owners) ← binders
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
-  if (← peek).text == ";" then
+  if (← peek).text == ";" || (inHead && (← peek).text == "}") then
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none⟩
   let mut owners := owners
   if let some ty := short then
@@ -1043,14 +1049,21 @@ private def actionField : Parser (Token × ActionSpec) := do
   expect ":"
   return (n, ← actionSpec)
 
-private def knowhow : Parser Item := do
+private def knowhow (ops : Vocabulary) : Parser Item := do
   let head ← name
   expect "["
   let abstractCap ← accept "cap"
-  let cap ← name
+  let arg ← name
   expect "]"
   expect "{"
-  expect "export"
+  let visible ← accept "export"
+  if !abstractCap && (← peek).text == "func" then
+    discard pop
+    let fn ← function ops .function (inHead := true)
+    discard (accept ";")
+    expect "}"
+    return .viewOperation head arg visible fn
+  unless visible do throw ((← peek).error "expected an exported operation")
   expect "proc"
   let op ← operatorName
   expect "("
@@ -1077,7 +1090,7 @@ private def knowhow : Parser Item := do
   let operation := Operation.mk op [x, y] pass output params
   if abstractCap then
     expect "}"
-    return .requirement head cap operation
+    return .requirement head arg operation
   expect "{"
   expect "return"
   expect "make"
@@ -1088,7 +1101,7 @@ private def knowhow : Parser Item := do
   discard (accept ";")
   expect "}"
   expect "}"
-  return .implementation head cap operation ty args owner
+  return .implementation head arg operation ty args owner
 
 private def factory : Parser Item := do
   let ty ← name
@@ -1301,7 +1314,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     discard pop
     expect "type"
     return .handleType (← name)
-  if ← accept "knowhow" then return ← knowhow
+  if ← accept "knowhow" then return ← knowhow ops
   if ← accept "cap" then
     let n ← name
     if (← peek).text == ";" then return .cap n none []
