@@ -12,7 +12,7 @@ using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, Action
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawField, FieldMode }
 using "./Vocabulary.cod" { vocabulary, Ranks }
 using "./Formation.cod" { Bindings, Sources, SourceRole, FileRequest, form, forbidden_type, check_type_name, same_word }
-using "./Grouping.cod" { Chain, Edge, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc fail_at(run:ParseSession in P, issue:Diagnostic in P, at:UInt64, message:const String in T)
@@ -1911,11 +1911,11 @@ proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     set_operand(chain, atom)
 }
 
-proc continuation(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+proc continuation(chain:Chain in N, range:bool, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
-        spells(source, token, "..") || spells(source, token, "..=") || transfer_marker(source, token)) {
+        range || transfer_marker(source, token)) {
         append_operator(chain, Binary:ExpressionKind, token.first, token.past)
         advance(source, run, token)
     } else {
@@ -1975,19 +1975,35 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         label = null; placement = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
-        edge <- edge; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
+        edge <- edge; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
     }
     draft.latest = chain
     case initial of {
         null -> { operand(chain, draft, source, run, issue, token) };
         _ -> {}
     }
+    # Only the last written range in this chain could still be pending.
+    val last_range <- source.size
+    val range <- false
     while (continues(source, token, edge)) {
         if (token.kind == (Word:TokenKind) ||
             (token.kind == (Symbolic:TokenKind) && !spells(source, token, ".") && !spells(source, token, ":"))) {
-            continuation(chain, draft, source, run, issue, token)
+            range <- spells(source, token, "..") || spells(source, token, "..=")
+            if (range) { last_range <- token.first }
+            continuation(chain, range, draft, source, run, issue, token)
         } else {
             postfix(chain, draft, source, run, issue, token)
+        }
+    }
+    if (last_range != source.size && spells(source, token, "by")) {
+        const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+        scan(source, token.past, source.size, next)
+        if (!name_suffix(source, next) && !spells(source, next, "->") && !spells(source, next, "|") &&
+            (!spells(source, next, "{") || opens_scope(source, next))) {
+            const ref word = make PossibleStep in N {
+                range <- last_range; first <- token.first; past <- token.past
+            }
+            chain.following = word
         }
     }
     # Module and enclosed transfers use the same rank after collection.

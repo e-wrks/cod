@@ -91,8 +91,18 @@ The longer `<-:++` remains an ordinary spelling.
 The inclusive bound in [walk_suffix](../../bundled/os/path/__modu__.cod)
 uses `start ..= used`. Keep all three operator bytes together, including
 in `1..=3`. With two bounds, `..` and `..=` are nonassociative at 1400.
-An explicit group closes the inner range. These checks cover grouping.
-Open bounds, contextual `by` and range evaluation remain open. See
+An explicit group closes the inner range.
+
+In `val odd <- 1 ..= 5 by (2)`, the step would otherwise read cleanly
+as a second statement. The draft retains the word and the last range
+operator's position. Only a range still pending when grouping finishes
+can own that step. A weaker operator after the stop has already closed
+the range. A written semicolon also leaves a following call separate.
+
+This reader reports the unsupported step at `by` for the clean split.
+An unfinished routine with `by 2` can still stop at `2` expecting a
+transfer marker before grouping. A parenthesized loop header can expect
+`)` at `by`. Step syntax, open bounds and evaluation remain open. See
 CoD v0.8.6 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
 and [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#range-and-slice-values).
 
