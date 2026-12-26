@@ -137,6 +137,10 @@ proc first() -> T { return f(-,g(a + ),z) }
 proc later() -> T { val a <- ; val b <- ; return 42 }
 END
 sed 's/f(-,g(a + ),z)/f(-1,g(a + 2),z)/; s/<- ;/<- 1;/g' "$work/types/Operands.cod" > "$work/types/WholeOperands.cod"
+sed '/^    view a:A/c\
+    view a: := x()\
+    view b: := ;\
+    view c := x()' examples/projects/types/Apply.cod > "$work/types/DamagedApply.cod"
 cat > "$work/types/Brackets.cod" <<'END'
 using "cod/operators" (+)
 proc first() -> T { return source[at + ,g(i),token.first + ] }

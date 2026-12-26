@@ -354,14 +354,19 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     val maybe_func <- spells(source, token, "func")
     val symbolic <- spells(source, token, "(")
-    # The formal's colon requires a type. Leave its delimiter to comma_list.
+    # A colon commits to a written name. A missing name has an empty
+    # span at the delimiter that belongs to the list or reception.
     val head <- make ByteSpan { first <- token.first; past <- token.first }
-    if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
-        issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
-        run.register_diagnostic(issue)
+    if (site == (ViewAnnotation:TypeSite)) {
+        if (spells(source, token, ":=")) {
+            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "view contract")
+            run.register_diagnostic(issue)
+        } else { head <- name(source, run, issue, token) }
     } else {
-        head <- if (site == (ViewAnnotation:TypeSite)) { name(source, run, issue, token) }
-            else { family_name(false, source, run, issue, token) }
+        if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
+            issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
+            run.register_diagnostic(issue)
+        } else { head <- family_name(false, source, run, issue, token) }
     }
     if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {

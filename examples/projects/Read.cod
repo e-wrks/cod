@@ -546,6 +546,7 @@ export proc missing_operands() -> void {
     own region inner:SyntaxTree <- new_tree(64)
     own region operands:SyntaxTree <- new_tree(32)
     own region repaired:SyntaxTree <- new_tree(64)
+    own region views:SyntaxTree <- new_tree(32)
     own region brackets:SyntaxTree <- new_tree(64)
     own region braces:SyntaxTree <- new_tree(32)
     try {
@@ -556,6 +557,8 @@ export proc missing_operands() -> void {
         observe("types", "Operands.cod", "installed", false,
             "Operands.cod:2:31: error\n  proc first() -> T { return f(-,g(a + ),z) }\n  unexpected \",\"\n  expected label \"operand\"\nOperands.cod:2:38: error\n  proc first() -> T { return f(-,g(a + ),z) }\n  unexpected \")\"\n  expected label \"operand\"\nOperands.cod:3:30: error\n  proc later() -> T { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\nOperands.cod:3:41: error\n  proc later() -> T { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", operands.root)
         observe("types", "WholeOperands.cod", "installed", true, "", repaired.root)
+        observe("types", "DamagedApply.cod", "installed", false,
+            "DamagedApply.cod:4:13: error\n      view a: := x()\n  unexpected \":=\"\n  expected label \"view contract\"\nDamagedApply.cod:5:13: error\n      view b: := ;\n  unexpected \":=\"\n  expected label \"view contract\"\nDamagedApply.cod:5:16: error\n      view b: := ;\n  unexpected \";\"\n  expected label \"initializer\"\n", views.root)
         observe("types", "Brackets.cod", "installed", false,
             "Brackets.cod:2:40: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \",\"\n  expected label \"operand\"\nBrackets.cod:2:60: error\n  proc first() -> T { return source[at + ,g(i),token.first + ] }\n  unexpected \"]\"\n  expected label \"operand\"\nBrackets.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", brackets.root)
         observe("types", "Braces.cod", "installed", false,
@@ -569,6 +572,8 @@ export proc missing_operands() -> void {
         "first -> T\n{\nreturn f(-{<operand>},g((a+<operand>)),z)\n}\nlater -> T\n{\nval a ?\nval b ?\nreturn 42\n}\n")
     compiler_routines(repaired.root, 2, 0, 2,
         "first -> T\n{\nreturn f(-1,g((a+2)),z)\n}\nlater -> T\n{\nval a 1\nval b 1\nreturn 42\n}\n")
+    compiler_routines(views.root, 1, 0, 1,
+        "apply action x:[->A] with M in G ∃[arg P,A->P] action k:[P->B] with M in G -> B cap M view A view B const owner G\n{\nview a:? := x()\nview b:? := ?\nview c := x()\nreturn k(a)\n}\n")
     compiler_routines(brackets.root, 2, 0, 2,
         "first -> T\n{\nreturn source[(at+<operand>),g(i),(token.first+<operand>)]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(braces.root, 4, 0, 4,

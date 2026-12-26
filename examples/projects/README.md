@@ -944,6 +944,14 @@ and calls its argument contract `val`. This spelling is available in
 the input of `k`. The next action has no such binder. Its `val` is
 reported at the type position.
 
+The [prepared edit](prepare.sh) compares three receptions in the same
+body. In `view a: := x()` the colon commits to an annotation. Its
+missing name has an empty span at `:=` and the call stays in place.
+In `view b: := ;` the missing name and missing initializer produce
+separate findings at `:=` and `;`. In `view c := x()` the annotation
+is absent. The routine keeps its final `return k(a)` and the edited
+read fails.
+
 The optional [view annotation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#reception-under-a-view-binder)
 here is a single written name. Resolving it against the established
 result, applied view annotations, checking passability and supplying
