@@ -35,7 +35,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [Expressions](Expressions.cod) | `ResultSlot`, `OperatorSpan`, `classify_operator`, `expression_exit`, `expression_end`, `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_expression_line`, `infix_phrase`, `ExpressionStep`, `missing_argument`, `open_call`, `expression_phrase`, `expression_line`, `expression_line_sites`, `ExpressionDrafts`, `build_terms`, `build_arguments` | — |
 | [Fixities](Fixities.cod) | `Associativity`, `Fixity`, `Fixities`, `InfixTable`, `infix_table` | `unique_fixities`, `InfixTable.infix_at` |
 | [IndexedSource](IndexedSource.cod) | `SourceBytes`, `SourceLines`, `SourcePosition`, `locate_source_position`, `ByteSpan`, `try_line_past` | `try_locate_line` |
-| [Parsing](Parsing.cod) | `Parsing`, `during`, `cut` | `initial`, `following`, `symbol`, `offset`, `combine`, `advance`, `combine_result`, `begin_result`, `continue_result`, `item`, `described`, `token`, `optional_token`, `lexeme`, `space`, `byte_count`, `bytes`, `keyword`, `identifier`, `end_line`, `read_lines` |
+| [Parsing](Parsing.cod) | `Parsing`, `during`, `cut` | `initial`, `following`, `symbol`, `offset`, `combine`, `advance`, `combine_result`, `begin_result`, `continue_result`, `item`, `described`, `token`, `optional_token`, `lexeme`, `space`, `byte_count`, `bytes`, `keyword`, `identifier`, `end_line`, `read_lines`, [proposed `separated` and `FirstItem`](README.md#read-a-separated-list) |
 | [Rules](Rules.cod) | — | `Monad`, `Alternative`, `(>>=)`, <code>(&lt;&#124;&gt;)</code> |
 | [Run](Run.cod) | `ParseRun`, `fresh_run`, `run_in` | — |
 | [RuneDecode](RuneDecode.cod) | `RuneRead`, `read_rune` | — |

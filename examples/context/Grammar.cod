@@ -1,14 +1,14 @@
 """Parse a name, an operator and a counted payload under one installed input."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (+) }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession, ParseOutcome,
     Diagnostic, Expectation, ExpectedItem, Parsing, during, cut,
 }
 using "pcl/Parsing.cod" {
-    item, combine, token, lexeme, optional_token, initial, following, symbol, offset, space,
+    item, combine, separated, FirstItem, token, lexeme, optional_token, initial, following, symbol, offset, space,
     identifier, keyword, byte_count, bytes, end_line,
 }
 
@@ -140,4 +140,39 @@ export proc parse(input:const array[UInt8, UInt64] in B, width:UInt64)
     own region outer:ParseRun <- fresh_run(64)
     own region inner:ParseRun <- fresh_run(width)
     return nested(source, lines, outer.session, outer.issue, inner.session, inner.issue)
+}
+
+# This grammar requires a tag even at the first closing bracket.
+# Keep its tag count private until the bracket succeeds.
+export proc tags(input:const array[UInt8, UInt64] in B, width:UInt64)
+    -> UInt64 ∀[const owner B] {
+    const ref source = make SourceBytes(input.size, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(width)
+    return read_tags(source, lines, run.session, run.issue)
+}
+
+proc read_tags(source:const SourceBytes in S, lines:const SourceLines in S,
+    run:ParseSession in P, issue:Diagnostic in P) -> UInt64 ∀[const owner S, owner P] {
+    val count <- 0:UInt64
+    during(source, lines, run, issue) {{
+        item() {{
+            lexeme("【")
+            separated(() => { space() }, "、":Rune, "】":Rune, RequireFirst:FirstItem) {{
+                lexeme(initial, following, "tag"):void
+                count <- count + 1
+            }}
+            token("】")
+        }}
+    }}
+    if (run.outcome == (ConsumedSuccess:ParseOutcome)) {
+        assert run.state.offset == source.size
+        return count
+    }
+    assert run.outcome == (ConsumedFailure:ParseOutcome)
+    assert issue.offset == 8 && issue.unexpected_past == 11
+    assert issue.expects_only(Label:Expectation, "tag")
+    return 0
 }

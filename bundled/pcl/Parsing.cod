@@ -270,3 +270,59 @@ export proc read_lines(here step() -> void, here recover() -> void, source:const
         if (run.state.registered != before) { recover() }
     }}
 }
+
+export enum FirstItem:UInt8 { RequireFirst, AllowEmpty }
+
+# Only for punctuation whose entire spelling is one Rune. Leave any
+# other input (including malformed bytes) to the rule owning that site.
+proc past_if(marker:Rune) -> UInt64 {
+    val at <- offset()
+    case read_rune(Parsing::@active.source, at, Parsing::@active.source.size) of {
+        Decoded { val value <-, val past <- } -> {
+            if ((value:UInt32):UInt64 == (marker:UInt32):UInt64) return past
+        };
+        _ -> {}
+    }
+    return at
+}
+
+proc list_failure(at:UInt64, message:const String in T) -> ⊥ ∀[const owner T] {
+    Parsing::@active.issue.custom_failure(at, message)
+    Parsing::@active.run.finish_error(0:UInt8, at)
+    Parsing::@active.run.outcome <- EmptyFailure:ParseOutcome
+    behave Parsing::@reject()
+}
+
+# A rule may recover without consuming input. It cannot give back its
+# separator, even when its next token would close the list.
+proc list_step(here parse() -> void) -> void {
+    val first <- offset()
+    parse()
+    if (first > offset() || offset() > Parsing::@active.source.size) {
+        list_failure(first, "list rule left its input range")
+    }
+    if (failed()) { behave Parsing::@reject() }
+}
+
+# Enter at the first significant byte. A matched separator supplies
+# progress and may be final. The caller consumes the close. No implicit
+# alternative, commitment or checkpoint around either supplied rule.
+export proc separated(here element() -> void, here after_separator() -> void,
+    separator:Rune, close:Rune, first:FirstItem) -> void {
+    if ((separator:UInt32):UInt64 == (close:UInt32):UInt64) {
+        list_failure(offset(), "separator and closing delimiter must differ")
+    }
+    val more <- first == (RequireFirst:FirstItem) || past_if(close) == offset()
+    val past <- offset()
+    while (more) {
+        list_step(element)
+        past <- past_if(separator)
+        more <- past > offset()
+        if (more) {
+            Parsing::@active.run.move_cursor(past)
+            Parsing::@active.run.outcome <- ConsumedSuccess:ParseOutcome
+            list_step(after_separator)
+            more <- past_if(close) == offset()
+        }
+    }
+}

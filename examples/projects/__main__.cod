@@ -376,8 +376,9 @@ context.append("returning_child here parse()->void pending:RuleReturn in R -> vo
 context.append("begin_result\ncontinue_result here step()->void entry:UInt64 pending:RuleReturn in R -> ⊥ const owner R\nitem here parse()->void -> void\ndescribed here parse()->void name:const String in T -> void const owner T\n")
 context.append("token\noptional_token\ntoken\ntoken\nlexeme\nlexeme\nhorizontal\nspace\nlexeme\nbyte_count\nbyte_count\nbytes\nkeyword\nidentifier\nend_line\n")
 context.append("read_lines here step()->void here recover()->void source:const SourceBytes in S lines:const SourceLines in S ref run:ParseSession in P issue:Diagnostic in P -> void const owner S owner P\n")
+context.append("past_if\nlist_failure\nlist_step here parse()->void -> void\nseparated here element()->void here after_separator()->void separator:Rune close:Rune first:FirstItem -> void\n")
 const ref context_text = make String(context)
-installed_client("streams", "pcl/Parsing.cod", 31, 2, 4, context_text)
+installed_client("streams", "pcl/Parsing.cod", 35, 2, 4, context_text)
 in_roots("writers", "Rule.cod", "bundled", true, "")
 in_roots("writers", "Private.cod", "bundled", false,
     "Private.cod:3:43: error\n  export proc bad() -> UInt64 { return P :: @active.run.cuts }\n  no visible member P::@active from bundled/pcl/Parsing.cod Parsing\n")

@@ -1,6 +1,10 @@
-using "./Grammar.cod" parse
+using "cod/operators" (==)
+using "./Grammar.cod" { parse, tags }
 symbol from "std:io" @print
 
 # a界 ++ 3:界 LF
 val mark <- parse(UInt8[97,231,149,140,32,43,43,32,51,58,231,149,140,10], 32:UInt64)
+# 【a、 b、 】 and 【a、 、】
+assert tags(UInt8[227,128,144,97,227,128,129,32,98,227,128,129,32,227,128,145], 32:UInt64) == 2
+assert tags(UInt8[227,128,144,97,227,128,129,32,227,128,129,227,128,145], 32:UInt64) == 0
 behave @print(mark)

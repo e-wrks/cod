@@ -81,6 +81,45 @@ The entry selects those same declarations through Expressions.
 `ResultSlot[T]`. Its move from [Expressions.cod](Expressions.cod) also
 changes its unreleased defining key. Both sources and the entry publish it.
 
+## Read a separated list
+
+Select `separated` and `FirstItem` from [pcl/Parsing.cod](Parsing.cod).
+This is a proposed addition for review in the production compiler.
+The [v0.8.6 API](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#parser-library-api)
+and the `pcl` entry are unchanged.
+
+Inside `during` and `item`, the [tag reader](../../examples/context/Grammar.cod)
+accepts a final separator after a tag.
+
+```cod
+lexeme("【")
+separated(() => { space() }, "、":Rune, "】":Rune, RequireFirst:FirstItem) {{
+    lexeme(initial, following, "tag"):void
+    count <- count + 1
+}}
+token("】")
+```
+
+Use distinct, single-Rune delimiters that always stand alone in this
+grammar. Equal delimiters fail before either rule runs. Enter after the
+opener and its trivia. `AllowEmpty` skips the first item only at the close.
+`RequireFirst` always invokes the item, even at the close.
+
+Each item leaves the cursor at the next significant byte. A separator
+consumes one Rune and runs the first callback to handle trivia or refresh
+lookahead. An immediate close then ends the list. Otherwise another item
+is required. A missing separator stops the rule silently. The caller still
+checks and consumes the close. Malformed input remains for the responsible
+rule to diagnose.
+
+The item can insert a zero-width recovery node. Each further iteration
+has already consumed a separator. Each callback must finish between its
+entry and the input end, inclusive. A violation reports a custom failure
+at that callback's entry. Rejection propagates to the enclosing rule.
+The list adds no retry point, cut or expectation. Keep draft writes private
+until the enclosing production can publish them. Use [`repeat_until`](Choice.cod)
+when a parser needs to try a closing rule and checkpoint each advancing item.
+
 ## Unicode data
 
 [Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#unicode-names-and-operator-characters).
