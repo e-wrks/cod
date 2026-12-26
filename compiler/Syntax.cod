@@ -79,7 +79,7 @@ export data Statement {
 
 export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan, ptr exits:const ContractSet }
 export data TypeUse {
-    operator_name:bool, type_name:ByteSpan, past:UInt64, ptr arguments:const Argument,
+    operator_name:bool, type_name:ByteSpan, past:UInt64, ptr brackets:const ByteSpan, ptr arguments:const Argument,
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 

@@ -104,8 +104,21 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
         }
     }
     case ty.arguments of {
-        null -> {};
-        ref first:const Argument in N -> { show_types(out, text, first, ty.past) }
+        null -> { case ty.brackets of { null -> {}; _ -> { assert false } } };
+        ref first:const Argument in N -> {
+            case ty.brackets of {
+                null -> { assert false };
+                ref span:const ByteSpan in N -> {
+                    assert ty.type_name.past <= span.first && span.first < first.value.first
+                    assert utf8_byte(text, span.first) == 91 && utf8_byte(text, span.past - 1) == 93
+                    show_types(out, text, first, span.past - 1)
+                    case ty.owner_name of {
+                        null -> { assert span.past == ty.past };
+                        ref owner:const ByteSpan in N -> { assert span.past < owner.first }
+                    }
+                }
+            }
+        }
     }
     case ty.owner_name of {
         null -> {};

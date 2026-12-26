@@ -219,7 +219,6 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
             null -> { more <- false };
             ref item:const Argument in N -> {
                 assert item.value.past <= past
-                assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
                 case item.ellipsis of { null -> {}; _ -> { assert false } }
                 case item.mode of {
                     null -> {};
@@ -229,7 +228,24 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
                         out.append(" ")
                     }
                 }
-                show(out, text, item.value)
+                case item.value.type_arguments of {
+                    null -> {
+                        assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
+                        show(out, text, item.value)
+                    };
+                    ref inner:const Argument in N -> {
+                        assert item.value.kind == (AppliedType:ExpressionKind)
+                        case item.value.label of {
+                            null -> { assert false };
+                            ref head:const ByteSpan in N -> {
+                                assert head.first == item.value.first && head.past < inner.value.first
+                                out.append(utf8_slice(text, head.first, head.past))
+                            }
+                        }
+                        assert utf8_byte(text, item.value.past - 1) == 93
+                        show_types(out, text, inner, item.value.past - 1)
+                    }
+                }
                 args = item.next
                 case args of { null -> { out.append("]") }; _ -> { out.append(",") } }
             }

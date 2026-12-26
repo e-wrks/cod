@@ -8,6 +8,10 @@ cp bundled/containers/Backing.cod bundled/containers/Reuse.cod "$work/claims/"
 sed '/^func claim_fixed(/,/^}/ { /^}/q; }' bundled/containers/TreeIndex.cod > "$work/claims/TreeIndex.cod"
 sed -n '/^export data TreeNode\[/,/^}/p; /^export data TreeIndex\[/,/^}/p; /^func attach_child(/,/^}/p; /^func replace_node(/,/^}/p' bundled/containers/TreeIndex.cod > "$work/claims/Links.cod"
 sed -n '/^using "\.\/Backing.cod"/p; /^using "\.\/Reuse.cod"/,/^};/p; /^export data Entry\[/,/^}/p; /^export data HashIndex\[/,/^}/p; /^func claim_fixed(/,/^}/p' bundled/containers/HashIndex.cod > "$work/claims/HashIndex.cod"
+{
+    echo 'using "cod/operators" { (%), (+) }'
+    sed -n '/^using "\.\/Backing.cod"/p; /^export data Entry\[/,/^}/p; /^func empty_slot(/,/^}/p; /^func index_entry(/,/^}/p' bundled/containers/HashIndex.cod
+} > "$work/claims/Slots.cod"
 mkdir -p "$work/literals"
 printf '%s\r\n%s\n%s\n%s\n' 'proc phrase() -> String { return """界' \
     '\u{D800}""" }' 'proc word() -> String { return "界\z" }' \
