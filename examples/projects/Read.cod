@@ -565,6 +565,16 @@ export proc fields_source() -> void {
     compiler_routines(tree.root, 9, 8, 9, expected)
 }
 
+export proc missing_operators() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Operators.cod", "installed", false,
+            "Operators.cod:4:32: error\n  proc first() -> T { return f(a ⊗ b + c ⊕ d ⊗ e,g(x + y),a + b ⊕ c >= d) }\n  unexpected \"⊗\"\n  expected label \"visible infix operator\"\nOperators.cod:4:48: error\n  proc first() -> T { return f(a ⊗ b + c ⊕ d ⊗ e,g(x + y),a + b ⊕ c >= d) }\n  unexpected \"⊗\"\n  expected label \"visible infix operator\"\nOperators.cod:4:69: error\n  proc first() -> T { return f(a ⊗ b + c ⊕ d ⊗ e,g(x + y),a + b ⊕ c >= d) }\n  unexpected \"⊕\"\n  expected label \"explicit parentheses\"\nOperators.cod:4:75: error\n  proc first() -> T { return f(a ⊗ b + c ⊕ d ⊗ e,g(x + y),a + b ⊕ c >= d) }\n  unexpected \">=\"\n  expected label \"visible infix operator\"\nOperators.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 3, 1, 3,
+        "⊕\nfirst -> T\n{\nreturn f(<ungrouped a ⊗ b + c ⊕ d ⊗ e>,g((x+y)),<ungrouped a + b ⊕ c >= d>)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 export proc missing_operands() -> void {
     own region outer:SyntaxTree <- new_tree(32)
     own region inner:SyntaxTree <- new_tree(64)

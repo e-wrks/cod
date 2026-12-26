@@ -201,6 +201,9 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
     ptr cursor:Step in N = chain.first
+    # Every spelling has an independent lookup. Once the chain cannot
+    # group, leave its result Ungrouped and only check later spellings.
+    val grouping <- true
     val more <- true
     while (more) {
         case cursor of {
@@ -212,15 +215,16 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                         issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
                             "visible infix operator")
                         run.register_diagnostic(issue)
-                        return
+                        grouping <- false
                     }
-                    if (!push(chain, step, table, ranks.prefix)) {
+                    if (grouping && !push(chain, step, table, ranks.prefix)) {
                         issue.expected_failure(source, step.first, step.past - step.first, Label:Expectation,
                             "explicit parentheses")
                         run.register_diagnostic(issue)
-                        return
+                        grouping <- false
                     }
-                } else {
+                }
+                if (grouping && step.kind != (Binary:ExpressionKind)) {
                     case step.suffix of {
                         null -> {
                             step.below = chain.top
@@ -236,6 +240,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
             }
         }
     }
+    if (!grouping) return;
     more <- true
     while (more) {
         case chain.top of {

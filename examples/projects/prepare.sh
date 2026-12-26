@@ -131,6 +131,13 @@ END
 cat > "$work/types/Inner.cod" <<'END'
 proc test() -> T { val v <- f(a,g(x,,y,),z,) return 42 }
 END
+cat > "$work/types/Operators.cod" <<'END'
+using "cod/operators" (+)
+infix right 1500 (⊕)
+func (⊕)(a:T,b:T) -> T { return a }
+proc first() -> T { return f(a ⊗ b + c ⊕ d ⊗ e,g(x + y),a + b ⊕ c >= d) }
+proc later() -> T { val x <- ; return 42 }
+END
 cat > "$work/types/Operands.cod" <<'END'
 using "cod/operators" (+)
 proc first() -> T { return f(-,g(a + ),z) }
