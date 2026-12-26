@@ -725,6 +725,14 @@ proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue
     return demand
 }
 
+proc parameter_list(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    return round_list(source, run, issue, token) {{
+        parameter(inputs, source, run, issue, token)
+    }}
+}
+
 proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     case list.last of {
@@ -783,11 +791,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         val keyword <- label
         label <- name(source, run, issue, token)
         const ref inputs = make Parameters in N { first = null; last = null }
-        expect("(", source, run, issue, token)
-        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
-            parameter(inputs, source, run, issue, token)
-        }}
-        expect(")", source, run, issue, token)
+        parameter_list(inputs, source, run, issue, token):void
         val first <- token.first
         val past <- token.past
         expect("->", source, run, issue, token)
@@ -1034,6 +1038,28 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     }}
     list.past <- extent.past
     return list
+}
+
+# An accessor or handle acquisition must close immediately.
+proc empty_parentheses(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val first <- token.first
+    expect("(", source, run, issue, token)
+    val past <- token.past
+    expect(")", source, run, issue, token)
+    return make ByteSpan { first <- first; past <- past }
+}
+
+proc round_list(here element() -> void, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val first <- token.first
+    expect("(", source, run, issue, token)
+    comma_list(element, AllowEmpty:FirstItem, ")":Rune, source, run, token)
+    val past <- token.past
+    expect(")", source, run, issue, token)
+    return make ByteSpan { first <- first; past <- past }
 }
 
 # The element owns any gap. Return the end of the written close, before
@@ -1445,14 +1471,12 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     val gaps <- false
     defer { if (gaps) { report_gaps(args, source, run, issue) } }
     if (spells(source, token, "(")) {
-        advance(source, run, token)
         val trailing <- false
-        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
+        val extent <- round_list(source, run, issue, token) {{
             if (call_argument(args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- spells(source, token, ",")
         }}
-        val past <- token.past
-        expect(")", source, run, issue, token)
+        val past <- extent.past
         # A bare header would have joined the preceding call. Report the
         # first non-name from the closed list before publishing this draft.
         if (spells(source, token, "=>")) {
@@ -1616,13 +1640,10 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     val kind <- Construction:ExpressionKind
     ptr options:const RegionOptions in N = null
     if (positional) {
-        val start <- token.first
         val labeled <- false
         val ordinary <- false
-        advance(source, run, token)
-        # The admitted handle acquisition has exactly zero inputs.
-        if (!acquire) {
-            comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
+        val extent <- if (acquire) { empty_parentheses(source, run, issue, token) } else {
+            round_list(source, run, issue, token) {{
                 const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
                 report_operand(value, source, run, issue)
                 if (labeled || (region_head && !ordinary && spells(source, token, "->"))) {
@@ -1634,14 +1655,13 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
                 }
             }}
         }
-        past <- token.past
-        expect(")", source, run, issue, token)
+        past <- extent.past
         # An empty list on a region with roots is explicit. A positional
         # constructor for a type named region still ends at its own list.
         if (labeled || (region_head && !ordinary && spells(source, token, "{") &&
             !starts_receipt(source, token) && !opens_scope(source, token))) {
             require("{", source, run, issue, token)
-            const ref settings = make RegionOptions in N { first <- start; past <- past; entries = args.first }
+            const ref settings = make RegionOptions in N { first <- extent.first; past <- past; entries = args.first }
             options = settings
             args.first = null
             args.last = null
@@ -1768,20 +1788,16 @@ proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:
 proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const CallbackLiteral in N ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- token.first
-    advance(source, run, token)
     const ref names = make CallbackParameters in N { first = null; last = null }
-    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
+    val extent <- round_list(source, run, issue, token) {{
         callback_parameter(names, draft, source, run, issue, token)
     }}
-    val past <- token.past
-    expect(")", source, run, issue, token)
     val start <- token.first
     val end <- token.past
     expect("=>", source, run, issue, token)
     const ref body = group(draft, source, run, issue, token)
     const ref head = make CallbackHead in N {
-        parameters <- make ByteSpan { first <- first; past <- past }
+        parameters <- extent
         first = names.first; arrow <- make ByteSpan { first <- start; past <- end }
     }
     const ref literal = make CallbackLiteral in N { head = head; body = body }
@@ -3925,14 +3941,8 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     if (shared) { require("(", source, run, issue, token) }
     val symbolic <- spells(source, token, "(")
     val label <- family_name(OrdinaryName:NameSite, source, run, issue, token)
-    val opening <- token.first
-    expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
-        parameter(inputs, source, run, issue, token)
-    }}
-    val closing <- token.past
-    expect(")", source, run, issue, token)
+    val extent <- parameter_list(inputs, source, run, issue, token)
     val left <- token.first
     val right <- token.past
     expect("->", source, run, issue, token)
@@ -3960,7 +3970,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
         doclet = doclet; first <- first; past <- roles.past; published <- published; default_export = prefix
         introducer <- make ByteSpan { first <- intro; past <- end }
         sharing = sharing; operator_name <- symbolic; name <- make ByteSpan { first <- label.first; past <- label.past }
-        inputs <- make ByteSpan { first <- opening; past <- closing }
+        inputs <- extent
         parameters = inputs.first
         arrow <- make ByteSpan { first <- left; past <- right }
         result_name <- make ByteSpan { first <- result.first; past <- result.past }
@@ -4406,22 +4416,15 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         accessor_mark = mark_site
     }
     if (owned) { check_type_name(source, label.first, label.past, run, issue) }
-    val opening <- token.first
-    expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    if (!accessor) {
-        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
-            parameter(inputs, source, run, issue, token)
-        }}
-    }
-    val closing <- token.past
-    expect(")", source, run, issue, token)
+    val extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
+        else { parameter_list(inputs, source, run, issue, token) }
     val candidate <- native && !procedure
     ptr external:const NativeHead in N = null
     if (native) {
         const ref header = make NativeHead in N {
             linkage <- make ByteSpan { first <- linkage_start; past <- linkage_end }
-            inputs <- make ByteSpan { first <- opening; past <- closing }
+            inputs <- extent
             constructor <- candidate
         }
         external = header
@@ -4430,7 +4433,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
     ptr yields:const ByteSpan in N = null
-    val result <- make ByteSpan { first <- closing; past <- closing }
+    val result <- make ByteSpan { first <- extent.past; past <- extent.past }
     if (candidate) {
         case inputs.first of {
             null -> {};

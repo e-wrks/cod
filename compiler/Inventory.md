@@ -56,10 +56,18 @@ to `comma_list`. This adapter refreshes the lexeme once after each comma
 consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
 production owns both delimiters, its draft and any missing node.
 
-* `postfix` allows `f()`. To change a supplied argument, edit `call_argument`.
-  It still stages gaps until the suffix distinguishes a call, a header and
-  a condition. A nested callback reads its block before control returns to
-  the enclosing list.
+* `round_list` allows an empty list and returns the span from `(` through
+  `)`, excluding following trivia. It reads call arguments, callback
+  parameters and positional or labeled constructor inputs. `parameter_list`
+  supplies the same recursive formal to this rule for routines, knowhow
+  operations and nested `here` signatures. Accessors and handle acquisition
+  require exactly `()` and use `empty_parentheses`.
+* To change a supplied argument, edit `call_argument`. The enclosing
+  `postfix` stages gaps until the suffix distinguishes a call, a header
+  and a condition. A missing close in `f(x,,y;` leaves an expression gap
+  and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
+  the callback binding diagnostic. A nested callback reads its block
+  before control returns to the enclosing list.
 * [`square_list`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
   It requires a first item. The element rule decides how to handle a gap.
@@ -75,8 +83,7 @@ production owns both delimiters, its draft and any missing node.
   Only the required path delivers an immediate close to the item, where
   the reader reports “enum member”. The same decision preserves the
   specific diagnostics for result fields, return items and selected
-  members. Handle acquisition admits exactly zero inputs and goes
-  directly to the closing parenthesis.
+  members.
 
 The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 also applies before the action result arrow. That path still checks the
