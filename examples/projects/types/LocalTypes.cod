@@ -5,4 +5,8 @@ proc links() -> void {
     raw ptr request: = null;
     ref inferred = current
 }
+using "ASCII"
+const ptr first:const ASCII in here = null;
+import "ASCII"
+const val count <- 1:UInt64;
 proc later() -> T { val x <- ; return 42 }

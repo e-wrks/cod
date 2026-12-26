@@ -2158,7 +2158,7 @@ proc delivery(args:Arguments in N, value:const Expression in N, source:const Sou
 func initialized_binding(kind:StatementKind) -> bool {
     return kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
         kind == (ViewBinding:StatementKind) || kind == (FixedReference:StatementKind) ||
-        kind == (ReferenceBinding:StatementKind) || kind == (PointerBinding:StatementKind) ||
+        kind == (ReferenceBinding:StatementKind) || kind == (FixedPointer:StatementKind) || kind == (PointerBinding:StatementKind) ||
         kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind) || kind == (ActionBinding:StatementKind)
 }
 
@@ -2586,22 +2586,25 @@ func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:co
 }
 
 # Keep contextual selectors until a complete binding head is visible.
-# In particular the ref in const ref belongs to the same binding.
-func reference_head(source:const SourceBytes in I, token:const Lexeme in L)
+# A pointer always needs the colon, even when its binding is fixed.
+func reference_or_fixed(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val raw <- spells(source, token, "raw")
     val fixed <- spells(source, token, "const")
+    val bits <- false
     val pointer <- raw || spells(source, token, "ptr")
     if (!pointer && !fixed && !spells(source, token, "ref")) return false
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (raw || fixed) {
-        if (raw && !spells(source, next, "ptr")) return false
-        if (fixed && !spells(source, next, "ref")) return false
+        pointer <- spells(source, next, "ptr")
+        bits <- fixed && spells(source, next, "val")
+        if (!pointer && !bits && (raw || !spells(source, next, "ref"))) return false
         scan(source, next.past, source.size, next)
     }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (bits) return spells(source, next, "<-")
     return spells(source, next, ":") || (!pointer && spells(source, next, "="))
 }
 
@@ -2627,6 +2630,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, next)
         if (spells(source, next, "ref")) return FixedReference:StatementKind
+        if (spells(source, next, "ptr") && reference_or_fixed(source, token)) return FixedPointer:StatementKind
         if (spells(source, next, "val")) return FixedValue:StatementKind
     }
     if (named_head(source, token, "raw", "ptr")) return PointerBinding:StatementKind
@@ -2772,12 +2776,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (kind == (OwnedRegion:StatementKind)) { expect("region", source, run, issue, token) }
         if (kind == (FixedValue:StatementKind)) { expect("val", source, run, issue, token) }
         if (kind == (FixedReference:StatementKind)) { expect("ref", source, run, issue, token) }
+        if (kind == (FixedPointer:StatementKind)) { expect("ptr", source, run, issue, token) }
         val label <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
         binding = span
         val view_binding <- kind == (ViewBinding:StatementKind)
         val optional <- view_binding || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind)
-        if (owned || kind == (PointerBinding:StatementKind) || (optional && spells(source, token, ":"))) {
+        val pointer <- kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)
+        if (owned || pointer || (optional && spells(source, token, ":"))) {
             expect(":", source, run, issue, token)
             val site <- if (owned) { PlainType:TypeSite } else { LocalAnnotation:TypeSite }
             if (view_binding) { site <- ViewAnnotation:TypeSite }
@@ -3037,7 +3043,7 @@ func nested_default(after_export:bool, source:const SourceBytes in I, brace:cons
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(source, token)) return true
-    if (variable_symbol(source, token) || reference_head(source, token) || symbol_statement(source, token, "effect")) return true
+    if (variable_symbol(source, token) || reference_or_fixed(source, token) || symbol_statement(source, token, "effect")) return true
     val binding <- spells(source, token, "val")
     if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
@@ -3142,7 +3148,7 @@ proc selector(list:Request in N, source:const SourceBytes in I, run:ParseSession
         advance(source, run, token)
         # Leave an intact binding, throw or bare symbol declaration. In "as val
         # symbol @x:T" the alias can still finish before the declaration.
-        val interrupted <- !grouped && (reference_head(source, token) || throw_head(source, token) ||
+        val interrupted <- !grouped && (reference_or_fixed(source, token) || throw_head(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
@@ -3185,10 +3191,10 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (transfer_marker(source, next)) return true
     if (!following_item(source, token, true)) return false
-    if (spells(source, token, "val") || variable_symbol(source, token) || reference_head(source, token)) return true
+    if (spells(source, token, "val") || variable_symbol(source, token) || reference_or_fixed(source, token)) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
-    if (view_head(source, next, false) || reference_head(source, next) || throw_head(source, next) ||
+    if (view_head(source, next, false) || reference_or_fixed(source, next) || throw_head(source, next) ||
         symbol_statement(source, next, "effect")) return false
     if (variable_symbol(source, next)) return spells(source, token, "export")
     if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {

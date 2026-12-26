@@ -534,11 +534,17 @@ The optional target uses the existing flat type reader. Unannotated
 references retain an absent target. After a module path,
 `ref name` or `const ref name` followed by `:` or `=` begins the
 binding even when the module also publishes a callable named
-`ref` or `const`. Both `ptr name` and `raw ptr name` need a colon
-to establish this boundary. A grouped or terminated selector remains
-explicit.
+`ref` or `const`. The pointer heads `ptr name`, `raw ptr name`
+and `const ptr name` need a colon to establish this boundary. The
+fixed value head `const val name` needs the transfer marker. A grouped
+or terminated selector remains explicit.
 
-[LocalTypes.cod](types/LocalTypes.cod) drops four annotations from
+The two omitted ASCII selections in [LocalTypes.cod](types/LocalTypes.cod)
+precede a fixed pointer and a fixed value. The pointer statement starts
+at the first `const` in `const ptr first:const ASCII in here`. Its target
+retains the second `const` independently. Pointer types remain required.
+
+The same file drops four annotations from
 bindings used in the tree index, leaving their colons and `=` markers.
 Each missing type has an empty span at its own `=`. The reader keeps
 the written mode, the producer and the later independent initializer
