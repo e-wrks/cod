@@ -908,6 +908,26 @@ See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/
 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields).
 
+## Read an action parameter with a local contract
+
+[Apply.cod](types/Apply.cod) is the `apply` procedure from
+[CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders).
+The retained tree places `∃[arg P, A -> P]` on the second action input.
+It preserves the arrow and both names in the requirement, the cap
+parameter `M`, the result contracts `A` and `B` and the owner `G`.
+The body contains one call to `x` in `view a:A := x()` and a return
+of `k(a)`.
+
+[ArgumentScope.cod](types/ArgumentScope.cod) uses the shorter prefix
+and calls its argument contract `val`. This spelling is available in
+the input of `k`. The next action has no such binder. Its `val` is
+reported at the type position.
+
+The optional [view annotation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#reception-under-a-view-binder)
+here is a single written name. Resolving it against the established
+result, applied view annotations, checking passability and supplying
+the cap remain open.
+
 ## Select a knowhow operation for grouping
 
 [Operations.cod](../../bundled/monad/Operations.cod) declares two

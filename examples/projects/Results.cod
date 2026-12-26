@@ -476,7 +476,7 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                 case role.prefix of {
                     null -> {};
                     ref mode:const ByteSpan in N -> {
-                        assert role.kind == (ViewParameter:BinderKind) || role.kind == (BitsParameter:BinderKind)
+                        assert role.kind == (ViewParameter:BinderKind) || role.kind == (BitsParameter:BinderKind) || role.kind == (CapParameter:BinderKind)
                         assert mode.first == role.first && mode.past < role.name.first
                         out.append(utf8_slice(text, mode.first, mode.past))
                         out.append(" ")
@@ -730,14 +730,14 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 item.kind == (OwnedRegion:StatementKind)
             out.append(utf8_slice(text, variable.first, variable.past))
             if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
-            if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             case item.target of {
                 null -> { assert !typed };
                 ref ty:const TypeUse in N -> {
-                    assert typed && ty.past <= expr.first
+                    assert (typed || item.kind == (ViewBinding:StatementKind)) && ty.past <= expr.first
                     binding_type(out, text, variable, ty)
                 }
             }
+            if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
             out.append(" ")
         }
     }
