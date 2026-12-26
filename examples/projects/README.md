@@ -512,8 +512,11 @@ with a mutable binding named `current`. Only the second target carries
 before `= start`, the typed child receiver, the assignment in its arm
 and the final return. A leading `const ref` fixes the binding separately.
 The optional target uses the existing flat type reader. Unannotated
-references retain an absent target. Access and assignment checking
-remain open. See CoD v0.8.6 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+references retain an absent target. After a module path,
+`ref name` or `const ref name` followed by `:` or `=` begins the
+binding even when the module also publishes a callable named
+`ref` or `const`. A grouped or terminated selector remains explicit.
+Access and assignment checking remain open. See CoD v0.8.6 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
 ## Read nested bucket inputs
 
