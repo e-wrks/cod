@@ -3094,6 +3094,24 @@ func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
     return next.kind == (SymbolName:TokenKind)
 }
 
+# After "as func", f() can still be a call following a complete alias.
+# Only the result arrow establishes this ordinary routine head. Leave a
+# missing list at that arrow for the routine reader to diagnose.
+func routine_after_as(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "func") && !spells(source, token, "proc")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ")")) return false
+        scan(source, next.past, source.size, next)
+    }
+    return spells(source, next, "->")
+}
+
 proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, ref nested:UInt64 in R)
     -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
@@ -3115,7 +3133,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
-            accessor_head(source, token) ||
+            accessor_head(source, token) || routine_after_as(source, token) ||
             (spells(source, token, "symbol") && variable_symbol(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
