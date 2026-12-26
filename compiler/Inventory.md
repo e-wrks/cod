@@ -442,7 +442,14 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 The [vector prefix](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
-The complete entry still stops on a routine mode parameter.
+On an ordinary named `func` or `proc` with `->`, the first
+[routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
+can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
+in either order. The mode words and parentheses belong to that binder.
+The intact [vector entry](../bundled/containers/vector/__modu__.cod#L65)
+first reports a type-name finding at `ref` (65:60) and stops at `const`
+(65:64) in `: ref const E in O`. The indexed declaration head
+`([])` is a separate limit.
 
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)

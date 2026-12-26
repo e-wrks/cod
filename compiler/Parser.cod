@@ -829,33 +829,52 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     list.last = current
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, OperationClause }
+enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, NamedRoutineClause, OperationClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
 
-proc alternatives_of(opening:ByteOffset, callable:bool, source:const SourceBytes in I, run:ParseSession in P,
+enum ModeSite:UInt8 { ElementFamily, CallableFamily, RoutineModes }
+
+proc alternatives_of(opening:ByteOffset, site:ModeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const ModeChoices in N ∀[const owner I, owner P, const owner L, owner N] {
-    val function <- spells(source, token, "func")
-    val pointer <- spells(source, token, "ptr")
-    if (!callable && !pointer && !element_mode(source, token)) {
+    if (site != (CallableFamily:ModeSite) && !spells(source, token, "ptr") && !element_mode(source, token)) {
         reject(source, run, issue, token, Label:Expectation, "element mode")
     }
     val first <- name(source, run, issue, token)
+    ptr rest:const ModeTail in N = mode_tail(site, first, source, run, issue, token) where [N -> N]
+    val closing <- token.past
+    expect(")", source, run, issue, token)
+    return make ModeChoices in N {
+        parentheses <- make ByteSpan { first <- opening; past <- closing }
+        first <- first
+        rest = rest
+    }
+}
+
+# A routine can close after its first word. Only the family head
+# can add ptr to a pair or require a third mode to complete the set.
+proc mode_tail(site:ModeSite, first:ByteSpan, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ptr const ModeTail in N ∀[const owner I, owner P, const owner L, owner N] {
+    val routine <- site == (RoutineModes:ModeSite)
+    val pointer <- named(source, first.first, first.past, "ptr")
+    if (routine && (pointer || !spells(source, token, "|"))) return null in N
     require("|", source, run, issue, token)
     val separator <- take(source, run, token)
-    if (callable) {
-        if (function) { require("proc", source, run, issue, token) }
+    if (site == (CallableFamily:ModeSite)) {
+        if (named(source, first.first, first.past, "func")) { require("proc", source, run, issue, token) }
         else { require("func", source, run, issue, token) }
     } else {
-        if ((!element_mode(source, token) && !spells(source, token, "ptr")) ||
+        val another_pointer <- site == (ElementFamily:ModeSite) && spells(source, token, "ptr")
+        if ((!element_mode(source, token) && !another_pointer) ||
             same_word(source, first.first, first.past, token.first, token.past)) {
             reject(source, run, issue, token, Label:Expectation, "distinct element mode")
         }
-        pointer <- pointer || spells(source, token, "ptr")
+        pointer <- pointer || another_pointer
     }
     val second <- name(source, run, issue, token)
     ptr last:const FinalMode in N = null
-    if (!callable && (pointer || spells(source, token, "|"))) {
+    if (site == (ElementFamily:ModeSite) && (pointer || spells(source, token, "|"))) {
         require("|", source, run, issue, token)
         val bar <- take(source, run, token)
         if (!pointer) { require("ptr", source, run, issue, token) }
@@ -869,14 +888,8 @@ proc alternatives_of(opening:ByteOffset, callable:bool, source:const SourceBytes
         const ref final = make FinalMode in N { bar <- bar; name <- label }
         last = final
     }
-    val closing <- token.past
-    expect(")", source, run, issue, token)
     const ref rest = make ModeTail in N { bar <- separator; name <- second; last = last }
-    return make ModeChoices in N {
-        parentheses <- make ByteSpan { first <- opening; past <- closing }
-        first <- first
-        rest = rest
-    }
+    return rest
 }
 
 func three_modes(choices:const ModeChoices in N) -> bool ∀[const owner N] {
@@ -908,7 +921,9 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     ptr prefix:const ByteSpan in N = null
     ptr modes:const ModeChoices in N = null
-    val signature <- site == (RoutineClause:BinderSite) || site == (OperationClause:BinderSite)
+    val named_routine <- site == (NamedRoutineClause:BinderSite)
+    val routine <- named_routine || site == (RoutineClause:BinderSite)
+    val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
         followed_by_name(source, token)) {
@@ -919,22 +934,27 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         advance(source, run, token)
     }
     val family <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite) || site == (ArrayHead:BinderSite)
-    val more_slots <- site == (ArrayHead:BinderSite)
-    if (family && kind == (TypeParameter:BinderKind) &&
-        (spells(source, token, "(") || (element_mode(source, token) && followed_by_name(source, token)))) {
+    val more_slots <- site == (ArrayHead:BinderSite) || named_routine
+    val grouped <- (family || named_routine) && spells(source, token, "(")
+    if (kind == (TypeParameter:BinderKind) &&
+        (grouped || (family && element_mode(source, token) && followed_by_name(source, token)))) {
         case list.first of {
             null -> {};
             _ -> { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
         }
-        if (spells(source, token, "(")) {
+        if (grouped) {
             advance(source, run, token)
-            val callable <- site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))
-            const ref choices = alternatives_of(first, callable, source, run, issue, token) where [N -> N]
+            val context <- ElementFamily:ModeSite
+            if (named_routine) { context <- RoutineModes:ModeSite }
+            if (site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))) {
+                context <- CallableFamily:ModeSite
+            }
+            const ref choices = alternatives_of(first, context, source, run, issue, token) where [N -> N]
             modes = choices
             if (site == (DataHead:BinderSite)) {
                 more_slots <- three_modes(choices)
             }
-            kind <- if (callable) { CallableParameter:BinderKind } else { ModeParameter:BinderKind }
+            kind <- if (context == (CallableFamily:ModeSite)) { CallableParameter:BinderKind } else { ModeParameter:BinderKind }
         } else {
             const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
             prefix = mark
@@ -952,7 +972,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         if (spells(source, token, ",")) { advance(source, run, token) }
         require("]", source, run, issue, token)
     }
-    if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
+    if (routine && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
         advance(source, run, token)
         const ref actual = knowhow_names(source, run, issue, token) where [N -> N]
         current.kind <- KnowhowDemand:BinderKind
@@ -987,7 +1007,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         advance(source, run, token)
         # Keep the delimiter with the binder list or the application
         # even when the bound name is missing.
-        val applicable <- bounded && site == (RoutineClause:BinderSite)
+        val applicable <- bounded && routine
         val ty <- make ByteSpan { first <- token.first; past <- token.first }
         if (((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) ||
             (applicable && spells(source, token, "["))) {
@@ -4439,7 +4459,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     if (owned) { check_type_name(source, label.first, label.past, run, issue) }
     const ref inputs = make Parameters in N { first = null; last = null }
-    val ordinary <- !owned && !native && !family && !method && !operator_name
+    val named_routine <- !owned && !native && !family && !operator_name
+    val ordinary <- named_routine && !method
     val extent <- make ByteSpan { first <- token.first; past <- token.first }
     if (ordinary && spells(source, token, "->")) {
         # The entire list is missing. Leave the arrow for the result.
@@ -4504,7 +4525,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             const ref required = contract_set(site, source, run, issue, token) where [N -> N]
             incoming = required
         }
-        binder_clause(RoutineClause:BinderSite, draft, source, run, issue, token)
+        val clause <- if (named_routine && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
+            NamedRoutineClause:BinderSite
+        } else { RoutineClause:BinderSite }
+        binder_clause(clause, draft, source, run, issue, token)
         const ref names = make ContractNames in N { binders = draft.binders; demand = null }
         case inputs.first of {
             null -> {};

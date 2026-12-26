@@ -497,11 +497,10 @@ and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec
 ## Read the vector declaration through len
 
 [Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
-through the definition of `len`, with the two original relative
-siblings. The prefix and [selecting client](vector/Client.cod) are
-project entries. The catalog and `cod/lang` still come from the
-bundled root. This staged project stops before the allocation and
-indexing routines.
+through `len`, then takes [four complete routines](#read-the-vector-routine-binders)
+from later in the file. It preserves both relative siblings. The
+excerpt and [selecting client](vector/Client.cod) are project entries.
+The catalog and `cod/lang` still come from the bundled root.
 
 The vector family retains the three alternatives of its element
 parameter and the default `I = UInt32`. The placement owner has
@@ -542,6 +541,36 @@ It leaves mode matching, layout and indexed operation checking open.
 See CoD v0.8.6 [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#indexed-storage-and-traversal),
 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#type-family-specializations-and-callable-kind)
 and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#standard-exceptions-and-output).
+
+## Read the vector routine binders
+
+The [project reader](Read.cod) follows `len` with the complete
+[`claim_counted`](../../bundled/containers/vector/__modu__.cod#L25),
+both `grow_unfilled` bodies and the [pointer append](../../bundled/containers/vector/__modu__.cod#L218).
+The excerpt selects `(+)`, `(>)`, `(==)` and `(*)` privately for the
+append body. The observer distinguishes `(val) E` calling
+`reserve_values` from `(ref) E` calling `reserve_targets`, and checks
+`(ptr) E` through the indexed assignment. The following `I` and
+`owner O` each have their own binder.
+
+[Pair.cod](vector/Pair.cod) takes the binder spelling from the
+[indexed read](../../bundled/containers/vector/__modu__.cod#L162)
+under a plain function name. `(val | ref) E` occupies one position.
+The [observer](Results.cod) checks the enclosing parentheses, each word
+and the bar separately. The damaged `(ptr) ref` keeps the mode, reports
+the type-name error on `ref` and leaves a later initializer finding
+and `return 42` intact.
+
+The [reader](../../compiler/Parser.cod) supports a leading parenthesized
+mode on ordinary named functions and procedures with a result arrow,
+including named methods. It accepts a single `val`, `ref` or `ptr`,
+or the distinct pair `val` and `ref` in either order. Family heads
+retain their own alternative counts. The original file still reaches
+an unsupported [indexed operand annotation](../../bundled/containers/vector/__modu__.cod#L65)
+before the indexed declaration. Neither overload selection nor element
+access is checked here. See CoD v0.8.8 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind),
+[Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations)
+and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
 
 ## Read the two fixed extent requests
 
