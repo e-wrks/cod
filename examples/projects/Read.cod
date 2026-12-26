@@ -1369,7 +1369,7 @@ export proc entry_sources() -> void {
     executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
     executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nLog::@stop\nLog::@abort\n", 0, true)
     const ref out = make StringBuilder()
-    out.append("val empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
+    out.append("call requests()\nval empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
     out.append("val full quota(UInt8[111,110,61,10],42,false,true,64)\n")
     out.append("val old quota(UInt8[111,110,63,10],17,false,true,32)\n")
     out.append("val committed quota(UInt8[111,110,63,10],0,true,true,64)\n")
