@@ -624,7 +624,11 @@ func binding_type(out:StringBuilder in D, text:const String in S, named:const By
     -> void ∀[owner D, const owner S, const owner N] {
     assert named.past <= ty.type_name.first
     out.append(":")
-    target(out, text, ty)
+    if (ty.type_name.first == ty.type_name.past) {
+        assert ty.past == ty.type_name.first && named.past < ty.past
+        assert utf8_byte(text, ty.past) == 58 && utf8_byte(text, ty.past + 1) == 61
+        out.append("?")
+    } else { target(out, text, ty) }
 }
 
 func arms(out:StringBuilder in D, text:const String in S, item:const Statement in N, expr:const Expression in N)
