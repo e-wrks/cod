@@ -1,0 +1,4 @@
+using "os/path/PathComponents.cod" InvalidPathComponentException as ComponentError
+using "os/path/diagnostics" InvalidPathComponentException
+using "os/path/PathComponents.cod" InvalidPathComponentException
+export ComponentError

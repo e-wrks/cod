@@ -27,10 +27,10 @@ enum Package:UInt8 { Project, Bundled, Builtin }
 # receiving world. Neither changes the parent's complete member table.
 data NestedName { const ref name:const SourceBytes, defaulted:bool, exposed:bool, ptr next:NestedName }
 
-# The admitted parents are nominal capabilities of the installed library.
+# A contributed parent keeps the nominal identity of the abstract type.
 enum ParentArgument:UInt8 { Unapplied, BuiltinRune }
 data Parent {
-    const ref filename:const SourceBytes, const ref original:const SourceBytes,
+    package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
     argument:ParentArgument, ptr next:Parent,
 }
 
@@ -212,9 +212,24 @@ func share_parents(dest:Bindings in W, target:Binding in W) -> void ∀[owner W]
     }
 }
 
-# Parent keys here always denote public nominal declarations of installed
-# sources. Keep the receiving world's order within each contribution.
-func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes in O,
+# A selected plain product may already have several spellings before
+# the first adapter contributes a parent. All live in this one world.
+func first_parent(dest:Bindings in W, target:Binding in W, parent:Parent in W) -> void ∀[owner W] {
+    target.parents = parent
+    if (target.shape != (Plain:ProductShape)) return;
+    ptr cursor:Binding in W = dest.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:Binding in W -> {
+                if (same_head(item, target)) { item.parents = parent }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:const SourceBytes in O,
     original:const SourceBytes in O, argument:ParentArgument)
     -> void ∀[owner W, const owner O] {
     case target.parents of { null -> { share_parents(dest, target) }; _ -> {} }
@@ -225,19 +240,19 @@ func add_parent(dest:Bindings in W, target:Binding in W, file:const SourceBytes 
         case cursor of {
             null -> { more <- false };
             ref item:Parent in W -> {
-                if (item.argument == argument && same(item.filename, file) && same(item.original, original)) { return }
+                if (item.argument == argument && item.package == package && same(item.filename, file) && same(item.original, original)) { return }
                 last = item
                 cursor = item.next
             }
         }
     }
     const ref parent = make Parent in W {
-        filename = copy(dest, file, 0, file.size)
+        package <- package; filename = copy(dest, file, 0, file.size)
         original = copy(dest, original, 0, original.size)
         argument <- argument; next = null
     }
     case last of {
-        null -> { target.parents = parent };
+        null -> { first_parent(dest, target, parent) };
         ref prior:Parent in W -> { prior.next = parent }
     }
 }
@@ -278,7 +293,7 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
         case cursor of {
             null -> { more <- false };
             ref parent:const Parent in O -> {
-                add_parent(dest, target, parent.filename, parent.original, parent.argument)
+                add_parent(dest, target, parent.package, parent.filename, parent.original, parent.argument)
                 cursor = parent.next
             }
         }
@@ -343,7 +358,11 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
-    copy_parents(dest, item, origin)
+    # Even an empty incoming view sees earlier contributions.
+    case origin.parents of {
+        null -> { if (item.shape == (Plain:ProductShape)) { share_parents(dest, item) } };
+        _ -> { copy_parents(dest, item, origin) }
+    }
     copy_ceiling(dest, item, origin)
     return item
 }
@@ -1765,6 +1784,19 @@ func public_capability(unit:const Unit in N, capability:const Binding in N, sour
     return false
 }
 
+# Keep a resolved non-type for the denial. Local synonyms have been
+# collected but have no binding of their own yet.
+func parent_binding(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
+    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    case selected of {
+        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
+        _ -> {}
+    }
+    return selected
+}
+
 # Only the installed string entry contributes this applied parent.
 # Resolve both spellings here. The receiving world needs only their keys.
 func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding in N, source:const SourceBytes in I,
@@ -1791,13 +1823,7 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         run.register_diagnostic(issue)
         return
     }
-    # A resolved non-type still has an origin for the denial. Local
-    # synonyms have been collected but have no binding of their own yet.
-    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
-    case selected of {
-        null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
-        _ -> {}
-    }
+    ptr selected:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
     case selected of {
         null -> {
             issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "installed Iterable")
@@ -1810,7 +1836,50 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
                 type_denial("installed Iterable", family, source, parent.first, parent.past, run, issue)
                 return
             }
-            add_parent(scope, target, family.filename, family.original, BuiltinRune:ParentArgument)
+            add_parent(scope, target, family.package, family.filename, family.original, BuiltinRune:ParentArgument)
+        }
+    }
+}
+
+# The product spelling supplies the extension grant. The parent only
+# needs to be visible and can be named through a transparent synonym.
+func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
+    source:const SourceBytes in I, first:UInt64, past:UInt64, parent:const ByteSpan in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    ptr selected:Binding in N = local_entry(scope, source, first, past)
+    case selected of {
+        null -> {
+            ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+            case alias of {
+                null -> {
+                    issue.expected_failure(source, first, past - first, Label:Expectation, "imported plain product")
+                    run.register_diagnostic(issue)
+                };
+                ref original:const Binding in N -> {
+                    type_denial("imported plain product", original, source, first, past, run, issue)
+                }
+            }
+        };
+        ref target:Binding in N -> {
+            if (!target.extend || target.shape != (Plain:ProductShape) ||
+                (target.package == package && same(target.filename, file))) {
+                type_denial("imported plain product", target, source, first, past, run, issue)
+                return
+            }
+            ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
+            case resolved of {
+                null -> {
+                    issue.expected_failure(source, parent.first, parent.past - parent.first, Label:Expectation, "plain abstract parent")
+                    run.register_diagnostic(issue)
+                };
+                ref capability:const Binding in N -> {
+                    if (capability.nominal_form != (PlainAbstract:NominalForm)) {
+                        type_denial("plain abstract parent", capability, source, parent.first, parent.past, run, issue)
+                        return
+                    }
+                    add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
+                }
+            }
         }
     }
 }
@@ -1857,7 +1926,11 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
     val collections <- role == (CollectionLibrary:SourceRole)
     val builtin <- named(source, first, past, "UInt64") || named(source, first, past, "String") ||
         (collections && named(source, first, past, "UInt32"))
-    if ((!render && !collections) || decl.published || !builtin) {
+    if (!decl.published && ((!render && !collections) || !builtin)) {
+        adapt_product(aliases, scope, file, file_package(role), source, first, past, parent, run, issue)
+        return
+    }
+    if (decl.published) {
         issue.expected_failure(source, first, past - first, Label:Expectation, "builtin of the defining capability library")
         run.register_diagnostic(issue)
         return
@@ -1877,12 +1950,12 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
                         # The builtin key has no source filename. Its parent does.
                         const ref empty = make SourceBytes(0, 0) in N
                         const ref target = define_head(scope, empty, Builtin:Package, source, first, past, Nominal:Head, false)
-                        add_parent(scope, target, capability.filename, capability.original, Unapplied:ParentArgument)
+                        add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                     };
                     ref existing:Binding in N -> {
                         if (existing.package == (Builtin:Package) && existing.filename.size == 0 &&
                             matches(existing.original, source, first, past)) {
-                            add_parent(scope, existing, capability.filename, capability.original, Unapplied:ParentArgument)
+                            add_parent(scope, existing, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                         } else {
                             issue.expected_failure(source, first, past - first, Label:Expectation, "unshadowed builtin")
                             run.register_diagnostic(issue)

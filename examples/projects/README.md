@@ -738,8 +738,8 @@ under different spellings of the same builtins. The two public spellings
 interfaces entry can contribute `Hashable` to `String`, `UInt32` and
 `UInt64` in this reader. The two rendering capabilities belong to
 `string/Output.cod`. Each capability must be a public local abstract
-declaration. The copied parent keys use the original filename and name
-within the bundled package. Repeated paths add each key once and keep
+declaration. The copied parent keys include the package, original
+filename and name. Repeated paths add each key once and keep
 the rendering library's order. On the first contribution to a spelling,
 formation looks for an existing list under the same original key in that
 world. This also covers a canonical builtin first introduced after a
@@ -1055,6 +1055,30 @@ This slice covers direct selection of `(<-)`, a separate publication
 mark and the braced throw without a cause. Transfer renaming, explicit
 operator calls, graph policies, other exception operands, checking and
 dispatch remain open.
+
+### Add the path diagnostic to a selected product
+
+[PathViews.cod](types/PathViews.cod) selects the same exception from
+[PathComponents.cod](../../bundled/os/path/PathComponents.cod) and
+[the diagnostics adapter](../../bundled/os/path/diagnostics/__modu__.cod).
+The product retains its written `<: Exception`. The adapter imports
+the product, selects `DiagnosticRenderable` through `string` and adds
+that parent to the product's view. A separate read retains the adapter's
+declaration and the body of the readonly `.emitRepr()`. The adapter
+selects `(==)` privately for its two comparisons.
+
+The first contribution reaches earlier aliases in this world, and a later
+selection of the original sees the same list. A re-export under just one
+alias carries the combined view. The source world stays unchanged. Parent
+keys include the original package, filename, name and any supported
+argument. An import grant stays on the spelling that received it.
+
+This case covers an imported plain product and a plain abstract parent.
+Ordering multiple inherited parents, identifying methods and checking
+the implementation remain open. See CoD v0.8.6
+[Standard path diagnostic](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Paths.md#standard-path-diagnostic),
+[Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#named-library-capabilities)
+and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#a-type-in-the-receiving-module-world).
 
 ### Read a native handle constructor with a checked departure
 
