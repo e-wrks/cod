@@ -1096,7 +1096,6 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref spelling = copy(scope, source, first, past)
     val found <- role == (OperatorCatalog:SourceRole)
-    val exported <- found
     ptr cursor:const Routine in N = unit.first
     val more <- true
     while (more) {
@@ -1105,10 +1104,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
             ref routine:const Routine in N -> {
                 if (routine.operator_name && matches(spelling, source, routine.name.first, routine.name.past)) {
                     case routine.receiver of {
-                        null -> {
-                            found <- true
-                            exported <- exported || routine.published
-                        };
+                        null -> { found <- true };
                         _ -> {}
                     }
                 }
@@ -1145,7 +1141,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         shape <- Other:ProductShape; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
-        published <- exported; extend <- true; next = scope.first
+        published <- role == (OperatorCatalog:SourceRole); extend <- true; next = scope.first
     }
     scope.first = item
 }
@@ -2528,6 +2524,38 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
     return false
 }
 
+# A body can publish the selected family on its existing spelling.
+# Wait for all paths to that spelling before checking the grant.
+func operator_body(scope:Bindings in N, routine:const Routine in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    val first <- routine.name.first
+    val past <- routine.name.past
+    if (named(source, first, past, "<-")) return;
+    ptr binding:Binding in N = local_entry(scope, source, first, past)
+    case binding of {
+        null -> {};
+        ref family:Binding in N -> {
+            case family.declaring of {
+                null -> {
+                    if (family.kind == (Family:Head) && family.extend) {
+                        family.published <- family.published || routine.published
+                        return
+                    }
+                };
+                _ -> {}
+            }
+            const ref out = make StringBuilder()
+            out.append("permission to extend (")
+            append(out, family.spelling)
+            out.append(") from ")
+            identify(out, family)
+            const ref label = make String(out)
+            issue.expected_failure(source, first, past - first, Label:Expectation, label)
+            run.register_diagnostic(issue)
+        }
+    }
+}
+
 func qualifications(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
     first:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
@@ -3060,7 +3088,9 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
             ref routine:const Routine in N -> {
                 executable <- true
                 case routine.receiver of {
-                    null -> {};
+                    null -> {
+                        if (routine.operator_name) { operator_body(scope, routine, source, run, issue) }
+                    };
                     ref receiver:const TypeUse in N -> {
                         if (receiver.operator_name) { check_receiver(products, receiver, source, run, issue) }
                         else { check_receiver(scope, receiver, source, run, issue) }

@@ -907,8 +907,29 @@ The entry privately selects seven ordinary families from the operator
 catalog. Removing them exposes 18 uses of `==`, ten of `+`, five of
 `-`, four of `<` and one each of `<=`, `>` and `>=`. The grammar
 handles `!=`, Boolean operators and the two range spellings separately.
-Publication of the extended `(/)` family, wider receiving destinations,
-payload checks and execution remain open.
+Wider receiving destinations, payload checks and execution remain open.
+
+## Publish the selected path operator
+
+The [path entry](../../bundled/os/path/__modu__.cod) imports `(/)`
+and contributes three bodies. Formation checks the grant on the
+written spelling after collecting selections. Each prefix mark publishes
+the existing catalog family, as does a separate `export (/)`. Repeating
+the mark leaves one family. A different alias with a grant cannot
+authorize a body on a spelling selected only by `using`.
+
+[PathJoin.cod](types/PathJoin.cod) selects `(/)` through the entry and
+directly from the catalog. It also selects the path spelling as `(⊘)`.
+The two operators in `root ⊘ a / b` retain their own spans. Both use
+the original left rank 1600, so the first operation takes `root` and
+`a`. Selecting just `SubPath` leaves both operators unavailable.
+
+See CoD v0.8.6 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publication-prefixes-and-module-defaults),
+[Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+With neither a local fixity nor a selected family, the reader can retain
+a symbolic routine but cannot supply an infix to a consumer. Individual
+method identity, overload checking and execution remain open.
 
 ## Read the installed reuse policy
 
