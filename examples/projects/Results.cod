@@ -9,7 +9,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, OwnedHead,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -747,6 +747,18 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     if (decl.published) { out.append("export ") }
     out.append("cap ")
     out.append(utf8_slice(text, decl.name.first, decl.name.past))
+    val past <- decl.name.past
+    case decl.parent of {
+        null -> {};
+        ref parent:const SuperCap in N -> {
+            assert !decl.short && past < parent.keyword.first && parent.keyword.past < parent.name.first && parent.name.past < decl.past
+            out.append(" ")
+            out.append(utf8_slice(text, parent.keyword.first, parent.keyword.past))
+            out.append(" ")
+            out.append(utf8_slice(text, parent.name.first, parent.name.past))
+            past <- parent.name.past
+        }
+    }
     if (decl.short) {
         assert utf8_byte(text, decl.past - 1) == 59
         case decl.members of { null -> {}; _ -> { assert false } }
@@ -754,7 +766,6 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     }
     out.append("\n")
     ptr cursor:const CapMember in N = decl.members
-    val past <- decl.name.past
     val more <- true
     while (more) {
         case cursor of {
@@ -1384,6 +1395,19 @@ export func fixture_routines(fixture:Fixture, rev:const Revision in N, expected:
     assert try_append_utf8_span(copy, rev.source, 0, rev.source.size)
     const ref text = make String(copy)
     const ref out = make StringBuilder()
+    if (fixture == (GrammarSource:Fixture)) {
+        ptr caps:const Cap in N = rev.syntax.caps
+        val more <- true
+        while (more) {
+            case caps of {
+                null -> { more <- false };
+                ref decl:const Cap in N -> {
+                    if (named(rev.source, decl.name.first, decl.name.past, "Grammar")) { capability(out, text, decl) }
+                    caps = decl.next
+                }
+            }
+        }
+    }
     ptr cursor:const Routine in N = rev.syntax.first
     val past <- 0:UInt64
     for (line in 0:UInt64 .. rev.lines.size) {

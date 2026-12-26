@@ -91,11 +91,21 @@ requires admission even for an unused rule. For the direct zero-input
 procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
 full ceiling, including private and unused symbols. These checks do not
-establish production checking, owned receiver construction, cap inheritance
-or the plain function form. Give clients the explicit selection `Read`
+establish production checking, owned receiver construction or the plain
+function form. Give clients the explicit selection `Read`
 for `export G::functor Read()`. The reader stops at `export` in
 `default export G::functor Read()`, and formation reports an unsupported
 default entry at `Read` in `default { Read }`, as for ordinary products.
+
+A braced cap can extend one named parent, including a later selection or
+local declaration. The reader retains both `extends` and the parent name.
+Formation links the original declaring keys, rejects cycles and filters
+each layer by visibility before comparing qualified names. Publication
+copies the full chain into the receiving world. The seed includes every
+inherited obligation in the child ceiling while keeping its own cap identity.
+See [the edited parser](../examples/projects/README.md#read-the-compilers-parser)
+and CoD v0.8.6 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#cap-declarations-and-parameters).
+Multiple parents, inclusions and inherited knowhow selection remain open.
 Qualified calls such as `T::functor()` and `T::other()` still stop at `::`.
 
 ## Change a local binding head

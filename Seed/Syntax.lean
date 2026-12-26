@@ -248,7 +248,7 @@ inductive Item where
   | requirement (head param : Token) (operation : Operation)
   | implementation (head cap : Token) (operation : Operation)
       (receiver : Token) (operands : List Token) (owner : Token)
-  | cap (name : Token) (members : List (Token × Bool × CapContract))
+  | cap (name : Token) (parent : Option Token) (members : List (Token × Bool × CapContract))
   | lexical (name : Token) (roles : List Token) (components : List Pattern)
   | writer (symbol ty : Token)
   | conformance (name parent : Token)

@@ -8,7 +8,7 @@ using "pcl" {
 }
 using "pcl/Parsing.cod" { item, separated, FirstItem, token, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
-using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, OwnedHead, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, SuperCap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -3054,7 +3054,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
     if (variable_symbol(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
     if (qualified_head(source, token) == (OwnedRule:QualifiedHead)) return true
     if (!declaration_start(source, token)) return false
-    # declaration_start already requires cap Name followed by { or ;.
+    # declaration_start already checked the contextual cap head.
     if (spells(source, token, "cap")) return true
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
@@ -3634,8 +3634,19 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
+    val alias <- spells(source, next, "as")
     scan(source, next.past, source.size, next)
-    return spells(source, next, "{") || (spells(source, token, "cap") && spells(source, next, ";"))
+    if (spells(source, next, "{")) return true
+    if (!spells(source, token, "cap")) return false
+    if (spells(source, next, ";")) return true
+    if (!spells(source, next, "extends")) return false
+    if (!alias) return true
+    # A selector can end at cap as extends, even before another item.
+    # A cap named as must still introduce its parent list.
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "{") || spells(source, next, ",")
 }
 
 proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -3695,11 +3706,24 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
     const ref decl = make Cap in N {
         first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        short <- spells(source, token, ";"); members = null; last = null; next = null
+        short <- spells(source, token, ";"); parent = null; members = null; last = null; next = null
     }
     if (decl.short) {
         decl.past <- token.past
     } else {
+        if (spells(source, token, "extends")) {
+            val keyword <- make ByteSpan { first <- token.first; past <- token.past }
+            advance(source, run, token)
+            val base <- name(source, run, issue, token)
+            const ref parent = make SuperCap in N { keyword <- keyword; name <- base }
+            decl.parent = parent
+            if (spells(source, token, ",")) {
+                advance(source, run, token)
+                if (!spells(source, token, "{")) {
+                    reject(source, run, issue, token, Label:Expectation, "one super-cap")
+                }
+            }
+        }
         expect("{", source, run, issue, token)
         comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
             cap_member(decl, source, run, issue, token)

@@ -398,6 +398,41 @@ private structure Bodies where
   functions : List (Function × Signature)
   templates : List SourceTemplate
 
+private structure CapHead where
+  name : Token
+  parent : Option Token
+  direct : Capability
+  members : List (Token × Bool × CapContract)
+
+-- A record field needs the full nominal ceiling before view members can
+-- use the record layout. Keep this order for the later slot contracts.
+private def orderCaps (selected : Bindings) (heads : List CapHead) :
+    Except String (List (String × Capability) × List (CapHead × Capability)) := do
+  let mut ceilings := selected.filterMap fun (key, fact) => match fact with
+    | .cap cap _ => some (key, cap)
+    | _ => none
+  let mut pending := heads
+  let mut ordered := []
+  for _ in heads do
+    let mut waiting := []
+    for head in pending do
+      let mut cap := head.direct
+      if let some parent := head.parent then
+        let some base := ceilings.lookup parent.text | do
+          waiting := head :: waiting
+          continue
+        cap := { cap with ceiling := cap.ceiling ++ base.ceiling }
+      ceilings := (head.name.text, cap) :: ceilings
+      ordered := (head, cap) :: ordered
+    let first :: _ := waiting | break
+    if waiting.length == pending.length then
+      for head in waiting do
+        if let some parent := head.parent then
+          unless heads.any (·.name.text == parent.text) do throw (parent.error "expected a super-cap")
+      throw (first.name.error "cyclic cap inheritance")
+    pending := waiting.reverse
+  return (ceilings, ordered.reverse)
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Bindings × List SumShape) := do
   let mut types := selected.visible
@@ -413,16 +448,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut conformances := []
   let mut writers := []
   let mut views := []
-  -- A field needs the nominal ceiling before a view member can use the record layout.
-  let mut ceilings := types.filterMap fun (key, fact) => match fact with
-    | .cap cap _ => some (key, cap)
-    | _ => none
   let mut templates : List SourceTemplate := []
   let mut receivers : List ReceiverDecl := []
   let mut factories := []
   let mut calls := []
   let mut implementations := []
-  let mut caps := []
+  let mut caps : List CapHead := []
   let mut handles := []
   let mut acquisitions := []
   for d in items do
@@ -467,15 +498,15 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         unless d.published do throw (head.error "expected a published implementation")
         implementations := (head,cap,op,ty,args,owner) :: implementations
         continue
-      | .cap name members =>
+      | .cap name parent members =>
         if d.published then publish := name :: publish
-        if (ceilings.lookup name.text).isSome then throw (name.error "duplicate cap")
+        if (types.lookup name.text).isSome || caps.any (·.name.text == name.text) then
+          throw (name.error "duplicate cap")
         ofExcept (unique (members.map Prod.fst))
         let symbols ← members.mapM fun (sym, _, _) => do
           return SymbolRef.mk (← fresh next) (name.text ++ "::" ++ sym.text)
         let cap := Capability.mk (← fresh next) symbols
-        ceilings := (name.text, cap) :: ceilings
-        caps := (name, cap, members) :: caps
+        caps := ⟨name, parent, cap, members⟩ :: caps
         continue
       | .lexical name roles fields =>
         if d.published then publish := name :: publish
@@ -556,6 +587,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
     types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
+  let (ceilings, orderedCaps) ← ofExcept (orderCaps selected.visible caps.reverse)
   ofExcept (unique acquisitions)
   for name in acquisitions do
     unless handles.any (·.text == name.text) do throw (name.error "expected a local handle type")
@@ -671,12 +703,21 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   -- The declaring world sees its entire cap. The publication carries
   -- only accessible members, with their original symbol identities.
-  let mut publicCaps := []
-  for (name, cap, members) in caps do
+  let mut publicCaps : Bindings := []
+  for (head, cap) in orderedCaps do
+    let name := head.name
     if (types.lookup name.text).isSome then throw (name.error "duplicate cap")
     let mut all := []
     let mut visible := []
-    for (sym, publicName, decl) in members, symbol in cap.ceiling do
+    if let some parent := head.parent then
+      let some (.cap _ localSlots) := types.lookup parent.text | throw (parent.error "expected a cap")
+      all := localSlots
+      -- Local parents can have private slots. A selected parent already
+      -- exposes just the public names, with the full ceiling above.
+      visible := match publicCaps.lookup parent.text with
+        | some (.cap _ slots) => slots
+        | _ => localSlots
+    for (sym, publicName, decl) in head.members, symbol in head.direct.ceiling do
       let contract ← match decl with
         | .exit => pure CapValue.exit
         | .lexical ty roles owners => do
