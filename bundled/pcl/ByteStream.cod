@@ -11,7 +11,7 @@ using "./IndexedSource.cod" { ByteSpan, SourceBytes, SourceLines, try_line_past 
 using "./Session.cod" { ParseOutcome, ParseSession }
 using "./WorkingDiagnostics.cod" { Diagnostic, Expectation, continuation_label }
 using "./ByteInput.cod" {
-    match_chunk, reject_token, expect_chunk, match_word, match_keyword, take_byte_run,
+    match_chunk, reject_token, reject_with_hints, expect_chunk, match_word, match_keyword, take_byte_run,
     line_trivia_end, skip_line_trivia, take_line_trivia, take_bounded_bytes,
     skip_line, recover_line, with_line_recovery,
 }
@@ -74,7 +74,7 @@ proc decimal(ref session:ParseSession in P, ref source:const SourceBytes in S,
         }
     }
     if (past == first) {
-        reject_token(session, source, issue, 1, Label:Expectation, label)
+        reject_with_hints(session, source, issue, 1, Label:Expectation, label)
         return false
     }
     session.move_cursor(past)
