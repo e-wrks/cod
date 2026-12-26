@@ -6,7 +6,7 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, InfixTable, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, with_recovery, reject_token, end_of_input,
 }
-using "pcl/Parsing.cod" item
+using "pcl/Parsing.cod" { item, separated, FirstItem }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./Syntax.cod" { Unit, Routine, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SelectedMember, Request, Cap, CapMember, Qualification, RegionOptions, ManagerClause, ManagerField, ErasureSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
@@ -869,7 +869,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         label <- name(source, run, issue, token)
         const ref inputs = make Parameters in N { first = null; last = null }
         expect("(", source, run, issue, token)
-        comma_list(")", source, run, issue, token) {{
+        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
             parameter(inputs, source, run, issue, token)
         }}
         expect(")", source, run, issue, token)
@@ -1115,25 +1115,21 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
     expect("[", source, run, issue, token)
-    binder(site, list, source, run, issue, token)
-    while (another("]", source, run, token)) {
-        binder(site, list, source, run, issue, token)
-    }
+    val role <- site
+    comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
+        binder(role, list, source, run, issue, token)
+    }}
     list.past <- token.past
     expect("]", source, run, issue, token)
     return list
 }
 
-# Lists end at the closing delimiter. Each element consumes its
-# own nested delimiters before control returns to this comma.
-proc comma_list(here element() -> void, close:const String in T, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[const owner T, const owner I, owner P, const owner L] {
-    val more <- !spells(source, token, close)
-    while (more) {
-        element()
-        more <- another(close, source, run, token)
-    }
+# The lexer gives each comma and closing bracket its own token. After
+# pcl consumes a comma, refresh the lookahead at the next significant byte.
+proc comma_list(here element() -> void, first:FirstItem, close:Rune,
+    source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> void ∀[const owner I, owner P, const owner L] {
+    separated(element, () => {{ look(source, run, token) }}, ",":Rune, close, first)
 }
 
 proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -1195,8 +1191,8 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
         return make ByteSpan { first <- first; past <- ty.past }
     }
     advance(source, run, token)
-    if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "result field") }
-    comma_list("}", source, run, issue, token) {{
+    comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
+        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "result field") }
         result_field(draft, source, run, issue, token)
     }}
     val past <- token.past
@@ -1281,10 +1277,10 @@ proc application(site:ArgumentSite, args:Arguments in N, source:const SourceByte
 proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    name_argument(site, args, source, run, issue, token)
-    while (another("]", source, run, token)) {
-        name_argument(site, args, source, run, issue, token)
-    }
+    val role <- site
+    comma_list(RequireFirst:FirstItem, "]":Rune, source, run, token) {{
+        name_argument(role, args, source, run, issue, token)
+    }}
 }
 
 # A final bare name followed by the exact ellipsis at an argument
@@ -1532,7 +1528,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "(")) {
         advance(source, run, token)
         val trailing <- false
-        comma_list(")", source, run, issue, token) {{
+        comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
             if (call_argument(args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- spells(source, token, ",")
         }}
@@ -1709,18 +1705,20 @@ proc construction(first:UInt64, draft:Draft in N, source:const SourceBytes in I,
         val labeled <- false
         val ordinary <- false
         advance(source, run, token)
-        if (acquire) { require(")", source, run, issue, token) }
-        comma_list(")", source, run, issue, token) {{
-            const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-            report_operand(value, source, run, issue)
-            if (labeled || (region_head && !ordinary && spells(source, token, "->"))) {
-                labeled <- true
-                delivery(args, value, source, run, issue, token)
-            } else {
-                ordinary <- true
-                argument(args, value)
-            }
-        }}
+        # The admitted handle acquisition has exactly zero inputs.
+        if (!acquire) {
+            comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
+                const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
+                report_operand(value, source, run, issue)
+                if (labeled || (region_head && !ordinary && spells(source, token, "->"))) {
+                    labeled <- true
+                    delivery(args, value, source, run, issue, token)
+                } else {
+                    ordinary <- true
+                    argument(args, value)
+                }
+            }}
+        }
         past <- token.past
         expect(")", source, run, issue, token)
         # An empty list on a region with roots is explicit. A positional
@@ -1858,7 +1856,7 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     val first <- token.first
     advance(source, run, token)
     const ref names = make CallbackParameters in N { first = null; last = null }
-    comma_list(")", source, run, issue, token) {{
+    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
         callback_parameter(names, draft, source, run, issue, token)
     }}
     val past <- token.past
@@ -2243,9 +2241,9 @@ proc payload(kind:StatementKind, enclosed:bool, draft:Draft in N, source:const S
     }
     val first <- token.first
     advance(source, run, token)
-    if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; erasure = null }
-    comma_list("}", source, run, issue, token) {{
+    comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
+        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
         const ref value = expression(draft, source, run, issue, token, Free:Edge)
         delivery(args, value, source, run, issue, token)
     }}
@@ -2323,7 +2321,7 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
         items = null; last = null
     }
     advance(source, run, token)
-    comma_list("}", source, run, issue, token) {{
+    comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
         receiver(list, source, run, issue, token)
     }}
     list.past <- token.past
@@ -3110,7 +3108,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, sele
 proc selected_member(list:SelectedMembers in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (following_item(source, token, false)) {
+    if (spells(source, token, "}") || following_item(source, token, false)) {
         reject(source, run, issue, token, Label:Expectation, "member name")
     }
     val label <- name(source, run, issue, token)
@@ -3129,7 +3127,6 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref SelectedMembers in N
     ∀[owner N, const owner I, owner P, const owner L] {
     expect("{", source, run, issue, token)
-    if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "member name") }
     const ref members = make SelectedMembers in N { first = null; last = null }
     if (spells(source, token, "..")) {
         const ref all = make SelectedMember in N {
@@ -3140,7 +3137,7 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
         members.last = all
         advance(source, run, token)
     } else {
-        comma_list("}", source, run, issue, token) {{
+        comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
             selected_member(members, source, run, issue, token)
         }}
     }
@@ -3310,7 +3307,7 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
     const ref group = make DefaultGroup in N {
         first <- first; past <- first; entries = null; last = null; next = null
     }
-    comma_list("}", source, run, issue, token) {{
+    comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
         default_entry(group, source, run, issue, token)
     }}
     group.past <- token.past
@@ -3462,10 +3459,9 @@ proc fields(list:Members in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> UInt64 ∀[owner N, const owner I, owner P, const owner L] {
     expect("{", source, run, issue, token)
-    if (list.form == (Enumeration:TypeForm) && spells(source, token, "}")) {
-        reject(source, run, issue, token, Label:Expectation, "enum member")
-    }
-    comma_list("}", source, run, issue, token) {{
+    val first <- if (list.form == (Enumeration:TypeForm)) { RequireFirst:FirstItem } else { AllowEmpty:FirstItem }
+    comma_list(first, "}":Rune, source, run, token) {{
+        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "enum member") }
         member(list, source, run, issue, token)
     }}
     val past <- token.past
@@ -3723,7 +3719,7 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
         decl.past <- token.past
     } else {
         expect("{", source, run, issue, token)
-        comma_list("}", source, run, issue, token) {{
+        comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
             cap_member(decl, source, run, issue, token)
         }}
         decl.past <- token.past
@@ -3948,7 +3944,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val opening <- token.first
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    comma_list(")", source, run, issue, token) {{
+    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
         parameter(inputs, source, run, issue, token)
     }}
     val closing <- token.past
@@ -4343,7 +4339,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val opening <- token.first
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    comma_list(")", source, run, issue, token) {{
+    comma_list(AllowEmpty:FirstItem, ")":Rune, source, run, token) {{
         parameter(inputs, source, run, issue, token)
     }}
     val closing <- token.past

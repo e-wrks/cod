@@ -17,6 +17,39 @@ Both planned commands need this result. The [billing client](../examples/project
 * [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order, followed by that file's shadow advisories. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
 * An absent entry produces a missing-entry message, false and no revision. Only absence permits logical fallback. An installed sibling requested through `./` stays in its package. [Leading parent segments](../examples/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A present but failed candidate blocks fallback. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../examples/files/README.md#delivery-and-cleanup).
 
+## Change a list rule
+
+[Parser.cod](Parser.cod) passes the first-item policy and the closing Rune
+to `comma_list`. This adapter refreshes the lexeme once after each comma
+consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
+production owns both delimiters, its draft and any missing node.
+
+* `postfix` allows `f()`. To change a supplied argument, edit `call_argument`.
+  It still stages gaps until the suffix distinguishes a call, a header and
+  a condition. A nested callback reads its block before control returns to
+  the enclosing list.
+* `binder_list` requires the first binder. An immediate `]` fails there.
+* `type_arguments` also requires a first item. Here `name_argument`
+  retains a missing argument in `T[]` and between the commas of
+  `T[K,,V,]`. The final comma adds no item. The surrounding application
+  records the closing bracket.
+* `fields` chooses `RequireFirst` for an enum and `AllowEmpty` for a product.
+  Only the required path delivers an immediate close to the item, where
+  the reader reports “enum member”. The same decision preserves the
+  specific diagnostics for result fields, return items and selected
+  members. Handle acquisition admits exactly zero inputs and goes
+  directly to the closing parenthesis.
+
+The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
+also applies before the action result arrow. That path still checks the
+whole token with `another`. A single Rune cannot identify `->`.
+
+Two local copies of `site` let the current seed capture an enum in a
+callback. The grammar still passes the source, session and lookahead
+explicitly. Collection, formation and grouping still share a coordinator
+in the parser. [Dependency separation](../design/Parsing.md#separate-the-compiler-modules)
+and the shared selector and binding decision remain open.
+
 ## Released syntax and current limits
 
 The baseline is [CoD v0.8.6 Source](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md). This table describes exercised forms. Each row leaves further language work, including checks after syntax.

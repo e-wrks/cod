@@ -33,6 +33,11 @@ Each `during` borrows the input, line index, session and diagnostic
 The binding retains the actual owners. A [const owner role](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Regions.md#root-access-and-owner-roles)
 cannot authorize allocation even if another role can allocate in that owner.
 
+The [separate tag grammar](../../bundled/pcl/README.md#read-a-separated-list)
+reads `【a、 b、 】` as two tags. In `【a、 、】` the second separator occupies
+bytes [8, 11). Only the tag expectation survives there. The failed read
+discards the partial count. Both inputs use the same compiled rule.
+
 The seed handles fixed reference components, value records of UInt64
 fields and zero-input bottom handlers returning a Boolean literal to
 their supplying activation. It treats incoming roles in a callback or
