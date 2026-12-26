@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawPointer,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -909,7 +909,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             if (item.kind == (Iteration:StatementKind)) { out.append("for ") }
             case item.raw of {
                 null -> { if (item.kind == (PointerBinding:StatementKind)) { out.append("ptr ") } };
-                ref words:const RawPointer in N -> {
+                ref words:const RawMode in N -> {
                     assert item.kind == (PointerBinding:StatementKind) && words.qualifier.first == item.first
                     assert words.qualifier.past < words.marker.first && words.marker.past < variable.first
                     out.append(utf8_slice(text, words.qualifier.first, words.qualifier.past))

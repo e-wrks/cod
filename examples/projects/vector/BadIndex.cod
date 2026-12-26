@@ -1,0 +1,3 @@
+import "./containers/vector" vector as V
+const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }
+proc later() -> T { val bad <- ; return 42 }

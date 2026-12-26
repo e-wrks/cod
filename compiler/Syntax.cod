@@ -7,7 +7,7 @@ export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, PlacedNull, In
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data ErasureSite {
-    colon:ByteSpan, const ref words:const RawPointer, target:ByteSpan, keyword:ByteSpan, owner:ByteSpan,
+    colon:ByteSpan, const ref words:const RawMode, target:ByteSpan, keyword:ByteSpan, owner:ByteSpan,
 }
 export data Expression {
     kind:ExpressionKind, first:UInt64, past:UInt64,
@@ -79,7 +79,7 @@ export data CatchClause {
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding }
 export data Statement {
     kind:StatementKind, first:UInt64, past:UInt64,
-    ptr qualification:const Qualification, ptr raw:const RawPointer, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
+    ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const ByteSpan,
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
@@ -176,12 +176,12 @@ export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
 # retains a zero-width value at the following delimiter.
 export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
 
-export data RawPointer { qualifier:ByteSpan, marker:ByteSpan }
+export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
-    first:UInt64, mode:FieldMode, ptr raw:const RawPointer, fixed:bool, readonly:bool,
+    first:UInt64, mode:FieldMode, ptr raw:const RawMode, fixed:bool, readonly:bool,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }

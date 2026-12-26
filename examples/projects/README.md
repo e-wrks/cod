@@ -465,6 +465,40 @@ remain open. See CoD v0.8.6
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
 
+## Read the vector declaration through len
+
+[Preparation](prepare.sh) copies the [vector entry](../../bundled/containers/vector/__modu__.cod)
+through the definition of `len`, with the two original relative
+siblings. The prefix and [selecting client](vector/Client.cod) are
+project entries. The catalog and `cod/lang` still come from the
+bundled root. This staged project stops before the allocation and
+indexing routines.
+
+The vector family retains the three alternatives of its element
+parameter and the default `I = UInt32`. The placement owner has
+its own schema, `O:VectorStore`. The public synonym `PublicStore`
+keeps the identity of that private region declaration. The readonly
+short receiver `vector[E, I]` on `len` supplies two arguments.
+
+Both are type positions. A selected or re-exported spelling carries
+those positions into the receiving world. In [BadIndex.cod](vector/BadIndex.cod),
+`V[E,forall]` reports the second spelling under CoD v0.8.6
+[Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names).
+The failed read retains the receiver and the later initializer error
+and return. A slot declared as an owner stays outside this type check.
+
+The two words in `raw ref cells:VectorCells[T, I]` have separate
+spans. The field is required. The [saved extent](#read-the-installed-backing-declarations)
+uses a nullable `raw ptr` field. The exception selection uses the
+`std:exceptions` entry for `IndexOutOfBoundsError`.
+
+This reader keeps three-choice products with further binders separate
+from two-choice specializations and single-parameter product aliases.
+It leaves mode matching, layout and indexed operation checking open.
+See CoD v0.8.6 [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#indexed-storage-and-traversal),
+[Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#type-family-specializations-and-callable-kind)
+and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#standard-exceptions-and-output).
+
 ## Read the two fixed extent requests
 
 The [installed tree index](#read-the-installed-tree-index) and
