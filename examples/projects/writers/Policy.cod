@@ -1,0 +1,6 @@
+using "./Offer.cod" proc @offer as @reuse
+symbol from "cod/lang" @reuse
+export proc @reuse
+
+proc symbol() -> void {}
+symbol()

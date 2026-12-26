@@ -618,6 +618,36 @@ exercises execution. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
 
+## Read the installed reuse policy
+
+[Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)
+under its installed name and retains the public abstract `Reuse` and
+the complete bodyless `proc symbol @reuse` declaration. The `symbol`
+keyword, procedure name, inputs in `O`, result, binders and terminating
+semicolon belong to that declaration. The family starts with zero methods.
+
+A separate project read follows [Policy.cod](writers/Policy.cod) through
+[Offer.cod](writers/Offer.cod) and directly to the installed file. The
+grouped re-export names the procedure `@offer`. Its local alias `@reuse`
+and the direct `symbol from` selection have one defining key. The standalone
+`export proc @reuse` publishes that binding. The ordinary call `symbol()`
+retains its own name. [PolicyConflict.cod](writers/PolicyConflict.cod)
+also selects [a second declaration](writers/OtherPolicy.cod) with the
+same spelling and signature. Formation reports both origins even without
+an invocation.
+
+[WrongPolicy.cod](writers/WrongPolicy.cod) selects the renamed procedure
+as a variable. Its finding points at the written `@offer` and identifies
+`bundled/cod/lang/__modu__.cod @reuse`. The same check applies to a
+standalone publication mark.
+
+Contract checking, the equivalent `symbol @name:proc` declaration,
+grouped declarations, method definitions and installation of a handler
+are outside this example. See CoD v0.8.6
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type),
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors)
+and [Intrinsic storage reuse](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#intrinsic-storage-reuse).
+
 ## Keep the builtin under the rendering view
 
 In the installed `string/Output.cod`, each declaration such as

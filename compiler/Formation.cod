@@ -609,6 +609,31 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
     }
 }
 
+func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
+    source:const SourceBytes in I, first:UInt64, past:UInt64, run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[const owner D, const owner I, owner P] {
+    if (kind == (SymbolFrom:SelectionKind)) return true
+    val procedure <- item.kind == (ProcedureSymbol:Head)
+    if (procedure) {
+        if (kind == (Procedure:SelectionKind)) return true
+    } else {
+        if (item.kind != (Variable:Head) || kind == (Variable:SelectionKind)) return true
+    }
+    const ref out = make StringBuilder()
+    if (procedure) { out.append("procedure symbol ") } else { out.append("variable symbol ") }
+    if (publication) { out.append("publication") } else { out.append("selector") }
+    if (!same(item.spelling, item.original)) {
+        out.append(" for ")
+        append(out, item.spelling)
+        out.append(" from ")
+        identify(out, item)
+    }
+    const ref label = make String(out)
+    issue.expected_failure(source, first, past - first, Label:Expectation, label)
+    run.register_diagnostic(issue)
+    return false
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
@@ -619,12 +644,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             if (item.kind == (Nominal:Head)) {
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
-            if (item.kind == (ProcedureSymbol:Head) && select.kind != (SymbolFrom:SelectionKind)) {
-                issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
-                    Label:Expectation, "procedure symbol selector")
-                run.register_diagnostic(issue)
-                return
-            }
+            if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
             ptr remaining:const Binding in D = item.next
             val checking <- select.kind == (OperatorName:SelectionKind)
             while (checking) {
@@ -1667,12 +1687,9 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
                 case item of {
                     null -> {};
                     ref entry:Binding in N -> {
-                        # The admitted standalone symbol mark is export var.
-                        if (entry.kind == (ProcedureSymbol:Head)) {
-                            issue.expected_failure(source, mark.name.first, mark.name.past - mark.name.first,
-                                Label:Expectation, "procedure symbol publication")
-                            run.register_diagnostic(issue)
-                        } else { entry.published <- true }
+                        if (symbol_kind(entry, mark.kind, true, source, mark.name.first, mark.name.past, run, issue)) {
+                            entry.published <- true
+                        }
                     }
                 }
                 cursor = mark.next
@@ -2227,9 +2244,17 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 if (constructor) { native_constructor(scope, source, routine, run, issue) }
                 case routine.receiver of {
                     null -> {
-                        if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
-                            declare_name(scope, file, package, source,
-                                routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                        case routine.symbol of {
+                            null -> {
+                                if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
+                                    declare_name(scope, file, package, source,
+                                        routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                                }
+                            };
+                            _ -> {
+                                declare_name(scope, file, package, source,
+                                    routine.name.first, routine.name.past, ProcedureSymbol:Head, routine.published, run, issue)
+                            }
                         }
                     };
                     _ -> {}
