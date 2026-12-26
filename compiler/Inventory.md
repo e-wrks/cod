@@ -192,8 +192,9 @@ files, individually or grouped, including aliases. See the
 [private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
 Omitted selectors, nested selections, attached operations, symbol
 selectors and `std:` resources on this path remain outside the subset.
-The seed still requires an independent selection and publication for
-this façade.
+The [seed example](../examples/worlds/README.md#execute-the-two-answers)
+uses explicit names in the selection header. It covers free routines and
+unary view operation heads. No local grant or vocabulary entry is added.
 
 ## Change a local binding head
 

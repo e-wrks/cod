@@ -121,9 +121,12 @@ private def commaList (left right : String) (item : Parser α) : Parser (List α
       break
   return xs.reverse
 
+private def quotedPath (t : Token) : Bool :=
+  t.text.startsWith "\"" && t.text != "\"\"\""
+
 private def path : Parser Token := do
   let t ← pop
-  unless t.text.startsWith "\"" do throw (t.error "expected a quoted module path")
+  unless quotedPath t do throw (t.error "expected a quoted module path")
   if t.text.contains '\\' then throw (t.error "unsupported character in module path")
   return { t with text := ((t.text.drop 1).dropEnd 1).toString }
 
@@ -217,22 +220,35 @@ private def header : Parser (Vocabulary × List Selection) := do
   repeat
     let cursor ← get
     let published := (← peek).text == "export" &&
-      cursor.tokens[cursor.next+1]?.any (fun t => ["using", "import"].contains t.text)
+      cursor.tokens[cursor.next+1]?.any (fun t =>
+        ["using", "import"].contains t.text ||
+        (t.text == "from" && cursor.tokens[cursor.next+2]?.any quotedPath))
     unless published || ["using", "import", "symbol"].contains (← peek).text do break
     if published then discard pop
     -- The entry command reader handles the builtin printing selection.
     if (← peek).text == "symbol" &&
         cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"") then break
     let verb ← pop
-    let importing := verb.text == "import"
-    if published && !importing then throw (verb.error "expected import after export")
+    let mode ← match verb.text, published with
+      | "from", true => pure SelectionMode.exportFrom
+      | "import", true => pure SelectionMode.exportImport
+      | "import", false => pure SelectionMode.extend
+      | _, false => pure SelectionMode.use
+      | _, true => throw (verb.error "expected import after export")
     if verb.text == "symbol" then expect "from"
     let p ← path
     if verb.text == "symbol" then
-      uses := ⟨p, false, [{ name := ← symbolName }], false⟩ :: uses
+      uses := ⟨p, .use, [{ name := ← symbolName }]⟩ :: uses
       discard (accept ";")
       continue
+    if mode == .exportFrom && (p.text.startsWith "std:" || p.text == "cod/operators") then
+      throw (p.error "seed requires a source file for export from")
     let item : Parser Selector := do
+      if mode == .exportFrom then
+        let n ← name
+        if ["{", "as", "@"].contains (← peek).text then
+          throw ((← peek).error "seed expects a simple name in export from")
+        return { name := n }
       if ← accept "var" then return { name := ← symbolName }
       let t ← if (← peek).text == "(" then operatorName else name
       if p.text != "std:text-storage" && (← peek).text == "as" then
@@ -247,7 +263,7 @@ private def header : Parser (Vocabulary × List Selection) := do
         throw (p.error "seed requires an explicit selection")
       pure [← item]
     if names.isEmpty then throw (p.error "expected a named selection")
-    uses := ⟨p, importing, names, published⟩ :: uses
+    uses := ⟨p, mode, names⟩ :: uses
     discard (accept ";")
   return (declared.reverse, uses.reverse)
 
@@ -1553,7 +1569,7 @@ def library (file : String) (bytes : ByteArray)
   let items ← ofExcept ((declarations (declared ++ ops.bare)).run' rest)
   let mut names := []
   for selection in selections do
-    if selection.published then
+    if selection.mode == .exportImport then
       for item in selection.names do
         names := Declaration.mk true (.publication item.binding) :: names
   return (declared, ops, inputs, names.reverse ++ items)

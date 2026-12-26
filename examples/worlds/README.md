@@ -109,8 +109,7 @@ that publishes the original `answer` returning 1 under two spellings.
 The client brings the default, the alias and the direct selection
 together under one name. A local publication of the other definition
 must conflict in the façade itself, even without that client. This
-checks the binding identities. Execution of those two routines is
-separate work.
+checks the binding identities. The separate seed example below also runs the two routines.
 
 For a visible consequence in the trees, the façade publishes
 `export from "cod/operators" (+)`. Its own binary use still needs
@@ -123,6 +122,47 @@ family together.
 See CoD v0.8.6 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors),
 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators)
 and [Publication-only re-export](https://github.com/e-wrks/cod-lang/blob/v0.8.6/design/ModuleWorlds.md#publication-only-re-export).
+
+### Execute the two answers
+
+The seed accepts the named selection in a library's selection header.
+Use these three files together. The same source selection can be
+repeated through another façade without adding an overload.
+
+`Core.cod`
+
+```cod
+export func answer() -> UInt64 { return 1:UInt64 }
+```
+
+`Facade.cod`
+
+```cod
+export from "./Core.cod" answer
+func answer() -> UInt64 { return 2:UInt64 }
+export func local_answer() -> UInt64 { return answer() }
+```
+
+`__main__.cod`
+
+```cod
+using "./Facade.cod" { answer, local_answer }
+symbol from "std:io" @print
+behave @print(answer())
+behave @print(local_answer())
+```
+
+The translated program prints 1 and then 2. Remove the private
+definition and the local call has no binding. Mark that definition
+public and the two different families conflict even when only
+`local_answer` is selected. A separate `using "./Core.cod" answer`
+in place of the definition makes both calls return 1.
+
+The seed also admits the [borrowed query head and helper](../../compiler/Inventory.md#pass-a-borrowed-query-to-a-helper)
+under this form. The head's private operation stays private through
+publication. Only a receiving import authorizes an implementation.
+Other kinds of entries, aliases, nested members, operator selectors
+and publication after declarations remain outside this seed subset.
 
 ## Current limits
 
