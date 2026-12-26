@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, OwnedHead,
+    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
@@ -910,8 +910,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 case item.qualification of {
                     null -> { out.append("action ") };
                     ref use:const Qualification in N -> {
-                        assert use.assertion && use.cap_name.first == item.first && use.suffix.past <= variable.first
-                        out.append(utf8_slice(text, use.cap_name.first, use.cap_name.past))
+                        assert use.kind == (CapAssertion:QualificationKind) && use.qualifier.first == item.first && use.suffix.past <= variable.first
+                        out.append(utf8_slice(text, use.qualifier.first, use.qualifier.past))
                         out.append(utf8_slice(text, use.separator.first, use.separator.past))
                         out.append(utf8_slice(text, use.suffix.first, use.suffix.past))
                         out.append(" ")
@@ -1497,8 +1497,8 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                 case uses of {
                     null -> { more <- false };
                     ref use:const Qualification in N -> {
-                        assert past <= use.cap_name.first
-                        out.append(utf8_slice(text, use.cap_name.first, use.suffix.past))
+                        assert past <= use.qualifier.first
+                        out.append(utf8_slice(text, use.qualifier.first, use.suffix.past))
                         out.append("\n")
                         past <- use.suffix.past
                         uses = use.next

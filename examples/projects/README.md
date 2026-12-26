@@ -1678,10 +1678,10 @@ single word instead names a type parameter.
 Both factories declare `Parsing::action length = …` and
 `Parsing::action body = …`. The observer checks the direct return of
 `make Readers in G` with `first = length` followed by `next = body`.
-Formation resolves the cap at the complete local declaration. Only a
-qualified symbol use requires member lookup.
-This slice leaves ordinary qualified calls such as `T::action()`,
-packs, throwing contracts, invocation and checking for later callers.
+Formation resolves the cap at the complete local declaration. Qualified
+symbols require member lookup. A call written `T::action()` instead
+asks for a named operation on a knowhow head. Packs, throwing contracts,
+invocation and checking remain open for these action bindings.
 See CoD v0.8.5 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions),
 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#asserting-and-forwarding-a-cap)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields).
@@ -1756,7 +1756,7 @@ This example reads one cap parameter per head and symbolic procedure
 requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
-checked signatures or implementation evidence. The shared operator case below has separate coverage. Qualified calls remain open. See CoD v0.8.5
+checked signatures or implementation evidence. The shared operator case below has separate coverage. Symbolic qualified calls remain open. See CoD v0.8.5
 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
@@ -2493,7 +2493,12 @@ qualifications only when it closes. The observer checks the two
 `behave @print(rate())` trees, a damaged initializer followed by an
 intact `behave` (also after an unfinished selection), contextual calls
 named `data`, `proc`, `func` and `export` beside declarations and an
-unfinished call after a complete qualified use. It also compares the
+unfinished call after a complete qualified use. In the same example
+`not::cmp("a":Rune, "b":Rune)` calls the operation through the renamed
+`Comparable` head from `ordering`. Only the head was selected. The
+observer checks the named qualification in source order alongside
+the symbol uses, and both arguments on the ordinary call.
+It also compares the
 `requests()` call, five initializers and five symbol invocations in the
 [Rules entry](../rules/__main__.cod). Selection from `std:io` here
 covers `symbol from "std:io" @print`. A typo and a `var` selection

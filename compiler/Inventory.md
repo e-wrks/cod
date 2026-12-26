@@ -121,7 +121,22 @@ and CoD v0.8.6 [Cap declarations and parameters](https://github.com/e-wrks/cod-l
 The seed can also use [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
 on a single chain. Production evidence selection, multiple parents
 and inclusions remain open.
-Qualified calls such as `T::functor()` and `T::other()` still stop at `::`.
+
+In a named call such as `InputQuery::inspect_at(q, source, at)`,
+the qualified name retains the qualifier, separator and suffix spans.
+The ordinary postfix reader owns the arguments. `T::action()` and
+`T::functor()` follow this same path. A cap assertion or owned declaration
+has a further name before its marker or input list.
+
+Formation checks the named operation against the completed knowhow head
+under its selected spelling. Private requirements are callable within the
+defining source. Importing the head to implement one gives no direct
+access to that private operation. See CoD v0.8.6
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations)
+and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls).
+Type-qualified calls still fail at the qualifier and symbolic calls
+such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
+evidence are separate checking work.
 
 ## Change a local binding head
 
