@@ -1436,7 +1436,7 @@ and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/
 After all three requests finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
-`func `, `proc ` or `Cap::functor `, optionally preceded by `export `. The name abuts
+`func `, `proc `, `functor ` or `Cap::functor `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
 brace. These conventions apply to the Parser, Formation, Discovery and Spelling fixtures in this client.
@@ -1932,6 +1932,11 @@ factory versus constructor, compare layouts or validate type arguments. See CoD 
 and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
 ## Read the field rules
+
+[Inside.cod](reader/Inside.cod) declares a plain `functor` that takes a
+checked quoted token by value. The [observer](Results.cod) checks the
+exported name, keyword, function kind, absent cap prefix and both byte
+offsets in its returned span. This reads the body without executing it.
 
 [Fields.cod](../rules/Fields.cod) uses `Ordinary` outside the parser and
 `Parsing` for the two parsing choices. The [observer](Read.cod) checks

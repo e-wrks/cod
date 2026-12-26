@@ -141,8 +141,9 @@ export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultFie
 export data NativeHead { linkage:ByteSpan, inputs:ByteSpan, constructor:bool }
 export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
-# A stateless procedure binds a type. Its cap is not a receiver.
-export data OwnedHead { cap_name:ByteSpan, separator:ByteSpan, keyword:ByteSpan }
+# Both functor forms declare a nominal type. Only a procedure has M::.
+export data RulePrefix { cap_name:ByteSpan, separator:ByteSpan }
+export data OwnedHead { ptr prefix:const RulePrefix, keyword:ByteSpan }
 
 export data Routine {
     ptr owned:const OwnedHead,

@@ -992,10 +992,14 @@ export proc rule_source() -> void {
 }
 
 export proc fields_source() -> void {
+    own region mapper:SyntaxTree <- new_tree(64)
     own region tree:SyntaxTree <- new_tree(32)
     try {
+        observe(".", "examples/projects/reader/Inside.cod", "bundled", true, "", mapper.root)
         observe(".", "examples/rules/Fields.cod", "bundled", true, "", tree.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(mapper.root, 1, 0, 1,
+        "export functor inside_quotes token:ByteSpan -> val ByteSpan\n{\nreturn make ByteSpan{first<-(token.first+1);past<-(token.past-1)}\n}\n")
     const ref out = make StringBuilder()
     out.append("const (DefaultQuota).(()) -> UInt64\nconst (Ceiling).(()) requested:UInt64 -> UInt64\n")
     out.append("const (Enabled).(()) -> bool\nParsing::functor off -> bool\n{\nassert (offset()==0)\ncall token(\"off\")\nreturn false\n}\nconst (Quota).(()) enabled:bool -> UInt64\n")
