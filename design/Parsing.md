@@ -101,6 +101,33 @@ record that exposes every phase to every rule. Preserve
 [one region per world](CompilerState.md#one-region-per-module-world) and the
 lifetime of each retained revision.
 
+### Design the namespace interface
+
+A project reader should be able to select `"compiler"`, allocate a syntax
+tree, read a project, check the result and use the retained unit. Provide
+that interface in `compiler/__modu__.cod`. Select and publish the operations
+and types needed for the workflow from their defining modules. A change to
+file discovery or binding resolution should leave the reader's selections
+alone. Keep mutable drafts and the request machinery out of that interface.
+
+Give each major reusable namespace this single place to find its public
+operations. Ordinary `.cod` files usually serve the implementation. A
+grammar rule can depend directly on a token reader, and a specialist
+observer can select syntax records from their defining file. Use a
+[module doclet and default group](https://github.com/e-wrks/cod-lang/blob/main/docs/IdiomaticsGuideline.md#publication-and-module-documentation)
+to tell those callers what the file offers by default. Each module
+chooses its own exports and defaults. For example, a new combinator in a
+published pcl child reaches users of `"pcl"` only when the
+[namespace entry](../bundled/pcl/__modu__.cod) publishes it.
+[CoD v0.8.6 module selection](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-a-module)
+
+Review the boundary with a client that selects its compiler names only
+through the namespace. A helper import elsewhere in a large example can
+mask a missing export. Check that a client can pass the retained result
+to a specialist using the original type, and that selecting an internal
+helper through the namespace fails. Keep the implementation modules
+independent of the entry that publishes them.
+
 ### Accept an architecture change
 
 Before the next syntax expansion, start with separated lists in calls,
