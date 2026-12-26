@@ -268,6 +268,26 @@ export proc string_source() -> void {
     renderer_bodies(out)
     const ref expected = make String(out)
     results(tree.root, expected)
+    path_diagnostics(sources)
+}
+
+proc path_diagnostics(sources:Sources in D) -> void ∀[owner D] {
+    own region component:SyntaxTree <- new_tree(32)
+    own region adapter:SyntaxTree <- new_tree(64)
+    try {
+        supplied(sources, "os/path/PathComponents.cod", BundledFile:SourceRole, component.root)
+        supplied(sources, "os/path/diagnostics/__modu__.cod", BundledFile:SourceRole, adapter.root)
+    } catch (failure:const IOException) { assert false }
+    check_declarations(adapter.root, "private conformance InvalidPathComponentException<:DiagnosticRenderable\n")
+    const ref out = make StringBuilder()
+    out.append("export [InvalidPathComponentException]\n")
+    out.append("(const InvalidPathComponentException in E).emitRepr -> void const owner E\n{\n")
+    out.append("call emit(\"subpath: \")\nval reason self.reason\nif (reason==ContainsNul:InvalidPathComponentReason)\n")
+    out.append("{\ncall emit(\"NUL\")\n}\nelse\n{\nif (reason==ContainsSeparator:InvalidPathComponentReason)\n")
+    out.append("{\ncall emit(\"separator\")\n}\nelse\n{\ncall emit(\"empty component\")\n}\n}\n")
+    out.append("call emit(\" at byte \")\ncall self.byte_offset.emitStr()\ncall emit(\" in \")\ncall self.spelling.emitRepr()\n}\n")
+    const ref expected = make String(out)
+    results(adapter.root, expected)
 }
 
 export proc format_bounds() -> void {
