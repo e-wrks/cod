@@ -1753,7 +1753,7 @@ func check_default(scope:Bindings in N, entry:const DefaultEntry in N, source:co
             }
             case entry.members of {
                 null -> {
-                    if (parent.kind == (Constraint:Head)) { eligible <- true }
+                    if (parent.kind == (Constraint:Head) || parent.operator_name) { eligible <- true }
                     case parent.declaring of { null -> {}; _ -> { eligible <- true } }
                 };
                 ref first:const SelectedMember in N -> {

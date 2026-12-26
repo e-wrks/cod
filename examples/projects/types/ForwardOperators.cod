@@ -1,0 +1,4 @@
+default { (>>=), (<|>), (⊞), }
+
+export import "monad/Operations.cod" { (>>=), (<|>) }
+export import "monad/Operations.cod" (>>=) as (⊞)
