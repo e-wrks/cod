@@ -39,7 +39,8 @@ A truncated scalar differs from EOF. In `甲⊗+乙` the middle spelling is
 one token, and `while变量` is one name.
 
 Ordinary CoD rules run under one `during` per unit. The rules retain no
-source, cursor or tree. `parse_unit` borrows an indexed revision and writes
+source, cursor or tree. [Revision.parse_unit](../../compiler/Revision.cod)
+borrows an indexed revision and writes
 [syntax](../../compiler/Syntax.cod) in the caller's result owner. The
 [retaining driver](../../compiler/Revision.cod) copies a supplied array once,
 keeping the bytes and line index with the tree. Use a fresh document and

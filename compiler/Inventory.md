@@ -46,9 +46,30 @@ whole token with `another`. A single Rune cannot identify `->`.
 
 Two local copies of `site` let the current seed capture an enum in a
 callback. The grammar still passes the source, session and lookahead
-explicitly. Collection, formation and grouping still share a coordinator
-in the parser. [Dependency separation](../design/Parsing.md#separate-the-compiler-modules)
-and the shared selector and binding decision remain open.
+explicitly. Sharing the selector and binding decision remains open.
+
+## Change a spelling or a grant
+
+The five words excluded by [CoD v0.8.6 Source § Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names)
+live in [Spelling](Spelling.cod). The lexer uses its byte comparisons.
+[Parser](Parser.cod) can check a declared type name immediately.
+[Formation](Formation.cod) can check a receiver argument once the selected
+declaration establishes a type slot. Change extension permission on a
+renamed receiver in Formation, where the grant on that spelling is known.
+Spelling has no access to bindings.
+
+[Revision](Revision.cod) coordinates a full read. Its `parse_source`
+calls `collect` once to fill the unit and receive the head of the saved
+chains in the same owner. Formation runs even when that head is null.
+With chains to group, [Vocabulary](Vocabulary.cod) translates the formed
+operators to the ranks consumed by [Grouping](Grouping.cod). The parser
+uses Grouping to build chains and depends on neither Formation nor
+Vocabulary. An [outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+can stop after collection. The draft stays private to the parser.
+
+This [dependency cut](../design/Parsing.md#separate-the-compiler-modules)
+leaves the recursive grammar together. Formation still handles both
+dependency requests and decisions about local grants.
 
 ## Released syntax and current limits
 

@@ -3,8 +3,10 @@ default {}
 
 using "cod/operators" { (-), (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Vocabulary.cod" Ranks
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, ErasureSite }
+
+# The counts below 100 and 101 delimit a tie with the transfer marker.
+export data Ranks { transfer:UInt64, tighter:UInt64, prefix:UInt64, postfix:UInt64 }
 
 export data Arguments { ptr label:const ByteSpan, ptr first:Argument, ptr last:Argument, ptr clause:const CallClause, ptr trailing:const CallbackLiteral, ptr erasure:const ErasureSite }
 

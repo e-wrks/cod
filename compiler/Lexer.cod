@@ -2,7 +2,7 @@
 default {}
 
 using "cod/operators" { (+), (-), (*), (<), (<=), (==) }
-using "std:text-storage" { utf8_byte, utf8_size }
+using "./Spelling.cod" named
 using "pcl" { ByteSpan, SourceBytes, RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }
 using "pcl/Characters.cod" { initial, following, symbol }
 using "pcl/RuneInput.cod" rune_end
@@ -152,12 +152,7 @@ export func scan(source:const SourceBytes in I, first:UInt64, limit:UInt64, toke
 
 export func spells(source:const SourceBytes in I, token:const Lexeme in L, text:const String in T)
     -> bool ∀[const owner I, const owner L, const owner T] {
-    val length <- token.past - token.first
-    if (length != utf8_size(text)) return false
-    for (i in 0:UInt64 .. length) {
-        if (source[token.first + i] != utf8_byte(text, i)) return false
-    }
-    return true
+    return named(source, token.first, token.past, text)
 }
 
 func hex_value(byte:UInt8) -> UInt64 {
