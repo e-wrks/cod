@@ -64,18 +64,34 @@ These checks run silently before the printed quota results.
 
 ## Keep the spans of two names
 
-[Names.cod](Names.cod) uses a small rename grammar for `⊗ as mul` with a
-trailing space. Either name can be a symbol or an identifier.
+[Names.cod](Names.cod) reads a rename. Either name can be a symbol, an
+identifier or a quoted identifier. The last alternative reuses the same
+[function](Inside.cod) as the direct lexer caller.
 
 ```cod
-action name in here = symbolic <|> identifier
+action name in here = symbolic <|> identifier <|> (quoted_identifier <&> inside_quotes)
 ```
 
-The first call returns the three bytes of `⊗` at [0,3) and leaves the
-cursor at 4. After `as`, the same action returns [7,10) and leaves the
-cursor at 11. The direct rule `rename()` returns a `Rename` containing
-both spans. The caller checks `pair.original.past` and `pair.alias.past`
-after the rule exits. Neither cursor alone gives the end of a lexeme.
+The parentheses matter. Choice has rank 600 and the flipped map has
+rank 500. Only a successful quoted identifier needs its delimiters
+removed. This small grammar requires an identifier between literal
+quotes. It saves the end of the closing quote before skipping horizontal
+space. The compiler lexer handles the richer tokens in Paths separately.
+
+Each successful rename returns two independent spans. The first is
+`⊗` at [0,3) with the cursor at 4. After `as`, the same prepared action
+reads the second name starting at 7.
+
+| Second name | Result after the call | Cursor |
+| --- | --- | --- |
+| `mul` and one space | [7,10) | 11 |
+| `"名"` and two spaces | [8,11) | 14 |
+| `""` | Missing identifier at 8 | 7 |
+| `"mul` | Missing closing quote at 11 | 7 |
+
+Both failures leave the mapper uncalled and the rename undelivered.
+[Choice](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
+restores the start of the second name and keeps the deeper diagnostic.
 
 ## Read a quota
 
@@ -132,7 +148,7 @@ Boolean. The caller checks the result before consuming the final LF.
 The seed reads both complete requirements and their implementations.
 It checks the same-owner action constructor initializers in written
 order and carries the prepared operands in the typed operations.
-The three generic call bodies use their defining world's operations.
+The three bind and choice call bodies use their defining world's operations.
 Each has one native body for its scalar presentations.
 An invocation uses its selected target's delivery slot. A delivered
 false or zero still completes its [parser choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing).
@@ -162,8 +178,22 @@ a dispatcher for the result type. Only actual presentations add targets
 or instantiate generic receivers. No helper can supply a missing cap
 by naming the result.
 
-Nested ordinary product inputs and product arguments to actions remain
-outside this subset. The supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
+For [mapping](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Monad.md#one-mapped-receiver-family),
+the seed relates each selected factory to the receiver and its readonly
+call method in the defining world. It checks the two bindings and the
+single call of the mapper on the source result. The two factories prepare
+their operands in opposite orders. Each initializes its own receiver in
+the order written in its body.
+
+The mapper must be a named monomorphic plain functor. Its defining link
+determines both the intermediate type and the result. Two maps can return
+bool while one receives a span and the other receives bool. Dispatch
+therefore uses the stored mapper link within the selected method. Sharing
+this code leaves each source's full cap on the resulting action.
+A polymorphic or configured mapper would need a fresh review of that key.
+
+A mapper can take a flat bits product by value. Nested ordinary product
+inputs and general product arguments to actions remain outside this subset. The supported [continuation handoff](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#passability-at-an-action-parameter)
 passes one matching scalar to a private formal. The declared pack and
 independent result remain part of the receiver contract. Other modes,
 checked departures and general knowhow inference remain outside this

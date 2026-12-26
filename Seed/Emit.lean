@@ -300,7 +300,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
         s!"Action v{i} = \{read_edge({src} + 8), read64({src})};\n(void)v{i};\n"
       | .writeAction base delta action =>
         let dest := s!"{operand base.operand}, {fieldOffset base delta}"
-        let src := operand action.operand
+        let src := match action with
+          | .action a => operand a.operand
+          | .mapper _ receiver => operand receiver
         s!"write64({dest}, {src}.tag);\nwrite_edge({dest} + 8, {src}.receiver.offset);\n"
       | .ruleAction i site storage target =>
         let owner := controller storage
@@ -656,13 +658,29 @@ private def specialize (entry : ActionEntry) : Specialization :=
   | .variable binder, some product => some ⟨binder, product⟩
   | _, _ => none
 
--- The dispatcher's result lives through completion of the selected body
--- and its intervening drains. An abnormal exit never updates the caller.
-private def dispatchActions (targets : List (Link × ActionEntry)) (product : Option Link) : String :=
+private def dispatcher (product : Option Link) : String :=
   let (name, output) := match product with
     | none => ("run_action", "uint64_t")
     | some id => (s!"run_p{id.index}", s!"product{id.index}")
-  let cases := targets.filterMap fun (target, shape) =>
+  s!"static inline Departure {name}(Bindings active, Action action, uint64_t input, {output} *out)"
+
+-- Dispatch on the retained function identity. The checked method steps
+-- use ordinary typed locals and the same departure routing as direct calls.
+private def mappedCases (maps : List MappedCall) (product : Option Link) : String :=
+  let bodies := maps.filter fun m => productOf none m.result == product
+  String.join ((bodies.map (·.method)).eraseDups.map fun method =>
+    let alternatives := bodies.filterMap fun m =>
+      if m.method != method then none else
+      let offset := measure "action.receiver.frame" m.mapperOffset
+      some (s!"if (read64(action.receiver, {offset}) == {m.mapper.index}) \{\n" ++
+        indent ("Frame frame = {0};\nRef p0 = action.receiver;\n" ++ steps none m.steps) ++ "}\n")
+    s!"    case {method.index}:\n" ++ indent (indent (String.join alternatives ++
+      "return (Departure){.failed = true};\n")))
+
+-- The dispatcher's result lives through completion of the selected body
+-- and its intervening drains. An abnormal exit never updates the caller.
+private def dispatchActions (actions : ActionDispatch) (product : Option Link) : String :=
+  let cases := actions.targets.filterMap fun (target, shape) =>
     if shape.product != product then none else
     let spec := specialize shape
     let receiver := if shape.receiver then ", action.receiver" else ""
@@ -670,9 +688,9 @@ private def dispatchActions (targets : List (Link × ActionEntry)) (product : Op
     some (s!"    case {target.index}: \{\n        {concrete spec shape.result} result = \{0};\n" ++
       s!"        Departure d = call{target.index}{suffix spec}(active{receiver}{input}, &result);\n" ++
       "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n")
-  s!"static inline Departure {name}(Bindings active, Action action, uint64_t input, {output} *out) \{\n" ++
+  dispatcher product ++ " {\n" ++
   "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
-  String.join cases ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
+  String.join cases ++ mappedCases actions.maps product ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
 
 def program (p : Program) : String :=
   -- Supply has checked every use and coalesced equal (target, product)
@@ -692,7 +710,9 @@ def program (p : Program) : String :=
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
   String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
-  dispatchActions targets none ++ String.join (dispatch.map fun id => dispatchActions targets (some id)) ++
+  (if p.actions.maps.isEmpty then "" else
+    String.join ((none :: dispatch.map some).map fun result => dispatcher result ++ ";\n")) ++
+  dispatchActions p.actions none ++ String.join (dispatch.map fun id => dispatchActions p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
   "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps none p.entry) ++

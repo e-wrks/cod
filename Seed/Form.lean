@@ -1,3 +1,4 @@
+import Seed.Mapping
 import Seed.Select
 import Seed.Supply
 
@@ -170,25 +171,7 @@ private def placeFields (id : Link) (name : Token)
     (fields : List (Token × FieldKind)) : Except String RecordShape := do
   unique (fields.map Prod.fst)
   if fields.isEmpty then throw (name.error "empty record is unsupported")
-  let align := fun (n a : Nat) => (n + a - 1) / a * a
-  let mut offset := Measure.fixed 0
-  let mut alignment := Measure.fixed 1
-  let mut placed := []
-  for (label, kind) in fields do
-    offset := offset.zip kind.alignment align
-    alignment := alignment.zip kind.alignment max
-    placed := Field.mk label.text kind offset :: placed
-    offset := offset.zip kind.width (· + ·)
-  placed := placed.reverse
-  -- An embedded type is already complete. Keep its nominal description
-  -- with this field, including when the caller cannot name that type.
-  let product := placed.mapM fun field => do
-    let kind ← match field.kind with
-      | .bits k => if k matches .word | .boolean | .enumeration _ then some k.valueType else none
-      | .embedded child => child.valueType?
-      | _ => none
-    return ProductField.mk field.name kind field.offset
-  return ⟨id, placed, offset.zip alignment align, alignment, [], product⟩
+  return RecordShape.place id fields
 
 private def recordLayout (types : Bindings) (ceilings : List (String × Capability))
     (direct : Token → Token) (heads : List (String × Link)) (id : Link) (name : Token)
@@ -484,13 +467,6 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
     some (.bits last), [], [], [], false, none, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
-private structure SourceTemplate where
-  name : Token
-  link : Link
-  head : TemplateHead
-  body : TemplateBody
-  published : Bool
-
 /-- Retain uninstantiated declarations in their own completed environment.
     A consumer receives only the contracts selected for publication. -/
 private structure Bodies where
@@ -731,9 +707,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if (types.lookup key).isSome then throw (t.name.error "conflicting generic declaration")
     let family := templates.reverse.filter (·.name.text == key)
     let contract := fun (member : SourceTemplate) => (member.link, member.head)
-    types := (key, .template (family.map contract)) :: types
-    let visible := (family.filter (·.published)).map contract
-    publicTemplates := (key, Fact.template visible) :: publicTemplates
+    let localFamily := Fact.template (family.map contract) (mappingFactory templates family)
+    types := (key, localFamily) :: types
+    let visible := family.filter (·.published)
+    let exported := if visible.length == family.length then localFamily else
+      Fact.template (visible.map contract) (mappingFactory templates visible)
+    publicTemplates := (key, exported) :: publicTemplates
     unless visible.isEmpty do publish := t.name :: publish
 
   -- An edge needs only the target head and arguments, even for a recursive
@@ -1057,7 +1036,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
-  | .template a, .template b => a.map Prod.fst == b.map Prod.fst
+  | .template a _, .template b _ => a.map Prod.fst == b.map Prod.fst
   | .viewHead a, .viewHead b => a.head == b.head
   | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
   | .schema a _, .schema b _ => a.link == b.link

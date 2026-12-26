@@ -86,6 +86,7 @@ mutual
 
   inductive FieldKind where
     | action (shape : ActionType)
+    | mapper (input result : ValueType)
     | bits (kind : Element)
     | edge (target : Target) (nullable writable : Bool) (array : Option ArrayElement)
     | embedded (shape : RecordShape)
@@ -143,15 +144,36 @@ def ArrayElement.stride : ArrayElement → Measure
   | .record shape => shape.size
 
 def FieldKind.width : FieldKind → Measure
-  | .action _ => ⟨12, 16⟩
+  | .action _ | .mapper .. => ⟨12, 16⟩
   | .bits k => .fixed k.width
   | .edge .. => ⟨4, 8⟩
   | .embedded shape => shape.size
 
 def FieldKind.alignment : FieldKind → Measure
-  | .action _ => .fixed 8
+  | .action _ | .mapper .. => .fixed 8
   | .embedded shape => shape.alignment
   | kind => kind.width
+
+def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordShape := Id.run do
+  let align := fun (n a : Nat) => (n + a - 1) / a * a
+  let mut offset := Measure.fixed 0
+  let mut alignment := Measure.fixed 1
+  let mut placed := []
+  for (label, kind) in fields do
+    offset := offset.zip kind.alignment align
+    alignment := alignment.zip kind.alignment max
+    placed := Field.mk label.text kind offset :: placed
+    offset := offset.zip kind.width (· + ·)
+  placed := placed.reverse
+  -- An embedded type is already complete. Keep its nominal description
+  -- with this field, including when the caller cannot name that type.
+  let product := placed.mapM fun field => do
+    let kind ← match field.kind with
+      | .bits k => if k matches .word | .boolean | .enumeration _ then some k.valueType else none
+      | .embedded child => child.valueType?
+      | _ => none
+    return ProductField.mk field.name kind field.offset
+  return ⟨id, placed, offset.zip alignment align, alignment, [], product⟩
 
 def Operator.result : Operator → ValueType
   | .lt | .le | .gt | .ge | .eq => .boolean
@@ -328,15 +350,6 @@ inductive HereSource where
   | forwarded (formal : Nat)
   | body (index : Nat)
 
-/-- Facts recorded at each use, separate from the installed runtime loan. -/
-inductive Demand where
-  | dispatch (product : Link)
-  | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
-  | read (site : Token) (symbol : SymbolRef)
-  | invoke (site : Token) (formal : Nat) (supplied : List Link)
-  | call (site : Token) (family supplied : List Link)
-      (callbacks : Option (Link × List (Nat × HereSource)))
-
 /-- Operation-local equations supported for binary action constructors.
     A continuation keeps its own formal. The caller must establish A → P. -/
 inductive ActionEquation where
@@ -371,11 +384,25 @@ structure ViewFamily extends ViewContract where
   callable : Bool
   implementations : List (Link × Signature) := []
 
+/-- A selected mapping factory in its defining world. The operand order,
+    field order and initializer order come from three different declarations. -/
+inductive MapRole where
+  | source | mapper
+  deriving BEq
+
+structure MapFactory where
+  factory : Link
+  receiver : Link
+  method : Link
+  first : MapRole
+  fields : List (Token × MapRole)
+  writes : List MapRole
+
 inductive Fact where
   | viewHead (family : ViewFamily)
   | ioException
   | handle (identity : Link)
-  | template (heads : List (Link × TemplateHead))
+  | template (heads : List (Link × TemplateHead)) (mapping : Except String MapFactory)
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
@@ -473,6 +500,12 @@ structure Action where
   owner : Owner
   operand : Operand
   deriving Inhabited
+
+/-- Both slots store a selection and a relative receiver. Only the source
+    can require supplies, and only the mapper can take a product here. -/
+inductive StoredCallable where
+  | action (value : Action)
+  | mapper (signature : Signature) (receiver : Operand)
 
 structure Loan where
   layout : Layout
@@ -606,7 +639,7 @@ inductive Step where
   | native (name : String) (bytes : Option Bool) (result : NativeResult)
   | protect (id : Nat) (body handler : Array Step)
   | readAction (id : Nat) (base : Loan) (delta : Measure)
-  | writeAction (base : Loan) (delta : Measure) (value : Action)
+  | writeAction (base : Loan) (delta : Measure) (value : StoredCallable)
   | ruleAction (id : Nat) (site : Site) (owner : Backing) (rule : Link)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
@@ -674,6 +707,27 @@ inductive Step where
   | print (value : Value)
   deriving Inhabited
 
+/-- A monomorphic function link determines both sides of this application.
+    Each use keeps the actual source cap even if emission shares the body. -/
+structure MappedCall where
+  factory : Link
+  method : Link
+  mapper : Link
+  mapperOffset : Measure
+  source : ActionType
+  result : ValueType
+  steps : Array Step
+
+/-- Facts recorded at each use, separate from the installed runtime loan. -/
+inductive Demand where
+  | mapped (site : Token) (body : MappedCall)
+  | dispatch (product : Link)
+  | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
+  | read (site : Token) (symbol : SymbolRef)
+  | invoke (site : Token) (formal : Nat) (supplied : List Link)
+  | call (site : Token) (family supplied : List Link)
+      (callbacks : Option (Link × List (Nat × HereSource)))
+
 structure HereBody where
   inputs : List HereInput
   demands : List Demand
@@ -702,6 +756,7 @@ structure ActionEntry where
 structure ActionDispatch where
   targets : List (Link × ActionEntry)
   invoked : List Link
+  maps : List MappedCall
 
 structure Program where
   actions : ActionDispatch

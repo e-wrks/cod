@@ -24,6 +24,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
     (entry : List Demand) : Except String ActionDispatch := do
   let mut dispatch := []
   let mut presentations := []
+  let mut mappings := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
   let mut pending : List (BodyKey × Link × Need) := []
   for fn in definitions do
@@ -33,6 +34,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
+        | .mapped site call => mappings := (site, call) :: mappings
         | .dispatch product => dispatch := product :: dispatch
         | .present source cap target kind =>
           presentations := (source, cap, target, kind) :: presentations
@@ -43,11 +45,11 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
               pending := (site, sym.link, .invoke i) :: pending
         | .call _ family supplied callbacks =>
           for target in family do
-            let mappings := match callbacks with
+            let callbackSites := match callbacks with
               | some (head, args) => if head == target then args else []
               | none => []
             let edges := callers.getD target.index []
-            callers := callers.insert target.index (⟨site, supplied, mappings⟩ :: edges)
+            callers := callers.insert target.index (⟨site, supplied, callbackSites⟩ :: edges)
 
   -- A body has one supplying call. Join its needs with unsupplied
   -- invocations in either discovery order, including recursive forwarding.
@@ -110,6 +112,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
   for use in entry.reverse do
     match use with
     | .dispatch product => dispatch := product :: dispatch
+    | .mapped site call => mappings := (site, call) :: mappings
     | .present .. => pure ()
     | .read site sym => throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
@@ -119,6 +122,19 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           unless supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
-  return ⟨actions, dispatch.eraseDups⟩
+  -- A plain mapper has exactly one signature. Its link thus determines
+  -- the intermediate type even when two applications both yield bool.
+  -- The source cap has already been required at each invocation.
+  let mut maps : List MappedCall := []
+  for (site, call) in mappings.reverse do
+    if let some prior := maps.find? (fun m => m.method == call.method && m.mapper == call.mapper) then
+      unless prior.source.result == call.source.result && prior.result == call.result &&
+          prior.mapperOffset == call.mapperOffset do
+        throw (site.error "incompatible mapping specialization")
+      continue
+    for kind in [call.source.result, call.result] do
+      if let .product link _ := kind then dispatch := link :: dispatch
+    maps := call :: maps
+  return ⟨actions, dispatch.eraseDups, maps⟩
 
 end Seed
