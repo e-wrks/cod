@@ -2419,13 +2419,14 @@ and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.
 The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 `Fixities`, `InfixTable` and `infix_table` from the real Fixities child.
 [Preparation](prepare.sh) copies [Vocabulary.cod](../../compiler/Vocabulary.cod)
-and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Grouping
-follows its selections through Vocabulary to Formation.
+and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
+selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [observer](Results.cod) compares the four and twelve routine names
+The [observer](Results.cod) compares the four and thirteen routine names
 in source order. It reads the multiplication, addition and grouped
-subtraction in `below`, and the grouped Boolean conditions and indexed
-field reads of `fits`. These are syntax observations under the selected
+subtraction in `below`. In `rank_of` it checks the indexed rank read and
+the conversion to `RankOrdinal`. In `fits` it checks the call to `rank_of`,
+grouped Boolean conditions and indexed associativity read. These are syntax observations under the selected
 operators. The [worlds client](../worlds/README.md) exercises the
 grouping operations themselves.
 
