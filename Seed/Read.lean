@@ -418,6 +418,11 @@ private def placementClause : Parser (Option (Token × Token)) := do
   expect "]"
   return some (actual, binder)
 
+-- These tokens continue a name or destination and cannot start the
+-- right operand of a word operator. A newline alone decides neither.
+private def nameSuffix (t : Token) : Bool :=
+  [".", "::", "[", "=", "<-", "<-:+"].contains t.text
+
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
@@ -428,7 +433,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       pure inner
     else do
       let t ← pop
-      if t.text == "!" || (t.text == "not" && ![".", "::"].contains (← peek).text) then
+      if t.text == "!" || (t.text == "not" && !nameSuffix (← peek)) then
         pure (Expr.negate t (← expression ops 1800))
       else if t.text == "case" then
         let subject ← expression ops 0
@@ -514,6 +519,9 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
+    if t.text == "and" || t.text == "or" then
+      let cursor ← get
+      if cursor.tokens[cursor.next + 1]?.any nameSuffix then break
     let conjunction := t.text == "&&" || t.text == "and"
     let logical := conjunction || t.text == "||" || t.text == "or"
     let family := if t.text == "!=" then "==" else t.text
