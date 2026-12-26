@@ -1290,7 +1290,13 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if ← accept "knowhow" then return ← knowhow
   if ← accept "cap" then
     let n ← name
-    if (← peek).text == ";" then return .cap n []
+    if (← peek).text == ";" then return .cap n none []
+    let parent ← if ← accept "extends" then do
+      let p ← name
+      if (← accept ",") && (← peek).text != "{" then
+        throw ((← peek).error "seed supports one super-cap")
+      pure (some p)
+    else pure none
     let members ← commaList "{" "}" do
       let visible ← accept "export"
       if ← accept "view" then
@@ -1308,7 +1314,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       expect "->"
       expect "⊥"
       return (sym, visible, CapContract.exit)
-    return .cap n members
+    return .cap n parent members
   if published && (← accept "var") then return .publication (← symbolName)
   if ← accept "ref" then
     expect "symbol"

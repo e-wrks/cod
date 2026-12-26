@@ -1397,9 +1397,12 @@ names a lexical record declared in the cap's own file. Its key uses
 that original package and filename and the record's own name, so the
 client's `Context` has no bearing on it. Each view argument refers to
 a position in the member's owner list. The other supported member is
-a zero-input `here` returning `⊥`. This stage covers direct members of
-braced caps and qualified use. Inclusion, inheritance, short member
-selections, further signatures, supply and invocation checks remain open.
+a zero-input `here` returning `⊥`. The reader also admits one super-cap.
+When a client qualifies a name, formation considers the visible
+declarations at each level. A private parent member still contributes to
+the ceiling even if the child publishes a different member of the same
+name. Multiple parents, inclusion, short member selections, further
+signatures and production supply and invocation checks remain open.
 See CoD v0.8.5 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members),
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
 and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#borrowing-a-lexical-record).
@@ -1414,15 +1417,19 @@ Their explicit child selections meet the same publications. None of the
 three project roots supplies a local pcl file.
 
 [Read.reader_source](Read.cod) retains three independent trees. It starts
-with the unchanged source. The edit selects `Parsing as not`, qualifies
-all five symbol uses and the owned rule with `not` and changes the three rejection calls in
-`fail_at` and `reject` to use the private `@active`. Formation reports
-those three names in source order and the project fails. Repairing only
-the member names succeeds with the alias intact. A complete
-`not::@reject` denotes the qualified symbol even though `not` can also
-introduce a prefix expression. See CoD v0.8.5
-[Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members)
-and [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module).
+with the unchanged source. The edited parser selects `Parsing as not`
+and declares `cap Grammar extends not {}` before `Grammar::functor read_dots`.
+The child has its own identity and inherits the parent's requirements.
+In `fail_at`, `not::@reject` uses the parent alias directly. In `reject`,
+both uses of `Grammar::@reject` name the same inherited symbol.
+
+The damage changes just these three references to `@active`. Its private
+name is inaccessible under both qualifications. Formation reports all
+three sites in source order and the project fails. The repair restores
+the public name, retaining the alias and inheritance. The seed still
+requires the original spelling for a selection. See CoD v0.8.6
+[Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#cap-identity-across-modules)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-cap-members).
 
 After all three requests finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree

@@ -216,9 +216,10 @@ export data CapMember {
     ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,
 }
 
+export data SuperCap { keyword:ByteSpan, name:ByteSpan }
 export data Cap {
     first:UInt64, past:UInt64, published:bool, name:ByteSpan,
-    short:bool, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
+    short:bool, ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
 export enum SymbolForm:UInt8 { ByType, ByValue, ByReference }

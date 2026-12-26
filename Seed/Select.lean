@@ -241,7 +241,9 @@ private def readField (base : Loan) (name : Token) : Build Value := do
 private def capSlot (view : View X) (cap name : Token) : Build CapSlot := do
   if (← get).caller != .procedure then throw (name.error "symbol use requires a procedure")
   let .cap _ members ← ofExcept (resolve view cap) | throw (cap.error "expected a cap")
-  let some slot := members.lookup name.text | throw (name.error "no accessible cap member")
+  let (first, slot) :: rest := members.filter (·.1 == name.text)
+    | throw (name.error "no accessible cap member")
+  if !rest.isEmpty then throw (name.error s!"ambiguous cap member {first}")
   return slot
 
 private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
