@@ -1,0 +1,19 @@
+"""Read a project and keep its entry revision.
+
+Prepare a fresh SyntaxTree with new_tree for each read_project call.
+Use its root Document to inspect the retained Revision and syntax Unit.
+Check the read result for the whole project, including dependencies.
+"""
+default {}
+
+using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, parsed_cleanly }
+using "./Syntax.cod" Unit
+using "./Project.cod" read_project
+
+export SyntaxTree
+export new_tree
+export Document
+export Revision
+export parsed_cleanly
+export Unit
+export read_project

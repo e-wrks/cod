@@ -1,17 +1,19 @@
+"""Compare retained project reads, then inspect specific syntax and publication paths."""
 default {}
 
 using "cod/operators" { (==), (-) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
-using "compiler/Project.cod" read_project
+using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project }
+
+# The file and syntax observers below also inspect individual compiler stages.
 using "compiler/Files.cod" read_file
 using "compiler/Formation.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
-using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
-using "compiler/Syntax.cod" { Unit, Routine, ContractSet }
+using "compiler/Syntax.cod" { Routine, ContractSet }
 using "./Results.cod" { results, compiler_routines, parser_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 
