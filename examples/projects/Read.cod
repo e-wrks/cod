@@ -467,31 +467,29 @@ export func claim_body(out:StringBuilder in D, target:const String in S) -> void
     out.append("call withdraw_extent(manager,size_class,available)\nreturn fitted\n}\n}\n}\n}\n")
 }
 
-export proc hash_claim(headers:const String in H) -> void ∀[const owner H] {
-    const ref out = make StringBuilder()
-    claim_body(out, "Entry")
-    const ref expected = make String(out)
-    own region tree:SyntaxTree <- new_tree(64)
-    try { observe("claims", "HashIndex.cod", "bundled", true, "", tree.root) }
-    catch (failure:const IOException) { assert false }
-    check_declarations(tree.root, headers)
-    compiler_routines(tree.root, 1, 0, 1, expected)
-}
-
-export proc reuse_source(expected:const String in E, headers:const String in H, methods:const String in M)
-    -> void ∀[const owner E, const owner H, const owner M] {
+export proc index_sources(expected:const String in E, headers:const String in H, methods:const String in M,
+    hash_types:const String in T, hash_methods:const String in A)
+    -> void ∀[const owner E, const owner H, const owner M, const owner T, const owner A] {
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(32)
     own region policy:SyntaxTree <- new_tree(64)
     own region storage:SyntaxTree <- new_tree(32)
     own region tree:SyntaxTree <- new_tree(64)
     own region index:SyntaxTree <- new_tree(32)
+    own region collection:SyntaxTree <- new_tree(64)
+    own region scalar:SyntaxTree <- new_tree(32)
+    own region equality:SyntaxTree <- new_tree(64)
+    own region hashed:SyntaxTree <- new_tree(64)
     try {
         supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, policy.root)
         supplied(sources, "containers/Backing.cod", BundledFile:SourceRole, storage.root)
         supplied(sources, "containers/Reuse.cod", BundledFile:SourceRole, tree.root)
         supplied(sources, "containers/TreeIndex.cod", BundledFile:SourceRole, index.root)
+        supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, collection.root)
+        supplied(sources, "ordering/Scalar.cod", BundledFile:SourceRole, scalar.root)
+        supplied(sources, "cod/operators/Vocabulary.cod", BundledFile:SourceRole, equality.root)
+        supplied(sources, "containers/HashIndex.cod", BundledFile:SourceRole, hashed.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 10, 0, 8, expected)
     check_declarations(index.root, headers)
@@ -500,6 +498,12 @@ export proc reuse_source(expected:const String in E, headers:const String in H, 
     const ref links = make BodyRange { first <- 2; past <- 4; next = insert }
     const ref claim = make BodyRange { first <- 0; past <- 1; next = links }
     selected_routines(index.root, 25, claim, methods)
+
+    check_declarations(hashed.root, hash_types)
+    const ref allocations = make BodyRange { first <- 8; past <- 11; next = null }
+    const ref slots = make BodyRange { first <- 3; past <- 6; next = allocations }
+    const ref request = make BodyRange { first <- 0; past <- 1; next = slots }
+    selected_routines(hashed.root, 21, request, hash_methods)
 }
 
 export proc reuse_policy() -> void {
