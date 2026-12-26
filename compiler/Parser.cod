@@ -340,14 +340,14 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, FormalType, PossibleContract }
+enum TypeSite:UInt8 { PlainType, FormalType, PossibleContract, ViewAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
     ptr qualifier:const ByteSpan in N = null
-    if (spells(source, token, "const") && target_follows(source, token)) {
+    if (site != (ViewAnnotation:TypeSite) && spells(source, token, "const") && target_follows(source, token)) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         qualifier = mark
         advance(source, run, token)
@@ -360,7 +360,8 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         issue.expected_failure(source, token.first, token.past - token.first, Label:Expectation, "parameter type")
         run.register_diagnostic(issue)
     } else {
-        head <- family_name(false, source, run, issue, token)
+        head <- if (site == (ViewAnnotation:TypeSite)) { name(source, run, issue, token) }
+            else { family_name(false, source, run, issue, token) }
     }
     if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {
@@ -368,6 +369,8 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         type_name <- make ByteSpan { first <- head.first; past <- head.past }
         past <- head.past; readonly = qualifier; arguments = null; owner_name = null; function = null
     }
+    # A fresh view can name a result contract. Its role is established separately.
+    if (site == (ViewAnnotation:TypeSite)) return current
     if (site == (PlainType:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
         val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
@@ -751,7 +754,7 @@ proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue
     return demand
 }
 
-proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
+proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     case list.last of {
         null -> {};
@@ -763,7 +766,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
         }
     }
     ptr demand:const ArgumentDemand in N = null
-    if (operation && (spells(source, token, "∃") || spells(source, token, "["))) {
+    if (spells(source, token, "∃") || spells(source, token, "[")) {
         const ref written = argument_demand(source, run, issue, token) where [N -> N]
         demand = written
         if (!spells(source, token, "action") || !followed_by_name(source, token)) {
@@ -790,7 +793,7 @@ proc parameter(operation:bool, list:Parameters in N, source:const SourceBytes in
         const ref inputs = make Parameters in N { first = null; last = null }
         expect("(", source, run, issue, token)
         comma_list(")", source, run, issue, token) {{
-            parameter(false, inputs, source, run, issue, token)
+            parameter(inputs, source, run, issue, token)
         }}
         expect(")", source, run, issue, token)
         val first <- token.first
@@ -880,8 +883,10 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     ptr prefix:const ByteSpan in N = null
     ptr modes:const ModePair in N = null
     if (site == (RoutineClause:BinderSite) && kind == (TypeParameter:BinderKind) &&
-        (spells(source, token, "view") || spells(source, token, "bits")) && followed_by_name(source, token)) {
-        kind <- if (spells(source, token, "view")) { ViewParameter:BinderKind } else { BitsParameter:BinderKind }
+        (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
+        followed_by_name(source, token)) {
+        if (spells(source, token, "cap")) { kind <- CapParameter:BinderKind }
+        else { kind <- if (spells(source, token, "view")) { ViewParameter:BinderKind } else { BitsParameter:BinderKind } }
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         prefix = mark
         advance(source, run, token)
@@ -2162,7 +2167,7 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     if (declaration) return spells(source, next, "[") || spells(source, next, "{")
-    return spells(source, next, ":=")
+    return spells(source, next, ":=") || spells(source, next, ":")
 }
 
 func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
@@ -2328,9 +2333,11 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val label <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
         binding = span
-        if (owned || kind == (PointerBinding:StatementKind)) {
+        val annotated <- kind == (ViewBinding:StatementKind) && spells(source, token, ":")
+        if (owned || kind == (PointerBinding:StatementKind) || annotated) {
             expect(":", source, run, issue, token)
-            const ref named = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+            val site <- if (annotated) { ViewAnnotation:TypeSite } else { PlainType:TypeSite }
+            const ref named = named_type(site, source, run, issue, token) where [N -> N]
             ty = named
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
@@ -2559,7 +2566,7 @@ func nested_default(source:const SourceBytes in I, brace:const Lexeme in L)
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, selector_name:bool)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_statement(source, token, "behave")) return true
+    if (symbol_statement(source, token, "behave") || view_head(source, token, false)) return true
     val binding <- spells(source, token, "val")
     if (!binding && !declaration_start(source, token)) return false
     # declaration_start already requires cap Name followed by { or ;.
@@ -2694,6 +2701,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "val")) return true
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
+    if (view_head(source, next, false)) return false
     if (spells(source, next, "val") || spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, true)) return false
     }
@@ -3310,7 +3318,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
     comma_list(")", source, run, issue, token) {{
-        parameter(true, inputs, source, run, issue, token)
+        parameter(inputs, source, run, issue, token)
     }}
     val closing <- token.past
     expect(")", source, run, issue, token)
@@ -3553,7 +3561,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     expect("(", source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
     comma_list(")", source, run, issue, token) {{
-        parameter(false, inputs, source, run, issue, token)
+        parameter(inputs, source, run, issue, token)
     }}
     val closing <- token.past
     expect(")", source, run, issue, token)

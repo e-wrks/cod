@@ -1,0 +1,6 @@
+proc apply(action x:[-> A] with M in G,
+           ∃[arg P, A -> P] action k:[P -> B] with M in G)
+    -> B ∀[cap M, view A, view B, const owner G] {
+    view a:A := x()
+    return k(a)
+}

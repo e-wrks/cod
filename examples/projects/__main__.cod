@@ -375,6 +375,10 @@ source_routines("pcl/WorkingDiagnostics.cod", 31, 7, 9, working_text)
 reports("types", "LocalReceiver.cod", true, "")
 reports("types", "ReadOnlyName.cod", false,
     "ReadOnlyName.cod:3:14: error\n  export func (A in P).extra() -> void ∀[const owner P] { return }\n  unexpected \"A\"\n  expected label \"nominal receiver declared here or imported\"\n")
+routines("Apply.cod",
+    "apply action x:[->A] with M in G ∃[arg P,A->P] action k:[P->B] with M in G -> B cap M view A view B const owner G\n{\nview a:A := x()\nreturn k(a)\n}\n")
+reports("types", "ArgumentScope.cod", false,
+    "ArgumentScope.cod:2:25: error\n            action other:[val -> B] in G)\n  unexpected \"val\"\n  expected label \"type name\"\n")
 routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
 routines("Placements.cod",
     "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nconst ref placed outer(inner() where [here->W]) where [N->D]\ncall where(placed)\nwhere[i]<-first\ncall build()\ncall where[i](placed)\nreturn f() where [X->A](second) where [Y->B]\n}\n")

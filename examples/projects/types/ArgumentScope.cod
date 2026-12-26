@@ -1,0 +1,3 @@
+proc pair([arg val, A -> val] action k:[val -> B] in G,
+          action other:[val -> B] in G)
+    -> B ∀[view A, view B, const owner G] { return k(x) }
