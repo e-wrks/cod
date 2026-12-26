@@ -173,9 +173,9 @@ inductive ParamType where
 
 inductive ResultType where
   | bottom
-  | lexical (ty : Token) (roles : List Token)
+  | named (ty : Token) (arguments : List Token)
   | pointer (ty owner : Token) (writable : Bool)
-  | scalar (ty : Token) (byValue : Bool)
+  | byValue (ty : Token)
   | borrow (ty owner : Token) (writable : Bool)
   | region (schema : Token)
 
