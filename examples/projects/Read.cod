@@ -222,6 +222,20 @@ export proc maybe_family() -> void {
     check_declarations(tree.root, "sum Maybe (val|ref|ptr) T | Nothing | Just value:T\n")
 }
 
+export proc iterator() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Iterator.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "view RuneIter owner O const ref source:const String in O val offset:UInt64\n")
+    const ref out = make StringBuilder()
+    out.append("(const String in O).iter -> RuneIter[O] const owner O\n{\nself -> source\n0:UInt64 -> offset\n}\n")
+    out.append("const (RuneIter[O]).has_current -> bool const owner O\n{\nreturn (self.offset<utf8_size(self.source))\n}\n")
+    out.append("const (RuneIter[O]).current -> Rune const owner O\n{\nreturn utf8_rune_at(self.source,self.offset)\n}\n")
+    out.append("(RuneIter[O]).advance -> void const owner O\n{\nself.offset<-:+utf8_width_at(self.source,self.offset)\nreturn\n}\n")
+    const ref expected = make String(out)
+    results(tree.root, expected)
+}
+
 export proc interfaces() -> void {
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(64)
@@ -395,10 +409,10 @@ func check_reader(doc:const Document in N, errors:UInt64, symbol:const String in
     expected.append("field_write\ninitializer\nends_make\nnamed_placement\nconstruction\nliteral_head\ncallback_parameter\ncallback_literal\nqualify\nprimary\nname_suffix\nprefix\noperand\ncontinuation\ntransfer_marker\ncontinues\nfinal_item\nexpression\n")
     expected.append("delivery\ninitialized_binding\npayload\nreceiver\nreceipt\nopens_scope\nstarts_receipt\ngroup\nread_group\ncontrol_body\ncontrol\nguard_expression\nread_arm\nread_arms\nmatch_statement\nview_head\nnamed_head\nstatement_kind\nhandler_follows\ncatch_clause\nread_statement\nstatement\n")
     expected.append("fixed_symbol\noperator_span\nfamily_name\nfixity\ndefault_prefix\nnested_default\nfollowing_item\nselected_member\nmember_list\nselector_kind\nselected_name\nselector\nomitted\nselection\ndefault_entry\ndefaults\nfollowed_by_name\nenum_code\nmember\nfields\nvariant\nvariants\n")
-    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\noperation\nnew_draft\nknowhow_names\ntype_parameters\nmapping_name\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
+    expected.append("type_declaration\ndeclaration_head\ncap_member\ncap_declaration\nhandle_declaration\ntype_start\ndeclaration_start\nreport_malformed\nrecover_selection\nstandalone\nexport_name\nbinder_clause\nconst_method\nshort_receiver\noperation\nnew_draft\nknowhow_names\ntype_parameters\nmapping_name\nknowhow_relation\nknowhow_head\ndeclaration\nstarts_statement\nmodule_statement\ndeclarations\ncollect\nnew_unit\nread_outline\n")
     expected.append("parse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
     const ref text = make String(expected)
-    compiler_routines(doc, 157, 0, 1, text)
+    compiler_routines(doc, 158, 0, 1, text)
 }
 
 func parser_findings(failures:StringBuilder in D) -> void ∀[owner D] {

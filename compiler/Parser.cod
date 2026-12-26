@@ -341,7 +341,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, FormalType, PossibleContract, ViewAnnotation }
+enum TypeSite:UInt8 { PlainType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -377,7 +377,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     # A fresh view can name a result contract. Its role is established separately.
     if (site == (ViewAnnotation:TypeSite)) return current
-    if (site == (PlainType:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
+    if (site == (PlainType:TypeSite) || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
         val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
         const ref fn = function_type(position, source, run, issue, token) where [N -> N]
@@ -404,7 +404,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         current.past <- token.past
         expect("]", source, run, issue, token)
     }
-    if (!spells(source, token, "in")) return current
+    if (site == (ShortReceiver:TypeSite) || !spells(source, token, "in")) return current
     advance(source, run, token)
     val role <- name(source, run, issue, token)
     const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
@@ -3425,6 +3425,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (defaults && (spells(source, next, "export") || nested_default(true, source, next))) return true
     if (braced) return false
     if (routine) {
+        if (spells(source, next, ".") || spells(source, next, "[")) return false
         if (!spells(source, next, "(")) return true
         if (!another_routine) return false
         # Distinguish a declaration named func or proc from a following
@@ -3478,9 +3479,15 @@ func const_method(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "proc") && !spells(source, next, "func")) return false
     scan(source, next.past, source.size, next)
-    if (symbolic_head(source, next, false)) return true
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
+    return short_receiver(source, next)
+}
+
+func short_receiver(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (symbolic_head(source, token, false)) return true
+    if (!identifier(source, token)) return false
+    const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
+    scan(source, token.past, source.size, next)
     return spells(source, next, ".") || spells(source, next, "[")
 }
 
@@ -3893,12 +3900,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         if (!identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "native declaration name") }
     }
     ptr receiver_type:const TypeUse in N = null
-    if (dotted) {
-        const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+    val short <- dotted || (!native && !family && short_receiver(source, token))
+    if (short) {
+        const ref target = named_type(ShortReceiver:TypeSite, source, run, issue, token) where [N -> N]
         receiver_type = target
         expect(".", source, run, issue, token)
     }
-    if (!dotted && spells(source, token, "(")) {
+    if (!short && spells(source, token, "(")) {
         const ref next = make Lexeme { first <- 0; past <- 0; kind <- End:TokenKind }
         scan(source, token.past, source.size, next)
         if (identifier(source, next)) {
