@@ -439,6 +439,7 @@ func requests(out:StringBuilder in D, source:const SourceBytes in N, request:con
             ref entry:const Selection in N -> {
                 out.append(" ")
                 if (entry.kind == (Variable:SelectionKind)) { out.append("var ") }
+                if (entry.kind == (Procedure:SelectionKind)) { out.append("proc ") }
                 if (entry.kind == (OperatorName:SelectionKind)) { out.append("(") }
                 append(out, source, entry.original.first, entry.original.past)
                 if (entry.kind == (OperatorName:SelectionKind)) { out.append(")") }

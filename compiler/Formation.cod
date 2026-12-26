@@ -619,9 +619,15 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             if (item.kind == (Nominal:Head)) {
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
-            if (item.kind == (ProcedureSymbol:Head) && select.kind != (SymbolFrom:SelectionKind)) {
+            if (item.kind == (ProcedureSymbol:Head) && select.kind == (Variable:SelectionKind)) {
                 issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
                     Label:Expectation, "procedure symbol selector")
+                run.register_diagnostic(issue)
+                return
+            }
+            if (item.kind == (Variable:Head) && select.kind == (Procedure:SelectionKind)) {
+                issue.expected_failure(source, select.original.first, select.original.past - select.original.first,
+                    Label:Expectation, "variable symbol selector")
                 run.register_diagnostic(issue)
                 return
             }
@@ -1667,12 +1673,17 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
                 case item of {
                     null -> {};
                     ref entry:Binding in N -> {
-                        # The admitted standalone symbol mark is export var.
-                        if (entry.kind == (ProcedureSymbol:Head)) {
+                        if (entry.kind == (ProcedureSymbol:Head) && mark.kind != (Procedure:SelectionKind)) {
                             issue.expected_failure(source, mark.name.first, mark.name.past - mark.name.first,
                                 Label:Expectation, "procedure symbol publication")
                             run.register_diagnostic(issue)
-                        } else { entry.published <- true }
+                        } else {
+                            if (entry.kind == (Variable:Head) && mark.kind != (Variable:SelectionKind)) {
+                                issue.expected_failure(source, mark.name.first, mark.name.past - mark.name.first,
+                                    Label:Expectation, "variable symbol publication")
+                                run.register_diagnostic(issue)
+                            } else { entry.published <- true }
+                        }
                     }
                 }
                 cursor = mark.next
@@ -2227,9 +2238,17 @@ export func form(here request_file(ref query:const FileRequest in N) -> void,
                 if (constructor) { native_constructor(scope, source, routine, run, issue) }
                 case routine.receiver of {
                     null -> {
-                        if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
-                            declare_name(scope, file, package, source,
-                                routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                        case routine.symbol of {
+                            null -> {
+                                if (!routine.operator_name && !constructor && !product_operation(scope, source, routine)) {
+                                    declare_name(scope, file, package, source,
+                                        routine.name.first, routine.name.past, Family:Head, routine.published, run, issue)
+                                }
+                            };
+                            _ -> {
+                                declare_name(scope, file, package, source,
+                                    routine.name.first, routine.name.past, ProcedureSymbol:Head, routine.published, run, issue)
+                            }
                         }
                     };
                     _ -> {}

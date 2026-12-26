@@ -1,0 +1,3 @@
+using "cod/lang" Reuse
+proc symbol @reuse(pool:Reuse in O, item:T in O) -> void ∀[T, owner O];
+export proc @reuse

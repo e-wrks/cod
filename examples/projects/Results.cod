@@ -351,6 +351,18 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append("\n")
         }
     }
+    case routine.symbol of {
+        null -> {};
+        ref keyword:const ByteSpan in N -> {
+            assert routine.procedure && routine.first < keyword.first && keyword.past < routine.name.first
+            assert utf8_byte(text, routine.name.first) == 64 && utf8_byte(text, routine.past - 1) == 59
+            case routine.block of { null -> {}; _ -> { assert false } }
+            if (routine.published) { out.append("export ") }
+            out.append("proc ")
+            out.append(utf8_slice(text, keyword.first, keyword.past))
+            out.append(" ")
+        }
+    }
     case routine.qualifier of {
         null -> {};
         ref prefix:const ByteSpan in N -> {
@@ -994,6 +1006,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 assert routine.name.past <= routine.result.first && routine.result.past <= routine.past
                 annotated <- false
                 case routine.qualifier of { null -> {}; _ -> { annotated <- true } }
+                case routine.symbol of { null -> {}; _ -> { annotated <- true } }
                 case routine.native of { null -> {}; _ -> { annotated <- true } }
                 case routine.failure of { null -> {}; _ -> { annotated <- true } }
                 if ((first <= index && index < past_body) || starts_with_supplier(routine) || annotated) {

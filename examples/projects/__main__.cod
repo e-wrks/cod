@@ -1,4 +1,4 @@
-using "./Read.cod" { enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { reuse_policy, enum_sources, text_literals, entry_sources, missing_operands, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
@@ -215,6 +215,10 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("_ ->\n{\nreturn at\n}\n}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
+reuse_policy()
+in_roots("writers", "Policy.cod", "bundled", true, "")
+in_roots("writers", "PolicyConflict.cod", "bundled", false,
+    "PolicyConflict.cod:2:32: error\n  using \\\"./OtherPolicy.cod\\\" proc @reuse\n  conflicting symbol @reuse from bundled/cod/lang/__modu__.cod @reuse and OtherPolicy.cod @reuse\n")
 in_roots("writers", "Writers.cod", "bundled", true, "")
 in_roots("writers", "Read.cod", "bundled", true, "")
 in_roots("writers", "Reverse.cod", "bundled", true, "")
