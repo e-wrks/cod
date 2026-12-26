@@ -116,11 +116,11 @@ bytes with their line index for a location lookup.
 
 ### Recognize the complete dot spelling
 
-For a member wildcard, accept exactly `..`. In the current
-[reader](../compiler/Parser.cod), `member_list` checks the complete
-[lexeme](../compiler/Lexer.cod) before calling `member_wildcard`.
-Matching the prefix with `token("..")` alone would consume two bytes
-of `..=` or `...`. Preserve that boundary when composing the rule.
+For a member wildcard, accept exactly `..`. The first alternative in
+[member_list](../compiler/Parser.cod) checks the complete
+[lexeme](../compiler/Lexer.cod) before calling `advance`. It saves both
+endpoints before the next scan. Matching a prefix with `token("..")`
+alone would consume two bytes of `..=` or `...`.
 
 **Current compiler baseline.** CoD v0.8.6 [includes ASCII dot in Symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#unicode-names-and-operator-characters)
 and requires the [longest symbolic run](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations).

@@ -74,15 +74,21 @@ that rule succeeds. A damaged group leaves no link for discovery to
 follow, even when its earlier selectors were complete.
 
 A nested selector such as [`Result { Decoded }`](../projects/types/FirstRune.cod)
-has its own member list. Its supplier
-checks for a following declaration before calling `name`. The returned
-`ByteSpan` is a value. `append_member` stores it in the new node without
-borrowing the current token. For [`Ordering {..}`](../projects/types/OrderClient.cod)
-the lexer first verifies the entire spelling. The [stateless rule](../../compiler/Inventory.md#call-a-stateless-rule)
-records the two offsets around the match. The parser refreshes its
-lookahead and passes the span to the same builder. The inner list
-consumes its own brace and returns to the outer selection.
-See [CoD v0.8.6 argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults).
+has its own [member list](../../compiler/Inventory.md#choose-a-member-list).
+For [`Ordering {..}`](../projects/types/OrderClient.cod) the first arm of
+`combine` checks the whole lexeme before saving its span and advancing.
+A miss leaves both the lexeme and the list untouched. The second arm
+checks for a following declaration before calling `name`. Both arms pass
+a `ByteSpan` value to `append_member` and leave the closing brace to the
+common rule. A missing close after `..` therefore reports `}` directly.
+
+In [`X, ..`](Score.cod), the named list fails at the two dots at [31,33).
+Trying that list first would leave `X` appended and the cached lexeme
+on `..` across retry. The wildcard could then accept the damaged request
+for `./Missing.cod`. Both operands are explicit because a trailing block
+fills the first callback slot. See CoD v0.8.6
+[argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults)
+and [backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice).
 
 The last step appends the request to the unit in source order. The
 session mark counts completed requests independently of the cursor

@@ -106,6 +106,9 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
 }
 
 proc conflicts(sources:Sources in D) -> void ∀[owner D] {
+    # A wildcard cannot rescue a failed list after its first name.
+    rejected(sources, "Members.cod", "using \"./Missing.cod\" { E { X, .. } }",
+        31, 33, "")
     rejected(sources, "Named.cod", "using \"low/Math.cod\" Item as Local",
         21, 25, "")
     rejected(sources, "Conflict.cod", "using \"low\" (⊙) as (⊗)\nusing \"high/Math.cod\" (⊗)",
