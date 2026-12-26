@@ -1557,6 +1557,12 @@ private def readHeader (file : String) (bytes : ByteArray) :
     Except String ((Vocabulary × List Selection) × Cursor) := do
   header.run (← start file bytes)
 
+-- Retain the public spelling before resolution lowers builtins and file uses
+-- differently. The same marks apply to a library and an executable entry.
+private def exportImports (selections : List Selection) : List Token :=
+  selections.flatMap fun selection =>
+    if selection.mode == .exportImport then selection.names.map (·.binding) else []
+
 -- Dependency resolution can see the selections. Only the reader keeps the
 -- token position that follows them, and runs the body with the answer.
 def library (file : String) (bytes : ByteArray)
@@ -1567,19 +1573,15 @@ def library (file : String) (bytes : ByteArray)
   for (key, op) in declared do
     if (ops.bare.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
   let items ← ofExcept ((declarations (declared ++ ops.bare)).run' rest)
-  let mut names := []
-  for selection in selections do
-    if selection.mode == .exportImport then
-      for item in selection.names do
-        names := Declaration.mk true (.publication item.binding) :: names
-  return (declared, ops, inputs, names.reverse ++ items)
+  let marks := (exportImports selections).map fun t => Declaration.mk true (.publication t)
+  return (declared, ops, inputs, marks ++ items)
 
 def entry (file : String) (bytes : ByteArray)
-    (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Command) := do
+    (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Token × List Command) := do
   let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
   let (ops, inputs) ← resolve selections
   if let (_, op) :: _ := declared then throw (op.token.error "entry cannot declare fixities")
-  return (inputs, ← ofExcept ((commands ops.bare).run' rest))
+  return (inputs, exportImports selections, ← ofExcept ((commands ops.bare).run' rest))
 
 def catalog (file : String) (bytes : ByteArray) : Except String Vocabulary := do
   vocabulary.run' (← start file bytes)

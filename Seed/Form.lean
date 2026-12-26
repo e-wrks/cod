@@ -1106,7 +1106,8 @@ private def publish (surface : Publication) (forwarded : List (Token × Fact)) :
     names ← incorporate names site fact
   return { surface with bindings := names }
 
-private def assemble (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+private def assemble (libraries : Array Library) (uses : List Use) (marks : List Token)
+    (cmds : List Command) :
     Build σ Program := do
   let next ← ST.mkRef 0
   let mut publications := #[]
@@ -1142,18 +1143,16 @@ private def assemble (libraries : Array Library) (uses : List Use) (cmds : List 
   let (entryScope, forwarded) ← ofExcept (merge publications uses)
   -- Libraries apply export import marks during declaration collection. An
   -- entry has no declarations, so its marks select directly from local scope.
-  let marks := uses.flatMap fun
-    | .earlier _ names .exportImport => names.map (·.binding.text)
-    | _ => []
-  let published := entryScope.visible.filter fun (name, _) => marks.contains name
+  let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
   let actions ← ofExcept (checkSupply definitions symbols demands)
   return ⟨actions, slots, writers, records, products, sums, definitions, entry⟩
 
-def translate (libraries : Array Library) (uses : List Use) (cmds : List Command) :
+def translate (libraries : Array Library) (uses : List Use) (marks : List Token)
+    (cmds : List Command) :
     Except String Program :=
-  runST fun _ => (assemble libraries uses cmds).run
+  runST fun _ => (assemble libraries uses marks cmds).run
 
 end Seed.Form
