@@ -1,0 +1,2 @@
+export from "./Requirements.cod" { Fallback as P, Fallback as Q }
+default { P { @reject }, Q }

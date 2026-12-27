@@ -1667,9 +1667,19 @@ short binding as the `here` symbol declared in Parsing.
 [NamedCap.cod](writers/NamedCap.cod) selects P alone. Its identical
 export finds no short name. [DefaultConflict.cod](writers/DefaultConflict.cod)
 already has a local `@reject`. The two paths to the public symbol
-give one conflict at the path. [PublishDefaults.cod](writers/PublishDefaults.cod)
-uses `export import` without a selector. The reader reports the path
-because it cannot yet republish cap symbols through omission.
+give one conflict at the path.
+
+[Choices.cod](writers/Choices.cod) publishes Fallback as P and Q.
+Its `default { P { @reject }, Q }` selects both caps and one short
+name. [PublishDefaults.cod](writers/PublishDefaults.cod) uses
+`export import` without a selector.
+[SelectedDefaults.cod](writers/SelectedDefaults.cod) receives
+`@reject` and Q but cannot select a short `@cancel`.
+
+[PublishAll.cod](writers/PublishAll.cod) writes `P {..}` instead.
+[SelectedAll.cod](writers/SelectedAll.cod) receives both short names
+through `symbol from`. Selecting the original members of Fallback
+in the same client confirms that the two paths agree.
 
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
