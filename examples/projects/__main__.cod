@@ -429,6 +429,10 @@ installed_client("writers", "scoring/DefaultPoints.cod", 1, 0, 1,
     "\"\"\"Score a single value.\"\"\"\ndefault export proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
 in_roots("writers", "scoring/SelectPoints.cod", "bundled", false,
     "scoring/SelectPoints.cod:4:13: error\n  export proc @rank;\n  unexpected \"@rank\"\n  expected label \"bound export name\"\n")
+installed_client("writers", "cartons/__modu__.cod", 1, 0, 1,
+    "default export func fits_pallet cartons:UInt64 -> bool\n{\nreturn (cartons<=48:UInt64)\n}\n")
+installed_client("writers", "Desk.cod", 1, 0, 1,
+    "small_load -> bool\n{\nreturn fits_pallet(24:UInt64)\n}\n")
 installed_client("writers", "DefaultHooks.cod", 1, 0, 1,
     "\ndefault export ref symbol @sout:Utf8StreamOut in O owner O;\ndefault export proc symbol @flush -> void\n;\n")
 in_roots("writers", "PublishHooks.cod", "bundled", true, "")

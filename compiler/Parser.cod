@@ -3857,13 +3857,21 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "export")) return false
     scan(source, next.past, source.size, next)
-    # After a path, default can select a name before a public view,
-    # owned callable or symbol. A semicolon ends the request before a prefix.
+    # A selector named default can precede a public declaration.
+    # A semicolon after the path forces omission before the prefix.
     if (site != (AfterPath:SelectionBoundary)) {
         if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
-        if (spells(source, next, "proc")) return callable_symbol(source, next) || symbol_method_head(source, next)
         val start <- symbol_start(source, next, true)
         if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
+        val procedure <- spells(source, next, "proc")
+        if (procedure && (callable_symbol(source, next) || symbol_method_head(source, next))) return true
+        if (procedure || spells(source, next, "func")) {
+            if (standalone(source, next)) return false
+            scan(source, next.past, source.size, next)
+            if (!identifier(source, next)) return false
+            scan(source, next.past, source.size, next)
+            return spells(source, next, "(")
+        }
     }
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
@@ -5798,7 +5806,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     const ref routine = make Routine in N {
         owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; symbol_method <- symbol_method
-        default_method <- symbol_method && default_past != first; procedure <- procedure
+        default_family <- (ordinary || symbol_method) && default_past != first; procedure <- procedure
         first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
         inputs <- extent; operator_name <- operator_name; marker_kind <- marker_kind; result_marker <- marker; result <- result

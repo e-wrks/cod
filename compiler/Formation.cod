@@ -1489,6 +1489,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
         ref existing:Binding in N -> {
             if (kind == (Family:Head) && existing.kind == (Family:Head)) {
                 existing.published <- existing.published || published
+                existing.defaulted <- existing.defaulted || defaulted
             } else {
                 issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique declaration name")
                 run.register_diagnostic(issue)
@@ -3505,7 +3506,7 @@ func symbol_body(scope:Bindings in N, routine:const Routine in N, source:const S
             val procedure <- family.kind == (ProcedureSymbol:Head)
             if (procedure && family.extend) {
                 family.published <- family.published || routine.published
-                if (routine.default_method) { family.defaulted <- true }
+                if (routine.default_family) { family.defaulted <- true }
                 return
             }
             const ref out = make StringBuilder()
@@ -4000,6 +4001,14 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
     run.register_diagnostic(issue)
 }
 
+func constructor_prefix(routine:const Routine in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    if (routine.default_family) {
+        issue.expected_failure(source, routine.first, 7:ByteLength, Label:Expectation, "default export on a free family")
+        run.register_diagnostic(issue)
+    }
+}
+
 func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, routine:const Routine in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -4037,6 +4046,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
     case routine.methods of {
         null -> {};
         _ -> {
+            constructor_prefix(routine, source, run, issue)
             ptr found:const Binding in N = lookup(scope, source, first, past)
             case found of {
                 null -> {};
@@ -4051,9 +4061,12 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
     case routine.receiver of { null -> {}; _ -> { return } }
     case routine.symbol of {
         null -> {
-            if ((!routine.operator_name || named(source, first, past, "<-")) && !product_operation(scope, source, routine)) {
-                declare_name(scope, file, package, source, first, past, Family:Head, routine.published, false, run, issue)
+            if (routine.operator_name && !named(source, first, past, "<-")) return;
+            if (product_operation(scope, source, routine)) {
+                constructor_prefix(routine, source, run, issue)
+                return
             }
+            declare_name(scope, file, package, source, first, past, Family:Head, routine.published, routine.default_family, run, issue)
         };
         ref head:const SymbolHead in N -> {
             val kind <- if (head.kind == (HereExit:SymbolKind)) { HereSymbol:Head } else { ProcedureSymbol:Head }

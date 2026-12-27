@@ -108,7 +108,7 @@ cp bundled/pcl/*.cod "$work/streams/pcl/"
 
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
-cp -R examples/projects/writers/scoring "$work/writers/"
+cp -R examples/projects/writers/scoring examples/projects/writers/cartons "$work/writers/"
 # Isolate the policy read and the two paths to its symbol.
 path_source=bundled/os/path/__modu__.cod
 {

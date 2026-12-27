@@ -4322,3 +4322,22 @@ The same distinction [preserves the group after an unfinished alias](#keep-the-r
 See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
+
+## Select a free family by default
+
+[The carton library](writers/cartons/__modu__.cod) marks `fits_pallet`
+at its definition. There is no opening default group to supply the name.
+[Desk.cod](writers/Desk.cod) uses the directory, publishes the selected
+name and calls `fits_pallet(24:UInt64)`. The publication checks the
+binding independently of the call, which the parser can read even
+without a selection.
+
+The [CoD v0.8.8 example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/NamespaceModules.md#a-single-file-module)
+also lists the family in an opening group. Both marks select the
+family once. This reader still needs the private `(<=)` selection
+to group `cartons <= 48:UInt64`. Without it the example reaches the
+end with a visibility finding at the operator.
+
+A mark on one method survives another definition in either order.
+Checking which method applies to the call is separate. See
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
