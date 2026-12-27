@@ -632,7 +632,15 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             assert byte_at(text, routine.name.first) == 64
             assert byte_at(text, routine.past - 1:ByteLength) == 59
             case routine.block of { null -> {}; _ -> { assert false } }
-            if (routine.published) { out.append("export ") }
+            case head.default_export of {
+                null -> { if (routine.published) { out.append("export ") } };
+                ref mark:const ByteSpan in N -> {
+                    assert routine.published && routine.procedure && mark.first == routine.first
+                    assert mark.past < head.keyword.first && mark.past < head.kind_keyword.first
+                    append_written(out, text, mark.first, mark.past)
+                    out.append(" ")
+                }
+            }
             case head.colon of {
                 null -> {
                     assert routine.first <= head.kind_keyword.first && head.kind_keyword.past < head.keyword.first
@@ -1805,7 +1813,19 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     if (symbol.form == (ByPointer:SymbolForm)) { assert byte_at(text, mode.first) == 112 }
                 }
             }
-            append_written(out, text, symbol.first, symbol.name.past)
+            val start <- symbol.first
+            case symbol.default_export of {
+                null -> {};
+                ref mark:const ByteSpan in N -> {
+                    assert mark.first == symbol.first
+                    append_written(out, text, mark.first, mark.past)
+                    out.append(" ")
+                    start <- symbol.keyword.first
+                    case symbol.mode of { null -> {}; ref word:const ByteSpan in N -> { start <- word.first } }
+                    assert mark.past < start
+                }
+            }
+            append_written(out, text, start, symbol.name.past)
             if (leading) {
                 case symbol.target.function of {
                     null -> { assert false };

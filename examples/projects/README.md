@@ -4290,6 +4290,20 @@ installation form. The lexical method lacks extension permission.
 correctly and then requests each under the wrong kind. Both wrong
 selectors still fail at the symbol tokens.
 
+[DefaultHooks.cod](writers/DefaultHooks.cod) defines both symbols
+locally. Each declaration begins with `default export` and ends
+with the semicolon required by this reader. There is no default
+group. [PublishHooks.cod](writers/PublishHooks.cod) omits the selector
+and can publish both names. Its output table has no default marks
+of its own. A forwarded alias also needs its own mark.
+
+The same procedure declaration can be written
+`default export symbol @flush:proc() -> void;`. The reader keeps
+the prefix span and each keyword in source order. A request ending
+in `X as default` keeps the alias before a following `export`.
+Use a semicolon after a path or a closed selector group to start a
+separate declaration with the combined prefix.
+
 The reader uses a complete `var @name` or `proc @name` inside
 `default {` to distinguish the group from a member list on a head
 called `default`. A member named `var` or `proc` alone remains a name.

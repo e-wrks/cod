@@ -425,6 +425,9 @@ in_roots("writers", "scoring/Denied.cod", "bundled", false,
 installed_client("writers", "scoring/Points.cod", 1, 0, 1,
     "\"\"\"Score a single value.\"\"\"\nexport proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
 in_roots("writers", "scoring/Same.cod", "bundled", true, "")
+installed_client("writers", "DefaultHooks.cod", 1, 0, 1,
+    "\ndefault export ref symbol @sout:Utf8StreamOut in O owner O;\ndefault export proc symbol @flush -> void\n;\n")
+in_roots("writers", "PublishHooks.cod", "bundled", true, "")
 installed_client("writers", "Flush.cod", 1, 0, 1,
     "export proc @flush -> void\n{\n}\n")
 in_roots("writers", "HookKinds.cod", "bundled", false,

@@ -294,8 +294,12 @@ and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-w
 [Free symbol defaults](../examples/projects/README.md#select-the-writer-hooks-by-default)
 use `var @name` or `proc @name` on an existing public spelling. A
 successful kind check marks that spelling on the outgoing table.
-Nested member lists require an ordinary head. A bare symbol, an alias
-inside the default group and `default export` on a symbol declaration
+On a [variable or procedure symbol declaration](../examples/projects/writers/DefaultHooks.cod),
+`default export` marks the newly defined symbol. Both procedure
+spellings retain the prefix, the two keywords and any written colon.
+Repeating the mark in a group selects the entry once. A bare symbol
+or an alias in a default group, member lists on symbols and the
+combined prefix on a free `here` symbol or a lexical procedure method
 remain outside this subset.
 
 [`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
@@ -306,7 +310,7 @@ After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
 selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
 A closed group also ends an explicit selection. The same boundary
-applies before an owned callable. This reader decision
+applies before an owned callable or a symbol declaration. This reader decision
 uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its
