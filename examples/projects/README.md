@@ -2326,6 +2326,18 @@ lacks permission to extend `Logging::@log`. See [Selecting cap members](https://
 Result semantics, type resolution, signature matching and installation
 remain open.
 
+[CapInputs](writers/CapInputs.cod) omits a whole input at the first
+comma. The next input lacks a name at the colon and a type at the
+comma after the comment. The following `message:String` and trailing
+comma stay on the damaged declaration. Only the complete second
+procedure can supply the default group and the later qualified use.
+
+An empty list `()` declares a procedure. A single gap in `(,)` prevents
+that declaration from contributing a requirement. This recovery
+applies after a direct cap procedure introducer. The lookahead that
+distinguishes a method or constructor from a call still needs intact
+inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry

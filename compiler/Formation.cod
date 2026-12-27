@@ -3077,8 +3077,34 @@ func procedure_contract(scope:Bindings in N, entry:Requirement in N, signature:c
     }
 }
 
+# An incomplete procedure cannot occupy the name before a complete
+# declaration. Check the actual inputs before testing uniqueness.
+func complete_inputs(signature:const ProcedureMember in N) -> bool ∀[const owner N] {
+    ptr cursor:const Parameter in N = signature.inputs
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref input:const Parameter in N -> {
+                if (input.name.first == input.name.past) return false
+                case input.target of {
+                    null -> { return false };
+                    ref ty:const TypeUse in N -> {
+                        if (ty.type_name.first == ty.type_name.past) return false
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return true
+}
+
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
-    case member.procedure of { null -> {}; _ -> { return true } }
+    case member.procedure of {
+        null -> {};
+        ref signature:const ProcedureMember in N -> { return complete_inputs(signature) }
+    }
     case member.callback of {
         null -> {};
         ref callback:const HereInput in N -> { return callback.result.first < callback.result.past }

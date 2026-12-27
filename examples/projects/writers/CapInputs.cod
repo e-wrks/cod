@@ -1,0 +1,7 @@
+export cap Logging {
+    export proc @log(, : # incomplete
+        , message:String,),
+    export proc @log(message:String),
+}
+default { Logging { @log } }
+proc later(text:String) -> void { val broken <- ; perform Logging::@log(text) }
