@@ -418,14 +418,20 @@ each name comes from the offering public table. Retain the dots as
 the location of a conflict in the forwarding file, including one with
 a local public definition. No short name enters that file's vocabulary.
 
-This production path covers explicit names, operators and
-knowhow groups from files, including aliases. A [standalone operation](../examples/projects/README.md#select-a-knowhow-operation-for-grouping)
+For [variable and procedure symbols](../examples/projects/README.md#publish-two-symbols-without-binding-them),
+check the requested kind on the source entry before publishing the
+alias. The copy preserves the kind and defining identity. The reader
+does not check the full storage or callable contract, install a
+procedure or execute a call.
+
+This production path covers explicit names, operators, symbol selectors
+and knowhow groups from files, including aliases. A [standalone operation](../examples/projects/README.md#select-a-knowhow-operation-for-grouping)
 must identify one public family before renaming. Forwarding just the
 operation preserves its declaring identity without publishing the head.
 See the
 [private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
-Omitted selectors, module wildcards, other nested selections, symbol
-selectors and `std:` resources on this path remain outside the subset.
+Omitted selectors, module wildcards, other nested selections and
+`std:` resources on this path remain outside the subset.
 The [seed example](../examples/worlds/README.md#execute-the-two-answers)
 uses explicit names in the selection header. It covers free routines and
 unary view operation heads. No local grant or vocabulary entry is added.

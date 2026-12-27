@@ -1499,6 +1499,27 @@ With neither a local fixity nor a selected family, the reader can retain
 a symbolic routine but cannot supply an infix to a consumer. Individual
 method identity, overload checking and execution remain open.
 
+## Publish two symbols without binding them
+
+[Symbols.cod](writers/Symbols.cod) publishes the installed writer and
+reuse procedure under short names.
+
+```cod
+export from "string" var @sout as @output
+export from "cod/lang" proc @reuse as @offer
+```
+
+In the same file, a private procedure symbol is named `@output` and a
+private variable symbol is named `@offer`. Neither declaration changes
+the public entries. [SameSymbols](writers/SameSymbols.cod) selects both
+public names and their original definitions under the same aliases.
+
+[HiddenSymbols](writers/HiddenSymbols.cod) asks for the private kinds.
+The findings at byte columns 30 and 43 name the public variable from
+`string/Output.cod` and the public procedure from `cod/lang/__modu__.cod`.
+No active writer or reuse handler is required for these selections.
+See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Read the installed reuse policy
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)
