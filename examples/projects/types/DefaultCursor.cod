@@ -1,0 +1,4 @@
+import "./Cursors.cod";
+using "string" String
+export Reverse;
+proc Cursor[String,O].read() -> void ∀[const owner O] {}

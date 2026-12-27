@@ -2802,6 +2802,17 @@ both use `val` as an owner name. The type positions travel with the
 declarations through selection. Permission to add a method belongs to
 the selected spelling.
 
+Only `Cursor` carries the `default export` prefix.
+[DefaultCursor.cod](types/DefaultCursor.cod) omits the selector.
+The import permits the receiver `Cursor[String,O]` and leaves
+`export Reverse` unbound. [CursorAlias.cod](types/CursorAlias.cod)
+forwards both views under new names. Its own `default { Scan }` lets
+[ReadCursor.cod](types/ReadCursor.cod) import `Scan` by omission and
+declare `copy`. Without that group the forwarding module has no defaults.
+The rendering also checks the named reception `view it:Scan[String,O]`.
+Checking the returned record and its loans remains separate.
+See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 [BadCursors.cod](types/BadCursors.cod) puts `ptr` in the type position
 of each receiver. The gap before `ptr` in `Back[,ptr]` must occupy the
 owner position for both errors to surface. In `Back[ref O,String]`

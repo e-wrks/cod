@@ -1502,6 +1502,17 @@ proc view_head_gaps() -> void {
         "export cap Read\nexport view @one:Cell[O,X,O] owner O\nexport view @two:Cell[O,O,X] owner O\nexport here @cancel()->⊥\nuse -> void\n{\nval a Read::@one.n\nval b Read::@two.n\nbehave Read::@cancel()\n}\n")
 }
 
+proc default_cursor() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "DefaultCursor.cod", "bundled", false,
+            "DefaultCursor.cod:3:8: error\n  export Reverse;\n  unexpected \"Reverse\"\n  expected label \"bound export name\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1, "(Cursor[String,O]).read -> void const owner O\n{\n}\n")
+    installed_client("types", "ReadCursor.cod", 2, 0, 2,
+        "cursor text:const String in O -> Scan[String,O] const owner O\n{\ntext -> source\n}\nconst (Scan[String,O]).copy -> Scan[String,O] const owner O\n{\nview it:Scan[String,O] := cursor(self.source)\nit.source -> source\n}\n")
+}
+
 proc cursor_roles() -> void {
     installed_client("types", "CursorRoles.cod", 2, 0, 2,
         "(Forward[String,val]).first -> void const owner val\n{\n}\n(Back[val,String]).second -> void const owner val\n{\n}\n")
@@ -1707,6 +1718,7 @@ export proc missing_signature_parts() -> void {
     parameter_types(two)
     unnamed_owner()
     view_head_gaps()
+    default_cursor()
     cursor_roles()
     receiver_arguments()
     nested_arguments()

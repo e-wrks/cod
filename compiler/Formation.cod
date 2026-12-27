@@ -1938,12 +1938,12 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             const ref local = make LocalHandle in N { constructor = null }
             parent.local_handle = local
         }
+        case decl.default_export of {
+            null -> {};
+            _ -> { parent.defaulted <- true }
+        }
         if (decl.form == (Enumeration:TypeForm)) {
             parent.enumeration <- true
-            case decl.default_export of {
-                null -> {};
-                _ -> { parent.defaulted <- true }
-            }
             ptr fields:const Member in N = decl.members
             val scanning <- true
             while (scanning) {
