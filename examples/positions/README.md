@@ -38,9 +38,10 @@ are removed on exit.
 - Select the function through two namespace interfaces. The [check](check.sh)
   gives `helper/Marks.cod` a private binding `locate` and a private function
   `offset`. The outer interface selects `position` through `./helper` and
-  `locate as position` through `./helper/Marks.cod`. Both resolve to the
+  `locate as position` through `./../locations/helper/Marks.cod`. Both resolve to the
   original family. The caller still prints 1, 5, 2 and 8. Direct logical
   selection of `locate` must fail even after that file has been loaded.
+  A climb to `./../locations2/Marks.cod` must also keep `offset` private.
 - Publish `offset` as `using`, `import` or `var`. Each client calls the
   selected family and prints 13. A following quoted path distinguishes a
   directive after `export`, and `var @name` selects a variable symbol.
@@ -74,10 +75,13 @@ and [loose declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.
 The interface example follows CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
 For named ordinary routine families the seed searches published names
-first. A parent `__modu__.cod` using a direct relative `./` path can
-then select a private binding, even across nested namespaces. A direct
-`export from` uses only published names. The seed still requires explicit
-selectors and rejects paths containing a `..` segment.
+first. A parent `__modu__.cod` using a path written with `./` can then
+select a private binding in a descendant of that namespace within the
+same package. Following [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module),
+the seed resolves leading `../` segments after `./` against the selecting
+file's directory before checking that boundary. It rejects climbs past
+the root and embedded `..` segments. A direct `export from` uses only
+published names. The seed still requires explicit selectors.
 
 [Formation](../../Seed/Form.lean) establishes type layouts and signatures before
 checking bodies. The entry receives selected public facts and invocation-local
