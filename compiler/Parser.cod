@@ -3861,8 +3861,10 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     # A semicolon after the path forces omission before the prefix.
     if (site != (AfterPath:SelectionBoundary)) {
         if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
-        # For region and handle, standalone already checks the full opening.
-        if (spells(source, next, "region") || spells(source, next, "handle")) return !standalone(source, next)
+        # For region, handle and cap, standalone already checks the full opening.
+        if (spells(source, next, "region") || spells(source, next, "handle") || spells(source, next, "cap")) {
+            return !standalone(source, next)
+        }
         if (spells(source, next, "data") || spells(source, next, "type") || spells(source, next, "array")) {
             return followed_by_name(source, next) && !standalone(source, next)
         }
@@ -4808,11 +4810,13 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
 }
 
 proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool)
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
+    ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     const ref decl = make Cap in N {
+        default_export = mark
         first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         short <- spells(source, token, ";"); parent = null; members = null; last = null; next = null
@@ -5548,7 +5552,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (declaration_head(source, token, "cap")) {
-        cap_declaration(unit, pending, source, run, issue, token, first, published)
+        cap_declaration(unit, pending, source, run, issue, token, first, published, default_past)
         return
     }
     if (declares_type) {

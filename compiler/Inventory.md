@@ -461,6 +461,12 @@ points at `@stop` and identifies the declaring caps. Two local spellings
 can have different selection verbs. The cap still uses the original
 name for qualification.
 
+[`default export cap Retry`](../examples/projects/writers/Retry.cod)
+marks the cap alone, as does the combined prefix on a short cap
+declaration. The cap retains its own and inherited requirements.
+Short names for members still need separate selections or marks.
+See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
 In [`default { P { @reject }, Q, R {..} }`](../examples/projects/writers/DefaultParsing.cod),
 P, Q and R publish the same cap. P and R carry the member mark.
 Named selections and `{..}` share the public layer lookup. Repeated
