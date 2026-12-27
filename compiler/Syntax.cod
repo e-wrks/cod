@@ -184,10 +184,17 @@ export func positional_input(item:const Parameter in N) -> bool ∀[const owner 
     }
 }
 
+# HereInput.result is the target name. These additional sites are
+# present only for a required reference result on a formal.
+export data HereReference {
+    mode:ByteSpan, ptr readonly:const ByteSpan, keyword:ByteSpan, owner_name:ByteSpan,
+}
+
 # A formal here input can lack its name at the opening parenthesis
 # or its result after the arrow at the next comma or close.
 export data HereInput {
     keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
+    ptr reference:const HereReference,
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }

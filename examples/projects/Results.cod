@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -382,6 +382,43 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
     out.append("}")
 }
 
+func callback_result(out:StringBuilder in D, text:const String in S, callback:const HereInput in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    append_written(out, text, callback.arrow.first, callback.arrow.past)
+    assert callback.arrow.past <= callback.result.first
+    val last <- callback.result
+    case callback.reference of {
+        null -> {}
+        ref detail:const HereReference in N -> {
+            assert callback.arrow.past <= detail.mode.first && detail.mode.past <= callback.result.first
+            append_written(out, text, detail.mode.first, detail.mode.past)
+            out.append(" ")
+            case detail.readonly of {
+                null -> {}
+                ref mark:const ByteSpan in N -> {
+                    assert detail.mode.past <= mark.first && mark.past <= callback.result.first
+                    append_written(out, text, mark.first, mark.past)
+                    out.append(" ")
+                }
+            }
+            assert callback.result.past <= detail.keyword.first
+            if (callback.result.first == callback.result.past) {
+                assert callback.result.first == detail.keyword.first
+                out.append("?")
+            } else { append_written(out, text, callback.result.first, callback.result.past) }
+            out.append(" ")
+            append_written(out, text, detail.keyword.first, detail.keyword.past)
+            out.append(" ")
+            last <- detail.owner_name
+            assert detail.keyword.past <= last.first
+        }
+    }
+    if (last.first == last.past) {
+        assert byte_at(text, last.first) == 44 || byte_at(text, last.first) == 41
+        out.append("?")
+    } else { append_written(out, text, last.first, last.past) }
+}
+
 func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case item.callback of {
@@ -396,12 +433,7 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             } else { append_written(out, text, item.name.first, item.name.past) }
             assert item.name.past <= callback.parentheses.first
             callback_inputs(out, text, callback)
-            append_written(out, text, callback.arrow.first, callback.arrow.past)
-            assert callback.arrow.past <= callback.result.first
-            if (callback.result.first == callback.result.past) {
-                assert byte_at(text, callback.result.first) == 44 || byte_at(text, callback.result.first) == 41
-                out.append("?")
-            } else { append_written(out, text, callback.result.first, callback.result.past) }
+            callback_result(out, text, callback)
             return
         }
     }
@@ -1328,6 +1360,7 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     cap_symbol(out, text, member, 40)
                     assert member.name.past <= cb.parentheses.first
                     callback_inputs(out, text, cb)
+                    case cb.reference of { null -> {}; _ -> { assert false } }
                     cap_result(out, text, member, cb.arrow, cb.result)
                 }
             }
