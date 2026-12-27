@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -370,6 +370,13 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             return
         }
     }
+    if (positional_input(item)) {
+        case item.target of {
+            null -> { assert false };
+            ref ty:const TypeUse in N -> { append_written(out, text, ty.type_name.first, ty.type_name.past) }
+        }
+        return
+    }
     if (item.name.first == item.name.past) {
         case item.contract of { null -> {}; _ -> { assert false } }
         case item.target of {
@@ -624,6 +631,10 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             append_written(out, text, routine.name.first, routine.name.past)
         };
         ref head:const SymbolHead in N -> {
+            if (head.positional) {
+                assert head.kind == (HereExit:SymbolKind)
+                case head.colon of { null -> { assert false }; _ -> {} }
+            }
             assert routine.procedure == (head.kind == (ProcedureFamily:SymbolKind))
             assert byte_at(text, routine.name.first) == 64
             assert byte_at(text, routine.past - 1:ByteLength) == 59

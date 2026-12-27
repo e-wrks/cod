@@ -190,7 +190,7 @@ storage("compiler/Syntax.cod", tree_text)
 routines("Accessor.cod", "export const (ByteSpan).@empty -> bool\n{\nreturn (self.first==self.past)\n}\nempty -> bool\n{\nreturn false\n}\n")
 routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
 reports("types", "compiler/BadSyntax.cod", false,
-    "compiler/BadSyntax.cod:5:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
+    "compiler/BadSyntax.cod:6:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
 
 routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
 routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
@@ -271,6 +271,9 @@ in_roots("types", "PathProbe.cod", "bundled", true, "")
 in_roots("types", "PathClient.cod", "bundled", true, "")
 in_roots("types", "PathViews.cod", "bundled", true, "")
 in_roots("types", "PathGraph.cod", "bundled", true, "")
+installed_client("types", "Report.cod", 1, 0, 1,
+    "export cap Reports\nusing @report\nexport symbol @report:here UInt64 Signal -> ⊥\n;\n")
+in_roots("types", "ReportAt.cod", "bundled", true, "")
 installed_client("types", "Level.cod", 1, 0, 1,
     "export cap Progress\nusing @level\n\nexport symbol @level:Signal;\ncurrent -> Signal\n{\nreturn Progress::@level\n}\n")
 installed_client("types", "ReadLevel.cod", 1, 0, 1,

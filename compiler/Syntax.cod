@@ -2,6 +2,7 @@
 default {}
 
 using "bytes" ByteOffset
+using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard }
@@ -169,6 +170,18 @@ export data Parameter {
     ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
+# A missing label in :T is at the colon. A positional T has no
+# label token and its empty site coincides with the type itself.
+export func positional_input(item:const Parameter in N) -> bool ∀[const owner N] {
+    if (item.name.first != item.name.past) return false
+    case item.target of {
+        null -> { return false };
+        ref ty:const TypeUse in N -> {
+            return item.name.first == ty.type_name.first && ty.type_name.first < ty.type_name.past
+        }
+    }
+}
+
 # A formal here input can lack its name at the opening parenthesis
 # or its result after the arrow at the next comma or close.
 export data HereInput {
@@ -220,7 +233,9 @@ export data MethodGroup {
 
 # The type-oriented form puts the kind keyword after the name and colon.
 export enum SymbolKind:UInt8 { ProcedureFamily, HereExit }
-export data SymbolHead { ptr default_export:const ByteSpan, kind:SymbolKind, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
+# The first written item decides the list style on a type-oriented
+# here symbol. Each item retains its own spelling during recovery.
+export data SymbolHead { ptr default_export:const ByteSpan, kind:SymbolKind, positional:bool, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
 
 export data Routine {
     ptr owned:const OwnedHead,

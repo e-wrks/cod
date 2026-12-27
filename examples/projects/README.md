@@ -421,7 +421,7 @@ checks each published type and member in source order. The
 [expected declarations](../sources/Expected.cod) also serve a separate
 [outline request](../sources/README.md). Neither request resumes the
 other. Changing the requested `Associativity` to `Associativit` fails
-at the selected spelling in `compiler/BadSyntax.cod`, line 5, byte column 38.
+at the selected spelling in `compiler/BadSyntax.cod`, line 6, byte column 38.
 
 [NamePosition.cod](types/NamePosition.cod) brings both compiler files
 into one project request. Its routine takes a `Routine` from the
@@ -1923,6 +1923,30 @@ does not install or invoke a handler.
 See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Preserve positional types on a free exit
+
+[Report.cod](types/Report.cod) selects `Status` as `Signal`, then
+includes a free exit in Reports. The declaration
+`symbol @report:here (UInt64, Signal) -> ⊥;` supplies two type
+spellings in that order. [ReportRelay.cod](types/ReportRelay.cod)
+publishes the exit through the cap as `@reportAt`.
+[ReportAt.cod](types/ReportAt.cod) selects that short name and
+the original symbol under the same alias. Both paths reach
+`Report.cod @report`. Each copied input carries its type spelling
+and has no label.
+
+The first written item determines the style of a type-oriented
+`here` list. In `(,T)` the leading gap has no target and the type
+starts at the empty name site. In `(:T)` the missing label is at
+the earlier colon. In `(T,x:U,T)` the named input conflicts with
+the first type. The reader keeps all three items. An incomplete
+or mixed list cannot supply a contract for inclusion.
+
+This positional subset accepts plain names. The leading
+`here symbol` form and ordinary callback formals retain their
+named grammar. See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
+and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Select an exit with a site
 
 [Sites.cod](writers/Sites.cod) declares `export here @reject(site:UInt64) -> ⊥`
@@ -2433,8 +2457,8 @@ input or value payload. [Early](writers/Exits.cod) also includes an exit
 with a plain named input. The contract preserves each label and type
 in order and records that the signature belongs to a `here` symbol.
 A direct `proc` member with no written result remains a procedure.
-Type-only positional inputs and richer exit contracts remain outside
-this reader subset.
+The type-oriented form can also supply [plain positional types](#preserve-positional-types-on-a-free-exit).
+Richer exit contracts remain outside this reader subset.
 The examples observe the qualified and short calls. They do not check
 installation or inherited evidence. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
