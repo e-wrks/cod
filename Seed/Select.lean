@@ -1698,12 +1698,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         discard (invokeAction callee action inputs read)
         continue
       let sig ← signature view env callee args.length
-      unless sig.single matches some (.bits _) | some (.pointer ..) do
-        throw (callee.error "expected a scalar or pointer result")
-      let (_, owners) ← invokeWith view env read callee sig args (prepareObserver view env callee)
+      unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
+        throw (callee.error "expected a scalar, pointer or reference result")
+      let res ← invokeWith view env read callee sig args (prepareObserver view env callee)
       -- Discard needs no target access, but the call must still determine its result owner.
-      if let some (.pointer _ binder _) := sig.single then
-        discard (pointerOwner callee owners binder)
+      match sig.single with
+      | some (.borrow ..) => discard (returned callee sig res)
+      | some (.pointer _ binder _) => discard (pointerOwner callee res.2 binder)
+      | _ => pure ()
     | .qualifiedCall head callee args =>
       let .viewHead family ← ofExcept (resolve view head) | throw (head.error "expected a view operation head")
       unless family.callable && family.name == callee.text do
