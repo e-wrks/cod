@@ -140,22 +140,21 @@ observer compares a whole token and may refresh private scratch. On
 either normal answer it must preserve the cursor, grammar state and
 findings. The list calls it once on entry for `AllowEmpty` and once
 after each successful separator action. A checked departure propagates.
-The observer overload returns true only for a trailing separator. Both an initially
-empty list and a stop without a separator return false.
+The observer overload returns true only for a trailing separator. An
+initially empty list and a stop without a separator both return false.
 
 Both overloads use the same loop. Each item leaves the cursor at the next
 significant byte. A separator consumes one Rune and runs `after_separator`
 to handle trivia or refresh lookahead. An immediate close ends the list.
-Otherwise another item is required.
-A missing separator stops the rule silently. The caller still
-checks and consumes the close. Malformed input remains for the responsible
-rule to diagnose.
+Otherwise another item is required. A missing separator stops the rule
+silently. The caller still checks and consumes the close. Malformed input
+remains for the responsible rule to diagnose.
 
 The item can insert a zero-width recovery node. Each further iteration
 has already consumed a separator. Each item and separator action must
 finish between its entry and the input end, inclusive. A violation
-reports a custom failure
-at that callback's entry. Rejection propagates to the enclosing rule.
+reports a custom failure at that callback's entry. Rejection propagates
+to the enclosing rule.
 The list adds no retry point, cut or expectation. Keep draft writes private
 until the enclosing production can publish them. Use [`repeat_until`](Choice.cod)
 when a parser needs to try a closing rule and checkpoint each advancing item.

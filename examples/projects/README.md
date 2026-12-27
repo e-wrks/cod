@@ -185,12 +185,14 @@ borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 [Lexical records, Passing and updating](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
 
 The example now defines the type and factory in [Reader.cod](reading/Reader.cod).
-It publishes the type and the methods `at`, `retain` and `missing`. The
+It publishes the type and the methods `at`, `retain`, `missing`, `advance`
+and `commas`. The
 [reading interface](reading/__modu__.cod) forwards only the type and
 factory. The client selects `Reader as Cursor` through that interface
 alone. The fresh record returned by `reader` has the same defining
-type as `Cursor`, so the client can call all three methods. The private
-`start` remains available within `missing`. The forwarding module
+type as `Cursor`, so the client can call those methods. The private
+`start` and `refresh` remain available inside `missing` and `commas`
+respectively. The forwarding module
 itself has no local `Reader` binding from `export from`.
 
 See CoD v0.8.8 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#visibility-and-family-identity).
