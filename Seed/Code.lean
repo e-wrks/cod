@@ -759,6 +759,7 @@ inductive Step where
   | apply (id : Nat) (target : Predicate) (arg : Value)
   | payload (id : Nat) (subject : Value) (tag field : Nat) (kind : ValueType)
   | finish
+  | outwardVoid
   | outward (value : Value)
   | deliver (value : Value)
   | deliverRef (loan : Loan)
@@ -812,6 +813,7 @@ inductive Demand where
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 structure HereBody where
+  localReturn : Bool
   inputs : List HereInput
   demands : List Demand
   steps : Array Step

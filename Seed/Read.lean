@@ -460,10 +460,11 @@ private def placedRecord : Command → Bool
   | .makeRecord _ _ _ (some _) _ => true
   | _ => false
 
-private partial def iterationStatement : Command → Bool
+private partial def restrictedStatement (callback : Bool) : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
-  | .branch _ yes no => yes.all iterationStatement && no.all iterationStatement
-  | _ => false
+  | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
+  | .finish .. | .receiveRef .. => callback
+  | cmd => callback && placedRecord cmd
 
 private def placementClause : Parser (Option (Token × Token)) := do
   let cursor ← get
@@ -971,8 +972,8 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
         | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
-      unless (if loopScope then iterationStatement cmd else
-          simple || borrowed || (restricted && iterationStatement cmd) || (callback && placedRecord cmd)) do
+      unless (if loopScope then restrictedStatement false cmd else
+          simple || borrowed || (restricted && restrictedStatement callback cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")

@@ -62,6 +62,14 @@ private inductive Binding where
 
 private abbrev Env := List (String × Binding)
 
+-- A full here body owns its void completion. A grouping body can
+-- instead deliver to the supplying activation, even through another group.
+private inductive Destination where
+  | unavailable
+  | localVoid
+  | outwardVoid
+  | value (kind : ValueType)
+
 private structure Context where
   caller : CallableKind := .procedure
   throwsIO : Bool := false
@@ -73,8 +81,7 @@ private structure Context where
   -- invocation or cleanup need independent incoming role facts.
   depth : Nat := 0
   demands : List Demand := []
-  voidReturn : Bool := false
-  outward : Option ValueType := none
+  destination : Destination := .unavailable
   inObserver : Bool := false
   scopeId : Option Nat := none
   supplier : Option Link := none
@@ -123,7 +130,7 @@ private def nested (work : Build α) : Build (α × Array Step) := do
   modify fun s =>
     { s with
       steps := outer.steps, supplied := outer.supplied, scopeId := outer.scopeId
-      associations := outer.associations, depth := outer.depth, outward := outer.outward }
+      associations := outer.associations, depth := outer.depth, destination := outer.destination }
   return (result, steps)
 
 private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
@@ -1690,14 +1697,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | .callable => true
         | .group n => n == env.length
       let ctx ← get
-      unless valid && ctx.voidReturn && ctx.drain.isNone do
+      unless valid && (ctx.destination matches .localVoid) && ctx.drain.isNone do
         throw (token.error "seed supports one nonrepeated defer in a void callable with function locals")
-      modify fun s => { s with voidReturn := false }
+      modify fun s => { s with destination := .unavailable }
       let (_, drain) ← nested do
         -- A later installation may be current when this action runs.
         modify fun s => { s with associations := [], depth := ctx.depth + 1 }
         commands view env body none
-      modify fun s => { s with voidReturn := true, drain := some drain }
+      modify fun s => { s with destination := .localVoid, drain := some drain }
       emit .registerDrain
     | .alias n target =>
       let .field base label := target | throw (n.error "seed expects a field alias")
@@ -1758,14 +1765,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let piece ← reference view env (fun e k => value view env e (some k)) arg input
       unless piece.layout.sameType input do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
-    | .scope body =>
-      let owner ← nextId
-      let (_, steps) ← nested do
-        -- Full scopes own their completion, including any callbacks supplied
-        -- here. The seed admits fallthrough, with no enclosing return grant.
-        modify fun s => { s with scopeId := some owner, outward := none }
-        commands view env body none .full
-      emit (.scope steps)
+    | .scope body => fullScope view env body .unavailable
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
@@ -1946,8 +1946,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       linkField view env l label (← member l label) rhs false
     | .rebind dest _ => throw ((exprSite dest).error "unsupported binding destination")
     | .finish site =>
-      unless (← get).voidReturn do throw (site.error "expected a void callable")
-      emit .finish
+      match (← get).destination with
+      | .localVoid => emit .finish
+      | .outwardVoid => emit .outwardVoid
+      | _ => throw (site.error "expected a void callable")
     | .returnNull token owner =>
       let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
       if owner.text != role then throw (owner.error "wrong null owner")
@@ -1975,11 +1977,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.returnView fields)
     | .returnBlock site body e =>
       let ctx ← get
-      let some kind := ctx.outward | throw (site.error "unsupported return destination")
+      let .value kind := ctx.destination | throw (site.error "unsupported return destination")
       unless ctx.inObserver do throw (site.error "expected an outward result block")
       let owner ← nextId
       let (_, block) ← nested do
-        modify fun s => { s with scopeId := some owner, outward := none }
+        modify fun s => { s with scopeId := some owner, destination := .unavailable }
         let locals ← commands view env body none .full
         emit (.outward (← value view locals e (some kind)))
       emit (.scope block)
@@ -2002,7 +2004,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       | none =>
         let ctx ← get
         unless ctx.inObserver do throw (site.error "expected a single value return context")
-        let some kind := ctx.outward | throw (site.error "unsupported here return destination")
+        let .value kind := ctx.destination | throw (site.error "unsupported here return destination")
         emit (.outward (← value view env e (some kind)))
     | .presence subject binding absent present =>
       let (cond, scope) ← presence view env subject binding
@@ -2066,6 +2068,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.loop setup cond steps)
   return env
 
+private partial def fullScope (view : View X) (env : Env) (body : List Command)
+    (destination : Destination) : Build Unit := do
+  let owner ← nextId
+  let (_, steps) ← nested do
+    modify fun s => { s with scopeId := some owner, destination }
+    commands view env body none .full
+  emit (.scope steps)
+
 private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     (names : List Token) (body : List Command) (inputs : List HereInput)
     (owners : List (String × Owner)) : Build Argument := do
@@ -2097,21 +2107,27 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
         let some owner := owners.lookup binder | throw (name.error "unbound here owner")
         pure (.loan ⟨layout, owner, writable, .parameter i⟩)
     scope ← bind scope name binding
-  -- A double-braced body has a local return destination. In this slice it
-  -- completes by falling through and cannot supply an outward value.
-  let outward := if body matches [.scope ..] then none else ctx.outward
-  let throwsIO := ctx.throwsIO && ctx.handler.isNone && ctx.scopeId.isNone && !(body matches [.scope ..])
-  let target := if outward.isNone && !throwsIO then ReturnTarget.unavailable
-    else if ctx.inObserver then .enclosing else .localFrame
+  let full := body matches [.scope ..]
+  let destination := match ctx.destination with
+    | .localVoid => Destination.outwardVoid
+    | other => other
+  let throwsIO := ctx.throwsIO && ctx.handler.isNone && ctx.scopeId.isNone && !full
+  let target := if full || ((destination matches .unavailable) && !throwsIO) then ReturnTarget.unavailable
+    else if !ctx.inObserver || (ctx.destination matches .localVoid) then .localFrame
+    else .enclosing
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
-  let (_, state) ← ofExcept ((commands view (scope ++ outer) body none).run
+  let read := match body with
+    | [.scope items] => fullScope view (scope ++ outer) items .localVoid
+    | _ => discard (commands view (scope ++ outer) body none)
+  let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
-      allocators := ctx.allocators, supplier := some supplier, observers := ctx.observers, outward, throwsIO, inObserver := true })
+      allocators := ctx.allocators, supplier := some supplier, observers := ctx.observers,
+      destination, throwsIO, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
-  modify fun s => { s with next := state.next, observers := state.observers.push ⟨inputs, state.demands, state.steps⟩ }
+  modify fun s => { s with next := state.next, observers := state.observers.push ⟨full, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
     return (kind, ← if kind matches .word _ then lendWord target else pure target)
@@ -2197,15 +2213,14 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | .wordSlot i => .borrowed (.wordOwner i)
       | .component i j => .borrowed (.viewField (.formal i) j)
     (role, backing)
-  let outward := match sig.single with
-    | some (.bits .boolean) => some ValueType.boolean
-    | some (.bits .word) => some .word
-    | some (.bits (.brand id)) => some (.brand id)
-    | some (.bits (.variable id)) => some (.variable id)
-    | _ => none
+  let destination := match sig.single with
+    | none => if sig.fields.isEmpty then Destination.localVoid else .unavailable
+    | some (.bits kind) => match kind with
+      | .boolean | .word | .brand _ | .variable _ => .value kind
+      | _ => .unavailable
+    | _ => .unavailable
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
-    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link, allocators, outward
-    voidReturn := sig.single.isNone && sig.fields.isEmpty }
+    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link, allocators, destination }
   if sig.single.isSome && !completes state.steps then
     throw (fn.name.error "seed needs a final value return or bottom call")
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩

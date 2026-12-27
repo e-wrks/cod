@@ -65,7 +65,8 @@ static inline Departure finish(Frame *frame, Departure status) {
            storage. Only scalar departures carry their payload here. */
         if (frame->delivery.kind == WORD_RESULT) *frame->delivery.word = status.value;
         else if (frame->delivery.kind == BOOL_RESULT) *frame->delivery.flag = status.value;
-        else if (frame->delivery.kind != PRODUCT_RESULT) return (Departure){.failed = true};
+        else if (frame->delivery.kind != PRODUCT_RESULT && frame->delivery.kind != VOID_RESULT)
+            return (Departure){.failed = true};
         return (Departure){0};
     }
     return status;

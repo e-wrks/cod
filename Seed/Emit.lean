@@ -381,6 +381,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .finish => if pending then "goto drain;\n" else success
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
       | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
+      | .outwardVoid => leave pending "(Departure){.target = self->supplier}" ++ "\n"
       | .outward v =>
         if let some id := productOf spec v.kind then
           s!"*self->supplier->delivery.p{id.index} = {scalar v};\n" ++
@@ -597,8 +598,9 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
       | .boolean => s!"bool p{j} = inputs[{j}].boolean;\n(void)p{j};\n"
       | .word _ => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
+    let destination := if body.localReturn then "    frame.delivery.kind = VOID_RESULT;\n" else ""
     s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ indent (String.join params ++ steps spec body.steps) ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
     indent success ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (param, i) =>
     s!"    (void)p{i};\n" ++ (if param matches .constrained _ then s!"    (void)operation{i};\n" else "")
@@ -618,6 +620,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     | _, some (.bits .boolean) => "    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n"
     | _, some (.bits .word) | _, some (.bits (.brand _)) | _, some (.bits (.variable _)) =>
       "    frame.delivery = (Delivery){.kind = WORD_RESULT, .word = out};\n"
+    | _, none => if fn.signature.fields.isEmpty then "    frame.delivery.kind = VOID_RESULT;\n" else ""
     | _, _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
     -- With no incoming here parameter a function can only supply its own
@@ -681,7 +684,7 @@ private def deliveryTypes (products : List Link) (records : List LexicalRecord) 
     s!"struct view{key.index} *{viewMember key true}; const struct view{key.index} *{viewMember key false}; "
   let fields := products.map fun p => s!"product{p.index} *p{p.index}; "
   "typedef union { uint64_t word; " ++ String.join (fields.map ("const " ++ ·)) ++ String.join views ++ "} Saved;\n" ++
-  "typedef struct { enum { NO_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
+  "typedef struct { enum { NO_RESULT, VOID_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
   "    union { bool *flag; uint64_t *word; " ++ String.join fields ++ "}; } Delivery;\n"
 
 private def specialize (entry : ActionEntry) : Specialization :=
