@@ -1265,12 +1265,17 @@ func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, ")") || spells(source, next, ",")
 }
 
-func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {
-    const ref gap = make Expression in N {
-        kind <- kind; first <- at; past <- at
+func leaf(kind:ExpressionKind, first:ByteOffset, past:ByteOffset) -> ref const Expression in N ∀[owner N] {
+    const ref node = make Expression in N {
+        kind <- kind; first <- first; past <- past
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
         operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
+    return node
+}
+
+func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {
+    const ref gap = leaf(kind, at, at) where [N -> N]
     return gap
 }
 
@@ -1480,6 +1485,14 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         argument(args, gap)
         return true
     }
+    # A request occupies a slot without starting an operand chain.
+    if (spells(source, token, "->")) {
+        val arrow <- take(source, run, token)
+        val label <- name(source, run, issue, token)
+        const ref request = leaf(DefaultRequest:ExpressionKind, arrow.first, label.past) where [N -> N]
+        labeled_argument(args, request, arrow, label)
+        return false
+    }
     if (forwarding(source, token)) {
         name_argument(ForwardedName:ArgumentSite, args, source, run, issue, token)
         return false
@@ -1604,7 +1617,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                         if (item.value.kind == (MissingArgument:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.first + 1:ByteLength, "callback binding name")
                         }
-                        if (item.value.kind != (Name:ExpressionKind)) {
+                        # A default request has no preceding operand. Its arrow
+                        # is the first invalid part of a bare binding.
+                        if (item.value.kind != (Name:ExpressionKind) && item.value.kind != (DefaultRequest:ExpressionKind)) {
                             reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
                         }
                         case item.marker of {
