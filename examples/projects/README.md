@@ -2001,14 +2001,16 @@ and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/
 
 ### Keep constructor labels separate from arm names
 
-[Preparation](prepare.sh) takes the unedited product and grouped
-constructor from [UUID](../../bundled/uuid/__modu__.cod#L12).
-The excerpt also selects both abstract parents as written. It puts
-`data UUID <: Hashable;` and `data UUID <: DisplayRenderable;` before
-the product to exercise forward references. Both contributions belong
-to the local product. Its definition supplies the authority, and
-`using` suffices for each parent. The [client](Read.cod) checks both
-relations and the product independently of the routine rendering.
+The [reader](Read.cod) uses two entries. It opens the complete
+[UUID source](../../bundled/uuid/__modu__.cod) as a project file to
+retain its declarations. Separately, [RequestId.cod](types/RequestId.cod)
+selects the installed `uuid` namespace. The two reads have different
+project roots and declaration identities.
+
+The source declares the product and contributes `Hashable` and
+`DisplayRenderable` in its defining file. Each parent needs only a
+`using` selection. The observer checks both contributions and the
+product independently of the routine rendering.
 See CoD v0.8.8 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#named-library-capabilities)
 and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#a-type-in-the-receiving-module-world).
 
@@ -2022,6 +2024,20 @@ and its individual parameters. It reads `of`, the outer braces and
 routine ends at the outer close and has no explicit result marker.
 Formation associates this shape with a plain product in the same file,
 including a product declared later. It adds no free family.
+
+The UUID source imports `Eq { (==) }` from the
+[vocabulary](../../bundled/cod/operators/Vocabulary.cod) to extend
+the existing equality family. Its private selection from the operator
+catalog makes the other eight infixes available in this file. The
+consumer gets equality from the default group. Selecting just `UUID`
+or just `Eq` leaves bare `==` unavailable.
+
+The consumer starts with the released request ID example. Its second
+routine compares `make UUID(7 -> low, 3 -> high)` and `make UUID(3, 7)`.
+The observer reads both complete operands of `==`, preserving the
+written values, arrows and labels in source order. This exercises the
+reader and grouping. It does not generate, parse or compare UUID
+values at run time.
 
 This example covers one typed arm with a braced body. Matching, label
 checking, initialization and dispatch remain open. See CoD v0.8.8

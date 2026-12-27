@@ -1,0 +1,18 @@
+using "uuid"
+using "string" str
+using "std:exceptions" IOException
+
+proc check_request_id() -> bool throws IOException {
+    val issued <- uuid4()
+    const ref text = str(issued)
+    try {
+        val received <- parse_uuid(text)
+        return received == issued
+    } catch (bad:const InvalidUUIDException) {
+        return false
+    }
+}
+
+func same_id() -> bool {
+    return make UUID(7 -> low, 3 -> high) == make UUID(3, 7)
+}
