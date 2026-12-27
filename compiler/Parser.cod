@@ -3676,7 +3676,6 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     }
     val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind } else { selector_kind(source, token) }
     if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) {
-        if (publication_only(list)) { reject(source, run, issue, token, Label:Expectation, "ordinary name or operator") }
         advance(source, run, token)
     }
     val original <- selected_name(kind, source, run, issue, token)

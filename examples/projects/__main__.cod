@@ -364,6 +364,9 @@ in_roots("types", "ChooseMaybe.cod", "bundled", true, "")
 in_roots("types", "MissingMaybe.cod", "bundled", false,
     "MissingMaybe.cod:1:31: error\n  using \\\"./Option.cod\\\" Option { Other }\n  expected a public constructor of Option from bundled/containers/maybe/__modu__.cod Maybe\n")
 reuse_policy()
+in_roots("writers", "SameSymbols.cod", "bundled", true, "")
+in_roots("writers", "HiddenSymbols.cod", "bundled", false,
+    "HiddenSymbols.cod:1:30: error\n  using \\\"./Symbols.cod\\\" { proc @output, var @offer }\n  unexpected \"@output\"\n  expected label \"variable symbol selector for @output from bundled/string/Output.cod @sout\"\nHiddenSymbols.cod:1:43: error\n  using \\\"./Symbols.cod\\\" { proc @output, var @offer }\n  unexpected \"@offer\"\n  expected label \"procedure symbol selector for @offer from bundled/cod/lang/__modu__.cod @reuse\"\n")
 in_roots("writers", "Policy.cod", "bundled", true, "")
 in_roots("writers", "WrongPolicy.cod", "bundled", false,
     "WrongPolicy.cod:1:25: error\n  using \\\"./Offer.cod\\\" var @offer\n  unexpected \"@offer\"\n  expected label \"procedure symbol selector for @offer from bundled/cod/lang/__modu__.cod @reuse\"\n")

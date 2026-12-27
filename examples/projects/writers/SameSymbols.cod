@@ -1,0 +1,3 @@
+using "./Symbols.cod" { var @output, proc @offer }
+using "string/Output.cod" var @sout as @output
+using "cod/lang" proc @reuse as @offer
