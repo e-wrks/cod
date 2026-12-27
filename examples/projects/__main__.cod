@@ -410,6 +410,10 @@ context.append("separated here element()->void here after_separator()->void sepa
 const ref context_text = make String(context)
 installed_client("streams", "pcl/Parsing.cod", 35, 2, 4, context_text)
 in_roots("writers", "Rule.cod", "bundled", true, "")
+in_roots("writers", "Inherited.cod", "bundled", false,
+    "Inherited.cod:3:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nInherited.cod:4:12: error\n  export var @active;\n  unexpected \"@active\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "Competing.cod", "bundled", false,
+    "Competing.cod:1:38: error\n  using \\\"./Requirements.cod\\\" Parallel {..}\n  conflicting member Parallel::@reject from Requirements.cod Parallel::@reject and bundled/pcl/Parsing.cod Parsing::@reject\nCompeting.cod:3:13: error\n  export proc @cancel;\n  expected a free symbol, found here () -> ⊥ from Requirements.cod Fallback::@cancel\n")
 in_roots("writers", "PublishReject.cod", "bundled", false,
     "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
 in_roots("writers", "Private.cod", "bundled", false,

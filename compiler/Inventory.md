@@ -312,9 +312,17 @@ It refers to the matching requirement in the receiving world's copy,
 including the role positions and access flags of a view. Selecting
 the same symbol through another head spelling preserves the binding.
 
+A cap `{..}` visits each public spelling on the single inheritance
+chain. Earlier public layers determine whether that spelling has
+already been considered. Resolve all public origins before binding
+it. An ambiguous spelling leaves an existing binding unchanged and
+the other names remain available. The two dots locate a conflict,
+even for a longer member name. A [module wildcard](#select-a-complete-public-table)
+selects the cap without binding its members.
+
 This step covers the admitted view and `here () -> ⊥` contracts.
 The selector verb is retained separately from symbol access checks.
-Member renames, cap wildcards, defaults, re-export of selected symbols,
+Member renames, defaults, re-export of selected symbols,
 installation and invocation checking remain outside this step.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 

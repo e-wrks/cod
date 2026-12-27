@@ -1631,6 +1631,17 @@ Removing the member list leaves the mark without a bound export name.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
+[Requirements.cod](writers/Requirements.cod) extends the installed
+cap with a private `@reject` and a new public `@cancel`.
+[Inherited.cod](writers/Inherited.cod) selects `Fallback {..}`. Its
+first mark finds the inherited public `Parsing::@reject`. Its second
+mark finds no short name for the private `@active`.
+
+[Competing.cod](writers/Competing.cod) selects `Parallel {..}`.
+Another public `@reject` makes that name ambiguous. The report on
+the two dots at [37,39) names both declaring caps. The later mark on
+`@cancel` still identifies `Fallback::@cancel`.
+
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
 that original package and filename and the record's own name, so the
