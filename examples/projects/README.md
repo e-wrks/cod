@@ -3549,7 +3549,8 @@ one optional trailing comma. An arrow after a run of names establishes
 the clause. For a purely positional list, a surrounding argument,
 bracket item or parenthesized expression leaves no room for a new
 statement. In an ordinary group the reader also accepts the list at
-`;` or `}`, before a trailing supplier or before another `where [`.
+`;` or `}`, before a trailing supplier, before a receiving list or
+before another `where [`.
 This includes braced field writes such as
 `make Box { value <- id(x) where [T] }`. Each invocation gets one
 clause. The reader checks the second keyword independently because
@@ -3557,6 +3558,10 @@ it can still start a separate indexed write.
 
 Compare the following sites in [Placements.cod](types/Placements.cod).
 
+* In `build() where [N] { val total:UInt64 <- count } := inspect()`,
+  the brace cannot continue an indexed destination. The call ends at
+  `]` and a separate statement receives `count`. Without `:=` the
+  same braces enclose a trailing supplier with a local value binding.
 * `build() where [N] where[i,j].p <- first` retains the first clause
   and a separate write through the two indices.
 * `build(); where[i].p <- second` explicitly ends the call.
