@@ -356,8 +356,8 @@ accepts `var`. A `here () -> ⊥` symbol accepts neither `var` nor `proc`.
 A module wildcard includes these public short entries.
 
 The selector verb is retained separately from symbol access checks.
-Standalone publication of selected cap symbols, `export from` with a
-cap member list, installation and invocation checking remain open. See CoD v0.8.8
+Standalone publication of selected cap symbols, installation and
+invocation checking remain open. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
@@ -478,6 +478,13 @@ For [`export from "./Mix.cod" H {..}`](../examples/worlds/README.md#select-disti
 each name comes from the offering public table. Retain the dots as
 the location of a conflict in the forwarding file, including one with
 a local public definition. No short name enters that file's vocabulary.
+
+For [a cap member list](../examples/projects/writers/ForwardMembers.cod),
+resolve the original names on the offering cap, even beside an independent
+symbol of the same spelling in the source. Forward each selected contract
+under its public spelling. A private local homonym stays independent.
+A local publication that conflicts with the forwarded symbol is reported
+at the explicit name, alias or wildcard in the forwarding request.
 
 For [variable and procedure symbols](../examples/projects/README.md#publish-two-symbols-without-binding-them),
 check the requested kind on the source entry before publishing the

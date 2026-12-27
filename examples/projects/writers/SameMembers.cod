@@ -1,0 +1,5 @@
+symbol from "./ForwardMembers.cod" @stop
+symbol from "./ForwardMembers.cod" @reject
+symbol from "./ForwardMembers.cod" @cancel
+using "pcl" Parsing { @reject as @stop }
+using "./Requirements.cod" Fallback { @reject, @cancel }

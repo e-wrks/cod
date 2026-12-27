@@ -1079,12 +1079,12 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
-            if (publication_only(request) && item.kind != (Constraint:Head)) {
+            if (publication_only(request) && item.kind != (Constraint:Head) && item.kind != (Capability:Head)) {
                 case select.members of {
                     null -> {};
                     ref first:const SelectedMember in N -> {
                         issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
-                            Label:Expectation, "knowhow operation group")
+                            Label:Expectation, "cap or knowhow member group")
                         run.register_diagnostic(issue)
                         return
                     }
@@ -3052,11 +3052,15 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, owner P] {
-    ptr prior:Binding in W = local_entry(scope, name, 0:ByteOffset, name.size)
     const ref symbol = named_head(key.filename, key.package, name, member.name, CapSymbol:Head, request.published)
     symbol.declaring = key.original
     symbol.contract = member
     symbol.extend <- request.extend
+    if (publication_only(request)) {
+        forward(scope, source, site, name, 0:ByteOffset, name.size, symbol, run, issue):void
+        return
+    }
+    ptr prior:Binding in W = local_entry(scope, name, 0:ByteOffset, name.size)
     case prior of {
         null -> {
             symbol.next = scope.first
