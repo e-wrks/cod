@@ -759,6 +759,11 @@ private def actionSource (view : View X) (env : Env) (e : Expr) (shape : ActionT
   unless shape.same action.shape do throw ((exprSite e).error "incompatible action contract")
   return action
 
+private def actionInputs (name : Token) (args : List Actual) : Build (List Expr) :=
+  args.mapM fun
+    | .expression e => pure e
+    | .callback .. => throw (name.error "unexpected here argument")
+
 private def invokeAction (t : Token) (action : Action) (args : List Expr)
     (read : Expr → ValueType → Build Value) : Build Value := do
   unless (← get).caller == .procedure do throw (t.error "action invocation requires a procedure")
@@ -1438,11 +1443,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .method receiver name args => do
       let read := fun a k => value view env a (some k)
       if let some action ← callableField? env receiver name then
-        invokeAction name action args read
+        invokeAction name action (← actionInputs name args) read
       else
-        let sig ← method view env receiver name
+        let sig ← method view env receiver name args
         let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
-        let (id, _) ← invoke view env read name sig (receiver :: args)
+        let (id, _) ← invokeWith view env read name sig (.expression receiver :: args)
+          (prepareObserver view env name)
         pure ⟨kind, .temporary id⟩
     | .callbackCall t args => do
       let sig ← signature view env t args
@@ -1851,10 +1857,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         discard (observeBool view env read callee cb contract args)
         continue
       if let some (.action action) := binding then
-        let inputs ← args.mapM fun
-          | .expression e => pure e
-          | .callback .. => throw (callee.error "unexpected here argument")
-        discard (invokeAction callee action inputs read)
+        discard (invokeAction callee action (← actionInputs callee args) read)
         continue
       let sig ← signature view env callee args
       unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
@@ -1912,8 +1915,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           continue
         let some heads := fact.direct? | throw (callee.error "expected a declared callable")
         pure (← applicable env callee heads args (some (pieceLayout view env)), args)
-      unless (sig.single matches none | some .bottom) && sig.fields.isEmpty do
-        throw (callee.error "expected a void or bottom call")
+      -- A statement can ignore a normal scalar answer. It still calls
+      -- the selected body and checks departure before continuing.
+      let statement := match sig.single with
+        | none | some .bottom => true
+        | some (.bits kind) =>
+            (kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _)
+        | _ => false
+      unless statement && sig.fields.isEmpty do
+        throw (callee.error "expected a scalar, void or bottom call")
       discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
