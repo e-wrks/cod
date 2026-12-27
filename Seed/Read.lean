@@ -324,13 +324,14 @@ private def pointerPattern : Parser Pattern := do
   return ⟨n, ty, ← name, !readonly, args⟩
 
 private inductive Scope where
-  | ordinary | group | loop | observer
+  | ordinary | group | loop | observer | deferred
 
 private def checkDeclaration (scope : Scope) (t : Token) : Parser Unit := do
   match scope with
   | .ordinary | .group => pure ()
   | .loop => throw (t.error "declaration in an ordinary loop body")
-  | .observer => throw (t.error "seed does not yet support declarations in a here body")
+  | .observer => throw (t.error "unsupported declaration in a here body")
+  | .deferred => throw (t.error "unsupported declaration in a deferred body")
 
 private def binding (scope : Scope) : Parser (Token × Token) := do
   let t ← peek
@@ -452,6 +453,12 @@ private def receiptAhead : Parser Bool := do
     if !s.tokens[i]?.any (·.text == ",") then break
     i := i + 1
   return s.tokens[i]?.any (·.text == "}") && s.tokens[i+1]?.any (·.text == ":=")
+
+-- Only a named owner supplies a construction backing here. The default
+-- placement of a full callback scope needs that scope's own owner.
+private def placedRecord : Command → Bool
+  | .makeRecord _ _ _ (some _) _ => true
+  | _ => false
 
 private partial def iterationStatement : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
@@ -752,7 +759,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .receive bindings fn (← commaList "(" ")" (expression ops))
   if ← accept "defer" then
     unless scope matches .ordinary | .group do throw (t.error "unsupported defer scope")
-    return .onExit t (← block .observer)
+    return .onExit t (← block .deferred)
   if ← accept "view" then
     checkDeclaration scope t
     let n ← name
@@ -807,8 +814,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     expect "<-"
     return .constant n (← expression ops)
   if constant || t.text == "ref" then
-    checkDeclaration scope t
-    return ← construct ops
+    unless scope matches .observer do checkDeclaration scope t
+    let cmd ← construct ops
+    if scope matches .observer then
+      unless placedRecord cmd || (cmd matches .receiveRef ..) do
+        throw (t.error "expected a call or explicitly placed record in a here body")
+    return cmd
   if ← accept "val" then
     checkDeclaration scope t
     let n ← name
@@ -949,8 +960,9 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
   expect "{"
   let full ← if ← receiptAhead then pure false else accept "{"
   let loopScope := scope matches .loop
-  let observer := scope matches .observer
-  let scope := if (full && (loopScope || observer)) || (scope matches .ordinary) then Scope.group else scope
+  let callback := scope matches .observer
+  let restricted := scope matches .observer | .deferred
+  let scope := if (full && (loopScope || restricted)) || (scope matches .ordinary) then Scope.group else scope
   let mut body := []
   while !(← accept "}") do
     let site ← peek
@@ -960,7 +972,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
       let borrowed := cmd matches .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
         | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then iterationStatement cmd else
-          simple || borrowed || (observer && iterationStatement cmd)) do
+          simple || borrowed || (restricted && iterationStatement cmd) || (callback && placedRecord cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")

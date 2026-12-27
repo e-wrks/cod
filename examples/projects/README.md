@@ -100,8 +100,11 @@ byte 7. The token spans [7,8). The missing member spans [7,7), leaves
 the cursor at 7 and registers one finding covering the comma.
 
 The supplying procedure receives the reader before entering `during`.
-Only the nested `item` body uses it, passing the same live record to
-`declarations`. That procedure checks the retained token and the gap.
+Only the nested `item` body uses it. The single-brace body binds
+`saved` to the span returned by `r.retain()`, then passes the record
+and that span to `declarations`. Its two inputs require the same P.
+The name is local to the callback. The span belongs to the parse
+region. The procedure checks the retained token and the gap.
 After both callbacks return, the supplier checks the cursor, registration
 count and unexpected span. See CoD v0.8.8 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
 
@@ -111,6 +114,13 @@ intervening callback. Bits slots stay live and the fixed fields carry
 owner-relative references. Each access uses the current backing even
 after growth. The seed projects a fixed field at its use in the
 invoked body. The borrow lasts only through the synchronous call.
+
+In either brace form, the seed reads callback-local reference results
+and record construction with an explicit owner role. Allocation still
+requires authority on that role. Implicit placement and explicit
+`in here` for such construction remain outside this callback subset.
+In particular a double-brace body's current full scope would need
+its own backing.
 
 In `missing`, the writable reader has fixed references to the mutable
 session and issue in P. They support allocation in P for the spelling

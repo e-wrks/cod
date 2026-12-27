@@ -3,15 +3,15 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" (==)
-using "pcl" { ParseSession, ParseRun, Diagnostic, fresh_run, during }
+using "pcl" { ByteSpan, ParseSession, ParseRun, Diagnostic, fresh_run, during }
 using "pcl/Parsing.cod" item
 using "compiler/Spelling.cod" text_bytes
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/TokenReader.cod" new_lexeme
 using "./reading" { Reader as Cursor, reader }
 
-proc declarations(view r:Cursor[I,P,L]) -> void ∀[const owner I, owner P, const owner L] {
-    const ref saved = r.retain()
+proc declarations(view r:Cursor[I,P,L], saved:const ByteSpan in P)
+    -> void ∀[const owner I, owner P, const owner L] {
     val gap <- r.missing("cap member")
     assert saved.first == gap.first && saved.past == 8:ByteOffset
     assert gap.first == 7:ByteOffset && gap.past == gap.first
@@ -24,7 +24,10 @@ export proc check_reader(width:UInt64) -> void {
     const ref word = new_lexeme() where [here -> L]
     view r := reader(source, parsing.session, parsing.issue, word)
     during(source, lines, parsing.session, parsing.issue) {{
-        item() {{ declarations(r) }}
+        item() {
+            const ref saved = r.retain()
+            declarations(r, saved)
+        }
     }}
     assert parsing.session.state.offset == 7:ByteOffset
     assert parsing.session.state.registered == 1
