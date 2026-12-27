@@ -997,6 +997,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
   let native ← accept "\"C\""
   let short ← if let some readonly := shortReadonly then do
       let ty ← name
+      unless ty.isTypeName do throw (ty.error "expected a type name")
       let args ← typeArguments
       expect "."
       pure (some (ty, args, readonly))
@@ -1419,7 +1420,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         pure .procedure
     expect "functor"
     let ty ← peek
-    if ["val", "ref", "ptr", "const", "forall", "while", "knowhow"].contains ty.text then
+    unless ty.isTypeName do
       throw (ty.error "expected a type name")
     let fn ← function ops kind
     if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
@@ -1530,6 +1531,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .function (← function ops .procedure)
   if ← accept "view" then
     let n ← name
+    unless n.isTypeName do throw (n.error "expected a type name")
     let roles ← optionalArguments (expect "owner" *> name) "expected a view owner"
     let components ← commaList "{" "}" do
       if ← accept "val" then
