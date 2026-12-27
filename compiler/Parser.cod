@@ -3450,6 +3450,12 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
 
+func default_mark(first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[owner N] {
+    if (first == past) return null in N
+    const ref mark = make ByteSpan in N { first <- first; past <- past }
+    return mark
+}
+
 # Only claim a contextual default before a supported publication head.
 func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -3458,9 +3464,10 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "export")) return false
     scan(source, next.past, source.size, next)
-    # After a path, default can select a name before a public view.
-    # A semicolon ends the request before a combined prefix.
-    if (site != (AfterPath:SelectionBoundary) && view_head(source, next, true)) return true
+    # After a path, default can select a name before a public view
+    # or owned callable. A semicolon ends the request before a prefix.
+    if (site != (AfterPath:SelectionBoundary) &&
+        (view_head(source, next, true) || owned_rule(name_form(source, next)))) return true
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
 
@@ -4137,15 +4144,12 @@ proc type_declaration(source:const SourceBytes in I,
     val label <- family_name(OrdinaryName:NameSite, source, run, issue, token)
     check_type_name(source, label.first, label.past, run, issue)
     if (symbolic) { require("[", source, run, issue, token) }
+    ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     const ref decl = make TypeDeclaration in N {
-        operator_name <- symbolic; doclet = null; default_export = null
+        operator_name <- symbolic; doclet = null; default_export = mark
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
-    }
-    if (default_past != first) {
-        const ref prefix = make ByteSpan in N { first <- first; past <- default_past }
-        decl.default_export = prefix
     }
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     val abstract <- named && (spells(source, token, ";") || spells(source, token, "[") || spells(source, token, "<:"))
@@ -4865,16 +4869,13 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         const ref rule = knowhow_relation(source, run, issue, token) where [N -> N]
         relation = rule
     } else { expect("{", source, run, issue, token) }
+    ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     const ref head = make Knowhow in N {
         first <- first; past <- token.first; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        default_export = null; implementation <- !cap_parameter; cap_mode = mode
+        default_export = mark; implementation <- !cap_parameter; cap_mode = mode
         brackets <- make ByteSpan { first <- opening; past <- params.past }
         arguments = params; application = pattern; relation = relation; operations = null; last = null; next = null
-    }
-    if (default_past != first) {
-        const ref prefix = make ByteSpan in N { first <- first; past <- default_past }
-        head.default_export = prefix
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
@@ -4909,8 +4910,8 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     advance(source, run, token)
 }
 
-proc owned_head(procedure:bool, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:Lexeme in L) -> ref const OwnedHead in N ∀[owner N, const owner I, owner P, const owner L] {
+proc owned_head(procedure:bool, first:ByteOffset, default_past:ByteOffset, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L) -> ref const OwnedHead in N ∀[owner N, const owner I, owner P, const owner L] {
     ptr prefix:const RulePrefix in N = null
     if (procedure) {
         val cap_name <- name(source, run, issue, token)
@@ -4920,8 +4921,10 @@ proc owned_head(procedure:bool, source:const SourceBytes in I, run:ParseSession 
         expect("::", source, run, issue, token)
         prefix = written
     }
+    ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     return make OwnedHead in N {
-        prefix = prefix; keyword <- make ByteSpan { first <- token.first; past <- token.past }
+        default_export = mark; prefix = prefix
+        keyword <- make ByteSpan { first <- token.first; past <- token.past }
     }
 }
 
@@ -4981,7 +4984,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val cap_rule <- intro == (ProcedureRule:NameForm)
     ptr rule:const OwnedHead in N = null
     if (owned) {
-        const ref head = owned_head(cap_rule, source, run, issue, token) where [N -> N]
+        const ref head = owned_head(cap_rule, first, default_past, source, run, issue, token) where [N -> N]
         rule = head
     }
     val start <- symbol_start(source, token, published)

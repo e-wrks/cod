@@ -2547,6 +2547,22 @@ factory versus constructor, compare layouts or validate type arguments. See CoD 
 [Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
 and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
 
+## Select an owned callable by default
+
+[OwnedDefaults.cod](writers/OwnedDefaults.cod) marks `keep` and
+`readBang` with `default export`. [Results](Results.cod) reads the
+prefix from each head, then checks the separate `P::` on the procedure.
+The later import supplies `Parsing` as `P` and publishes both `P` and
+`token`. The free function `extra` is also public.
+
+[UseOwned.cod](writers/UseOwned.cod) omits its selector. The two
+receivers require the imported nominal types. The three unbound export
+marks show that `P`, `token` and `extra` stayed out of this import.
+The reader checks publication and cap identity. Preparing a receiver
+and running a rule are separate operations.
+See CoD v0.8.8 [Owned callable declarations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#owned-callable-declarations)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 ## Read the field rules
 
 [Inside.cod](../rules/Inside.cod) declares a plain `functor` that takes a

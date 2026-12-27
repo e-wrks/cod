@@ -235,7 +235,8 @@ as it does on an enum. A definition doclet on a view remains unsupported.
 After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
 selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
-A closed group also ends an explicit selection. This reader decision
+A closed group also ends an explicit selection. The same boundary
+applies before an owned callable. This reader decision
 uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 Revision validates the groups before finishing diagnostics. Discovery
@@ -285,10 +286,11 @@ to either owned declaration. An ordinary function can still be named
 `export func` publish a name spelled `func`. Other following declarations
 can still be ambiguous to the seed. Keep an explicit selection of
 `Read` in seed callers. The production reader accepts `default { Read }`
-for either published [owned callable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#owned-callable-declarations).
-This selects its nominal type, including the defining cap for an owned
-procedure. The combined prefixes `default export functor Read()` and
-`default export G::functor Read()` still stop at `export` in this reader.
+and the [combined prefix](../examples/projects/README.md#select-an-owned-callable-by-default)
+on either [owned callable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#owned-callable-declarations).
+The mark selects one nominal type. A procedure still requires resolution
+of its defining cap. Selecting the type gives no separate cap binding
+or free family.
 
 In `action head in G = (using_ <|> import_) >>= module_name`, the parser
 keeps the placement on the statement. In [Fields](../examples/rules/Fields.cod)

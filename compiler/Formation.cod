@@ -3979,6 +3979,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 }
             }
             const ref head = define_head(scope, file, package, source, first, past, Nominal:Head, routine.published)
+            case written.default_export of { null -> {}; _ -> { head.defaulted <- true } }
             case written.prefix of {
                 null -> {};
                 ref prefix:const RulePrefix in N -> { need_cap(pending, head, prefix.cap_name) }

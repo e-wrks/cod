@@ -448,11 +448,20 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
     case routine.owned of {
         null -> {};
         ref rule:const OwnedHead in N -> {
-            if (routine.published) { out.append("export ") }
+            val start <- routine.first
+            case rule.default_export of {
+                null -> { if (routine.published) { out.append("export ") } };
+                ref mark:const ByteSpan in N -> {
+                    assert routine.published && mark.first == routine.first && mark.first < mark.past
+                    append_written(out, text, mark.first, mark.past)
+                    out.append(" ")
+                    start <- mark.past
+                }
+            }
             case rule.prefix of {
-                null -> { assert !routine.procedure && routine.first <= rule.keyword.first };
+                null -> { assert !routine.procedure && start <= rule.keyword.first };
                 ref prefix:const RulePrefix in N -> {
-                    assert routine.procedure && routine.first <= prefix.cap_name.first
+                    assert routine.procedure && start <= prefix.cap_name.first
                     assert prefix.cap_name.past <= prefix.separator.first && prefix.separator.past <= rule.keyword.first
                     append_written(out, text, prefix.cap_name.first, prefix.cap_name.past)
                     append_written(out, text, prefix.separator.first, prefix.separator.past)

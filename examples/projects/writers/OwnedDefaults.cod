@@ -1,0 +1,9 @@
+default export functor keep(value:bool) -> bool { return value }
+
+default export P::functor readBang() -> bool {
+    token("!")
+    return true
+}
+
+export import "pcl/Parsing.cod" { Parsing as P, token }
+export func extra() -> bool { return false }
