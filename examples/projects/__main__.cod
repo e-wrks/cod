@@ -194,7 +194,7 @@ routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := insp
 routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\n")
 routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\n")
 declarations_and_routines("Roots.cod", "private data Node value:UInt64\nprivate region State count:UInt64 ptr next:Node\n",
-    "update -> void\n{\nown region state:State make region(32->ptr_bits){count<-0;next=null}\nconst ref other make Node in state{value<-1}\nref n=count ptr p=next val old<-count := state\nn<-10\np=other\nstate.next=other\nstate.count<-11\np=null\n}\n")
+    "update -> void\n{\nown region state:State make region(32->ptr_bits){count<-0;next=null}\nconst ref other make Node in state{value<-1}\nref n=count ptr p=next val old<-count := state\nn<-10\np=other\nstate.next=other\nstate.count<-11\np=null\n}\nroot_count region s:const State -> UInt64\n{\nreturn s.count\n}\nrebind region state:State other:Node in state -> void\n{\nstate.next=other\n}\n")
 reports("types", "ByteTypo.cod", false,
     "ByteTypo.cod:1:26: error\n  using \\\"std:text-storage\\\" utf8_bytes\n  unexpected \"utf8_bytes\"\n  expected label \"published name\"\n")
 reports("types", "ResourceTypo.cod", false,

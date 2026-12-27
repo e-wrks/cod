@@ -11,3 +11,11 @@ proc update() -> void {
     state.count <- 11
     p = null
 }
+
+func root_count(region s:const State) -> UInt64 {
+    return s.count
+}
+
+proc rebind(region state:State, other:Node in state) -> void {
+    state.next = other
+}
