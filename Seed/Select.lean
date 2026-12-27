@@ -1373,6 +1373,7 @@ private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
   let read := fun e k => value view env e (some k)
   match e with
+  | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
   | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
     let cond ← read test .boolean
     let (a, left) ← nested (directLoan view env yes .text)
@@ -1710,6 +1711,9 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
     let some id := l.layout.target? | throw (n.error "expected a stored target")
     pure (StoredRef.mk id l.owner false l.writable l.operand)
   let src ← match e with
+    | .placedRecord ty owner fields => do
+      -- Complete the fresh target before the caller updates any edge.
+      asStored ty (← makeRecord view env ty [] (some owner) fields)
     | .atom n =>
       if env.lookup n.text matches some (.pointer ..) then readLink view env e
       else do asStored n (← loan env n)
@@ -2170,9 +2174,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some target := layout.target? | throw (site.error "expected stored target")
         emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
       | some (.borrow layout binder writable) =>
-        let ref ← match e with
-          | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
-          | _ => reference view env e layout
+        let ref ← reference view env e layout
         unless ref.layout.sameType layout && ref.owner.shares (.parameter binder) && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })

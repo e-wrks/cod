@@ -149,8 +149,10 @@ single-Rune lists still use the Rune overload.
 
 Before the first call, `begin_list` stores the span of `T` in two
 required fields of one `Spans` record in P. The first binding is fixed.
-The call `spans.current = r.retain()` rebinds the other field directly
-to the span of `->` in the same owner.
+At the missing input, `remember_gap` constructs a fresh `ByteSpan` in P
+on the right of `spans.current =`. The old edge remains in place until
+construction succeeds. The observer reads [2,2) after the list, then
+`spans.current = r.retain()` selects the span of `->` in the same owner.
 Both targets are readonly. The observer checks [0,1) and [15,17)
 after that change. The [seed](../../Seed/Select.lean) checks permission
 to change the binding separately from target access and nullability.
