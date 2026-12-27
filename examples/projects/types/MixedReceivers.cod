@@ -1,0 +1,5 @@
+func mixed() -> T {
+    { val x, ref y = node, val z, val k <- } := inspect()
+    return case item of { Pair { val a <- left, _, val b:UInt64 } -> a; _ -> x }
+}
+proc later() -> T { val x <- ; return 42 }

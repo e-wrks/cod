@@ -88,6 +88,9 @@ production owns both delimiters, its draft and any missing node.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
   A receiver with a marker stays labeled when the source label is absent.
+  [Mixed lists](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  fail at each complete item that disagrees with the first written style.
+  The reader retains the items and continues past the close.
   This recovery begins only after the reader has chosen a receiving list.
   In particular, a leading comma alone cannot distinguish a receipt from
   a full scope at the start of a block.
