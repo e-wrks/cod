@@ -485,7 +485,7 @@ includes an exit with plain named inputs. The ordered labels and type
 spellings travel with the symbol kind and original key. Selecting the
 exit yields the same identity as `symbol from`. The written bottom site
 stays in the original tree. Type-only positional inputs, richer
-signatures and direct cap exits with inputs remain outside this subset.
+signatures and installation remain outside this subset.
 
 A free view such as [`@ctx`](../examples/projects/README.md#keep-the-borrowed-input-private)
 can supply a local lexical record with owner parameters alone.
@@ -560,7 +560,7 @@ a copy of its requirement. That copy needs neither the cap nor a link
 to the next member. A [client selecting only the symbol](../examples/projects/writers/ShortOnly.cod)
 can use `symbol from` for any admitted contract. A view and a
 [`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap)
-also accept `var`. A `here () -> ⊥` symbol accepts neither `var` nor `proc`.
+also accept `var`. A `here` symbol accepts neither `var` nor `proc`.
 For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
@@ -593,6 +593,13 @@ family and the result spelling, including `void`. An incomplete input,
 a mode, a richer type, a bottom result or an additional contract
 clause prevents this inclusion. Other declarations still have their
 ordinary syntax and identity.
+
+[A direct cap exit](../examples/projects/README.md#select-an-exit-with-a-site)
+has an empty or plain named input list followed by `-> ⊥`. Its
+parentheses have their own span, as do those on an ordinary `here`
+formal. Only the cap reader restricts these inputs to plain names.
+A missing input, label, type or bottom result leaves the declaration
+in the tree without reserving the member name.
 
 [A direct cap procedure](../examples/projects/README.md#extend-a-procedure-selected-from-a-cap)
 has a written input list and no written result in this subset.

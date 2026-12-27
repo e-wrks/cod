@@ -172,7 +172,7 @@ export data Parameter {
 # A formal here input can lack its name at the opening parenthesis
 # or its result after the arrow at the next comma or close.
 export data HereInput {
-    keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
+    keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }

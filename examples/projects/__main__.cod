@@ -397,6 +397,8 @@ in_roots("types", "MissingMaybe.cod", "bundled", false,
     "MissingMaybe.cod:1:31: error\n  using \\\"./Option.cod\\\" Option { Other }\n  expected a public constructor of Option from bundled/containers/maybe/__modu__.cod Maybe\n")
 exit_symbols()
 in_roots("writers", "EarlyExit.cod", "bundled", true, "")
+in_roots("writers", "FailKind.cod", "bundled", false,
+    "FailKind.cod:1:29: error\n  using \\\"./Failures.cod\\\" proc @fail\n  use symbol from to select @fail, a here (site:UInt64) -> ⊥ symbol from Sites.cod Sites::@reject\n")
 in_roots("writers", "ExitConflict.cod", "bundled", false,
     "ExitConflict.cod:2:29: error\n  using \\\"./Exits.cod\\\" Stops { @reject }\n  conflicting name @reject from Exits.cod @reject and Exits.cod Stops::@reject\n")
 reuse_policy()
