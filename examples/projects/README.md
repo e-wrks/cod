@@ -4162,10 +4162,9 @@ the alias in `X as effect @quote()` retain their prior readings. With
 the arrow, the unfinished alias leaves the request uncommitted.
 
 After a path, the reader treats `effect proc @quote() -> UInt64 { ... }`
-as a local installation following a request for defaults. It does not
-yet read an ordinary `proc @quote()` family contribution after a
-selector. Write `using "./Names.cod" { effect }` before the installation
-to select that name explicitly, or `using "./Names.cod";` for defaults.
+as a local installation following a request for defaults. Write
+`using "./Names.cod" { effect }` or `using "./Names.cod" effect;`
+to finish selecting that name before a [lexical method](#check-a-lexical-procedure-method).
 Shared headers and grouped local methods remain open.
 
 See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
@@ -4194,4 +4193,34 @@ order. A parameter named `ref` in `ref:UInt64` has no mode. The
 type in `x:ref` receives the usual type-name finding. Patterns, marked
 parameters, owner clauses and matching remain open for these methods.
 See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
+and [Lexical selection, installation and invocation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#lexical-selection-installation-and-invocation).
+
+## Check a lexical procedure method
+
+[Add.cod](writers/scoring/Add.cod) imports the procedure from
+[Base.cod](writers/scoring/Base.cod). Its `proc @score(x:UInt64) -> UInt64`
+has a body and contributes to the selected family. The routine starts at
+`proc` and retains the symbol spelling, signature and body. It creates
+no new family. Formation checks permission after all selections so the
+import may also follow the method.
+
+[Denied.cod](writers/scoring/Denied.cod) imports `@score` and selects
+the same symbol as `@points` with `using`. The method on `@points`
+fails at that spelling. The diagnostic includes the source paths and
+the original `@score`. The graph still lacks the namespaces and family
+UUID required by [Method identities in error reports](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#method-identities-in-error-reports).
+[Use.cod](writers/scoring/Use.cod) installs a local body under `using`.
+That operation needs no lexical extension permission.
+
+The reader recognizes the unprefixed method with an empty or flat
+`name:T` list followed by the exact `->`. After a path, that header
+starts a method following default selection. A lone `proc @score`
+remains a selector and `export proc @score` remains a publication mark.
+After `X as`, a complete method or local installation interrupts the
+unfinished request. Close the group or terminate the alias explicitly
+to bind it first. Checking method contracts, overlap and handler
+execution remains open.
+
+See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type),
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Lexical selection, installation and invocation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#lexical-selection-installation-and-invocation).

@@ -1,0 +1,4 @@
+using "./Base.cod" proc @score as @points
+import "./Base.cod" proc @score
+
+proc @points(x:UInt64) -> UInt64 { return x }

@@ -3325,8 +3325,25 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))
 }
 
-# A selector or alias named effect can precede a direct symbol call.
-# Only the exact result arrow distinguishes this local method header.
+# A selector or alias can precede a direct call with annotated arguments.
+# Require the exact result arrow for either kind of method.
+func method_arrow(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (!flat_inputs(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "->")
+}
+
+func symbol_method_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "proc")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(") && method_arrow(source, next)
+}
+
 func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (!spells(source, token, "effect")) return ValueTransfer:StatementKind
@@ -3349,10 +3366,7 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
     if (!procedure && (spells(source, next, "=") || spells(source, next, "<-"))) return Installation:StatementKind
     if (qualified) return ValueTransfer:StatementKind
     if (spells(source, next, "(")) {
-        scan(source, next.past, source.size, next)
-        if (!flat_inputs(source, next)) return ValueTransfer:StatementKind
-        scan(source, next.past, source.size, next)
-        if (spells(source, next, "->")) return MethodInstallation:StatementKind
+        if (method_arrow(source, next)) return MethodInstallation:StatementKind
     } else {
         # The shared header beginning with -> is a separate form.
         if (procedure && !spells(source, next, "->") && !transfer_marker(source, next)) return ProcedureInstallation:StatementKind
@@ -3897,7 +3911,7 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
     if (behavior_head(source, token) || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
-    if (symbol_definition(source, token) || begins_binding(source, token) ||
+    if (symbol_definition(source, token) || symbol_method_head(source, token) || begins_binding(source, token) ||
         installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
@@ -4064,7 +4078,7 @@ func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "]")
 }
 
-# A flat constructor or installation header can still be a call with
+# A flat constructor or method header can still be a call with
 # annotated arguments. Stop at the close and let the caller decide.
 func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -4110,7 +4124,7 @@ func empty_method(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[c
 # a missing list at the arrow for the routine reader to diagnose.
 func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (callable_symbol(source, token)) return true
+    if (callable_symbol(source, token) || symbol_method_head(source, token)) return true
     val mark <- spells(source, token, "export")
     if (!mark && !spells(source, token, "func") && !spells(source, token, "proc")) return false
     const ref next = new_lexeme() where [here -> L]
@@ -4220,6 +4234,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if ((spells(source, token, "ptr") || spells(source, token, "view")) &&
         spells(source, next, "symbol") && symbol_definition(source, next)) return false
     if (symbol_definition(source, token) || begins_binding(source, token)) return true
+    if (next.kind == (SymbolName:TokenKind) && spells(source, token, "proc")) return symbol_method_head(source, token)
     if (!following_item(source, token, AfterPath:SelectionBoundary)) return false
     if (const_method(source, next)) return spells(source, token, "export")
     # A following binding or using request cannot supply the name of
@@ -5536,6 +5551,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         run.state.published <- run.state.published + 1
         return
     }
+    val symbol_method <- !published && !owned && !dotted && symbol_method_head(source, token)
     val procedure <- start == (ProcedureType:SymbolStart) || cap_rule || spells(source, token, "proc")
     if (!owned && !procedure && !exit_symbol && !spells(source, token, "func")) {
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
@@ -5579,7 +5595,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     case receiver_type of { null -> {}; _ -> { method <- true } }
     val spelling_site <- if (method) { MethodName:NameSite } else { FreeFamily:NameSite }
     val accessor <- dotted && !procedure && token.kind == (SymbolName:TokenKind)
-    val label <- if (family || accessor) { symbol_name(source, run, issue, token) }
+    val label <- if (family || accessor || symbol_method) { symbol_name(source, run, issue, token) }
         else { family_name(spelling_site, source, run, issue, token) }
     if (typed) {
         val site <- take(source, run, token)
@@ -5600,7 +5616,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     if (owned) { check_type_name(source, label.first, label.past, run, issue) }
     const ref inputs = make Parameters in N { first = null; last = null }
-    val named_routine <- !owned && !native && !family && !operator_name
+    val named_routine <- !owned && !native && !family && !symbol_method && !operator_name
     val ordinary <- named_routine && !method
     val extent <- make ByteSpan { first <- token.first; past <- token.first }
     val has_default <- false
@@ -5743,7 +5759,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     const ref routine = make Routine in N {
         owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; operator_name <- operator_name
-        procedure <- procedure; first <- first; past <- past
+        symbol_method <- symbol_method; procedure <- procedure; first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
         inputs <- extent; marker_kind <- marker_kind; result_marker <- marker; result <- result
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark

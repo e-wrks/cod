@@ -611,7 +611,16 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         assert byte_at(text, routine.result_marker.first) == 45 && byte_at(text, routine.result_marker.first + 1:ByteLength) == 62
     }
     case routine.symbol of {
-        null -> { append_written(out, text, routine.name.first, routine.name.past) };
+        null -> {
+            if (routine.symbol_method) {
+                assert routine.procedure && !routine.published && !routine.operator_name
+                assert routine.first + 4:ByteLength < routine.name.first && byte_at(text, routine.name.first) == 64
+                append_written(out, text, routine.first, routine.first + 4:ByteLength)
+                out.append(" ")
+                case routine.block of { null -> { assert false }; _ -> {} }
+            }
+            append_written(out, text, routine.name.first, routine.name.past)
+        };
         ref head:const SymbolHead in N -> {
             assert routine.procedure == (head.kind == (ProcedureFamily:SymbolKind))
             assert byte_at(text, routine.name.first) == 64
