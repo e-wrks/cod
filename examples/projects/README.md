@@ -2117,6 +2117,17 @@ The first finding denies `P::@stop`. The second identifies the
 original `Parsing::@reject` contract under the short spelling `@stop`.
 The third shows that the client has no short binding for `@reject`.
 
+[DefaultCap.cod](writers/DefaultCap.cod) publishes `Parsing` as
+`default`. [CapAlias.cod](writers/CapAlias.cod) selects
+`default { @reject as @stop }` after the path and gives `Parsing` the
+same alias inside a second request group. Both paths supply one
+`@stop`. The qualified call uses `default::@reject` and the only
+finding identifies the original contract at the attempted procedure
+mark. A bare `@reject` starts a cap member list in these selector
+positions. At the start of a module item, including after a request
+terminator, a defaults group still requires a kind such as `proc`
+or `var` before a symbol name.
+
 [Requirements.cod](writers/Requirements.cod) extends the installed
 cap with a private `@reject` and a new public `@cancel`.
 [Inherited.cod](writers/Inherited.cod) selects `Fallback {..}`. Its
