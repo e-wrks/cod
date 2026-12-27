@@ -3702,7 +3702,6 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     }
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
         if (grouped) { nested <- 1 } else { cut() }
-        if (publication_only(list)) { reject(source, run, issue, token, Label:Expectation, "simple public selector") }
         const ref members = member_list(true, source, run, issue, token) where [N -> N]
         nested <- 0
         selected.members = members.first

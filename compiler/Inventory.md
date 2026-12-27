@@ -179,13 +179,15 @@ that spelling as a default. Requiring both entries distinguishes a [qualified ca
 from a request for a short name. A free homonym or a different local
 selection cannot supply the missing public entry.
 
-`using`, `import` and `export import` accept explicit operation names
-and parenthesized operators. Each operation can take its own
+`using`, `import`, `export import` and [`export from`](#publish-a-selection-without-importing-it)
+accept explicit operation names and parenthesized operators in a group.
+Each operation can take its own
 [alias](../examples/projects/README.md#select-a-knowhow-operation-for-grouping).
 The reader retains the original name and, if written, the `as` marker
-and alias. Resolve the source operation before merging its local spelling.
-The verb sets permissions on the selected spelling. An operator retains
-its original rank. A head alias keeps the original operation names.
+and alias. Resolve the source operation before applying the alias.
+The verb determines whether to bind the spelling and grant extension.
+An operator retains its original rank. A head alias keeps the original
+operation names.
 
 `H {..}` selects H and every public spelling of a family that passes
 the same slot check. A head with no matching public names still supplies
@@ -193,7 +195,7 @@ H. Repeated paths to one family under one spelling coalesce. If distinct
 families would bind the same spelling, the conflict points at the
 `..` that brings them together.
 
-Member aliases in defaults, publication-only member lists and abstract
+Member aliases in defaults, publication-only wildcards and abstract
 method selectors remain outside this path.
 An ordinary named overload beside an imported family can still conflict
 with the earlier local name collection, as with a flat import.
@@ -387,11 +389,19 @@ For example, forwarding String from both Output and interfaces gives a
 client both rendering parents and Hashable. A separate private selection
 in the façade neither receives nor supplies those forwarded parents.
 
-This production path covers explicit names and free operators from
-files, individually or grouped, including aliases. See the
+For `export from "./Compare.cod" ByWeight { cross_cmp }`, copy the
+head and the selected operation into the outgoing view. Resolve each
+member on the original offer. Another head can publish a different
+`cross_cmp` in the same table. A [client binding the short name](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+must disambiguate it. Two unrelated free families still conflict at
+publication, even with a third operation under that spelling.
+
+This production path covers explicit names, free operators and named
+knowhow groups from files, including aliases. See the
 [private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
-Omitted selectors, nested selections, attached operations, symbol
-selectors and `std:` resources on this path remain outside the subset.
+Omitted selectors, wildcards, other nested selections, standalone
+operations declared under a knowhow, symbol selectors and `std:`
+resources on this path remain outside the subset.
 The [seed example](../examples/worlds/README.md#execute-the-two-answers)
 uses explicit names in the selection header. It covers free routines and
 unary view operation heads. No local grant or vocabulary entry is added.

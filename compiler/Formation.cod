@@ -521,13 +521,17 @@ func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner
 # Merge only in the public copy. The local spelling may be private,
 # or it may publish a different contribution to the same type.
 func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
-    ptr prior:Binding in D = local_entry(entries, item.spelling, 0:ByteOffset, item.spelling.size)
-    case prior of {
-        null -> {};
-        ref published:Binding in D -> {
-            if (same_head(published, item)) {
-                merge_view(entries, published, item)
-                return
+    ptr cursor:Binding in D = entries.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref published:Binding in D -> {
+                if (same(published.spelling, item.spelling) && same_head(published, item)) {
+                    merge_view(entries, published, item)
+                    return
+                }
+                cursor = published.next
             }
         }
     }
@@ -792,52 +796,47 @@ func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     return false
 }
 
-func forwarded(scope:Bindings in W, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
-    -> ptr Binding in W ∀[const owner W, const owner I] {
+# An operation under a declaring head can coexist with other public
+# families. Only selection binds a short name. Two independent free
+# families still conflict at publication.
+func separate_families(left:const Binding in A, right:const Binding in B)
+    -> bool ∀[const owner A, const owner B] {
+    if (left.kind != (Family:Head) || right.kind != (Family:Head)) return false;
+    case left.declaring of { null -> {}; _ -> { return true } }
+    case right.declaring of { null -> { return false }; _ -> { return true } }
+}
+
+func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
+    item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in W ∀[owner W, const owner I, const owner D, owner P] {
+    # Parent sharing and operator installation must not touch the local
+    # vocabulary, even when another selection uses this spelling.
+    const ref isolated = bindings() where [W -> B]
     ptr cursor:Forwarded in W = scope.forwarded
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref entry:Forwarded in W -> {
-                if (matches(entry.item.spelling, source, first, past)) return entry.item
-                cursor = entry.next
+            ref prior:Forwarded in W -> {
+                if (matches(prior.item.spelling, source, site.first, site.past)) {
+                    if (same_head(prior.item, item)) {
+                        merge_view(isolated, prior.item, item)
+                        return prior.item
+                    }
+                    if (!separate_families(prior.item, item)) {
+                        conflict(prior.item, item, source, site.first, site.past, run, issue)
+                        return null in W
+                    }
+                }
+                cursor = prior.next
             }
         }
     }
-    return null in W
-}
-
-func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Selection in N,
-    item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
-    val first <- select.local.first
-    val past <- select.local.past
-    case item.declaring of {
-        null -> {};
-        _ -> {
-            issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
-                Label:Expectation, "standalone public name")
-            run.register_diagnostic(issue)
-            return
-        }
-    }
-    # Parent sharing and operator installation must not touch the local
-    # vocabulary, even when another selection uses this spelling.
-    const ref isolated = bindings() where [W -> B]
-    ptr prior:Binding in W = forwarded(scope, source, first, past)
-    case prior of {
-        null -> {};
-        ref earlier:Binding in W -> {
-            if (same_head(earlier, item)) { merge_view(isolated, earlier, item) }
-            else { conflict(earlier, item, source, first, past, run, issue) }
-            return
-        }
-    }
-    const ref name = copy(isolated, source, first, past)
+    const ref name = copy(isolated, source, site.first, site.past)
     const ref offered = add(isolated, name, item, true, false, false)
-    const ref entry = make Forwarded in W { item = offered; site <- select.local; next = scope.forwarded }
+    const ref entry = make Forwarded in W { item = offered; site <- site; next = scope.forwarded }
     scope.forwarded = entry
+    return offered
 }
 
 # A public spelling can differ from the name on the head. The published
@@ -959,6 +958,16 @@ func unambiguous(item:const Binding in D, source:const SourceBytes in I, first:B
     return true
 }
 
+# The selector and each explicitly named operation follow the same
+# verb. Only a local selection installs its spelling in this vocabulary.
+func select_name(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+    site:ByteSpan, item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in W ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    if (publication_only(request)) return forward(scope, source, site, item, run, issue)
+    return merge(scope, source, site.first, site.past, source, site.first, site.past,
+        request.published, request.extend, item, run, issue)
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
@@ -993,11 +1002,28 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
             if (publication_only(request)) {
-                forward(scope, source, select, item, run, issue)
-                return
+                case item.declaring of {
+                    null -> {};
+                    _ -> {
+                        issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
+                            Label:Expectation, "standalone public name")
+                        run.register_diagnostic(issue)
+                        return
+                    }
+                }
+                case select.members of {
+                    null -> {};
+                    ref first:const SelectedMember in N -> {
+                        if (item.kind != (Constraint:Head) || first.kind == (AllMembers:MemberSelection)) {
+                            issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
+                                Label:Expectation, "explicit knowhow operation")
+                            run.register_diagnostic(issue)
+                            return
+                        }
+                    }
+                }
             }
-            ptr target:Binding in W = merge(scope, source, select.local.first, select.local.past,
-                source, select.local.first, select.local.past, request.published, request.extend, item, run, issue)
+            ptr target:Binding in W = select_name(scope, source, request, select.local, item, run, issue)
             case target of {
                 null -> {};
                 ref parent:Binding in W -> {
@@ -1010,8 +1036,8 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                                         merge(scope, source, start, stop, family.spelling, 0:ByteOffset, family.spelling.size,
                                             request.published, request.extend, family, run, issue):void
                                     } else {
-                                        merge(scope, source, start, stop, source, start, stop,
-                                            request.published, request.extend, family, run, issue):void
+                                        select_name(scope, source, request, make ByteSpan { first <- start; past <- stop },
+                                            family, run, issue):void
                                     }
                                 }, entries, item, parent, first, source, run, issue)
                             } else { check_members(false, parent, first, source, run, issue) }
@@ -2270,7 +2296,7 @@ func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const S
     case prior of {
         null -> {};
         ref local:Binding in N -> {
-            if (local.published && !same_head(local, entry.item)) {
+            if (local.published && !same_head(local, entry.item) && !separate_families(local, entry.item)) {
                 conflict(local, entry.item, source, first, past, run, issue)
             }
         }
