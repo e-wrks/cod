@@ -28,8 +28,7 @@ author wanted to write. Locate the obstacle in the compiler's organization,
 the [seed's coverage](#what-the-seed-needs), a library interface, a tool or
 the language itself. Improve the responsible layer and try the edit again
 in the compiler. Bring changes to the language contract to
-[design review](../AGENTS.md#start-with-the-caller). Keep workarounds for
-the seed identifiable so other projects can avoid inheriting them.
+[design review](../AGENTS.md#start-with-the-caller). Track the support needed by the original caller through delivery.
 
 **Machine performance in the same order of magnitude as hand-optimized
 code is acceptable.** Compare equivalent work on representative inputs,
@@ -88,16 +87,27 @@ After independent self-hosting, retain the limited Lean seed permanently. A main
 
 Write the seed from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
 
-A workaround can hide the demand that justifies extending the seed.
-Start with the change an author would make under the released language.
-If a second contract needs another optional field, ask how the author
-would express the alternatives and what would keep a copy from silently
-changing the contract. Compare the cost of translating that operation
-with the work of keeping every constructor, copy and consumer consistent.
-Check a real edit and a counterexample against both designs. When the
-missing operation belongs in the seed, add the smallest faithful support
-needed for the caller. If deferring it, record the cost to authors and
-what will reopen the decision.
+[The first real need decides implementation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-lean-4).
+Start with the idiomatic CoD the author would write under the settled
+contract. Include any required seed and pcl work immediately. A workaround
+can hide this need even when every existing source translates. Use
+ergonomics to choose between faithful implementations. Cost and the
+current subset can inform the delivery steps but cannot postpone the
+decision.
+
+For example, [copying a formed requirement](LeanSeed.md#represent-a-formed-requirement)
+needs alternatives that hold references. Implement construction and
+matching in the seed and follow through to the receiving world. Keep
+[grammar authoring](Parsing.md#borrow-the-state-a-grammar-rule-needs)
+and the necessary allocating view support connected in the same way.
+
+Only complex diagnostic analysis may be deferred temporarily. Record
+the remaining analysis and its next review point while preserving the
+required findings. Discuss alternatives to implementing a settled feature
+with the human user only if the obstacle is intrinsic to Lean. Show the
+smallest relevant source, the Lean limitation, the affected guarantee
+and the consequences for the caller. A missing translator branch is
+ordinary implementation work.
 
 For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
 
