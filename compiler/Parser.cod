@@ -701,7 +701,8 @@ func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return !identifier(source, next)
+    # A complete forall [ starts the operation binders after the owner.
+    return !term_name(source, next)
 }
 
 func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I, token:const Lexeme in L)

@@ -1903,6 +1903,18 @@ proc adjust_result() -> void {
         "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc action_terms() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ActionTerms.cod:2:76: error\n  export knowhow Monad[cap M] { export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O] }\n  unexpected \"in\"\n  expected label \"identifier\"\n")
+    messages.append("ActionTerms.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ActionTerms.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export Monad cap M\nexport proc >>= -> action[->A] throwing ? in O A owner O\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc action_owners() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2318,6 +2330,7 @@ export proc missing_signature_parts() -> void {
     input_gap()
     parameter_owners()
     field_owners()
+    action_terms()
     action_owners()
     action_inputs()
     action_result()
