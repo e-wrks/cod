@@ -992,15 +992,16 @@ private def binders : Parser (List Token × List (Token × Bool) × List (Token 
   let demands := entries.filterMap fun | .demand head arg => some (head,arg) | _ => none
   return (params, owners, demands)
 
-private def function (ops : Vocabulary) (kind : CallableKind) (constant := false)
+private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : Option Bool := none)
     (inHead := false) (symbolic := false) : Parser Function := do
   let native ← accept "\"C\""
-  let short ← if constant then do
+  let short ← if let some readonly := shortReadonly then do
       let ty ← name
+      let args ← typeArguments
       expect "."
-      pure (some ty)
+      pure (some (ty, args, readonly))
     else pure none
-  let receiver ← if !constant && !symbolic && (← peek).text == "(" then do
+  let receiver ← if short.isNone && !symbolic && (← peek).text == "(" then do
       expect "("
       let readonly ← accept "const"
       let ty ← name
@@ -1027,7 +1028,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   let mut params ← commaList "(" ")" parameter
   if let some (ty, owner, readonly) := receiver then
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) [] false) :: params
-  let subject := short <|> receiver.map (·.1)
+  let subject := short.map (·.1) <|> receiver.map (·.1)
   expect "->"
   let single ← if ← accept "⊥" then pure (some ResultType.bottom)
     else if ← accept "own" then do
@@ -1063,14 +1064,15 @@ private def function (ops : Vocabulary) (kind : CallableKind) (constant := false
   if (← peek).text == ";" || (inHead && (← peek).text == "}") then
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none, demands⟩
   let mut owners := owners
-  if let some ty := short then
+  if let some (ty, args, readonly) := short then
     if fn.text == "()" || accessor then
       let role : Token := ⟨ty.site, "(self)"⟩
       owners := (role, false) :: owners
       params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
-    else
-      if ty.text != "UInt64" then throw (ty.error "unsupported short receiver")
+    else if readonly && ty.text == "UInt64" && args.isEmpty then
       params := (⟨ty.site, "self"⟩, ParamType.number) :: params
+    else
+      params := (⟨ty.site, "self"⟩, .lexical ty args (!readonly)) :: params
   expect "{"
   let mut body := []
   while (← peek).text != "}" && (fields.isEmpty || (← peek).text != "return") do
@@ -1385,6 +1387,22 @@ private def functorHead? (tokens : Array Token) (start : Nat) : Option (FunctorH
          tokens[keyword+2]?.any (·.text == "("))
   return if qualified then .qualified first else .plain
 
+-- An applied call operator has .(()) here. Only a dotted name
+-- enters the ordinary named method path. Formation resolves the type.
+private def namedReceiver (c : Cursor) : Bool := Id.run do
+  let start := c.next + if c.tokens[c.next]?.any (·.text == "const") then 1 else 0
+  unless c.tokens[start]?.any (fun t => t.text == "func" || t.text == "proc") &&
+      c.tokens[start+1]?.any Token.isName do return false
+  let mut i := start + 2
+  if c.tokens[i]?.any (·.text == "[") then
+    i := i + 1
+    while c.tokens[i]?.any (fun t => t.isName || t.text == ",") do
+      i := i + 1
+    unless c.tokens[i]?.any (·.text == "]") do return false
+    i := i + 1
+  return c.tokens[i]?.any (·.text == ".") && c.tokens[i+1]?.any Token.isName &&
+    c.tokens[i+2]?.any (·.text == "(")
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
   if let some head := functorHead? cursor.tokens cursor.next then
@@ -1457,11 +1475,15 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect owner.text
     expect "]"
     return .writer symbol ty
+  if namedReceiver cursor then
+    let readonly ← accept "const"
+    let kind := if (← pop).text == "func" then CallableKind.function else .procedure
+    return .function (← function ops kind (some readonly))
   if ← accept "const" then
     if ← accept "func" then
       let c ← get
       if c.tokens[c.next+1]?.any (·.text == ".") && c.tokens[c.next+2]?.any (·.text == "@") then
-        return .function (← function ops .function true)
+        return .function (← function ops .function (some true))
       return ← templateMethod ops .function true
     expect "proc"
     let c ← get
@@ -1469,7 +1491,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     if c.tokens[c.next+1]?.any (·.text == "[") then
       if (← ahead ["{"]).contains "from" then return ← templateMethod ops .procedure true
       return ← application ops
-    return .function (← function ops .procedure true)
+    return .function (← function ops .procedure (some true))
   if ← accept "func" then
     if ← accept "\"C\"" then
       let ty ← name
