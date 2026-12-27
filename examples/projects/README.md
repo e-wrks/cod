@@ -3057,6 +3057,13 @@ Only the defining world can attach a narrower declaration to the
 local full head. Collection admits either order. The second declaration
 for a mode fails at the repeated mode even if it renames the parameter.
 Publishing a valid narrower declaration publishes the same family.
+[ModeDefault.cod](types/ModeDefault.cod) takes the three heads from
+[monad](../../bundled/monad/__modu__.cod) and adds `default export`
+only to `pure[val A]`. [SelectMode.cod](types/SelectMode.cod) omits
+the selector and can publish `pure`. Formation adds the mark only
+after accepting the alternative. See CoD v0.8.8 [Publication prefixes
+and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 The make and catch lookahead recognize these argument modes. An
 explicit mode in `forall[val T]` rules out an ordinary list of binders.
 [Formation](../../compiler/Formation.cod) keeps local specialization

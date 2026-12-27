@@ -1801,6 +1801,7 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
     }
     if (!repeated) {
         head.published <- head.published || decl.published
+        case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
         return
     }
     if (callable) {
@@ -2277,6 +2278,14 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
     source:const SourceBytes in I,
     decl:const TypeDeclaration in N, parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
+    case decl.default_export of {
+        null -> {};
+        ref mark:const ByteSpan in N -> {
+            issue.expected_failure(source, mark.first, 7:ByteLength, Label:Expectation, "default export on a type definition")
+            run.register_diagnostic(issue)
+            return
+        }
+    }
     val first <- decl.name.first
     val past <- decl.name.past
     case decl.arguments of {
