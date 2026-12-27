@@ -215,6 +215,9 @@ both public spellings alongside H. It can also mark two distinct
 families under the same spelling. The marks create no local bindings.
 An omitted selector merges those marked entries under its own verb
 and reports any resulting conflict at the path.
+For [cap members](#call-a-stateless-rule), the default group marks
+the selected public head and records its chosen symbols on that
+spelling only.
 See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
@@ -327,11 +330,24 @@ points at `@stop` and identifies the declaring caps. Two local spellings
 can have different selection verbs. The cap still uses the original
 name for qualification.
 
+In [`default { P { @reject }, Q, R {..} }`](../examples/projects/writers/DefaultParsing.cod),
+P, Q and R publish the same cap. P and R carry the member mark.
+Named selections and `{..}` share the public layer lookup. Repeated
+marks coalesce by declaring key and original symbol name. Copying a
+cap clears these marks. An omitted `using` or `import` takes them from
+the offering table and binds each symbol to its receiving contract.
+After a head merges, record each symbol attempted in this request.
+Even a failed short binding counts, so two paths to the same symbol
+give [one conflict](../examples/projects/writers/DefaultConflict.cod).
+An omitted `export import` that would publish selected cap symbols
+fails once at the path. A bare cap default still permits that verb.
+
 This step covers the admitted view and `here () -> ⊥` contracts.
 The selector verb is retained separately from symbol access checks.
-Defaults, re-export of selected symbols,
-installation and invocation checking remain outside this step.
-See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+Re-export of selected cap symbols, installation and invocation checking
+remain outside this step. See CoD v0.8.8
+[Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
 `not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
