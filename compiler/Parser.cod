@@ -2159,11 +2159,10 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
 
 data CallbackParameters { ptr first:CallbackParameter, ptr last:CallbackParameter }
 
-proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+proc callback_name(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
-        reject(source, run, issue, token, Label:Expectation, "callback binding name")
+        return missing_name("callback binding name", source, run, issue, token)
     }
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
@@ -2171,9 +2170,15 @@ proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:
         const ref value = expression(draft, source, run, issue, token, Free:Edge)
         reject_span(source, run, issue, value.first, value.past, "callback binding name")
     }
-    val input <- name(source, run, issue, token)
+    return name(source, run, issue, token)
+}
+
+proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val input <- callback_name(draft, source, run, issue, token)
     const ref item = make CallbackParameter in N {
-        name <- make ByteSpan { first <- input.first; past <- input.past }
+        name <- input
         next = null
     }
     case names.last of {

@@ -88,6 +88,9 @@ production owns both delimiters, its draft and any missing node.
   and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
   before control returns to the enclosing list.
+  Inside a [callback header](../examples/projects/README.md#locate-the-bindings-in-callback-headers)
+  a comma in place of a binding leaves an empty name there. The header
+  still requires `=>` and a body. A non-name expression remains terminal.
 * [`square_list`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
   It requires a first item. The element rule decides how to handle a gap.
