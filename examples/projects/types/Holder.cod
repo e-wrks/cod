@@ -18,3 +18,7 @@ func empty() -> bool {
 func carry(test:func(UInt64)->bool) -> { callback:func(UInt64)->bool } {
     return { test -> callback }
 }
+
+func invoke(test:func() -> UInt64) -> UInt64 {
+    return test()
+}

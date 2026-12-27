@@ -114,7 +114,10 @@ export data Statement {
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 
-export data FunctionType { input:ByteSpan, arrow:ByteSpan, output:ByteSpan, ptr exits:const ContractSet }
+export data FunctionType {
+    inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
+    ptr input:const ByteSpan, ptr exits:const ContractSet,
+}
 export data TypeUse {
     operator_name:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,

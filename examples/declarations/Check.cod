@@ -218,7 +218,14 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     ref fn:const FunctionType in N -> {
                         assert entry.mode == (Plain:FieldMode)
                         out.append("(")
-                        append(out, source, fn.input.first, fn.input.past)
+                        assert source[fn.inputs.first] == 40 && source[fn.inputs.past - 1:ByteLength] == 41
+                        case fn.input of {
+                            null -> {};
+                            ref ty:const ByteSpan in N -> {
+                                assert fn.inputs.first < ty.first && ty.first < ty.past && ty.past < fn.inputs.past
+                                append(out, source, ty.first, ty.past)
+                            }
+                        }
                         out.append(")")
                         append(out, source, fn.arrow.first, fn.arrow.past)
                         append(out, source, fn.output.first, fn.output.past)

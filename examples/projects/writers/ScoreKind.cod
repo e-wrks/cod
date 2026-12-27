@@ -1,0 +1,3 @@
+using "./Score.cod" var @score as @points
+symbol from "./Score.cod" @score as @points
+export proc @points

@@ -1595,6 +1595,22 @@ See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks
 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Read a function-valued variable symbol
+
+[Score.cod](writers/Score.cod) declares `export symbol @score:func() -> UInt64;`.
+The variable's type keeps both parentheses in `FunctionType.inputs`
+and has no input link. With one input the link covers its type name.
+The parentheses still include any internal comments and trailing comma.
+A comma alone cannot stand for an input.
+
+[ScoreKind.cod](writers/ScoreKind.cod) selects the variable as
+`@points` through `var` and `symbol from`. The procedure mark fails at
+`@points` with defining origin `Score.cod @score`. The binding records
+the variable kind and identity. Installation and function contract
+checking remain separate. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Retain the path policy symbol
 
 [prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode
@@ -1867,8 +1883,8 @@ arrow and output at their own sites. The named return supplies
 `test -> callback`. A bare type named `func` has no signature.
 
 The input must be a type name. The output can name a view contract
-declared later in the signature. This reader supports one input with
-an optional trailing comma. A `throwing` clause after the result's
+declared later in the signature. This reader supports no inputs or one
+input with an optional trailing comma. A `throwing` clause after the result's
 closing brace belongs to the routine. Inner throwing summaries, other
 arities, owner clauses on the field and callable delivery checks
 remain separate.
@@ -1886,9 +1902,13 @@ The same file declares the plain `functor isEmpty`. In `empty`,
 The `FunctionBinding` has a name and an initializer. The next statement
 returns `test(0)`. See CoD v0.8.8 [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#owned-callables).
 
-The reader requires the exact `func`, identifier and `=` sequence.
-It leaves a selector alias ending in `as func` intact. A following
-`test = isEmpty` then has an existing destination. Typed holders,
+In `invoke`, the parameter `test:func() -> UInt64` supplies the function
+value for `test()`. Its type has the same empty input list as
+[the score symbol](#read-a-function-valued-variable-symbol).
+
+The reader recognizes a local holder by the exact `func`, identifier
+and `=` sequence. It preserves a selector alias ending in `as func`.
+A following `test = isEmpty` then has an existing destination. Typed holders,
 capture and eligibility of a particular callable remain open.
 
 ## Receive a nullable root

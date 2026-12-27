@@ -192,7 +192,7 @@ routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S
 routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
 routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\ncall visit() group { total <- count }\ncall visit()\ntotal<-count := read()\ntotal<-count selected= := refresh()\nselected=next\n}\n")
 routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\nprepare -> void\n{{\ncall prep() where [N]\n{{}} := take()\ncall prep() where [N] group {{ val count <- } := inspect() }\ncall prep() where [N] full {{ visit() }}\n}}\n")
-routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\nfunctor isEmpty n:UInt64 -> bool\n{\nreturn (n==0)\n}\nempty -> bool\n{\nfunc test isEmpty\nreturn test(0)\n}\ncarry test:func(UInt64)->bool -> { callback:func(UInt64)->bool }\n{\ntest -> callback\n}\n")
+routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\nfunctor isEmpty n:UInt64 -> bool\n{\nreturn (n==0)\n}\nempty -> bool\n{\nfunc test isEmpty\nreturn test(0)\n}\ncarry test:func(UInt64)->bool -> { callback:func(UInt64)->bool }\n{\ntest -> callback\n}\ninvoke test:func()->UInt64 -> UInt64\n{\nreturn test()\n}\n")
 declarations_and_routines("StockRoots.cod", "private region StockRoots available:UInt64\n",
     "root_count region s:const StockRoots -> UInt64\n{\ntail s.available\n}\nanswer -> UInt64\n{\ntail 42;\n}\nexplicit region s:const StockRoots -> UInt64\n{\nreturn s.available\n}\n")
 declarations_and_routines("Roots.cod", "private data Node value:UInt64\nprivate region State count:UInt64 ptr next:Node\n",
@@ -408,6 +408,10 @@ installed_client("writers", "Limit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
 in_roots("writers", "LimitKind.cod", "bundled", false,
     "LimitKind.cod:3:13: error\n  export proc @bound\n  unexpected \"@bound\"\n  expected label \"variable symbol publication for @bound from Limit.cod @limit\"\n")
+installed_client("writers", "Score.cod", 0, 0, 0,
+    "\nexport symbol @score:func()->UInt64;\n")
+in_roots("writers", "ScoreKind.cod", "bundled", false,
+    "ScoreKind.cod:3:13: error\n  export proc @points\n  unexpected \"@points\"\n  expected label \"variable symbol publication for @points from Score.cod @score\"\n")
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
 installed_client("writers", "output/Relay.cod", 4, 1, 2,
