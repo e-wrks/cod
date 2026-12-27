@@ -1681,6 +1681,16 @@ name. [PublishDefaults.cod](writers/PublishDefaults.cod) uses
 through `symbol from`. Selecting the original members of Fallback
 in the same client confirms that the two paths agree.
 
+[ForwardMembers.cod](writers/ForwardMembers.cod) uses `export from`
+twice. P supplies `@reject as @stop` while `Q {..}` supplies both
+public members under their original names. The file keeps a private
+`@stop` of its own. [SameMembers.cod](writers/SameMembers.cod)
+selects all three public symbols, then selects the same identities
+through Parsing and Fallback. In
+[MemberConflicts.cod](writers/MemberConflicts.cod) the local
+`@stop` and `@cancel` are public. The findings at the alias and
+the dots each identify the two competing declarations.
+
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
 that original package and filename and the record's own name, so the
