@@ -3459,8 +3459,12 @@ three other reads. The damaged file cannot publish `adjust`.
 `throwing` on the result of `(>>=)`. The following `in O` still names
 the owner. Looking past O must recognize a complete `forall [` just
 as it recognizes `∀[`. Otherwise the reader takes `in` for the term,
-stops at O and loses the later initializer finding. The observer
-checks both reports and the retained operation, binders and return.
+stops at O and loses the later initializer finding.
+
+In the next operation, `join`, the incoming term and owner are both
+absent. The written `in` locates the term gap and `∀` locates the owner
+gap. The observer checks all four findings, both operations, their
+binders and the later return.
 In `throwing in in O`, the first `in` really does name a term.
 See CoD v0.8.8
 [Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).

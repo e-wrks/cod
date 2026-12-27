@@ -1,3 +1,6 @@
 infix left 500 (>>=)
-export knowhow Monad[cap M] { export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O] }
+export knowhow Monad[cap M] {
+    export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O]
+    export proc join() -> action[-> A] from in ∀[A, owner O]
+}
 func later() -> UInt64 { val broken <- ; return 42 }

@@ -338,7 +338,11 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
     return target_word(source, next) || symbolic_head(source, next, false)
 }
 
-enum ClauseSite:UInt8 { ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
+enum ClauseSite:UInt8 {
+    ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
+    ActionFormal, ActionField, ActionOperation, NestedInput, NestedOutput,
+    RoutineTerms, MethodTerms, DeclarationTerms
+}
 
 # The same word can be the output in "->in in O" or "->in throwing X".
 # Leave both written continuations to their own readers, even on damage.
@@ -693,12 +697,23 @@ func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, "action")
 }
 
+# The same boundary applies when probing past in and after consuming it.
+func owner_boundary(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (ActionFormal:ClauseSite)) return formal_delimiter(source, token)
+    if (site == (ActionField:ClauseSite)) return member_delimiter(source, token)
+    if (site == (NestedInput:ClauseSite)) return spells(source, token, ",") || spells(source, token, "->")
+    if (site == (NestedOutput:ClauseSite)) return spells(source, token, "]")
+    return site == (ActionOperation:ClauseSite) && owner_clause_start(source, token)
+}
+
 # "in in O" still has a term named in before the owner clause.
-func owner_tail(source:const SourceBytes in I, token:const Lexeme in L)
+func owner_tail(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    if (owner_boundary(site, source, next)) return true
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     # A complete forall [ starts the operation binders after the owner.
@@ -710,11 +725,12 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
     if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
         # A field still needs its owner. Only a formal can end here.
         if (site == (FunctionParameter:ClauseSite) && formal_delimiter(source, token)) return true
-        return owner_tail(source, token)
+        return owner_tail(site, source, token)
     }
-    val action <- site == (ActionTerms:ClauseSite)
+    val action <- site == (ActionFormal:ClauseSite) || site == (ActionField:ClauseSite) ||
+        site == (ActionOperation:ClauseSite) || site == (NestedInput:ClauseSite) || site == (NestedOutput:ClauseSite)
     if (action) {
-        if (owner_tail(source, token)) return true
+        if (owner_tail(site, source, token)) return true
     } else {
         if (site != (DeclarationTerms:ClauseSite) && spells(source, token, "{")) return true
         if (site != (RoutineTerms:ClauseSite) && spells(source, token, ";")) return true
@@ -729,10 +745,10 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
     # A bar can follow a first term named from. After the second
     # slot it belongs to a new incoming clause with a missing term.
     if (spells(source, next, "|")) return !first
-    if (!term_name(source, next) || (action && owner_tail(source, next))) return false
+    if (!term_name(source, next) || (action && owner_tail(site, source, next))) return false
     if (!spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
-    return !term_name(source, next) || (action && owner_tail(source, next))
+    return !term_name(source, next) || (action && owner_tail(site, source, next))
 }
 
 # Only the first slot can leave a written bar for the list.
@@ -774,18 +790,6 @@ func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
     return make ByteSpan in N { first <- span.first; past <- span.past }
 }
 
-enum ActionSite:UInt8 { Formal, Field, Operation, NestedInput, NestedOutput }
-
-# After a written in, leave only the enclosing rule's own boundary.
-func owner_boundary(view r:const Reader[I,P,L], site:ActionSite)
-    -> bool ∀[const owner I, const owner P, const owner L] {
-    if (site == (Formal:ActionSite)) return formal_delimiter(r.source, r.token)
-    if (site == (Field:ActionSite)) return member_delimiter(r.source, r.token)
-    if (site == (NestedInput:ActionSite)) return r.at(",") || r.at("->")
-    if (site == (NestedOutput:ActionSite)) return r.at("]")
-    return site == (Operation:ActionSite) && owner_clause_start(r.source, r.token)
-}
-
 proc signature_input(view r:Reader[I,P,L])
     -> ref ActionInput in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref item = make ActionInput in N {
@@ -800,7 +804,7 @@ proc signature_input(view r:Reader[I,P,L])
         scan(r.source, r.token.past, r.source.size, next)
         if (spells(r.source, next, "[")) {
             item.mode = saved(r.take()) where [N -> N]
-            item.contract = action_contract(r, NestedInput:ActionSite) where [N -> N]
+            item.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
             return item
         }
     }
@@ -828,7 +832,7 @@ func append_action_input(inputs:ActionInputs in N, item:ActionInput in N) -> voi
     inputs.last = item
 }
 
-proc action_contract(view r:Reader[I,P,L], site:ActionSite)
+proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
     val left <- r.expect("[")
     const ref inputs = make ActionInputs in N { first = null; last = null }
@@ -841,7 +845,7 @@ proc action_contract(view r:Reader[I,P,L], site:ActionSite)
     val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
     ptr nested:const ActionContract in N = null
     if (possible_action && r.at("[")) {
-        nested = action_contract(r, NestedOutput:ActionSite) where [N -> N]
+        nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]
     }
     val right <- r.expect("]")
     ptr capability:const ByteSpan in N = null
@@ -849,13 +853,13 @@ proc action_contract(view r:Reader[I,P,L], site:ActionSite)
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
     if (r.at("throwing")) {
-        exits = contract_set(ActionTerms:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
+        exits = contract_set(site, r.source, r.run, r.issue, r.token) where [N -> N]
     }
     if (r.at("from")) {
-        incoming = contract_set(ActionTerms:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
+        incoming = contract_set(site, r.source, r.run, r.issue, r.token) where [N -> N]
     }
     r.expect("in")
-    val role <- if (owner_boundary(r, site)) { r.missing("identifier") } else { r.name() }
+    val role <- if (owner_boundary(site, r.source, r.token)) { r.missing("identifier") } else { r.name() }
     return make ActionContract in N {
         signature <- make ByteSpan { first <- left.first; past <- right.past }
         inputs = inputs.first; arrow <- arrow; output <- output
@@ -1008,7 +1012,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         expect(":", source, run, issue, token)
         if (action_input) {
             view r := current_reader(source, run, issue, token)
-            const ref signature = action_contract(r, Formal:ActionSite) where [N -> N]
+            const ref signature = action_contract(r, ActionFormal:ClauseSite) where [N -> N]
             contract = signature
         } else {
             const ref named = named_type(FormalType:TypeSite, source, run, issue, token) where [N -> N]
@@ -4643,7 +4647,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (mode == (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         view r := current_reader(source, run, issue, token)
-        const ref signature = action_contract(r, Field:ActionSite) where [N -> N]
+        const ref signature = action_contract(r, ActionField:ClauseSite) where [N -> N]
         const ref names = make ContractNames in N { binders = list.binders; demand = null }
         check_action(names, signature, source, run, issue)
         entry.contract = signature
@@ -5398,7 +5402,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     ptr signature:const ActionContract in N = null
     if (action && spells(source, token, "[")) {
         view r := current_reader(source, run, issue, token)
-        const ref contract = action_contract(r, Operation:ActionSite) where [N -> N]
+        const ref contract = action_contract(r, ActionOperation:ClauseSite) where [N -> N]
         signature = contract
     }
     val clause <- token.first
