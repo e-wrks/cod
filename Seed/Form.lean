@@ -961,6 +961,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut publicMethods := []
+  let mut privateEnumCalls := []
   let mut bindings := types
   let mut definitions := []
   for (head, actual, borrowed, fn) in viewBodies do
@@ -1108,6 +1109,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       if fn.requirement != (ty matches .contract _) then
         throw (receiver.error "only a contract declares bodyless methods")
       ofExcept (selected.checkExtension receiver ty)
+      if !publicHead && (ty matches .enumeration ..) then
+        privateEnumCalls := sig.link :: privateEnumCalls
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .type other members := fact then
           if other.sameType ty then
@@ -1161,6 +1164,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let accessible : Bindings := bindings.filterMap fun (key, fact) =>
     match fact with
     | .family _ => some (key, fact)
+    | .type ty@(.enumeration ..) surface =>
+      -- A private call operator belongs only to this body environment,
+      -- including when the parent selects a second spelling of the enum.
+      let methods := surface.methods.filter fun (_, head) => !privateEnumCalls.contains head.link
+      some (key, .type ty { surface with methods })
     | .lexical roles shape methods =>
       let members := if views.any (fun (n, _, _) => n.text == key) then
           methods.filter fun (label, _) => publicMethods.contains (shape.link, label)
@@ -1259,14 +1267,14 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
           unless t.isName do throw (t.error "no such exported name")
           let some fact := privateScope.lookup t.text | throw (t.error "no such exported name")
           pure fact
-      if fact matches .lexical .. then
+      if fact matches .lexical .. | .type (.enumeration ..) _ then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
       else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
-          throw (item.binding.error "seed renames only ordinary routine families and lexical records")
+          throw (item.binding.error "seed renames only ordinary routine families, enums and lexical records")
       if mode == .exportFrom then
-        unless fact matches .family _ | .viewHead _ | .lexical .. do
-          throw (t.error "seed forwards only ordinary routines, view operation heads and lexical records")
+        unless fact matches .family _ | .viewHead _ | .lexical .. | .type (.enumeration ..) _ do
+          throw (t.error "seed forwards only ordinary routines, view operation heads, enums and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports

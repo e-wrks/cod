@@ -23,8 +23,11 @@ def wordStart (c : Char) : Bool := c.isAlpha || c == '_'
 def Token.isName (t : Token) : Bool :=
   t.text.front?.any wordStart
 
+def Token.isIdentifier (t : Token) : Bool :=
+  t.isName && t.text != "while" && t.text != "knowhow"
+
 def Token.isTypeName (t : Token) : Bool :=
-  t.isName && !["val", "ref", "ptr", "const", "forall", "while", "knowhow"].contains t.text
+  t.isIdentifier && !["val", "ref", "ptr", "const", "forall"].contains t.text
 
 def Token.error (t : Token) (msg : String) : String :=
   let found := if t.text.isEmpty then "end of file" else s!"'{t.text}'"
