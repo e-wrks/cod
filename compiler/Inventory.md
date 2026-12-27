@@ -87,6 +87,9 @@ production owns both delimiters, its draft and any missing node.
   records `ref` as its mode and any leading `const` separately.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
+  In a standalone list, a [function holder](../examples/projects/README.md#receive-a-function-value)
+  keeps its written `func` mode and requires `=`. This does not extend
+  case patterns or the plain type names in structural result fields.
   A written `val` mode can retain an empty local name at a colon.
   The colon can also have an empty
   [receiver type](../examples/projects/README.md#keep-each-result-list-in-source-order)

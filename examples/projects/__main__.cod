@@ -192,6 +192,7 @@ routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S
 routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
 routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\ncall visit() group { total <- count }\ncall visit()\ntotal<-count := read()\ntotal<-count selected= := refresh()\nselected=next\n}\n")
 routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\n")
+routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\n")
 reports("types", "ByteTypo.cod", false,
     "ByteTypo.cod:1:26: error\n  using \\\"std:text-storage\\\" utf8_bytes\n  unexpected \"utf8_bytes\"\n  expected label \"published name\"\n")
 reports("types", "ResourceTypo.cod", false,

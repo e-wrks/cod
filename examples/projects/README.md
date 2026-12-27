@@ -1839,6 +1839,27 @@ the producer, reception and cleanup under CoD v0.8.8
 [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
 The reader retains the distinction for later capture and lifetime checks.
 
+## Receive a function value
+
+[Holder](types/Holder.cod) passes `test:func(UInt64)->bool` to
+`carry` and reads two successive receiving statements.
+
+* `{ func action = callback } := carry(test)` declares a lexical
+  function holder. The mode covers `func` and the marker covers `=`.
+* `{ action <- callback } := carry(test)` writes an existing holder.
+  The destination has no mode. The routine then calls `action(42)`.
+
+A name such as `func` immediately before `=` or `<-` remains an existing
+destination. Both single and double braces admit a fresh function
+holder with a plain name and `=`. Its field label can be omitted.
+See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
+
+This syntax example leaves `carry` unresolved. The reader accepts the
+function type on the input. In a producer result written
+`-> { callback:func(UInt64)->bool }` it reads a plain field type and
+stops at `(` expecting `}`. Checking compatibility and invoking the
+received function remain separate work.
+
 ## Keep the current parse session private
 
 The [project observer](__main__.cod) reads all 31 routines of
