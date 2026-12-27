@@ -1860,6 +1860,33 @@ function type on the input. In a producer result written
 stops at `(` expecting `}`. Checking compatibility and invoking the
 received function remain separate work.
 
+## Receive a nullable root
+
+[Roots](types/Roots.cod) declares `State`, constructs a region with
+`next = null` and allocates a node in that region. Its receiving statement
+has a simple name on the right.
+
+```cod
+{ ref n = count, ptr p = next, val old <- count } := state
+```
+
+Both `n` and `old` select `count`. Their modes and markers distinguish
+a reference to the bits place from an independent value. The new
+pointer `p` receives the nullable selection from `next`. Omitting the
+field name still requires `=`, as in `ptr next =`. An existing name
+such as `ptr` immediately before `=` has no declaration mode.
+
+The observer checks `n <- 10` and `state.count <- 11` as transfers.
+It also checks the local destination in `p = other` and `p = null`
+and the field destination in `state.next = other`. See CoD v0.8.8
+[Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Regions.md#root-access-and-owner-roles)
+and [Named root access and receiving specifications](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/GraphGrainedMemoryManagement.md#named-root-access-and-receiving-specifications).
+
+The example uses a local `own region` binding. A borrowed formal
+`region state:State` still stops at `state` expecting a colon. The
+reader records the selections and destinations. Access, owner and
+nullability checks remain open.
+
 ## Keep the current parse session private
 
 The [project observer](__main__.cod) reads all 31 routines of

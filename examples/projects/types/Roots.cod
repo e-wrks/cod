@@ -1,0 +1,13 @@
+data Node { value:UInt64 }
+region State { count:UInt64, ptr next:Node }
+
+proc update() -> void {
+    own region state:State <- make region(32 -> ptr_bits) { count <- 0; next = null }
+    const ref other = make Node in state { value <- 1 }
+    { ref n = count, ptr p = next, val old <- count } := state
+    n <- 10
+    p = other
+    state.next = other
+    state.count <- 11
+    p = null
+}

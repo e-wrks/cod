@@ -1276,7 +1276,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     case item.receipt of {
         null -> {};
         ref list:const Receipt in N -> {
-            assert item.kind == (Reception:StatementKind) && expr.kind == (Call:ExpressionKind)
+            assert item.kind == (Reception:StatementKind)
+            assert expr.kind == (Call:ExpressionKind) || expr.kind == (Name:ExpressionKind)
             assert list.past <= list.marker.first && list.marker.past <= expr.first
             case list.outer of {
                 null -> {

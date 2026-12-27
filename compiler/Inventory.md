@@ -90,6 +90,10 @@ production owns both delimiters, its draft and any missing node.
   In a standalone list, a [function holder](../examples/projects/README.md#receive-a-function-value)
   keeps its written `func` mode and requires `=`. This does not extend
   case patterns or the plain type names in structural result fields.
+  A fresh [nullable pointer](../examples/projects/README.md#receive-a-nullable-root)
+  uses the same standalone boundary and required `=`, with `ptr` on its
+  own mode span. Typed pointer receivers and `const ptr` receivers
+  remain outside this subset.
   A written `val` mode can retain an empty local name at a colon.
   The colon can also have an empty
   [receiver type](../examples/projects/README.md#keep-each-result-list-in-source-order)
