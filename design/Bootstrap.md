@@ -88,6 +88,17 @@ After independent self-hosting, retain the limited Lean seed permanently. A main
 
 Write the seed from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
 
+A workaround can hide the demand that justifies extending the seed.
+Start with the change an author would make under the released language.
+If a second contract needs another optional field, ask how the author
+would express the alternatives and what would keep a copy from silently
+changing the contract. Compare the cost of translating that operation
+with the work of keeping every constructor, copy and consumer consistent.
+Check a real edit and a counterexample against both designs. When the
+missing operation belongs in the seed, add the smallest faithful support
+needed for the caller. If deferring it, record the cost to authors and
+what will reopen the decision.
+
 For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
 
 Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Lean seed decisions](LeanSeed.md) for parsing, typed operations, C emission and compiler log origins. Formal verification is optional during CoD¹.

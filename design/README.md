@@ -11,7 +11,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
 | Language, library and tooling ergonomics | [Maintaining the compiler in CoD](Bootstrap.md#maintaining-the-compiler-in-cod) | Can a human or agent find, change and review a rule without reconstructing the original conversation? |
 | Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
-| Assessing a merged development change | [Lean proof opportunities](LeanProofs.md#assess-a-proof-opportunity) | Does the changed feature expose a property worth proving about an executable seed definition? |
+| Assessing an individual change or a stage of related grammar work | [Lean proof opportunities](LeanProofs.md#assess-a-proof-opportunity) | Does the changed feature expose a property worth proving about an executable seed definition? |
 | Proving a property of the seed | [Lean proofs](LeanProofs.md#review-the-claim) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
