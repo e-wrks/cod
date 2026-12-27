@@ -272,4 +272,5 @@ rejected_at("func f()->T { return case x of { _ -> ; } }", 38:ByteOffset, 39:Byt
 rejected_at("func f()->T { return make T { one, two } }", 35:ByteOffset, 38:ByteOffset)
 
 mixed("1500", "case x of { Both { val lo, _, } -> lo; Neither -> 0 }", "case(x){Both{val lo _ }->lo;Neither->0}")
+mixed("1500", "case x of { Both { val lo:Int64, _, } -> lo; Neither -> 0 }", "case(x){Both{val lo:Int64 _ }->lo;Neither->0}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")

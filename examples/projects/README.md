@@ -145,12 +145,19 @@ The [observer](Results.cod) reads the three lists independently after
 the session ends. The producer declares `line`, then `byte_column`.
 Its second result converts `byte_distance(line_start, offset)` to
 `UInt64` before adding one for the byte column. The caller
-binds `row` from the explicit label `line` and binds `byte_column`
-with no written label. Both belong to `source_position(1, 6:ByteOffset, 13:ByteOffset)`.
+binds `val row:UInt64 <- line` and `val byte_column:UInt64 <-`.
+Each type has its own site. The latter receiver has a marker and
+omits its source label. Both belong to `source_position(1, 6:ByteOffset, 13:ByteOffset)`.
 A separate empty receipt retains `source_position(0, 0:ByteOffset, 4:ByteOffset)`.
 The caller declares `number` before `column`, then delivers `column`
 before `number`. The syntax tree preserves that order without deciding
 the correspondence between the lists.
+
+The [positional case](../syntax/__main__.cod) reads
+`Both { val lo:Int64, _ }`. The first receiver ends at the type
+and the second keeps the written discard. Neither has a marker.
+The current annotation covers one plain type name after `val` and
+the local name.
 
 [ResultGaps](types/ResultGaps.cod) has two damaged fields between
 `line` and `byte_column`. The missing field has two empty spans at

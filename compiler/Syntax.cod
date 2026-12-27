@@ -72,12 +72,12 @@ export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const
 # and keeps both edges.
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
-# The local name and the optional written source label are separate.
-# An ignored positional slot keeps its underscore. A named positional
-# slot has no marker. With a marker the source label can be omitted.
+# A val receiver can have a type after its local name. A positional
+# item has no marker. With a marker the source label can be omitted.
+# A discard keeps its underscore. A gap has an empty name and extent.
 export data Receiver {
     first:ByteOffset, past:ByteOffset, ptr qualifier:const ByteSpan, ptr mode:const ByteSpan,
-    name:ByteSpan, ptr marker:const ByteSpan,
+    name:ByteSpan, ptr type_name:const ByteSpan, ptr marker:const ByteSpan,
     ptr label:const ByteSpan, ptr next:Receiver,
 }
 

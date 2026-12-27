@@ -2744,7 +2744,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         val at <- missing_name("receiver", source, run, issue, token)
         const ref gap = make Receiver in N {
             first <- at.first; past <- at.past; qualifier = null; mode = null
-            name <- at; marker = null; label = null; next = null
+            name <- at; type_name = null; marker = null; label = null; next = null
         }
         append_receiver(list, gap)
         return style
@@ -2766,16 +2766,24 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         else { expect("val", source, run, issue, token) }
     }
     val local <- name(source, run, issue, token)
+    val past <- local.past
+    ptr annotation:const ByteSpan in N = null
+    if (!ignored && !fixed && spells(source, token, ":")) {
+        advance(source, run, token)
+        val ty <- type_name(source, run, issue, token)
+        const ref site = make ByteSpan in N { first <- ty.first; past <- ty.past }
+        annotation = site
+        past <- ty.past
+    }
     val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
     if (style == (Positional:ReceiverStyle) && labeled) {
         reject(source, run, issue, token, Label:Expectation, "positional receiver")
     }
     if (style == (Labeled:ReceiverStyle) && !labeled) {
-        reject_span(source, run, issue, first, local.past, "labeled receiver")
+        reject_span(source, run, issue, first, past, "labeled receiver")
     }
     ptr marker:const ByteSpan in N = null
     ptr label:const ByteSpan in N = null
-    val past <- local.past
     if (labeled) {
         const ref write = make ByteSpan in N { first <- token.first; past <- token.past }
         marker = write
@@ -2792,7 +2800,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     const ref item = make Receiver in N {
         first <- first; past <- past; qualifier = qualifier; mode = mode
         name <- make ByteSpan { first <- local.first; past <- local.past }
-        marker = marker; label = label; next = null
+        type_name = annotation; marker = marker; label = label; next = null
     }
     append_receiver(list, item)
     return if (labeled) { Labeled:ReceiverStyle } else { Positional:ReceiverStyle }
@@ -2839,6 +2847,11 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return false
         scan(source, next.past, source.size, next)
+        if (!fixed && spells(source, next, ":")) {
+            scan(source, next.past, source.size, next)
+            if (!identifier(source, next)) return false
+            scan(source, next.past, source.size, next)
+        }
         if ((fixed && spells(source, next, "=")) || (!fixed && spells(source, next, "<-"))) {
             scan(source, next.past, source.size, next)
             if (identifier(source, next)) { scan(source, next.past, source.size, next) }
