@@ -1481,7 +1481,7 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
 }
 
 func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    first:ByteOffset, past:ByteOffset, kind:Head, published:bool, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, kind:Head, published:bool, defaulted:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
@@ -1497,6 +1497,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
         }
     }
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
+    item.defaulted <- defaulted
     item.operator_name <- kind == (Family:Head) && named(source, first, past, "<-")
 }
 
@@ -4050,12 +4051,14 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
     case routine.symbol of {
         null -> {
             if ((!routine.operator_name || named(source, first, past, "<-")) && !product_operation(scope, source, routine)) {
-                declare_name(scope, file, package, source, first, past, Family:Head, routine.published, run, issue)
+                declare_name(scope, file, package, source, first, past, Family:Head, routine.published, false, run, issue)
             }
         };
         ref head:const SymbolHead in N -> {
             val kind <- if (head.kind == (HereExit:SymbolKind)) { HereSymbol:Head } else { ProcedureSymbol:Head }
-            declare_name(scope, file, package, source, first, past, kind, routine.published, run, issue)
+            val defaulted <- false
+            case head.default_export of { null -> {}; _ -> { defaulted <- true } }
+            declare_name(scope, file, package, source, first, past, kind, routine.published, defaulted, run, issue)
         }
     }
 }
@@ -4161,13 +4164,15 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         }
     }
     ptr symbols:const VariableSymbol in N = unit.symbols
+    val defaulted <- false
     more <- true
     while (more) {
         case symbols of {
             null -> { more <- false };
             ref symbol:const VariableSymbol in N -> {
+                case symbol.default_export of { null -> { defaulted <- false }; _ -> { defaulted <- true } }
                 declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
-                    Variable:Head, symbol.published, run, issue)
+                    Variable:Head, symbol.published, defaulted, run, issue)
                 symbols = symbol.next
             }
         }

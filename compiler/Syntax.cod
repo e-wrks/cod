@@ -220,7 +220,7 @@ export data MethodGroup {
 
 # The type-oriented form puts the kind keyword after the name and colon.
 export enum SymbolKind:UInt8 { ProcedureFamily, HereExit }
-export data SymbolHead { kind:SymbolKind, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
+export data SymbolHead { ptr default_export:const ByteSpan, kind:SymbolKind, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
 
 export data Routine {
     ptr owned:const OwnedHead,
@@ -331,7 +331,7 @@ export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, 
 # For a leading func, mode and target.type_name both locate the word
 # before symbol. The function input list follows the symbol name.
 export data VariableSymbol {
-    first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
+    first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm, ptr default_export:const ByteSpan,
     ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }

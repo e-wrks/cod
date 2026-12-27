@@ -1,0 +1,4 @@
+using "./DefaultHooks.cod"
+
+export var @sout;
+export proc @flush;

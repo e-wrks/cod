@@ -1,0 +1,4 @@
+using "string" Utf8StreamOut
+
+default export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
+default export proc symbol @flush() -> void;

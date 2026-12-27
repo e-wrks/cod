@@ -3857,10 +3857,14 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "export")) return false
     scan(source, next.past, source.size, next)
-    # After a path, default can select a name before a public view
-    # or owned callable. A semicolon ends the request before a prefix.
-    if (site != (AfterPath:SelectionBoundary) &&
-        (view_head(source, next, true) || owned_rule(name_form(source, next)))) return true
+    # After a path, default can select a name before a public view,
+    # owned callable or symbol. A semicolon ends the request before a prefix.
+    if (site != (AfterPath:SelectionBoundary)) {
+        if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
+        if (spells(source, next, "proc") && callable_symbol(source, next)) return true
+        val start <- symbol_start(source, next, true)
+        if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
+    }
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
 
@@ -5565,8 +5569,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             binder_clause(SymbolOwners:BinderSite, draft, source, run, issue, token)
         }
         require(";", source, run, issue, token)
+        ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref declared = make VariableSymbol in N {
-            first <- first; past <- token.past; published <- published; form <- form; mode = mode
+            first <- first; past <- token.past; published <- published; form <- form
+            default_export = prefix; mode = mode
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
             target = target; owners = draft.binders; next = null
@@ -5589,7 +5595,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     ptr symbol_mark:const SymbolHead in N = null
     if (family && !typed) {
         val keyword <- take(source, run, token)
-        const ref head = make SymbolHead in N { kind <- kind; keyword <- keyword; kind_keyword <- leading; colon = null }
+        ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
+        const ref head = make SymbolHead in N {
+            default_export = prefix; kind <- kind; keyword <- keyword; kind_keyword <- leading; colon = null
+        }
         symbol_mark = head
     }
     val native <- !dotted && spells(source, token, "\"C\"")
@@ -5628,7 +5637,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val site <- take(source, run, token)
         const ref colon = make ByteSpan in N { first <- site.first; past <- site.past }
         val keyword <- take(source, run, token)
-        const ref head = make SymbolHead in N { kind <- kind; keyword <- leading; kind_keyword <- keyword; colon = colon }
+        ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
+        const ref head = make SymbolHead in N {
+            default_export = prefix; kind <- kind; keyword <- leading; kind_keyword <- keyword; colon = colon
+        }
         symbol_mark = head
     }
     ptr accessor_mark:const ByteSpan in N = null
