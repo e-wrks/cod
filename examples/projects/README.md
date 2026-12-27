@@ -4212,11 +4212,11 @@ UUID required by [Method identities in error reports](https://github.com/e-wrks/
 [Use.cod](writers/scoring/Use.cod) installs a local body under `using`.
 That operation needs no lexical extension permission.
 
-The reader recognizes the unprefixed method with an empty or flat
+The reader recognizes the method with an empty or flat
 `name:T` list followed by the exact `->`. After a path, that header
-starts a method following default selection. A lone `proc @score`
-remains a selector and `export proc @score` remains a publication mark.
-After `X as`, a complete method or local installation interrupts the
+starts a method following default selection. Without that header,
+`proc @score` remains a selector and `export proc @score` a publication mark.
+After `X as`, a bare method or local installation interrupts the
 unfinished request. Close the group or terminate the alias explicitly
 to bind it first. Checking method contracts, overlap and handler
 execution remains open.
@@ -4224,3 +4224,24 @@ execution remains open.
 See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type),
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Lexical selection, installation and invocation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#lexical-selection-installation-and-invocation).
+
+## Publish the selected procedure through a method
+
+[Points.cod](writers/scoring/Points.cod) imports `@score` as `@points`.
+Its documented method starts at `export`. The reader keeps the doclet
+separate and the routine remains a procedure. Formation checks extension
+permission at `@points` before marking that family for publication.
+A separate `export proc @points` has the same publication effect and
+grants no extension permission.
+
+[Same.cod](writers/scoring/Same.cod) selects `@points` from Points and
+also selects `@score` from Base under the same spelling. These two
+paths reach one procedure. Other aliases in the publishing module
+keep their own publication marks.
+
+After `X as`, the contextual word `export` still finishes the alias
+before a bare method. A closed selector group or a semicolon ends
+the request before a publication prefix. The reader does not yet
+support `default export` on these methods.
+
+See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
