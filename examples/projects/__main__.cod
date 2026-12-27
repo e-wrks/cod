@@ -425,6 +425,10 @@ in_roots("writers", "scoring/Denied.cod", "bundled", false,
 installed_client("writers", "scoring/Points.cod", 1, 0, 1,
     "\"\"\"Score a single value.\"\"\"\nexport proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
 in_roots("writers", "scoring/Same.cod", "bundled", true, "")
+installed_client("writers", "Flush.cod", 1, 0, 1,
+    "export proc @flush -> void\n{\n}\n")
+in_roots("writers", "HookKinds.cod", "bundled", false,
+    "HookKinds.cod:1:40: error\n  default { var @sout, proc @flush, proc @sout, var @flush }\n  unexpected \"@sout\"\n  expected label \"variable symbol selector\"\nHookKinds.cod:1:51: error\n  default { var @sout, proc @flush, proc @sout, var @flush }\n  unexpected \"@flush\"\n  expected label \"procedure symbol selector\"\n")
 installed_client("writers", "Log.cod", 2, 0, 2,
     "proc symbol @log report:UInt64 -> void\n;\nsend report:UInt64 -> void\n{{\neffect proc @log\ncall perform @log(report)\n}}\n")
 installed_client("writers", "Quote.cod", 2, 0, 2,

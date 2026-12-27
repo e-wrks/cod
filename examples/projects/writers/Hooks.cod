@@ -1,0 +1,5 @@
+"""Give report writers an output stream and a way to flush it."""
+default { var @sout, proc @flush }
+
+export from "string" var @sout
+export proc symbol @flush() -> void;

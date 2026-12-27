@@ -2608,6 +2608,12 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
         };
         ref parent:Binding in D -> {
             if (!unambiguous(parent, source, entry.name.first, entry.name.past, run, issue)) return;
+            if (entry.kind == (Variable:SelectionKind) || entry.kind == (Procedure:SelectionKind)) {
+                if (symbol_kind(parent, entry.kind, false, source, entry.name.first, entry.name.past, run, issue)) {
+                    parent.defaulted <- true
+                }
+                return
+            }
             if (parent.kind == (Capability:Head)) {
                 default_cap(parent, entry, source, run, issue)
                 return

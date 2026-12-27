@@ -1,0 +1,4 @@
+import "./Hooks.cod"
+
+export var @sout;
+export proc @flush() -> void {}
