@@ -180,25 +180,47 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
+func handler_call(kind:ExpressionKind) -> bool {
+    return kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)
+}
+
+# The call must still take its written symbol. A real prefix on top
+# already shields the operand from any earlier infix.
+func postfix_binds(chain:const Chain in N, table:const InfixTable in G, rank:RankOrdinal)
+    -> bool ∀[const owner N, const owner G] {
+    case chain.top of {
+        null -> { return true };
+        ref top:const Step in N -> { return top.kind != (Binary:ExpressionKind) || rank_of(table, top) < rank }
+    }
+}
+
 func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N,
     table:const InfixTable in G, postfix_rank:RankOrdinal) -> void ∀[owner N, const owner G] {
-    # A pending prefix still needs its operand. Never reduce through it.
-    val ready <- false
-    while (!ready) {
-        case chain.top of {
-            null -> { ready <- true };
-            ref top:Step in N -> {
-                ready <- top.kind != (Binary:ExpressionKind) || rank_of(table, top) < postfix_rank
-                if (!ready) { pop(chain, top) }
-            }
-        }
+    while (!postfix_binds(chain, table, postfix_rank)) {
+        case chain.top of { null -> { assert false }; ref top:Step in N -> { pop(chain, top) } }
     }
     case chain.value of {
         null -> { assert false };
         ref head:const Expression in N -> {
+            val kind <- step.kind
+            val first <- head.first
+            ptr label:const ByteSpan in N = suffix.label
+            case chain.top of {
+                null -> {};
+                ref verb:Step in N -> {
+                    if (handler_call(verb.kind)) {
+                        assert kind == (Call:ExpressionKind) && head.kind == (SymbolRead:ExpressionKind)
+                        kind <- verb.kind
+                        first <- verb.first
+                        const ref word = make ByteSpan in N { first <- verb.first; past <- verb.past }
+                        label = word
+                        chain.top = verb.below
+                    }
+                }
+            }
             const ref node = make Expression in N {
-                kind <- step.kind; first <- head.first; past <- step.past
-                label = suffix.label; placement = null; manager = null; access = suffix.access; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
+                kind <- kind; first <- first; past <- step.past
+                label = label; placement = null; manager = null; access = suffix.access; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
             }
             chain.value = node
         }
@@ -281,9 +303,16 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                 if (grouping && step.kind != (Binary:ExpressionKind)) {
                     case step.suffix of {
                         null -> {
-                            step.below = chain.top
-                            chain.top = step
-                            chain.value = step.operand
+                            if (handler_call(step.kind) && !postfix_binds(chain, table, ranks.postfix)) {
+                                issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
+                                    "explicit parentheses")
+                                run.register_diagnostic(issue)
+                                grouping <- false
+                            } else {
+                                step.below = chain.top
+                                chain.top = step
+                                chain.value = step.operand
+                            }
                         };
                         ref suffix:const Arguments in N -> {
                             apply_postfix(chain, step, suffix, table, ranks.postfix)
@@ -331,7 +360,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
         null -> { assert false };
         ref done:const Expression in N -> {
             if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) &&
-                done.kind != (Discard:ExpressionKind)) {
+                !handler_call(done.kind) && done.kind != (Discard:ExpressionKind)) {
                 issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "call or explicit discard")
                 run.register_diagnostic(issue)
                 return
