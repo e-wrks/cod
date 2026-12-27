@@ -1013,10 +1013,12 @@ func has_written_binder(list:const Binders in N) -> bool ∀[const owner N] {
 proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
+    val prefix_past <- first
     val kind <- TypeParameter:BinderKind
     if (spells(source, token, "const") && followed_by_name(source, token)) {
         kind <- ConstOwner:BinderKind
         advance(source, run, token)
+        prefix_past <- token.past
         expect("owner", source, run, issue, token)
     } else {
         if (site == (OwnerList:BinderSite) || (spells(source, token, "owner") && followed_by_name(source, token))) {
@@ -1054,6 +1056,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             }
             const ref choices = alternatives_of(first, context, source, run, issue, token) where [N -> N]
             modes = choices
+            prefix_past <- choices.parentheses.past
             if (site == (DataHead:BinderSite)) {
                 more_slots <- three_modes(choices)
             }
@@ -1065,11 +1068,19 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             advance(source, run, token)
         }
     }
+    # Only const owner and a closed mode group commit to a name
+    # without seeing one. End the binder before any following trivia.
+    val unnamed <- routine && (kind == (ConstOwner:BinderKind) || kind == (ModeParameter:BinderKind)) &&
+        (spells(source, token, ",") || spells(source, token, "]"))
     val label <- if (kind == (MissingBinder:BinderKind)) {
         missing_clause_name("declaration binder", source, run, issue, token)
-    } else { name(source, run, issue, token) }
+    } else {
+        if (unnamed) { missing_clause_name("identifier", source, run, issue, token) }
+        else { name(source, run, issue, token) }
+    }
+    val past <- if (unnamed) { prefix_past } else { label.past }
     const ref current = make Binder in N {
-        first <- first; past <- label.past; kind <- kind
+        first <- first; past <- past; kind <- kind
         name <- make ByteSpan { first <- label.first; past <- label.past }
         prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; schema = null; demand = null; next = null
     }
@@ -1098,8 +1109,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.kind != (TypeParameter:BinderKind)) {
         reject_span(source, run, issue, first, current.past, "array family parameter")
     }
-    if (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
-        current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind)) {
+    if (!unnamed && (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
+        current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind))) {
         check_type_name(source, label.first, label.past, run, issue)
     }
     val parameter <- current.kind == (TypeParameter:BinderKind)

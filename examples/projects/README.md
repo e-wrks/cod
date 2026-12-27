@@ -2632,6 +2632,19 @@ selected [Eq](../../bundled/cod/operators/Vocabulary.cod), the
 return of x, the next routine's initializer finding and its return
 of 42. The damaged source cannot publish `pick`.
 
+In the same file, `next` has a closed `(ptr)` group and a written
+`const owner`. Each lacks its name. The [binder](../../compiler/Syntax.cod)
+retains its kind and ends immediately after `)` or `owner`. Its empty
+name follows the multibyte comment at the next significant delimiter.
+The first comma at 4:5 and the close at 5:1 each get one identifier
+finding. The second comma at 4:6 has a separate `MissingBinder`.
+The written mode group still occupies the first position. A second
+mode group there would fail even with the first name missing.
+
+This recovery requires a complete prefix. In
+`[const owner, owner, bits, cap, view]` only the first entry needs a
+name. The other four words remain ordinary names.
+
 See CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
 
