@@ -1619,6 +1619,25 @@ See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks
 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Include a borrowed target in a cap
+
+[Bounds.cod](writers/Bounds.cod) includes three free variables. Its
+`ref symbol @cell` requires a target even though that target holds a plain
+`UInt64`. The nullable [pointer](writers/Limit.cod) `@limit` can be
+null. It has a readonly target and a separate `owner O` binder.
+The [stream](../../bundled/string/Output.cod) `@sout` requires a
+`Utf8StreamOut` target and reaches Bounds through `string`.
+
+[Borrow.cod](writers/Borrow.cod) selects all three through `Bounds {..}`
+and takes `@sout` and `@limit` directly from their defining files too.
+The short names agree on the original symbols. Their contracts keep
+the target name, nullability, target access and declared owner role
+after the provider worlds have been released. Installation still needs
+to supply the actual owner and satisfy the access rules.
+
+See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
+
 ## Read the region symbol on a borrowed target
 
 [Cell.cod](writers/Cell.cod) and [ArenaLimit.cod](writers/ArenaLimit.cod)

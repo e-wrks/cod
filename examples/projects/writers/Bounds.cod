@@ -1,0 +1,10 @@
+using "string" var @sout
+using "./Limit.cod" var @limit
+
+export ref symbol @cell:UInt64 in O ∀[owner O];
+
+export cap Bounds {
+    using @sout,
+    using @cell,
+    using @limit,
+}

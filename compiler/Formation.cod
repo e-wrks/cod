@@ -70,13 +70,17 @@ func new_procedure() -> ref ProcedureContract in W ∀[owner W] {
     return make ProcedureContract in W { first = null; last = null; result = null }
 }
 
+# A single lexical role is distinct from the owner supplied at installation.
+data OwnerRole { const ref name:const SourceBytes, readonly:bool }
+data BorrowedTarget {
+    const ref type_name:const SourceBytes, const ref role:const OwnerRole,
+    nullable:bool, readonly:bool,
+}
+
 # A function variable can have no input. Its output is still
 # distinct from a plain value type or a procedure result.
-# The declaration binds a role. Installation supplies the receiver
-# and its actual owner.
-data ReceiverOwner { const ref name:const SourceBytes, readonly:bool }
 data FunctionValue {
-    ptr input:const SourceBytes, const ref output:const SourceBytes, ptr receiver:const ReceiverOwner,
+    ptr input:const SourceBytes, const ref output:const SourceBytes, ptr receiver:const OwnerRole,
 }
 
 # Every requirement contributes to the ceiling. Only published names
@@ -85,7 +89,8 @@ data FunctionValue {
 # Without a procedure or variable contract the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
-    ptr value_type:const SourceBytes, ptr function:const FunctionValue, ptr view_type:const ViewContract,
+    ptr value_type:const SourceBytes, ptr borrowed:const BorrowedTarget,
+    ptr function:const FunctionValue, ptr view_type:const ViewContract,
     ptr procedure:const ProcedureContract, ptr next:Requirement,
 }
 
@@ -1593,8 +1598,8 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
 }
 
 # For an owner-bearing target this path retains exactly one bound
-# receiver role. Check the entire list, including unused gaps.
-func receiver_role(symbol:const VariableSymbol in N, site:ByteSpan, source:const SourceBytes in I)
+# role. Check the entire list, including unused gaps.
+func single_owner(symbol:const VariableSymbol in N, site:ByteSpan, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
     case symbol.owners of {
         null -> { return false };
@@ -1603,6 +1608,38 @@ func receiver_role(symbol:const VariableSymbol in N, site:ByteSpan, source:const
             return (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) &&
                 same_word(source, site.first, site.past, role.name.first, role.name.past)
         }
+    }
+}
+
+func declared_role(scope:Bindings in N, role:const Binder in N, source:const SourceBytes in I)
+    -> ref OwnerRole in N ∀[owner N, const owner I] {
+    const ref name = copy(scope, source, role.name.first, role.name.past)
+    return make OwnerRole in N { name = name; readonly <- role.kind == (ConstOwner:BinderKind) }
+}
+
+func borrowed_symbol(symbol:const VariableSymbol in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (symbol.form != (ByReference:SymbolForm) && symbol.form != (ByPointer:SymbolForm)) return false
+    if (symbol.target.symbolic_owner || symbol.target.operator_name) return false
+    # The owner already extends the type past its name.
+    case symbol.target.brackets of { null -> {}; _ -> { return false } }
+    case symbol.target.function of { null -> {}; _ -> { return false } }
+    case symbol.target.owner_name of {
+        null -> { return false };
+        ref site:const ByteSpan in N -> { return single_owner(symbol, site, source) }
+    }
+}
+
+func borrowed_contract(scope:Bindings in N, symbol:const VariableSymbol in N, role:const Binder in N,
+    source:const SourceBytes in I) -> ref BorrowedTarget in N ∀[owner N, const owner I] {
+    val ty <- symbol.target.type_name
+    const ref name = copy(scope, source, ty.first, ty.past)
+    const ref bound = declared_role(scope, role, source)
+    val readonly <- false
+    case symbol.target.readonly of { null -> {}; _ -> { readonly <- true } }
+    return make BorrowedTarget in N {
+        type_name = name; role = bound
+        nullable <- symbol.form == (ByPointer:SymbolForm); readonly <- readonly
     }
 }
 
@@ -1616,7 +1653,7 @@ func function_value(symbol:const VariableSymbol in N, source:const SourceBytes i
             if (fn.output.first == fn.output.past) return false
             case symbol.target.owner_name of {
                 null -> { return fn.output.past == symbol.target.past };
-                ref site:const ByteSpan in N -> { return receiver_role(symbol, site, source) }
+                ref site:const ByteSpan in N -> { return single_owner(symbol, site, source) }
             }
         }
     }
@@ -1633,14 +1670,37 @@ func function_contract(scope:Bindings in N, member:Requirement in N, symbol:cons
     case symbol.owners of {
         null -> {};
         ref role:const Binder in N -> {
-            const ref name = copy(scope, source, role.name.first, role.name.past)
-            const ref receiver = make ReceiverOwner in N {
-                name = name; readonly <- role.kind == (ConstOwner:BinderKind)
-            }
-            value.receiver = receiver
+            value.receiver = declared_role(scope, role, source)
         }
     }
     member.function = value
+}
+
+func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:const VariableSymbol in N,
+    unit:const Unit in N, source:const SourceBytes in I) -> bool ∀[owner N, const owner I] {
+    if (symbol.form == (ByView:SymbolForm)) {
+        const ref bound = make OwnerRoles in N { first = symbol.owners; size <- 0:OwnerIndex }
+        ptr invalid:const Binder in N = invalid_role(bound, source)
+        case invalid of { null -> {}; _ -> { return false } }
+        return local_view(scope, member, bound, symbol.target, unit, source) == (BoundView:ViewStatus)
+    }
+    if (symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)) {
+        case symbol.owners of {
+            null -> { return false };
+            ref role:const Binder in N -> {
+                member.borrowed = borrowed_contract(scope, symbol, role, source)
+                return true
+            }
+        }
+    }
+    case symbol.target.function of {
+        null -> {
+            val written <- symbol.target.type_name
+            member.value_type = copy(scope, source, written.first, written.past)
+        };
+        ref fn:const FunctionType in N -> { function_contract(scope, member, symbol, fn, source) }
+    }
+    return true
 }
 
 func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
@@ -1648,7 +1708,7 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
     -> void ∀[owner N, const owner I] {
     const ref member = make Requirement in N {
         name = symbol.head.original; published <- symbol.head.published
-        value_type = null; function = null; procedure = null; view_type = null; next = null
+        value_type = null; borrowed = null; function = null; procedure = null; view_type = null; next = null
     }
     case symbol.variable of {
         null -> {
@@ -1666,20 +1726,7 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
             }
         };
         ref variable:const VariableSymbol in N -> {
-            if (variable.form == (ByView:SymbolForm)) {
-                const ref bound = make OwnerRoles in N { first = variable.owners; size <- 0:OwnerIndex }
-                ptr invalid:const Binder in N = invalid_role(bound, source)
-                case invalid of { null -> {}; _ -> { return } }
-                if (local_view(scope, member, bound, variable.target, unit, source) != (BoundView:ViewStatus)) return
-            } else {
-                case variable.target.function of {
-                    null -> {
-                        val written <- variable.target.type_name
-                        member.value_type = copy(scope, source, written.first, written.past)
-                    };
-                    ref fn:const FunctionType in N -> { function_contract(scope, member, variable, fn, source) }
-                }
-            }
+            if (!variable_contract(scope, member, variable, unit, source)) return
         }
     }
     symbol.head.contract = member
@@ -3097,11 +3144,16 @@ func copy_procedure(dest:Bindings in W, entry:Requirement in W, original:const P
     }
 }
 
+func copy_role(dest:Bindings in W, role:const OwnerRole in O) -> ref OwnerRole in W ∀[owner W, const owner O] {
+    const ref spelling = copy(dest, role.name, 0:ByteOffset, role.name.size)
+    return make OwnerRole in W { name = spelling; readonly <- role.readonly }
+}
+
 func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
     -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
         name = name; published <- member.published
-        value_type = null; function = null; view_type = null; procedure = null; next = null
+        value_type = null; borrowed = null; function = null; view_type = null; procedure = null; next = null
     }
     case member.procedure of {
         null -> {};
@@ -3111,6 +3163,17 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
         null -> {};
         ref name_type:const SourceBytes in O -> {
             entry.value_type = copy(dest, name_type, 0:ByteOffset, name_type.size)
+        }
+    }
+    case member.borrowed of {
+        null -> {};
+        ref target:const BorrowedTarget in O -> {
+            const ref spelling = copy(dest, target.type_name, 0:ByteOffset, target.type_name.size)
+            const ref borrow = make BorrowedTarget in W {
+                type_name = spelling; role = copy_role(dest, target.role)
+                nullable <- target.nullable; readonly <- target.readonly
+            }
+            entry.borrowed = borrow
         }
     }
     case member.function of {
@@ -3124,10 +3187,8 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
             }
             case fn.receiver of {
                 null -> {};
-                ref role:const ReceiverOwner in O -> {
-                    const ref spelling = copy(dest, role.name, 0:ByteOffset, role.name.size)
-                    const ref receiver = make ReceiverOwner in W { name = spelling; readonly <- role.readonly }
-                    value.receiver = receiver
+                ref role:const OwnerRole in O -> {
+                    value.receiver = copy_role(dest, role)
                 }
             }
             entry.function = value
@@ -3700,7 +3761,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     const ref name = copy(scope, source, first, past)
     const ref entry = make Requirement in N {
         name = name; published <- member.published
-        value_type = null; function = null; view_type = null; procedure = null; next = head.members
+        value_type = null; borrowed = null; function = null; view_type = null; procedure = null; next = head.members
     }
     case member.procedure of {
         null -> {};
@@ -3782,7 +3843,8 @@ func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const 
     case declared of {
         null -> {};
         ref head:Binding in N -> {
-            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) || function_value(symbol, source)) {
+            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) ||
+                function_value(symbol, source) || borrowed_symbol(symbol, source)) {
                 const ref needed = need_contract(pending, head)
                 needed.variable = symbol
             }
@@ -3935,6 +3997,7 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
         kind <- HereSymbol:Head
         case member.procedure of { null -> {}; _ -> { kind <- ProcedureSymbol:Head } }
         case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
+        case member.borrowed of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.function of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.view_type of { null -> {}; _ -> { kind <- Variable:Head } }
     }
@@ -4155,8 +4218,8 @@ func include_symbol(root:CapLayer in N, key:const DefinitionKey in N, member:con
     ptr found:const Requirement in N = member_named(selected, member.name, 0:ByteOffset, member.name.size)
     case found of { null -> {}; _ -> { return } }
     const ref part = make Requirement in N {
-        name = member.name; published <- member.published; value_type = member.value_type; function = member.function
-        view_type = member.view_type; procedure = member.procedure; next = selected.members
+        name = member.name; published <- member.published; value_type = member.value_type; borrowed = member.borrowed
+        function = member.function; view_type = member.view_type; procedure = member.procedure; next = selected.members
     }
     selected.members = part
 }
@@ -4224,7 +4287,7 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
                     }
                 }
             }
-            type_denial("plain value, function or functor value, plain procedure, local owner-only view or zero-input here symbol",
+            type_denial("free symbol with a supported contract",
                 head, source, first, past, run, issue)
         }
     }
