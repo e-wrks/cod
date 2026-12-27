@@ -169,10 +169,13 @@ continues through that group, preserving the next declaration or request.
 
 ### Select an operation through its head
 
-In `using "cod/operators/Vocabulary.cod" Eq { (==) }`, first require a
-public slot on the offered head. Then require the same operation family
-under that spelling in the offering module's public table. This second
-check distinguishes a [qualified call through Gate](../examples/worlds/README.md#publish-one-operation-through-a-head)
+In `using "cod/operators/Vocabulary.cod" Eq { (==) }`, find a public
+family under the written spelling. Require a published slot of the same
+kind and family on the offered head. Compare the defining keys. A public
+alias can differ from the slot's original name. Two published slots on
+one head can have the [same public spelling](../examples/worlds/README.md#select-distinct-aliases-for-two-operations).
+Check every eligible match for a single family before binding or marking
+that spelling as a default. Requiring both entries distinguishes a [qualified call through Gate](../examples/worlds/README.md#publish-one-operation-through-a-head)
 from a request for a short name. A free homonym or a different local
 selection cannot supply the missing public entry.
 
@@ -196,6 +199,9 @@ first combines local publications and publication-only paths in the
 outgoing copy. The group marks the public head and the matching
 operation spelling in that copy. With `H::m` and `J::m` both public,
 `default { H { m } }` picks the former. A flat `m` remains ambiguous.
+A façade can publish one operation as both `mass` and `weight`.
+[`default { H { mass } }`](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+adds only H and `mass` to the defaults.
 An omitted selector merges those marked entries under its own verb.
 See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
