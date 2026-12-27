@@ -1,0 +1,3 @@
+using "./Logging.cod" Logging
+
+export cap Recorder extends Logging { proc @finish() }

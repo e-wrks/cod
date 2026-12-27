@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, ValueMember, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -52,13 +52,21 @@ data ViewContract {
     const ref roles:const Roles, const ref readonly:const Restrictions,
 }
 
+# A procedure retains its ordered labels and plain type spellings even
+# when selected without the cap. An empty signature is still a procedure.
+data ProcedureInput {
+    const ref label:const SourceBytes, const ref type_name:const SourceBytes, ptr next:ProcedureInput,
+}
+data ProcedureContract { ptr first:ProcedureInput, ptr last:ProcedureInput }
+
 # Every member contributes to the ceiling. Only published names travel
 # in the public surface. A val type spelling is interpreted in the
 # declaring cap's package and file, also retained on a short binding.
-# With neither variable contract the member is here () -> ⊥.
+# Without a procedure or variable contract the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
-    ptr value_type:const SourceBytes, ptr view_type:const ViewContract, ptr next:Requirement,
+    ptr value_type:const SourceBytes, ptr view_type:const ViewContract,
+    ptr procedure:const ProcedureContract, ptr next:Requirement,
 }
 
 # The admitted native constructor is private. Only this world's head
@@ -807,6 +815,16 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
+func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
+    if (item.kind != (CapSymbol:Head)) return item.kind == (ProcedureSymbol:Head);
+    case item.contract of {
+        null -> { return false };
+        ref member:const Requirement in D -> {
+            case member.procedure of { null -> { return false }; _ -> { return true } }
+        }
+    }
+}
+
 # A here symbol has no var or proc selector. Both view and val use
 # var. The same kinds apply to standalone marks.
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
@@ -821,24 +839,36 @@ func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bo
             case member.value_type of { null -> {}; _ -> { value_symbol <- true } }
         }
     }
+    val procedure <- procedure_symbol(item)
+    if (procedure && kind == (Procedure:SelectionKind)) return true;
     val variable <- view_symbol || value_symbol
     if (variable && kind == (Variable:SelectionKind)) return true;
     const ref out = make StringBuilder()
-    if (publication) {
-        if (variable) { out.append("expected a procedure symbol, found ") }
-        else { out.append("expected a free symbol, found ") }
+    if (procedure) {
+        if (publication) { out.append("expected a variable symbol, found ") }
+        else {
+            out.append("use proc to select ")
+            append(out, item.spelling)
+            out.append(", a ")
+        }
+        out.append("proc symbol from ")
     } else {
-        if (variable) { out.append("use var to select ") }
-        else { out.append("use symbol from to select ") }
-        append(out, item.spelling)
-        out.append(", a ")
-    }
-    if (variable) {
-        if (value_symbol) { out.append("val symbol from ") }
-        else { out.append("view symbol from ") }
-    } else {
-        if (publication) { out.append("here () -> ⊥ from ") }
-        else { out.append("here () -> ⊥ symbol from ") }
+        if (publication) {
+            if (variable) { out.append("expected a procedure symbol, found ") }
+            else { out.append("expected a free symbol, found ") }
+        } else {
+            if (variable) { out.append("use var to select ") }
+            else { out.append("use symbol from to select ") }
+            append(out, item.spelling)
+            out.append(", a ")
+        }
+        if (variable) {
+            if (value_symbol) { out.append("val symbol from ") }
+            else { out.append("view symbol from ") }
+        } else {
+            if (publication) { out.append("here () -> ⊥ from ") }
+            else { out.append("here () -> ⊥ symbol from ") }
+        }
     }
     identify(out, item)
     const ref message = make String(out)
@@ -2742,10 +2772,40 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
     member.view_type = view_type
 }
 
+func add_input(contract:ProcedureContract in W, label:const SourceBytes in W, ty:const SourceBytes in W)
+    -> void ∀[owner W] {
+    const ref input = make ProcedureInput in W { label = label; type_name = ty; next = null }
+    case contract.last of {
+        null -> { contract.first = input };
+        ref last:ProcedureInput in W -> { last.next = input }
+    }
+    contract.last = input
+}
+
+func copy_procedure(dest:Bindings in W, entry:Requirement in W, original:const ProcedureContract in O)
+    -> void ∀[owner W, const owner O] {
+    const ref contract = make ProcedureContract in W { first = null; last = null }
+    ptr cursor:const ProcedureInput in O = original.first
+    while (true) {
+        case cursor of {
+            null -> { entry.procedure = contract; return };
+            ref input:const ProcedureInput in O -> {
+                add_input(contract, copy(dest, input.label, 0:ByteOffset, input.label.size),
+                    copy(dest, input.type_name, 0:ByteOffset, input.type_name.size))
+                cursor = input.next
+            }
+        }
+    }
+}
+
 func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
     -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
-        name = name; published <- member.published; value_type = null; view_type = null; next = null
+        name = name; published <- member.published; value_type = null; view_type = null; procedure = null; next = null
+    }
+    case member.procedure of {
+        null -> {};
+        ref signature:const ProcedureContract in O -> { copy_procedure(dest, entry, signature) }
     }
     case member.value_type of {
         null -> {};
@@ -2996,7 +3056,29 @@ func member_named(head:const CapLayer in N, source:const SourceBytes in I, first
     return null in N
 }
 
+func procedure_contract(scope:Bindings in N, entry:Requirement in N, signature:const ProcedureMember in N,
+    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+    const ref contract = make ProcedureContract in N { first = null; last = null }
+    ptr cursor:const Parameter in N = signature.inputs
+    while (true) {
+        case cursor of {
+            null -> { entry.procedure = contract; return };
+            ref input:const Parameter in N -> {
+                case input.target of {
+                    null -> { assert false };
+                    ref ty:const TypeUse in N -> {
+                        add_input(contract, copy(scope, source, input.name.first, input.name.past),
+                            copy(scope, source, ty.type_name.first, ty.type_name.past))
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
+}
+
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
+    case member.procedure of { null -> {}; _ -> { return true } }
     case member.callback of {
         null -> {};
         ref callback:const HereInput in N -> { return callback.result.first < callback.result.past }
@@ -3028,7 +3110,11 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     }
     const ref name = copy(scope, source, first, past)
     const ref entry = make Requirement in N {
-        name = name; published <- member.published; value_type = null; view_type = null; next = head.members
+        name = name; published <- member.published; value_type = null; view_type = null; procedure = null; next = head.members
+    }
+    case member.procedure of {
+        null -> {};
+        ref signature:const ProcedureMember in N -> { procedure_contract(scope, entry, signature, source) }
     }
     case member.value of {
         null -> {};
@@ -3559,7 +3645,7 @@ func symbol_body(scope:Bindings in N, routine:const Routine in N, source:const S
     case found of {
         null -> { issue.expected_failure(source, first, length, Label:Expectation, "declared procedure symbol") };
         ref family:Binding in N -> {
-            val procedure <- family.kind == (ProcedureSymbol:Head)
+            val procedure <- procedure_symbol(family)
             if (procedure && family.extend) {
                 family.published <- family.published || routine.published
                 if (routine.default_family) { family.defaulted <- true }

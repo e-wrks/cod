@@ -1,0 +1,1 @@
+export from "./Recorder.cod" Recorder { @log as @write }

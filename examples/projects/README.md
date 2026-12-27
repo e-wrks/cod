@@ -2267,8 +2267,9 @@ count on a miss and formation rejects it before copying the contract.
 `Roles[ParameterIndex]:OwnerIndex` keeps that distinction on both sides
 of the copy. See CoD v0.8.8 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands).
 
-A cap can also declare a zero-input `here` returning `⊥` or a
-`val` with a plain type name. The reader admits one super-cap.
+A cap can also declare a zero-input `here` returning `⊥`, a
+`val` with a plain type name or a [procedure](#extend-a-procedure-selected-from-a-cap).
+The reader admits one super-cap.
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to
 the ceiling even if the child publishes a different member of the same
@@ -2301,6 +2302,29 @@ requirements, so the local default group can select both names
 without a duplicate. The later initializer error and qualified
 `Service::@now` survive both gaps. See CoD v0.8.8 [Cap declarations
 and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
+
+## Extend a procedure selected from a cap
+
+[Logging](writers/Logging.cod) declares `proc @log(message:String)`.
+[Tracing](writers/Tracing.cod) declares `proc @trace(offset:UInt64)`.
+These two CoD v0.8.8 examples have no written result. The reader
+locates `proc`, the symbol, both parentheses and each input. It
+admits an empty list or plain `name:T` inputs, including a trailing
+comma. See [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#cap-declarations-and-parameters).
+
+[Recorder](writers/Recorder.cod) extends Logging. Its private
+`proc @finish()` contributes a procedure with an empty input list
+to the ceiling. [Write](writers/Write.cod) forwards Recorder with
+the inherited `@log` renamed to `@write`. The procedure's ordered
+labels and type spellings travel with its original declaring key.
+
+[Record](writers/Record.cod) imports just `proc @write` and contributes
+a method. [RecordDenied](writers/RecordDenied.cod) uses that spelling
+and imports the same procedure under `@log`. The method at `@write`
+lacks permission to extend `Logging::@log`. See [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+Result semantics, type resolution, signature matching and installation
+remain open.
 
 ## Read the compiler's parser
 
