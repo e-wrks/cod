@@ -424,17 +424,34 @@ returns both the grant and the quoted identifier's byte span. Other input
 shapes, explicit singleton construction and general placement inference
 remain open.
 
-A braced cap can extend one named parent, including a later selection or
-local declaration. The reader retains both `extends` and the parent name.
-Formation links the original declaring keys, rejects cycles and filters
-each layer by visibility before comparing qualified names. Publication
-copies the full chain into the receiving world. The seed includes every
-inherited obligation in the child ceiling while keeping its own cap identity.
-See [the edited parser](../examples/projects/README.md#read-the-compilers-parser)
-and CoD v0.8.6 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#cap-declarations-and-parameters).
-The seed can also use [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
-on a single chain. Production evidence selection, multiple parents
-and inclusions remain open.
+[TextParser](../examples/projects/README.md#combine-parsing-and-tracing)
+extends two caps. The reader retains `extends` and every parent name
+in order. Formation resolves those names after selection. Two aliases
+of one direct parent conflict at the second name. Distinct parents
+can share an ancestor. Formation keeps the immediate edges and visits
+each declaring key once per ceiling, including its private requirements.
+Client visibility still depends on each member's publication.
+
+For each proposed edge, [formation](Formation.cod) searches the
+admitted local edges for a path back to the child. A temporary link
+on each queued layer prevents a shared ancestor from multiplying
+the work. The search clears all links even on an early hit.
+[Discovery](Discovery.cod) refuses a dependency still being read, so
+a completed dependency cannot reach a fresh local cap. Revisit that
+assumption if cyclic module selection becomes possible.
+
+A local derived cap needs its own walk of distinct keys for publication
+or a qualified member use. Private intermediate heads need no walk
+just because another cap extends them. At a world boundary, formation
+first copies each layer and its contracts, then reconnects every edge
+by key in the destination. Building the walk and reconnecting edges
+still use linear key searches.
+
+See CoD v0.8.8 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#cap-declarations-and-parameters)
+and [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
+The seed's [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
+remain limited to a single chain. Production evidence selection and
+`using` inclusions remain open.
 
 In a file `using` or `import`, [`Parsing as P { @reject }`](../examples/projects/README.md#keep-the-current-parse-session-private)
 selects a cap and a public symbol. Each `SymbolMember` retains the

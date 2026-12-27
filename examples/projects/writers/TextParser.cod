@@ -1,0 +1,6 @@
+default { TextParser { @trace } }
+
+using "pcl" Parsing
+using "./Tracing.cod" Tracing
+
+export cap TextParser extends Parsing, Tracing {}

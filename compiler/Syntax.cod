@@ -330,7 +330,8 @@ export data CapMember {
     ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr next:CapMember,
 }
 
-export data SuperCap { keyword:ByteSpan, name:ByteSpan }
+export data CapParent { name:ByteSpan, ptr next:CapParent }
+export data SuperCap { keyword:ByteSpan, ptr first:CapParent, ptr last:CapParent }
 export data Cap {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     short:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan,

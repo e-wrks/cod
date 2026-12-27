@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4875,6 +4875,17 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     decl.last = member
 }
 
+proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val written <- name(source, run, issue, token)
+    const ref item = make CapParent in N { name <- written; next = null }
+    case parent.last of {
+        null -> { parent.first = item };
+        ref prior:CapParent in N -> { prior.next = item }
+    }
+    parent.last = item
+}
+
 proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
     -> ref Cap in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -4893,15 +4904,11 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
         if (spells(source, token, "extends")) {
             val keyword <- make ByteSpan { first <- token.first; past <- token.past }
             advance(source, run, token)
-            val base <- name(source, run, issue, token)
-            const ref parent = make SuperCap in N { keyword <- keyword; name <- base }
+            const ref parent = make SuperCap in N { keyword <- keyword; first = null; last = null }
+            comma_list(RequireFirst:FirstItem, "{":Rune, source, run, token) {{
+                cap_parent(parent, source, run, issue, token)
+            }}
             decl.parent = parent
-            if (spells(source, token, ",")) {
-                advance(source, run, token)
-                if (!spells(source, token, "{")) {
-                    reject(source, run, issue, token, Label:Expectation, "one super-cap")
-                }
-            }
         }
         expect("{", source, run, issue, token)
         comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
