@@ -549,6 +549,28 @@ func check_action(names:const ContractNames in N, signature:const ActionContract
     }
 }
 
+# A function-valued field can return a view contract named later in
+# the signature. Its input has already been read as a type.
+func check_field_outputs(names:const ContractNames in N, first:const ResultField in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const ResultField in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref field:const ResultField in N -> {
+                case field.function of {
+                    null -> {}
+                    ref fn:const FunctionType in N -> {
+                        check_result_name(names, source, fn.output.first, fn.output.past, run, issue)
+                    }
+                }
+                cursor = field.next
+            }
+        }
+    }
+}
+
 func check_inputs(names:ContractNames in N, param:const Parameter in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -1339,7 +1361,11 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     }
     const ref field = make ResultField in N {
         label <- label; type_name <- ty
-        next = null
+        function = null; next = null
+    }
+    if (spells(source, token, "(") && named(source, ty.first, ty.past, "func")) {
+        const ref signature = function_type(ResultType:ClauseSite, source, run, issue, token) where [N -> N]
+        field.function = signature
     }
     case draft.last_field of {
         null -> { draft.fields = field };
@@ -5524,7 +5550,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
         }
         case draft.result_type of {
-            null -> {};
+            null -> {
+                case draft.fields of {
+                    null -> {}
+                    ref fields:const ResultField in N -> { check_field_outputs(names, fields, source, run, issue) }
+                }
+            }
             ref ty:const TypeUse in N -> {
                 val use <- if (ty.type_name.first == result.first) { ResultName:NameUse } else { TargetType:NameUse }
                 check_signature_type(names, ty, use, source, run, issue)

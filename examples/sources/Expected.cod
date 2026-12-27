@@ -48,7 +48,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data TypeBound marker:ByteSpan name:ByteSpan ptr brackets:const ByteSpan ptr arguments:const Argument\n")
     expected.append("data OwnerSchema colon:ByteSpan name:ByteSpan\n")
     expected.append("data Binder first:ByteOffset past:ByteOffset kind:BinderKind name:ByteSpan ptr prefix:const ByteSpan ptr modes:const ModeChoices ptr pack:const ByteSpan ptr fallback:const TypeDefault ptr bound:const TypeBound ptr schema:const OwnerSchema ptr demand:const KnowhowNames ptr next:Binder\n")
-    expected.append("data ResultField label:ByteSpan type_name:ByteSpan ptr next:ResultField\n")
+    expected.append("data ResultField label:ByteSpan type_name:ByteSpan ptr function:const FunctionType ptr next:ResultField\n")
     expected.append("data NativeHead linkage:ByteSpan constructor:bool\n")
     expected.append("data ThrowsClause keyword:ByteSpan name:ByteSpan\n")
     expected.append("data RulePrefix cap_name:ByteSpan separator:ByteSpan\ndata OwnedHead ptr default_export:const ByteSpan ptr prefix:const RulePrefix keyword:ByteSpan\n")

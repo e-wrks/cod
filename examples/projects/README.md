@@ -1861,11 +1861,17 @@ destination. Both single and double braces admit a fresh function
 holder with a plain name and `=`. Its field label can be omitted.
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
 
-This syntax example leaves `carry` unresolved. The reader accepts the
-function type on the input. In a producer result written
-`-> { callback:func(UInt64)->bool }` it reads a plain field type and
-stops at `(` expecting `}`. Checking compatibility and invoking the
-received function remain separate work.
+`carry` returns `{ callback:func(UInt64)->bool }`. The field keeps
+`callback`, the type name `func` and a `FunctionType` with the input,
+arrow and output at their own sites. The named return supplies
+`test -> callback`. A bare type named `func` has no signature.
+
+The input must be a type name. The output can name a view contract
+declared later in the signature. This reader supports one input with
+an optional trailing comma. A `throwing` clause after the result's
+closing brace belongs to the routine. Inner throwing summaries, other
+arities, owner clauses on the field and callable delivery checks
+remain separate.
 
 The same file declares the plain `functor isEmpty`. In `empty`,
 `func test = isEmpty` initializes a local function holder directly.

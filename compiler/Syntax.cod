@@ -186,7 +186,9 @@ export data Binder {
 
 # Coincident empty sites at a comma mark a missing field. With a
 # colon, either name can be empty at its own insertion site.
-export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
+export data ResultField {
+    label:ByteSpan, type_name:ByteSpan, ptr function:const FunctionType, ptr next:ResultField,
+}
 
 # An empty result extent on the native constructor candidate records
 # the absence of an arrow. Formation still has to find the local handle.
