@@ -1,0 +1,4 @@
+using "./DefaultPoints.cod"
+
+export proc @points;
+export proc @rank;

@@ -1,0 +1,5 @@
+import "./Base.cod" { proc @score as @points, proc @score as @rank }
+export proc @rank;
+
+"""Score a single value."""
+default export proc @points(x:UInt64) -> UInt64 { return x }

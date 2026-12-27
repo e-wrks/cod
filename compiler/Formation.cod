@@ -3505,6 +3505,7 @@ func symbol_body(scope:Bindings in N, routine:const Routine in N, source:const S
             val procedure <- family.kind == (ProcedureSymbol:Head)
             if (procedure && family.extend) {
                 family.published <- family.published || routine.published
+                if (routine.default_method) { family.defaulted <- true }
                 return
             }
             const ref out = make StringBuilder()
