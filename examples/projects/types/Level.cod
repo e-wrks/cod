@@ -1,0 +1,6 @@
+using "./Status.cod" Status as Signal
+
+export symbol @level:Signal;
+export cap Progress { using @level }
+
+proc current() -> Signal { return Progress::@level }

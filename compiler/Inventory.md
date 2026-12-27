@@ -468,7 +468,9 @@ At a comma or close after a written `using C::`, the member ends at
 needs to name a cap. The gap adds no requirement or dependency on
 another inclusion.
 
-Free `using @requestId` includes a plain `val symbol @requestId:T;`.
+A free inclusion retains a plain `val symbol @requestId:T;` or
+`symbol @level:Signal;`. [Level](../examples/projects/README.md#include-a-qualified-symbol-in-a-cap)
+keeps the latter spelling and its selected enum alias.
 Formation records successful declarations, completes their contracts
 after standalone publication marks, then resolves free inclusions
 before qualified ones. The defining symbol key and original visibility

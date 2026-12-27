@@ -125,7 +125,7 @@ data Binding {
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:CapLayer, ptr rule_cap:const DefinitionKey,
     # A selected cap symbol refers to the requirement in this world.
-    # A free plain val declaration retains its own detached contract.
+    # A plain free value declaration retains its own detached contract.
     ptr contract:const Requirement,
     kind:Head, nominal_form:NominalForm, ptr parents:Parent,
     const ref spelling:const SourceBytes,
@@ -1554,14 +1554,16 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     return item
 }
 
-# Only a successful plain val declaration needs a contract after
+# Only a successful plain value declaration needs a contract after
 # standalone publication marks have fixed the original visibility.
 data PendingValue {
     const ref head:Binding, type_name:ByteSpan, ptr next:PendingValue,
 }
 
 func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
-    if (symbol.form != (ByValue:SymbolForm)) return false
+    # Both spellings retain the written name and its defining context.
+    # Only type checking can determine whether it denotes a bits type.
+    if (symbol.form != (ByValue:SymbolForm) && symbol.form != (ByType:SymbolForm)) return false
     case symbol.target.readonly of { null -> {}; _ -> { return false } }
     # Applications, function signatures and owner suffixes all
     # extend past the written head.
@@ -3995,7 +3997,7 @@ func include_value(item:PendingInclusion in N, scope:Bindings in N, source:const
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> {
-            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free val symbol")
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free value symbol")
             run.register_diagnostic(issue)
         };
         ref head:Binding in N -> {
@@ -4009,13 +4011,13 @@ func include_value(item:PendingInclusion in N, scope:Bindings in N, source:const
                             }
                             include_symbol(item.layer, key, contract)
                         } else {
-                            type_denial("original free val spelling", head, source, first, past, run, issue)
+                            type_denial("original free value spelling", head, source, first, past, run, issue)
                         }
                         return
                     }
                 }
             }
-            type_denial("plain free val symbol", head, source, first, past, run, issue)
+            type_denial("plain free value symbol", head, source, first, past, run, issue)
         }
     }
 }

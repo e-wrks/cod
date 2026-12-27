@@ -1,0 +1,4 @@
+using "./Level.cod" Progress { @level }
+using "./Level.cod" var @level
+
+proc sample() -> void { val state <- @level }

@@ -271,6 +271,10 @@ in_roots("types", "PathProbe.cod", "bundled", true, "")
 in_roots("types", "PathClient.cod", "bundled", true, "")
 in_roots("types", "PathViews.cod", "bundled", true, "")
 in_roots("types", "PathGraph.cod", "bundled", true, "")
+installed_client("types", "Level.cod", 1, 0, 1,
+    "export cap Progress\nusing @level\n\nexport symbol @level:Signal;\ncurrent -> Signal\n{\nreturn Progress::@level\n}\n")
+installed_client("types", "ReadLevel.cod", 1, 0, 1,
+    "sample -> void\n{\nval state @level\n}\n")
 installed_client("types", "Combine.cod", 0, 0, 0,
     "\"\"\"Combine two values of the same type.\"\"\"\nexport Combine T\n\"\"\"Return the combined word.\"\"\"\nexport proc <+> a:const T in L b:const T in R -> UInt64 const owner L const owner R\n")
 installed_client("types", "CombineValues.cod", 1, 0, 1,
