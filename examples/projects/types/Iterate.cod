@@ -1,0 +1,5 @@
+using "string" { String, RuneIter }
+proc use(text:const String in O) -> void ∀[const owner O] {
+    view it:RuneIter[O] := text.iter()
+    it.advance()
+}

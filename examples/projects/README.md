@@ -2220,10 +2220,29 @@ separate findings at `:=` and `;`. In `view c := x()` the annotation
 is absent. The routine keeps its final `return k(a)` and the edited
 read fails.
 
-The optional [view annotation](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#reception-under-a-view-binder)
-here is a single written name. Resolving it against the established
-result, applied view annotations, checking passability and supplying
-the cap remain open.
+The bare `A` in `view a:A := x()` names a view result parameter. See
+CoD v0.8.8 [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#lexical-record-results).
+Checking the result contract, passability and cap supply remains open.
+
+## Receive an applied view
+
+[Iterate.cod](types/Iterate.cod) selects the installed
+[RuneIter](../../bundled/string/__modu__.cod) and writes
+`view it:RuneIter[O] := text.iter()`. The reader keeps the name,
+brackets and arguments on the binding's type. It consumes the exact
+`:=` token and keeps the producer and the next call `it.advance()`
+as separate expressions.
+
+[ViewGaps.cod](types/ViewGaps.cod) selects the same declaration as
+`Cursor`. In `Cursor[,O,]` the first comma locates a missing argument.
+The last comma ends the list after `O`. In `view empty:Cursor[] := ;`
+the missing argument at `]` and missing initializer at `;` give two
+more findings. The read fails and the tree retains `symbol.advance()`.
+
+This covers flat applications under CoD v0.8.8 [Lexical records, Named reception](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
+The applied head follows the [type name rule](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names).
+Distinguishing type and owner arguments requires the declaration.
+Checking the nominal result and its owner bindings remains open.
 
 ## Select a knowhow operation for grouping
 

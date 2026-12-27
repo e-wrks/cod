@@ -1,0 +1,6 @@
+using "string" { String, RuneIter as Cursor }
+proc use(text:const String in O) -> void ∀[const owner O] {
+    view symbol:Cursor[,O,] := text.iter()
+    view empty:Cursor[] := ;
+    symbol.advance()
+}

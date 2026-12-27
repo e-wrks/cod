@@ -1578,7 +1578,23 @@ export proc missing_parent() -> void {
     compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc view_annotations() -> void {
+    installed_client("types", "Iterate.cod", 1, 0, 1,
+        "use text:const String in O -> void const owner O\n{\nview it:RuneIter[O] := text.iter()\ncall it.advance()\n}\n")
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ViewGaps.cod:3:24: error\n      view symbol:Cursor[,O,] := text.iter()\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("ViewGaps.cod:4:23: error\n      view empty:Cursor[] := ;\n  unexpected \"]\"\n  expected label \"application argument\"\n")
+    messages.append("ViewGaps.cod:4:28: error\n      view empty:Cursor[] := ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ViewGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "use text:const String in O -> void const owner O\n{\nview symbol:Cursor[<argument>,O] := text.iter()\nview empty:Cursor[<argument>] := ?\ncall symbol.advance()\n}\n")
+}
+
 export proc missing_local_types() -> void {
+    view_annotations()
     own region damaged:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
     messages.append("LocalTypes.cod:2:18: error\n      ref current: = start;\n  unexpected \"=\"\n  expected label \"binding type\"\n")
