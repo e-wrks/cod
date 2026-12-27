@@ -591,6 +591,10 @@ uses its enclosing comma or closing parenthesis instead. A
 can locate the missing output in a field, formal or
 [functor-valued symbol](../examples/projects/README.md#keep-the-receiver-after-a-missing-functor-result).
 
+A field or formal can also retain a missing output at a
+[written throwing summary](../examples/projects/README.md#keep-the-summary-after-a-missing-function-result)
+that starts with an unambiguous term.
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.

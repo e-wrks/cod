@@ -1809,6 +1809,21 @@ inside that clause. This signature has no inner summary, so
 first `in` remains the output. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
+## Keep the summary after a missing function result
+
+Remove just `A` after the arrow in the `inner` field of the
+[installed composition](../../bundled/monad/__modu__.cod). The next
+two words, `throwing X1`, still start its summary. The missing output
+has an empty site at `throwing`. In the input to `apply` in
+[SummaryResult](types/SummaryResult.cod), a bar also introduces a
+missing second term at `in`. The owner, next input and body survive.
+
+This recovery applies to function signatures on fields and formal
+parameters. The first term must be a name other than `in` or
+`throwing`. In `->throwing in O` and `->throwing throwing X in O`
+the first `throwing` remains the result. See CoD v0.8.8
+[Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

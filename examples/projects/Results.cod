@@ -34,9 +34,14 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
     if (fn.output.first == fn.output.past) {
-        val marker <- byte_at(text, fn.output.first)
-        assert marker == 44 || marker == 125 || marker == 59 || marker == 41 ||
-            (marker == 105 && byte_at(text, fn.output.first + 1:ByteLength) == 110)
+        case fn.exits of {
+            null -> {
+                val marker <- byte_at(text, fn.output.first)
+                assert marker == 44 || marker == 125 || marker == 59 || marker == 41 ||
+                    (marker == 105 && byte_at(text, fn.output.first + 1:ByteLength) == 110)
+            }
+            ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
+        }
         out.append("?")
     } else { append_written(out, text, fn.output.first, fn.output.past) }
 }
