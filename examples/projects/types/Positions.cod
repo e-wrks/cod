@@ -1,0 +1,4 @@
+using "bytes/Storage.cod" ByteOffset
+
+export type Position = ByteOffset;
+default export type Cursor = Position;

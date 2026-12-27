@@ -2116,6 +2116,7 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:SynonymHead in N = aliases.first
     ptr target:const Binding in N = null
+    ptr alias:Binding in N = null
     val more <- true
     while (more) {
         case cursor of {
@@ -2127,9 +2128,15 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
                     ref origin:const Binding in N -> {
                         # A synonym of a local declaration keeps its authority.
                         # An import grant is specific to its selected spelling.
-                        merge(scope, source, head.decl.name.first, head.decl.name.past,
+                        alias = merge(scope, source, head.decl.name.first, head.decl.name.past,
                             source, head.decl.name.first, head.decl.name.past, head.decl.published,
-                            origin.package == package && same(origin.filename, file), origin, run, issue):void
+                            origin.package == package && same(origin.filename, file), origin, run, issue)
+                        case alias of {
+                            null -> {};
+                            ref entry:Binding in N -> {
+                                case head.decl.default_export of { null -> {}; _ -> { entry.defaulted <- true } }
+                            }
+                        }
                     }
                 }
                 cursor = head.next
