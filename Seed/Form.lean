@@ -1050,13 +1050,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .pointer t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
         let ty ← layout localTypes t
-        if ty matches .parameter _ then throw (t.error "unsupported type parameter result")
         if ty.target?.isNone then throw (t.error "expected a stored target")
         return .pointer ty o.text writable
       | .borrow t o writable =>
         unless owners.any (·.text == o.text) do throw (o.error "undeclared result owner")
         let ty ← layout localTypes t
-        if ty matches .parameter _ then throw (t.error "unsupported type parameter result")
         return .borrow ty o.text writable
       | .byValue t => bitsResult localTypes t true
       | .named t args =>
