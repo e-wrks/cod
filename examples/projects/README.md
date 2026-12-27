@@ -3083,9 +3083,17 @@ the intact `y:T` and the rest of the signature.
 The [client](Read.cod) compares the three findings followed by the
 two missing initializers in the next routine. It checks both bodies,
 including `return 42`, after reading the repair. The damaged read
-fails. Missing parameter names, colons and unfinished type applications
-can still stop the routine. See CoD v0.8.5
-[Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#callable-selection-and-storage).
+fails.
+
+In [ParameterNames](types/ParameterNames.cod) an initial `:` leaves a
+zero-width name at the colon. The first parameter keeps `UInt64` and
+its default `{2}`. The nested `here step` input and the final parameter
+each lack both name and type. Read checks an identifier finding at each
+colon and a separate type finding at the inner comma and outer close.
+The tree retains the return of `42`. Missing colons, incomplete marked
+prefixes and unfinished type applications can still stop the routine.
+See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults).
 
 ## Recover a missing requirement after a bar
 
