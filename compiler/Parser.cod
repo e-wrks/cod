@@ -1512,25 +1512,27 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
     return false
 }
 
-# The clause is already committed. Keep its delimiter for square_list.
-proc clause_name(expected:const String in T, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
+# The clause is already committed. Leave the unexpected token for
+# its own role as the binding arrow, separator or close.
+func missing_clause_name(expected:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:const Lexeme in L)
     -> val ByteSpan ∀[const owner T, const owner I, owner P, const owner L] {
-    if (spells(source, token, ",") || spells(source, token, "]")) {
-        issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, expected)
-        run.register_diagnostic(issue)
-        return make ByteSpan { first <- token.first; past <- token.first }
-    }
-    return name(source, run, issue, token)
+    issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, expected)
+    run.register_diagnostic(issue)
+    return make ByteSpan { first <- token.first; past <- token.first }
 }
 
 proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val actual <- clause_name("generic argument", source, run, issue, token)
+    val actual <- if (spells(source, token, ",") || spells(source, token, "->")) {
+        missing_clause_name("generic argument", source, run, issue, token)
+    } else { name(source, run, issue, token) }
     ptr binding:const ClauseLabel in N = null
     if (spells(source, token, "->")) {
         val arrow <- take(source, run, token)
-        val label <- clause_name("identifier", source, run, issue, token)
+        val label <- if (spells(source, token, ",") || spells(source, token, "]")) {
+            missing_clause_name("identifier", source, run, issue, token)
+        } else { name(source, run, issue, token) }
         const ref written = make ClauseLabel in N { arrow <- arrow; label <- label }
         binding = written
     }

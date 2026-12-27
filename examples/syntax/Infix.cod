@@ -333,15 +333,20 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
             ref item:const ClauseActual in N -> {
                 assert previous < item.actual.first && item.actual.past < clause.past
                 if (clause.first < previous) { out.append(",") }
+                assert item.actual.first <= item.actual.past
                 if (item.actual.first == item.actual.past) {
-                    assert clause.first < previous && byte_at(text, item.actual.first) == 44
+                    assert clause.first < previous
                     out.append("?")
                 } else { append_written(out, text, item.actual.first, item.actual.past) }
                 final_name <- item.actual.past
                 case item.binding of {
-                    null -> { previous <- final_name };
+                    null -> {
+                        if (item.actual.first == final_name) { assert byte_at(text, final_name) == 44 }
+                        previous <- final_name
+                    };
                     ref binding:const ClauseLabel in N -> {
-                        assert item.actual.first < final_name && final_name <= binding.arrow.first
+                        if (item.actual.first == final_name) { assert final_name == binding.arrow.first }
+                        assert final_name <= binding.arrow.first
                         assert binding.arrow.past <= binding.label.first && binding.label.past < clause.past
                         append_written(out, text, binding.arrow.first, binding.arrow.past)
                         if (binding.label.first == binding.label.past) {
