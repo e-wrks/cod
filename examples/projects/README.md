@@ -2175,7 +2175,10 @@ instead. The diagnostic at `@stop` identifies the declaring cap and
 the `here` contract.
 
 [Retry.cod](writers/Retry.cod) marks the cap itself for default
-selection. [RetryOnly.cod](writers/RetryOnly.cod) uses the inherited
+selection. Its [definition doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
+ends before `default export`. A short declaration such as
+`cap Ordinary;` can also carry its own doclet.
+[RetryOnly.cod](writers/RetryOnly.cod) uses the inherited
 `Retry::@reject` and the new `Retry::@cancel`. Its two publication
 attempts find neither bare name. They check the short bindings
 independently of reading the calls. See CoD v0.8.8

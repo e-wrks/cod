@@ -1046,6 +1046,14 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
 
 func capability(out:StringBuilder in D, text:const String in S, decl:const Cap in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    case decl.doclet of {
+        null -> {};
+        ref doc:const ByteSpan in N -> {
+            assert doc.first < doc.past && doc.past <= decl.first
+            append_written(out, text, doc.first, doc.past)
+            out.append("\n")
+        }
+    }
     case decl.default_export of {
         null -> { if (decl.published) { out.append("export ") } };
         ref prefix:const ByteSpan in N -> {

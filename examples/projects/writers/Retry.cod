@@ -1,5 +1,6 @@
 using "pcl" Parsing
 
+"""Add cancellation to a parsing rule."""
 default export cap Retry extends Parsing {
     export here @cancel() -> ⊥,
 }

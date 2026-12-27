@@ -325,7 +325,8 @@ export data CapMember {
 export data SuperCap { keyword:ByteSpan, name:ByteSpan }
 export data Cap {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
-    short:bool, ptr default_export:const ByteSpan, ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
+    short:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan,
+    ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
 export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction }
