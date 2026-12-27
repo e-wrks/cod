@@ -279,12 +279,14 @@ the comma and closing parenthesis. The member probe recognizes
 the comma and closing brace. Neither consumes the delimiter.
 
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
-`contract_set`, `owner_boundary` and `saved` from
+`contract_set`, `owner_boundary`, `saved` and `function_type` from
 [Summaries](grammar/types/Summaries.cod). The enum and routines retain
-that file as their defining key. Action and routine summaries borrow
-the reader at the keyword. A function type borrows its already current
-token only when an inner summary begins. A missing term registers its
-finding in P. The separator and second term, when present, have their
+their original names and that file as their defining path. Action and
+routine summaries borrow the reader at the keyword. A function type
+takes the current reader at the opening parenthesis and keeps it through
+any inner summary. The field checks its output immediately. Formal and
+result sites can defer that check until their binders are known.
+A missing term registers its finding in P. The separator and second term, when present, have their
 own spans in N. Named type arguments and binders remain in Parser.
 
 TokenReader keeps the scratch token aligned with the significant byte

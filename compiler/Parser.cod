@@ -17,7 +17,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader }
 using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter }
-using "./grammar/types" { ClauseSite, contract_set, owner_boundary, saved }
+using "./grammar/types" { ClauseSite, contract_set, owner_boundary, saved, function_type }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -339,94 +339,6 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
     return target_word(source, next) || symbolic_head(source, next, false)
 }
 
-# The same word can be the output in "->in in O" or "->in throwing X".
-# Leave both written continuations to their own readers, even on damage.
-func function_suffix(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "in")) {
-        if (site == (TypedSymbolResult:ClauseSite) || !spells(source, token, "throwing")) return false
-        const ref term = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, term)
-        return term_name(source, term) && !spells(source, term, "in") && !spells(source, term, "throwing")
-    }
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!identifier(source, next) || spells(source, next, "in")) return false
-    if (site == (TypedSymbolResult:ClauseSite)) {
-        # A type-oriented symbol admits a receiver and no inner summary.
-        # Leave a written owner clause to the binder reader.
-        scan(source, next.past, source.size, next)
-        if (spells(source, next, ";")) return true
-        if (!quantifier(source, next)) return false
-        scan(source, next.past, source.size, next)
-        return spells(source, next, "[")
-    }
-    if (spells(source, next, "throwing")) return false
-    scan(source, next.past, source.size, next)
-    if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, next)
-    return member_delimiter(source, next)
-}
-
-func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (site == (FunctionParameter:ClauseSite)) {
-        return formal_delimiter(source, token) || function_suffix(site, source, token)
-    }
-    if (site == (FunctionField:ClauseSite)) return function_suffix(site, source, token)
-    if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
-    if (site == (TypedSymbolResult:ClauseSite)) {
-        return spells(source, token, ";") || function_suffix(site, source, token)
-    }
-    return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
-}
-
-func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, ",")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return spells(source, next, ")")
-}
-
-proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
-    val opening <- token.first
-    advance(source, run, token)
-    ptr input:const ByteSpan in N = null
-    if (!spells(source, token, ")")) {
-        val ty <- if (lone_input_gap(source, token)) { missing_name("function input type", source, run, issue, token) }
-            else { type_name(source, run, issue, token) }
-        const ref written = make ByteSpan in N { first <- ty.first; past <- ty.past }
-        input = written
-        if (spells(source, token, ",")) { advance(source, run, token) }
-    }
-    val closing <- token.past
-    expect(")", source, run, issue, token)
-    val first <- token.first
-    val past <- token.past
-    expect("->", source, run, issue, token)
-    val output <- if (function_result_gap(site, source, token)) {
-        missing_name("function result", source, run, issue, token)
-    } else { name(source, run, issue, token) }
-    if (site == (FunctionField:ClauseSite)) { check_type_name(source, output.first, output.past, run, issue) }
-    const ref fn = make FunctionType in N {
-        inputs <- make ByteSpan { first <- opening; past <- closing }
-        input = input
-        arrow <- make ByteSpan { first <- first; past <- past }
-        output <- make ByteSpan { first <- output.first; past <- output.past }
-        exits = null
-    }
-    # Only an input or an owner-bearing field admits an inner summary.
-    if ((site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) &&
-        spells(source, token, "throwing")) {
-        view r := current_reader(source, run, issue, token)
-        const ref written = contract_set(r, site) where [N -> N]
-        fn.exits = written
-    }
-    return fn
-}
-
 enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
@@ -479,7 +391,8 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         val position <- ResultType:ClauseSite
         if (formal) { position <- FunctionParameter:ClauseSite }
         if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
-        const ref fn = function_type(position, source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref fn = function_type(r, position) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
         if (plain) { check_type_name(source, fn.output.first, fn.output.past, run, issue) }
@@ -1413,7 +1326,8 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
         function = null; next = null
     }
     if (spells(source, token, "(") && named(source, ty.first, ty.past, "func")) {
-        const ref signature = function_type(BracedResult:ClauseSite, source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref signature = function_type(r, BracedResult:ClauseSite) where [N -> N]
         field.function = signature
     }
     case draft.last_field of {
@@ -4568,7 +4482,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             val ty <- type_name(source, run, issue, token)
             field.past <- ty.past
             if (fn && spells(source, token, "(")) {
-                const ref signature = function_type(FunctionField:ClauseSite, source, run, issue, token) where [N -> N]
+                view r := current_reader(source, run, issue, token)
+                const ref signature = function_type(r, FunctionField:ClauseSite) where [N -> N]
                 entry.function = signature
                 field_owner(entry, source, run, issue, token)
             } else {
@@ -4929,8 +4844,7 @@ proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKin
 
 proc function_member(view r:Reader[I,P,L], member:CapMember in N, keyword:ByteSpan)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    require("(", r.source, r.run, r.issue, r.token)
-    const ref fn = function_type(BracedResult:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
+    const ref fn = function_type(r, BracedResult:ClauseSite) where [N -> N]
     const ref value = make FunctionMember in N { keyword <- keyword; signature = fn }
     member.function = value
     if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
@@ -5622,7 +5536,8 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
         return ty
     }
     const ref target = plain_type_use(leading) where [N -> N]
-    const ref fn = function_type(SymbolResult:ClauseSite, source, run, issue, token) where [N -> N]
+    view r := current_reader(source, run, issue, token)
+    const ref fn = function_type(r, SymbolResult:ClauseSite) where [N -> N]
     check_type_name(source, fn.output.first, fn.output.past, run, issue)
     target.function = fn
     target.past <- fn.output.past
