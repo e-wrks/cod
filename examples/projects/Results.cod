@@ -707,10 +707,8 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         ref ty:const TypeUse in N -> {
             assert routine.result.past == ty.past
             if (routine.result.first == routine.result.past) {
-                case routine.symbol of {
-                    null -> { assert false };
-                    ref head:const SymbolHead in N -> { assert head.kind == (HereExit:SymbolKind) }
-                }
+                case routine.symbol of { null -> { assert false }; _ -> {} }
+                assert routine.marker_kind == (ResultArrow:ResultMarker)
                 assert ty.type_name.first == ty.past && ty.type_name.past == ty.past
                 assert byte_at(text, ty.past) == 59 && ty.past + 1:ByteLength == routine.past
                 out.append("?")

@@ -1830,6 +1830,19 @@ proc result_gaps() -> void {
         "position -> { line:UInt64 <field> ?:? byte_column:UInt64 }\n{\n1 -> line\n3 -> byte_column\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc quote_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("QuoteResult.cod:1:28: error\n  export cap Pricing { using @quote }\n  unexpected \"@quote\"\n  expected label \"free symbol with a supported contract\"\n")
+    messages.append("QuoteResult.cod:3:40: error\n  export proc symbol @quote(n:UInt64) -> ;\n  unexpected \";\"\n  expected label \"result type\"\n")
+    messages.append("QuoteResult.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "QuoteResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "export cap Pricing\nusing @quote\nexport proc symbol @quote n:UInt64 -> ?\n;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc exit_result() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2089,6 +2102,7 @@ export proc missing_signature_parts() -> void {
     callback_gaps()
     here_gaps()
     exit_result()
+    quote_result()
     result_gaps()
     output_gap()
     receiver_gaps()
