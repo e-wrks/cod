@@ -366,6 +366,14 @@ symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
+[Free `here` symbols](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
+use either declaration order with named inputs or `()`, a written
+`-> ⊥` and a semicolon. The routine retains the input list and result.
+A short binding carries the free symbol's kind and defining key.
+`symbol from` selects the identity. Neither `var` nor `proc` can select
+or mark it. The type-oriented positional signature, additional contract
+clauses and checking a handler against its declaration remain open.
+
 In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
 `not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
 The qualified name retains the qualifier, separator and suffix spans.

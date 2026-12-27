@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -19,7 +19,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, CapSymbol, Capability, Constraint }
+enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
 export enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A sum constructor or enum member belongs to its original nominal parent.
@@ -620,7 +620,7 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
         out.append("conflicting name ")
     } else {
         if (existing.kind == (Variable:Head) || existing.kind == (ProcedureSymbol:Head) ||
-            existing.kind == (CapSymbol:Head)) { out.append("conflicting symbol ") }
+            existing.kind == (HereSymbol:Head) || existing.kind == (CapSymbol:Head)) { out.append("conflicting symbol ") }
         if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
         if (existing.kind == (Constraint:Head)) { out.append("conflicting knowhow ") }
         if (existing.kind == (Nominal:Head)) { out.append("conflicting type ") }
@@ -842,6 +842,17 @@ func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     if (kind == (SymbolFrom:SelectionKind)) return true
     if (item.kind == (CapSymbol:Head)) {
         return cap_symbol_kind(item, kind, publication, source, first, past, run, issue)
+    }
+    if (item.kind == (HereSymbol:Head)) {
+        const ref out = make StringBuilder()
+        if (publication) { out.append("cannot publish a here symbol with var or proc, found ") }
+        else { out.append("use symbol from to select the here symbol ") }
+        identify(out, item)
+        const ref message = make String(out)
+        issue.custom_failure(first, message)
+        issue.unexpected_at(source, first, byte_distance(first, past))
+        run.register_diagnostic(issue)
+        return false
     }
     val procedure <- item.kind == (ProcedureSymbol:Head)
     if (procedure) {
@@ -3944,7 +3955,10 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 declare_name(scope, file, package, source, first, past, Family:Head, routine.published, run, issue)
             }
         };
-        _ -> { declare_name(scope, file, package, source, first, past, ProcedureSymbol:Head, routine.published, run, issue) }
+        ref head:const SymbolHead in N -> {
+            val kind <- if (head.kind == (HereExit:SymbolKind)) { HereSymbol:Head } else { ProcedureSymbol:Head }
+            declare_name(scope, file, package, source, first, past, kind, routine.published, run, issue)
+        }
     }
 }
 

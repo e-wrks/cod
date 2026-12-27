@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -35,13 +35,28 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
     return next.kind == (SymbolName:TokenKind)
 }
 
-enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType }
+enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType, HereType, LeadingHere }
+
+# After an alias named proc or here, symbol @name:... can start a
+# separate declaration. Only the opening ( binds the leading kind.
+func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "proc") && !spells(source, token, "here")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "symbol")) return false
+    scan(source, next.past, source.size, next)
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
+}
 
 # A selector named symbol can precede @x() or @x <- value.
-# The colon establishes a declaration. Only a following proc (
-# distinguishes a procedure from a type named proc.
+# The colon establishes a declaration. A callable type needs
+# the opening ( to distinguish it from a type named proc or here.
 func symbol_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> SymbolStart ∀[const owner I, const owner L] {
+    if (spells(source, token, "here") && callable_symbol(source, token)) return LeadingHere:SymbolStart
     val bare <- spells(source, token, "symbol")
     if (!bare && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
     const ref next = new_lexeme() where [here -> L]
@@ -55,9 +70,12 @@ func symbol_start(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, next, ":")) return NoSymbol:SymbolStart
     if (bare) {
         scan(source, next.past, source.size, next)
-        if (spells(source, next, "proc")) {
+        val procedure <- spells(source, next, "proc")
+        if (procedure || spells(source, next, "here")) {
             scan(source, next.past, source.size, next)
-            if (spells(source, next, "(")) return ProcedureType:SymbolStart
+            if (spells(source, next, "(")) {
+                return if (procedure) { ProcedureType:SymbolStart } else { HereType:SymbolStart }
+            }
         }
     }
     return VariableStart:SymbolStart
@@ -3666,6 +3684,7 @@ func empty_method(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[c
 # a missing list at the arrow for the routine reader to diagnose.
 func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
+    if (callable_symbol(source, token)) return true
     val mark <- spells(source, token, "export")
     if (!mark && !spells(source, token, "func") && !spells(source, token, "proc")) return false
     const ref next = new_lexeme() where [here -> L]
@@ -4925,7 +4944,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val start <- symbol_start(source, token)
     val symbolic <- start != (NoSymbol:SymbolStart)
-    val typed <- start == (ProcedureType:SymbolStart)
+    val typed <- start == (ProcedureType:SymbolStart) || start == (HereType:SymbolStart)
+    val exit_symbol <- start == (LeadingHere:SymbolStart) || start == (HereType:SymbolStart)
     val dotted <- const_method(source, token)
     ptr qualifier:const ByteSpan in N = null
     if (dotted) {
@@ -4937,7 +4957,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!owned && !typed && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
+            if (mark || (!owned && !typed && !exit_symbol && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -5018,16 +5038,17 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         run.state.published <- run.state.published + 1
         return
     }
-    val procedure <- typed || cap_rule || spells(source, token, "proc")
-    if (!owned && !procedure && !spells(source, token, "func")) {
+    val procedure <- start == (ProcedureType:SymbolStart) || cap_rule || spells(source, token, "proc")
+    if (!owned && !procedure && !exit_symbol && !spells(source, token, "func")) {
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
     }
     val leading <- take(source, run, token)
-    val family <- typed || (procedure && !dotted && symbol_after(source, token, "symbol"))
+    val kind <- if (exit_symbol) { HereExit:SymbolKind } else { ProcedureFamily:SymbolKind }
+    val family <- exit_symbol || typed || (procedure && !dotted && symbol_after(source, token, "symbol"))
     ptr symbol_mark:const SymbolHead in N = null
     if (family && !typed) {
         val keyword <- take(source, run, token)
-        const ref head = make SymbolHead in N { keyword <- keyword; procedure <- leading; colon = null }
+        const ref head = make SymbolHead in N { kind <- kind; keyword <- keyword; kind_keyword <- leading; colon = null }
         symbol_mark = head
     }
     val native <- !dotted && spells(source, token, "\"C\"")
@@ -5066,7 +5087,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val site <- take(source, run, token)
         const ref colon = make ByteSpan in N { first <- site.first; past <- site.past }
         val keyword <- take(source, run, token)
-        const ref head = make SymbolHead in N { keyword <- leading; procedure <- keyword; colon = colon }
+        const ref head = make SymbolHead in N { kind <- kind; keyword <- leading; kind_keyword <- keyword; colon = colon }
         symbol_mark = head
     }
     ptr accessor_mark:const ByteSpan in N = null
@@ -5139,9 +5160,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         marker <- take(source, run, token)
         if (marker_kind == (Yields:ResultMarker)) { require("{", source, run, issue, token) }
+        if (exit_symbol) { require("⊥", source, run, issue, token) }
         result <- result_type(draft, source, run, issue, token)
     }
-    val named_failure <- spells(source, token, "throws")
+    val named_failure <- !exit_symbol && spells(source, token, "throws")
     if (named_failure) {
         val left <- token.first
         val right <- token.past
@@ -5153,7 +5175,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         failure = clause
     }
-    if (!candidate) {
+    if (!candidate && !exit_symbol) {
         val site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
         if (native || family) { site <- DeclarationTerms:ClauseSite }
         if (!named_failure && spells(source, token, "throwing")) {
@@ -5176,6 +5198,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         if (misplaced || quantifier(source, token)) {
             binder_clause(clause, draft, source, run, issue, token)
         }
+    }
+    if (!candidate) {
         const ref names = make ContractNames in N { binders = draft.binders; demand = null }
         case inputs.first of {
             null -> {};
@@ -5198,7 +5222,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         methods = written
         past <- written.closing.past
     } else {
-        # A requirement, native declaration or procedure symbol ends at its semicolon.
+        # A requirement, native declaration or callable symbol ends at its semicolon.
         if (spells(source, token, ";")) {
             case receiver_type of {
                 null -> { if (!native && !family) { reject(source, run, issue, token, Label:Expectation, "routine body") } };
