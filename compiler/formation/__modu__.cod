@@ -1,0 +1,6 @@
+"""Check written signatures before world formation."""
+default {}
+
+using "./contracts" { complete_inputs, plain_signature }
+export complete_inputs
+export plain_signature
