@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4952,10 +4952,19 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         if (procedure) {
             const ref signature = make ProcedureMember in N {
                 keyword <- make ByteSpan { first <- start; past <- end }
-                parentheses <- extent; inputs = inputs.first
+                parentheses <- extent; inputs = inputs.first; result = null
             }
             member.procedure = signature
             member.past <- extent.past
+            if (spells(source, token, "->")) {
+                val arrow <- take(source, run, token)
+                val missing_result <- member_delimiter(source, token)
+                val ty <- if (missing_result) { missing_name("result type", source, run, issue, token) }
+                    else { type_name(source, run, issue, token) }
+                const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
+                signature.result = result
+                member.past <- if (missing_result) { arrow.past } else { ty.past }
+            }
         } else {
             val left <- token.first
             val right <- token.past

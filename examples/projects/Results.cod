@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1099,6 +1099,20 @@ func callback_inputs(out:StringBuilder in D, text:const String in S, callback:co
     out.append(")")
 }
 
+func cap_result(out:StringBuilder in D, text:const String in S, member:const CapMember in N,
+    arrow:ByteSpan, result:ByteSpan) -> void ∀[owner D, const owner S, const owner N] {
+    assert arrow.past <= result.first
+    append_written(out, text, arrow.first, arrow.past)
+    if (result.first == result.past) {
+        assert member.past == arrow.past
+        assert byte_at(text, result.first) == 44 || byte_at(text, result.first) == 125
+        out.append("?")
+    } else {
+        assert result.past == member.past
+        append_written(out, text, result.first, result.past)
+    }
+}
+
 func cap_contract(out:StringBuilder in D, text:const String in S, member:const CapMember in N)
     -> void ∀[owner D, const owner S, const owner N] {
     if (member.free_inclusion) {
@@ -1141,7 +1155,7 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
             case member.view_type of { null -> {}; _ -> { assert false } }
             case member.owners of { null -> {}; _ -> { assert false } }
             assert member.first <= signature.keyword.first && signature.keyword.past <= member.name.first
-            assert member.name.past <= signature.parentheses.first && signature.parentheses.past == member.past
+            assert member.name.past <= signature.parentheses.first
             append_written(out, text, signature.keyword.first, signature.keyword.past)
             out.append(" ")
             cap_symbol(out, text, member, 40)
@@ -1150,7 +1164,15 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                 null -> {};
                 ref first:const Parameter in N -> { input_items(out, text, signature.parentheses, first) }
             }
-            append_written(out, text, member.past - 1:ByteLength, member.past)
+            val close <- signature.parentheses.past
+            append_written(out, text, close - 1:ByteLength, close)
+            case signature.result of {
+                null -> { assert close == member.past };
+                ref result:const ProcedureResult in N -> {
+                    assert close <= result.arrow.first
+                    cap_result(out, text, member, result.arrow, result.type_name)
+                }
+            }
             return
         }
     }
@@ -1187,15 +1209,7 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     cap_symbol(out, text, member, 40)
                     assert member.name.past <= cb.parentheses.first
                     callback_inputs(out, text, cb)
-                    append_written(out, text, cb.arrow.first, cb.arrow.past)
-                    if (cb.result.first == cb.result.past) {
-                        assert member.past == cb.arrow.past && member.past <= cb.result.first
-                        assert byte_at(text, cb.result.first) == 44 || byte_at(text, cb.result.first) == 125
-                        out.append("?")
-                    } else {
-                        assert cb.result.past == member.past
-                        append_written(out, text, cb.result.first, cb.result.past)
-                    }
+                    cap_result(out, text, member, cb.arrow, cb.result)
                 }
             }
         };

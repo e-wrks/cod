@@ -604,7 +604,9 @@ A missing input, label, type or bottom result leaves the declaration
 in the tree without reserving the member name.
 
 [A direct cap procedure](../examples/projects/README.md#extend-a-procedure-selected-from-a-cap)
-has a written input list and no written result in this subset.
+has a written input list and an optional [arrow and result name](../examples/projects/README.md#keep-the-written-result-of-a-cap-procedure).
+A missing name after a written arrow prevents a requirement.
+For a procedure without an arrow the selected contract retains no result name.
 A selected short name retains the declaring cap and the ordered
 labels and plain type spellings, including a distinct procedure
 contract for `()`. It accepts a `proc` selector or publication mark.

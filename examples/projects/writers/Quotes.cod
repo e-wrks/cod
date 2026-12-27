@@ -1,0 +1,6 @@
+export cap Quotes {
+    export proc @quote(n:UInt64) -> UInt64,
+    export proc @flush() -> void,
+    export proc @trace(site:UInt64),
+    export here @reject(site:UInt64) -> ⊥,
+}
