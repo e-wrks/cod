@@ -46,9 +46,11 @@ type OwnerIndex =: UInt64
 array Roles[ParameterIndex]:OwnerIndex
 array Restrictions[OwnerIndex]:UInt8
 
-# The view head is local to the same original package and filename as the cap.
+# The record is local to the file declaring the symbol. Const on
+# that record is independent of the per-owner restrictions, even
+# when the record takes no owner arguments.
 data ViewContract {
-    const ref original:const SourceBytes,
+    const ref original:const SourceBytes, record_readonly:bool,
     const ref roles:const Roles, const ref readonly:const Restrictions,
 }
 
@@ -2971,7 +2973,9 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
     for (i in 0:ParameterIndex .. roles.size) { roles[i] <- source.roles[i] }
     const ref readonly = make Restrictions(source.readonly.size, 0) in W
     for (i in 0:OwnerIndex .. readonly.size) { readonly[i] <- source.readonly[i] }
-    const ref view_type = make ViewContract in W { original = original; roles = roles; readonly = readonly }
+    const ref view_type = make ViewContract in W {
+        original = original; record_readonly <- source.record_readonly; roles = roles; readonly = readonly
+    }
     member.view_type = view_type
 }
 
@@ -3419,7 +3423,11 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, bound:const Owne
     const ref readonly = make Restrictions(bound.size, 0) in N
     record_roles(readonly, bound)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
-    const ref contract = make ViewContract in N { original = name; roles = roles; readonly = readonly }
+    val record_readonly <- false
+    case ty.readonly of { null -> {}; _ -> { record_readonly <- true } }
+    const ref contract = make ViewContract in N {
+        original = name; record_readonly <- record_readonly; roles = roles; readonly = readonly
+    }
     entry.view_type = contract
     return BoundView:ViewStatus
 }
@@ -3427,7 +3435,6 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, bound:const Owne
 func local_view(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRoles in N,
     ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
     -> ViewStatus ∀[owner N, const owner I] {
-    case ty.readonly of { null -> {}; _ -> { return InvalidView:ViewStatus } }
     case ty.owner_name of { null -> {}; _ -> { return InvalidView:ViewStatus } }
     case ty.function of { null -> {}; _ -> { return InvalidView:ViewStatus } }
     ptr cursor:const TypeDeclaration in N = unit.types

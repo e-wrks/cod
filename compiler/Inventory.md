@@ -490,8 +490,10 @@ Direct and included views share the same argument-to-binder map
 and per-binder restrictions. A missing or duplicate binder prevents
 a free contract even when every actual names a different intact binder.
 The free declaration can still be read independently. An inclusion
-requires the contract. Imported record heads and readonly record
-paths remain outside this formation step.
+requires the contract. [Writing](../examples/projects/writers/Line.cod)
+keeps the record's own `const` independently of the restrictions on
+each owner, including across a short alias. Imported record heads
+and checking access and allocation authority remain outside this step.
 
 The reader refuses a target with pending local qualified inclusions on itself
 or an ancestor, even when the pending name differs. Resolving from a
@@ -505,13 +507,14 @@ selects a cap and a public symbol. Each `SymbolMember` retains the
 whole `@name`. Formation searches the offering cap's public layers.
 A private homonym stays in the ceiling and cannot hide an inherited
 public name. Two public origins conflict at the selector. The short
-binding carries the declaring package, file, cap and original name.
+binding carries the defining package, file, original name and, for
+a direct member, its declaring cap.
 It refers to the matching requirement in the receiving world's copy,
 including the role positions and access flags of a view. Selecting
 the same symbol through another head spelling preserves the binding.
 
-A cap `{..}` visits each public spelling on the single inheritance
-chain. Earlier public layers determine whether that spelling has
+A cap `{..}` visits each public spelling in the completed ceiling.
+Earlier public layers determine whether that spelling has
 already been considered. Resolve all public origins before binding
 it. An ambiguous spelling leaves an existing binding unchanged and
 the other names remain available. The two dots locate a conflict,

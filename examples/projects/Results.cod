@@ -2053,7 +2053,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             append_written(out, text, symbol.past - 1:ByteLength, symbol.past)
             out.append("\n")
             case symbol.next of { null -> {}; _ -> { assert false } }
-            past <- symbol.past
+            if (past < symbol.past) { past <- symbol.past }
         }
     }
     ptr remaining:const BodyRange in B = bodies

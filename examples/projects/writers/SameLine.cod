@@ -1,3 +1,4 @@
 using "./SelectedLine.cod" var @current
 symbol from "./SelectedLine.cod" @current
-using "./Line.cod" Writing { @line as @current }
+using "./Line.cod" Writing { @line as @current, @preview as @saved }
+using "./Line.cod" var @preview as @saved
