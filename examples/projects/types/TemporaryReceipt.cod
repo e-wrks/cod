@@ -6,3 +6,9 @@ proc adjust() -> void {
     visit() {{ val count <-, total <- count } := inspect() }
     use(total)
 }
+
+proc prepare() -> void {{
+    prep() where [N] {{}} := take()
+    prep() where [N] {{ val count <- } := inspect() }
+    prep() where [N] {{ visit() }}
+}}
