@@ -400,8 +400,9 @@ private def parameter : Parser (Token × ParamType) := do
       expect ":"
       return Sum.inl (input, ← name)
     expect "->"
+    if ← accept "bool" then return (n, .observer inputs .boolean)
     expect "void"
-    return (n, .observer inputs)
+    return (n, .observer inputs .void)
   let byRef ← accept "ref"
   let n ← name
   expect ":"
@@ -463,7 +464,7 @@ private def placedRecord : Command → Bool
 private partial def restrictedStatement (callback : Bool) : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
   | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
-  | .finish .. | .receiveRef .. => callback
+  | .finish .. | .deliver .. | .receiveRef .. => callback
   | cmd => callback && placedRecord cmd
 
 private def placementClause : Parser (Option (Token × Token)) := do

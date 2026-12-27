@@ -118,7 +118,21 @@ byte 7. The token spans [7,8). The missing member spans [7,7), leaves
 the cursor at 7 and registers one finding covering the comma.
 
 The supplying procedure receives the reader before entering `during`.
-Only the nested `item` body uses it. The single-brace body binds
+Inside `during`, `check_close` forwards a Boolean callback to `at_close`.
+The first observation tests `}` and the second tests `,`. Both use
+`r.at` to compare the complete current token. After the miss and hit,
+the cursor and token span are unchanged and the registration count
+is still zero. This exercises the closer in the proposed
+[separated list](../../design/GrammarRules.md#reading-a-separated-list).
+
+The seed checks the declared callback result on forwarding. A Boolean
+body in this subset needs double braces and a value on every normal
+path, even for an explicitly discarded call. A nested single-brace
+return can deliver to that full body. The invocation uses the same
+Boolean output slot for either route. A checked departure skips the
+read of the slot. Ordinary false reaches the caller as a value.
+
+The nested single-brace `item` body binds
 `saved` to the span returned by `r.retain()`, then passes the record
 and that span to `declarations`. Its two inputs require the same P.
 The name is local to the callback. The span belongs to the parse
@@ -160,11 +174,11 @@ borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 [Lexical records, Passing and updating](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
 
 The example now defines the type and factory in [Reader.cod](reading/Reader.cod).
-It publishes the type and the methods `retain` and `missing`. The
+It publishes the type and the methods `at`, `retain` and `missing`. The
 [reading interface](reading/__modu__.cod) forwards only the type and
 factory. The client selects `Reader as Cursor` through that interface
 alone. The fresh record returned by `reader` has the same defining
-type as `Cursor`, so the client can call both methods. The private
+type as `Cursor`, so the client can call all three methods. The private
 `start` remains available within `missing`. The forwarding module
 itself has no local `Reader` binding from `export from`.
 

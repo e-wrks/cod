@@ -275,6 +275,10 @@ inductive HereInput where
   | loan (layout : Layout) (owner : String) (writable : Bool)
   | word (brand : Option Link)
 
+structure HereContract where
+  inputs : List HereInput
+  result : HereResult
+
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. A signature
     names the role. A borrowed component has the actual owner. -/
@@ -314,7 +318,7 @@ inductive Formal where
   | handle (identity : Link) (role : String)
   | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
-  | observer (inputs : List HereInput)
+  | observer (contract : HereContract)
   | wordSlot (owner : String) (brand : Option Link)
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
@@ -785,7 +789,9 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
-  | observe (source : Callback) (inputs : List HereArgument)
+  /-- A Boolean call needs a fresh result slot even when discarded.
+      A checked departure bypasses every use of that slot. -/
+  | observe (source : Callback) (inputs : List HereArgument) (answer : Option Nat)
   | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
       (handler : IOExit)
   | print (value : Value)
@@ -813,7 +819,8 @@ inductive Demand where
       (callbacks : Option (Link × List (Nat × HereSource)))
 
 structure HereBody where
-  localReturn : Bool
+  /-- Only a full body has its own return destination. -/
+  localReturn : Option HereResult
   inputs : List HereInput
   demands : List Demand
   steps : Array Step

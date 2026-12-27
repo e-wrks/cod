@@ -47,10 +47,10 @@ private inductive Binding where
   | alias (target : Place)
   | lexical (record : ViewLoan)
   | constrained (query : ConstrainedView) (index : Nat)
-  | observer (source : Callback) (inputs : List HereInput)
+  | observer (source : Callback) (contract : HereContract)
   | outerView (record : ViewLoan)
   | outerBits (value : Value)
-  | outerCallback (source : Callback) (inputs : List HereInput)
+  | outerCallback (source : Callback) (contract : HereContract)
   | outer (kind : SlotKind) (slot : Slot)
   | outerLoan (loan : Loan)
   | unsupportedCapture
@@ -62,13 +62,14 @@ private inductive Binding where
 
 private abbrev Env := List (String × Binding)
 
--- A full here body owns its void completion. A grouping body can
+-- A full here body owns its completion. A grouping body can
 -- instead deliver to the supplying activation, even through another group.
 private inductive Destination where
   | unavailable
   | localVoid
   | outwardVoid
-  | value (kind : ValueType)
+  | localValue (kind : ValueType)
+  | outwardValue (kind : ValueType)
 
 private structure Context where
   caller : CallableKind := .procedure
@@ -173,12 +174,12 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   if let some (.outerView record) := binding then
     let place := ViewPlace.captured (← saveIndex n) record.identity record.writable
     return some (.lexical { record with place })
-  if let some (.outerCallback cb inputs) := binding then
+  if let some (.outerCallback cb contract) := binding then
     let callbacks := (← get).capturedCallbacks
     let i ← if let some i := callbacks.findIdx? (·.text == n.text) then pure i else do
       modify fun s => { s with capturedCallbacks := callbacks.push n }
       pure callbacks.size
-    return some (.observer (.captured i cb.formal) inputs)
+    return some (.observer (.captured i cb.formal) contract)
   let some (.outer kind slot) := binding | return binding
   let captures := (← get).captures
   let i ← if let some i := captures.findIdx? (·.1.text == n.text) then pure i else do
@@ -655,18 +656,19 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
       let some actual := eqs.lookup query.parameter | throw (site.error "unbound view type")
       return .constrained { query with parameter := actual }
     | .borrow layout role writable => return Formal.borrow (← subst layout) role writable
-    | .observer inputs =>
-      return .observer (← inputs.mapM fun input => do
+    | .observer contract =>
+      return .observer { contract with inputs := ← contract.inputs.mapM fun input => do
         let .loan layout role writable := input | return input
-        return .loan (← subst layout) role writable)
+        return .loan (← subst layout) role writable }
     | _ => return param
   return { sig with params, parameters := [] }
 
-private def forwardHere (name : Token) (source : Callback) (actual : List HereInput)
+private def forwardHere (name : Token) (source : Callback) (actual : HereContract)
     (formal : Formal) (owners : List (String × Owner)) : Build Argument := do
   let .observer expected := formal | throw (name.error "expected a here parameter")
-  if actual.length != expected.length then throw (name.error "wrong here input count")
-  for input in expected, received in actual do
+  if actual.result != expected.result then throw (name.error "incompatible forwarded here result")
+  if actual.inputs.length != expected.inputs.length then throw (name.error "wrong here input count")
+  for input in expected.inputs, received in actual.inputs do
     match input, received with
     | .boolean, .boolean => pure ()
     | .word a, .word b =>
@@ -813,7 +815,7 @@ private partial def invoke (view : View X) (env : Env) (read : Expr → ValueTyp
 
 private partial def invokeWith (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (callee : Token) (sig : Signature) (args : List Actual)
-    (prepare : List Token → List Command → List HereInput → List (String × Owner) → Build Argument)
+    (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
     (placement : Option (Token × Token) := none) :
     Build (Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
@@ -837,8 +839,8 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
     if let .callback names body := actual then
       unless param matches .observer _ do throw (callee.error "unexpected here argument")
       inputs := (fun formal roles => do
-        let .observer refs := formal | throw (callee.error "expected a here parameter")
-        prepare names body refs roles) :: inputs
+        let .observer contract := formal | throw (callee.error "expected a here parameter")
+        prepare names body contract roles) :: inputs
       continue
     let .expression e := actual | throw (callee.error "expected an expression")
     if param matches .observer _ then
@@ -1262,6 +1264,48 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
   let id ← fresh fun i => .binary i op.site family a b
   pure (Value.mk (family.resultFor a.kind) (.temporary id))
 
+-- The result of a statement call is known only after selection. In
+-- particular a bottom call has no normal continuation.
+private partial def completes (steps : Array Step) : Bool :=
+  match steps.back? with
+  | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
+  | some (.deliverPointer ..) | some (.deliverRef ..) => true
+  | some (.protect _ body handler) => completes body && completes handler
+  | some (.invoke _ head _ _ _) => (head.single matches some .bottom)
+  | some (.branch _ yes no) => completes yes && completes no
+  | some (.cases _ arms fallback) =>
+    -- Selection has established coverage. A guarded alternative already
+    -- contains its fallback on the false branch.
+    arms.all (fun (_, body) => completes body) && fallback.all completes
+  | _ => false
+
+private def hereArguments (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+    (callee : Token) (cb : Callback) (inputs : List HereInput) (args : List Actual) :
+    Build (List HereArgument) := do
+  if inputs.length != args.length then throw (callee.error "wrong callback input count")
+  modify fun s => { s with demands := .invoke callee cb.formal s.supplied :: s.demands }
+  let mut prepared := []
+  for actual in args, input in inputs do
+    let .expression e := actual | throw (callee.error "expected a here input")
+    let arg ← match input with
+      | .boolean => do pure (HereArgument.boolean (← read e .boolean))
+      | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
+      | .loan layout binder writable => do
+        let l ← reference view env read e layout
+        unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
+            (!writable || l.writable) do
+          throw (callee.error "wrong callback input, owner or access")
+        pure (.loan { l with writable })
+    prepared := arg :: prepared
+  return prepared.reverse
+
+private def observeBool (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+    (callee : Token) (cb : Callback) (contract : HereContract) (args : List Actual) : Build Value := do
+  unless contract.result == .boolean do throw (callee.error "expected a Boolean callback")
+  let actuals ← hereArguments view env read callee cb contract.inputs args
+  let id ← fresh fun i => .observe cb actuals (some i)
+  return ⟨.boolean, .temporary id⟩
+
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
 private inductive CommandSite where
@@ -1383,6 +1427,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
         match arg with
+        | .observer cb contract => observeBool view env read t cb contract (args.map .expression)
         | .action action =>
           invokeAction t action args read
         | .predicate input target =>
@@ -1765,7 +1810,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let piece ← reference view env (fun e k => value view env e (some k)) arg input
       unless piece.layout.sameType input do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
-    | .scope body => fullScope view env body .unavailable
+    | .scope body => fullScope view env body none
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
@@ -1774,7 +1819,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         env ← bindVal env dest ⟨sig.fields[i].2, .component id i.val⟩
     | .discardCall callee args =>
       let read := fun e k => value view env e (some k)
-      if let some (.action action) ← localBinding env callee then
+      let binding ← localBinding env callee
+      if let some (.observer cb contract) := binding then
+        discard (observeBool view env read callee cb contract args)
+        continue
+      if let some (.action action) := binding then
         let inputs ← args.mapM fun
           | .expression e => pure e
           | .callback .. => throw (callee.error "unexpected here argument")
@@ -1818,23 +1867,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         pure (← method view env base callee args, .expression base :: args)
       else do
         let binding ← localBinding env callee
-        if let some (.observer cb inputs) := binding then
-          if inputs.length != args.length then throw (callee.error "wrong callback input count")
-          modify fun s => { s with demands := .invoke callee cb.formal s.supplied :: s.demands }
-          let mut prepared := []
-          for actual in args, input in inputs do
-            let .expression e := actual | throw (callee.error "expected a here input")
-            let arg ← match input with
-              | .boolean => do pure (HereArgument.boolean (← read e .boolean))
-              | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
-              | .loan layout binder writable => do
-                let l ← reference view env read e layout
-                unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
-                    (!writable || l.writable) do
-                  throw (callee.error "wrong callback input, owner or access")
-                pure (.loan { l with writable })
-            prepared := arg :: prepared
-          emit (.observe cb prepared.reverse)
+        if let some (.observer cb contract) := binding then
+          unless contract.result == .void do throw (callee.error "expected a void callback")
+          let actuals ← hereArguments view env read callee cb contract.inputs args
+          emit (.observe cb actuals none)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
         let fact ← ofExcept (resolve view callee)
@@ -1977,7 +2013,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.returnView fields)
     | .returnBlock site body e =>
       let ctx ← get
-      let .value kind := ctx.destination | throw (site.error "unsupported return destination")
+      let .outwardValue kind := ctx.destination | throw (site.error "unsupported return destination")
       unless ctx.inObserver do throw (site.error "expected an outward result block")
       let owner ← nextId
       let (_, block) ← nested do
@@ -2004,7 +2040,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       | none =>
         let ctx ← get
         unless ctx.inObserver do throw (site.error "expected a single value return context")
-        let .value kind := ctx.destination | throw (site.error "unsupported here return destination")
+        let .outwardValue kind := ctx.destination | throw (site.error "unsupported here return destination")
         emit (.outward (← value view env e (some kind)))
     | .presence subject binding absent present =>
       let (cond, scope) ← presence view env subject binding
@@ -2069,19 +2105,26 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
   return env
 
 private partial def fullScope (view : View X) (env : Env) (body : List Command)
-    (destination : Destination) : Build Unit := do
+    (callback : Option (Token × HereResult)) : Build Unit := do
+  let (destination, result) := match callback with
+    | none => (Destination.unavailable, none)
+    | some (_, .void) => (.localVoid, none)
+    | some (_, .boolean) => (.localValue .boolean, some (Single.bits .boolean))
   let owner ← nextId
   let (_, steps) ← nested do
     modify fun s => { s with scopeId := some owner, destination }
-    commands view env body none .full
+    commands view env body result .full
+  if let some (callee, .boolean) := callback then
+    unless completes steps do throw (callee.error "missing Boolean callback result")
   emit (.scope steps)
 
 private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
-    (names : List Token) (body : List Command) (inputs : List HereInput)
+    (names : List Token) (body : List Command) (contract : HereContract)
     (owners : List (String × Owner)) : Build Argument := do
   let ctx ← get
   let some supplier := ctx.supplier
     | throw (callee.error "seed needs a here supplier inside a callable")
+  let inputs := contract.inputs
   if names.length != inputs.length then throw (callee.error "wrong here parameter count")
   let outer := env.map fun (key, arg) => match arg with
     | .action v => (key, Binding.outerAction v)
@@ -2092,7 +2135,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot .word target => (key, Binding.outer (.word none) target)
     | .slot (.brand id) target => (key, Binding.outer (.word (some id)) target)
     | .slot .boolean target => (key, Binding.outer .boolean target)
-    | .observer cb inputs => (key, Binding.outerCallback cb inputs)
+    | .observer cb ty => (key, Binding.outerCallback cb ty)
     | .bits v => match v.kind with
       | .word | .brand _ | .boolean | .enumeration _ | .variable _ => (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
@@ -2110,15 +2153,18 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let full := body matches [.scope ..]
   let destination := match ctx.destination with
     | .localVoid => Destination.outwardVoid
+    | .localValue kind => .outwardValue kind
     | other => other
   let throwsIO := ctx.throwsIO && ctx.handler.isNone && ctx.scopeId.isNone && !full
   let target := if full || ((destination matches .unavailable) && !throwsIO) then ReturnTarget.unavailable
-    else if !ctx.inObserver || (ctx.destination matches .localVoid) then .localFrame
+    else if !ctx.inObserver || (ctx.destination matches .localVoid | .localValue _) then .localFrame
     else .enclosing
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
+  if !full && contract.result == .boolean then
+    throw (callee.error "expected a full Boolean callback")
   let read := match body with
-    | [.scope items] => fullScope view (scope ++ outer) items .localVoid
+    | [.scope items] => fullScope view (scope ++ outer) items (some (callee, contract.result))
     | _ => discard (commands view (scope ++ outer) body none)
   let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
@@ -2127,7 +2173,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
-  modify fun s => { s with next := state.next, observers := state.observers.push ⟨full, inputs, state.demands, state.steps⟩ }
+  let localReturn := if full then some contract.result else none
+  modify fun s => { s with next := state.next, observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
     return (kind, ← if kind matches .word _ then lendWord target else pure target)
@@ -2161,7 +2208,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
       | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
       | .wordSlot owner brand => pure (.slot (.wordOf brand) (.forwarded i owner))
-      | .observer inputs => pure (.observer (.parameter i) inputs)
+      | .observer contract => pure (.observer (.parameter i) contract)
       | .predicate input => pure (Binding.predicate input (.parameter i))
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
@@ -2175,21 +2222,6 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   sig.fields.mapM fun (label, _) => do
     let some v := saved.lookup label | throw (fn.name.error s!"missing result '{label}'")
     return v
-
--- The result of a statement call is known only after selection. In
--- particular a bottom call has no normal continuation.
-private partial def completes (steps : Array Step) : Bool :=
-  match steps.back? with
-  | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
-  | some (.deliverPointer ..) | some (.deliverRef ..) => true
-  | some (.protect _ body handler) => completes body && completes handler
-  | some (.invoke _ head _ _ _) => (head.single matches some .bottom)
-  | some (.branch _ yes no) => completes yes && completes no
-  | some (.cases _ arms fallback) =>
-    -- Selection has established coverage. A guarded alternative already
-    -- contains its fallback on the false branch.
-    arms.all (fun (_, body) => completes body) && fallback.all completes
-  | _ => false
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
   if fn.native then
@@ -2216,7 +2248,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
   let destination := match sig.single with
     | none => if sig.fields.isEmpty then Destination.localVoid else .unavailable
     | some (.bits kind) => match kind with
-      | .boolean | .word | .brand _ | .variable _ => .value kind
+      | .boolean | .word | .brand _ | .variable _ => .localValue kind
       | _ => .unavailable
     | _ => .unavailable
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
