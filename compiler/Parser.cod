@@ -1708,13 +1708,11 @@ func labeled_argument(args:Arguments in N, value:const Expression in N, arrow:By
     link(args, current)
 }
 
-# Return fields and region options require both the arrow and the name.
-proc delivery(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+# Return items and region options both require the complete arrow.
+proc delivery_arrow(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     require("->", source, run, issue, token)
-    val arrow <- take(source, run, token)
-    labeled_argument(args, value, arrow, name(source, run, issue, token))
+    return take(source, run, token)
 }
 
 # Leave a comma or close for the list reader. Its role determines
@@ -2059,7 +2057,8 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
                 # Only a label on the first value starts a region option list.
                 if (option_list || (region_head && !ordinary && spells(source, token, "->"))) {
                     option_list <- true
-                    delivery(args, value, source, run, issue, token)
+                    val arrow <- delivery_arrow(source, run, issue, token)
+                    labeled_argument(args, value, arrow, name(source, run, issue, token))
                 } else {
                     ordinary <- true
                     if (supplied(args, value, source, run, issue, token)) {
@@ -2598,6 +2597,34 @@ func payload_edge(site:StatementSite, write:bool) -> Edge {
     return if (write) { Source:Edge } else { BracedItem:Edge }
 }
 
+# An arrow in a named return always delivers a value. Only a call
+# argument can request a default without an operand.
+proc return_value(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, "->")) {
+        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
+        return gap
+    }
+    return expression(draft, source, run, issue, token, Free:Edge)
+}
+
+proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
+    if (spells(source, token, ",")) {
+        const ref gap = missing_expression(MissingArgument:ExpressionKind, "return item", source, run, issue, token) where [N -> N]
+        argument(args, gap)
+        return
+    }
+    const ref value = return_value(draft, source, run, issue, token)
+    val arrow <- delivery_arrow(source, run, issue, token)
+    val label <- if (spells(source, token, ",") || spells(source, token, "}")) {
+        missing_name("identifier", source, run, issue, token)
+    } else { name(source, run, issue, token) }
+    labeled_argument(args, value, arrow, label)
+}
+
 proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -2658,9 +2685,7 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
     advance(source, run, token)
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-        if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
-        const ref value = expression(draft, source, run, issue, token, Free:Edge)
-        delivery(args, value, source, run, issue, token)
+        return_item(args, draft, source, run, issue, token)
     }}
     const ref result = make Expression in N {
         kind <- NamedReturn:ExpressionKind; first <- first; past <- token.past

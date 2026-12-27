@@ -1,0 +1,8 @@
+func position() -> { line:UInt64, byte_column:UInt64 } {
+    return { f(-> line) -> line, -> byte_column }
+}
+func gaps() -> { x:T, y:T } {
+    return { , -> # 界
+        , 3 -> y, }
+}
+func later() -> UInt64 { val broken <- ; return 42 }

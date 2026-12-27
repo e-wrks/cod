@@ -49,6 +49,39 @@ func fields(out:StringBuilder in D, text:const String in S, routine:const Routin
     out.append(" }")
 }
 
+func return_item(out:StringBuilder in D, text:const String in S, item:const Argument in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    val gap <- item.value.kind == (MissingArgument:ExpressionKind)
+    if (gap) { assert item.value.first == item.value.past }
+    case item.marker of {
+        null -> {
+            assert gap && byte_at(text, item.value.first) == 44
+            case item.label of { null -> {}; _ -> { assert false } }
+            out.append("<item>")
+        }
+        ref arrow:const ByteSpan in N -> {
+            assert arrow.past == arrow.first + 2:ByteLength
+            case item.label of {
+                null -> { assert false }
+                ref label:const ByteSpan in N -> {
+                    assert item.value.past <= arrow.first && arrow.past <= label.first
+                    if (gap) {
+                        assert item.value.first == arrow.first
+                        out.append("?")
+                    } else { show(out, text, item.value) }
+                    out.append(" ")
+                    append_written(out, text, arrow.first, arrow.past)
+                    out.append(" ")
+                    if (label.first == label.past) {
+                        assert byte_at(text, label.first) == 44 || byte_at(text, label.first) == 125
+                        out.append("?")
+                    } else { append_written(out, text, label.first, label.past) }
+                }
+            }
+        }
+    }
+}
+
 func returns(out:StringBuilder in D, text:const String in S, value:const Expression in N)
     -> void ∀[owner D, const owner S, const owner N] {
     if (value.kind != (NamedReturn:ExpressionKind)) {
@@ -64,21 +97,7 @@ func returns(out:StringBuilder in D, text:const String in S, value:const Express
         case cursor of {
             null -> { more <- false };
             ref item:const Argument in N -> {
-                show(out, text, item.value)
-                case item.label of {
-                    null -> { assert false };
-                    ref label:const ByteSpan in N -> {
-                        case item.marker of {
-                            null -> { assert false };
-                            ref marker:const ByteSpan in N -> {
-                                out.append(" ")
-                                append_written(out, text, marker.first, marker.past)
-                                out.append(" ")
-                            }
-                        }
-                        append_written(out, text, label.first, label.past)
-                    }
-                }
+                return_item(out, text, item)
                 out.append("\n")
                 cursor = item.next
             }
