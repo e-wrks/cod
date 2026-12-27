@@ -1215,7 +1215,6 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
     ptr attempted:SymbolMarks in N = null
     ptr marks:const SymbolMarks in D = null
     val any <- false
-    val unsupported <- false
     val more <- true
     while (more) {
         case cursor of {
@@ -1227,13 +1226,10 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
                     case marks of {
                         null -> { take_names(item, scope, source, request, run, issue) };
                         ref offered:const SymbolMarks in D -> {
-                            if (request.published) { unsupported <- true }
-                            else {
-                                case attempted of {
-                                    null -> { attempted = first_symbols(item, offered, scope, source, request, run, issue) };
-                                    ref seen:SymbolMarks in N -> {
-                                        take_symbols(item, offered, seen, scope, source, request, run, issue)
-                                    }
+                            case attempted of {
+                                null -> { attempted = first_symbols(item, offered, scope, source, request, run, issue) };
+                                ref seen:SymbolMarks in N -> {
+                                    take_symbols(item, offered, seen, scope, source, request, run, issue)
                                 }
                             }
                         }
@@ -1242,11 +1238,6 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
                 cursor = item.next
             }
         }
-    }
-    if (unsupported) {
-        issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
-            Label:Expectation, "explicit named cap symbol for re-export")
-        run.register_diagnostic(issue)
     }
     if (!any) {
         issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
@@ -3196,12 +3187,6 @@ func receive_symbols(scope:Bindings in W, source:const SourceBytes in I, request
     head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
-    if (request.published && first.kind == (AllMembers:MemberSelection)) {
-        issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
-            Label:Expectation, "explicit named cap symbol for re-export")
-        run.register_diagnostic(issue)
-        return
-    }
     select_symbols((selector, origin, offered) => {
         receive_symbol((key, member) => {
             case selector.alias of {

@@ -427,8 +427,9 @@ in_roots("writers", "NamedCap.cod", "bundled", false,
     "NamedCap.cod:2:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\n")
 in_roots("writers", "DefaultConflict.cod", "bundled", false,
     "DefaultConflict.cod:2:8: error\n  using \\\"./DefaultParsing.cod\\\"\n  conflicting name @reject from DefaultConflict.cod @reject and bundled/pcl/Parsing.cod Parsing::@reject\n")
-in_roots("writers", "PublishDefaults.cod", "bundled", false,
-    "PublishDefaults.cod:1:16: error\n  export import \\\"./DefaultParsing.cod\\\"\n  unexpected \"./DefaultParsing.cod\"\n  expected label \"explicit named cap symbol for re-export\"\n")
+in_roots("writers", "SelectedDefaults.cod", "bundled", false,
+    "SelectedDefaults.cod:2:37: error\n  symbol from \\\"./PublishDefaults.cod\\\" @cancel\n  unexpected \"@cancel\"\n  expected label \"published name\"\n")
+in_roots("writers", "SelectedAll.cod", "bundled", true, "")
 in_roots("writers", "PublishReject.cod", "bundled", false,
     "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
 in_roots("writers", "Private.cod", "bundled", false,

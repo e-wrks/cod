@@ -339,8 +339,11 @@ the offering table and binds each symbol to its receiving contract.
 After a head merges, record each symbol attempted in this request.
 Even a failed short binding counts, so two paths to the same symbol
 give [one conflict](../examples/projects/writers/DefaultConflict.cod).
-An omitted `export import` that would publish selected cap symbols
-fails once at the path. A bare cap default still permits that verb.
+An [omitted `export import`](../examples/projects/writers/PublishDefaults.cod)
+publishes the expanded selection. A [cap wildcard](../examples/projects/writers/PublishAll.cod)
+publishes that cap and all its public symbols. A module wildcard
+on [the original provider](../examples/projects/writers/Choices.cod) selects
+both caps without exposing either nested symbol as a short name.
 
 [An explicit `export import`](../examples/projects/writers/Short.cod)
 can publish a named cap member under its own spelling or an alias.
@@ -354,8 +357,7 @@ A module wildcard includes these public short entries.
 
 The selector verb is retained separately from symbol access checks.
 Standalone publication of selected cap symbols, `export from` with a
-cap member list, re-export through a cap wildcard, installation and
-invocation checking remain open. See CoD v0.8.8
+cap member list, installation and invocation checking remain open. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
