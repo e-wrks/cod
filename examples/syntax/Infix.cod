@@ -528,7 +528,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         }
                     }
                     if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                        assert raised_args && item.value.first == item.value.past
+                        assert (raised_args || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
                         assert byte_at(text, item.value.first) == 44
                         out.append("?")
                     } else { show(out, text, item.value) }

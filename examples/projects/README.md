@@ -2311,6 +2311,15 @@ The observer checks the trees after reading another file and compares
 the ordered reports and the later return of 42. All damaged reads fail.
 See [Recovering a missing argument](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#recovering-a-missing-argument).
 
+In [Construct.cod](types/Construct.cod), `make UUID(3 -> high, , 7 -> low,)`
+keeps both labeled values around the empty second argument. The gap
+has zero width at the second comma. The error covers that comma and
+precedes the later initializer error. The [trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+adds no argument. A constructor can report the gap immediately because
+its closing parenthesis cannot introduce a callback. For a type named
+`region`, a positional first argument establishes ordinary construction.
+A leading gap leaves the choice between construction and options unresolved.
+
 In `f(-,g(a + ),z)` both operators have an empty operand. The first
 insertion is at the outer comma and the second at the inner close.
 The outer call keeps three arguments. Its first still has the prefix
