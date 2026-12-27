@@ -3858,6 +3858,7 @@ func cap_borrow(member:const CapMember in N, ty:const TypeUse in N, source:const
         case ty.owner_name of {
             null -> { issue.expected_failure(source, ty.past, 0:ByteLength, Label:Expectation, "borrowed target owner") };
             ref site:const ByteSpan in N -> {
+                if (site.first == site.past) return false
                 if (ty.symbolic_owner) {
                     issue.expected_failure(source, site.first, byte_distance(site.first, site.past), Label:Expectation, "lexical owner")
                 } else {
