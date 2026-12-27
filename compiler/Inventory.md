@@ -567,8 +567,14 @@ can supply a cap with a zero- or one-input function value. Its
 optional input and written output names travel with the original
 variable key. Both declaration orders support this path. A bare
 type named `func` follows the plain value path. An application
-`func[T]` and a functor with a receiver owner cannot yet supply
-this inclusion. Type resolution and installation remain separate.
+`func[T]` cannot yet supply this inclusion.
+
+A [functor variable](../examples/projects/README.md#keep-the-receiver-owner-on-a-functor-valued-variable)
+with `in O` needs one matching written owner binder for inclusion.
+The receiver role retains its name and whether it was declared
+`const owner`. Missing, mismatched or additional binders leave the
+declaration without a usable contract. Type resolution, actual
+receiver ownership and installation remain separate.
 
 A [free procedure](../examples/projects/README.md#include-a-free-procedure-in-a-cap)
 can supply a cap inclusion with `()` or plain named inputs and one

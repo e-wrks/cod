@@ -1,4 +1,6 @@
 using "./Rating.cod" Rating {..}
+using "./Rating.cod" Rating { @adjust as @step }
+using "./AdjustRelay.cod" var @scale as @step
 using "./Score.cod" var @score
 using "./Pricing.cod" proc @quote
 symbol from "./Reject.cod" @reject

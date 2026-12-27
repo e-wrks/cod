@@ -72,7 +72,12 @@ func new_procedure() -> ref ProcedureContract in W ∀[owner W] {
 
 # A function variable can have no input. Its output is still
 # distinct from a plain value type or a procedure result.
-data FunctionValue { ptr input:const SourceBytes, const ref output:const SourceBytes }
+# The declaration binds a role. Installation supplies the receiver
+# and its actual owner.
+data ReceiverOwner { const ref name:const SourceBytes, readonly:bool }
+data FunctionValue {
+    ptr input:const SourceBytes, const ref output:const SourceBytes, ptr receiver:const ReceiverOwner,
+}
 
 # Every requirement contributes to the ceiling. Only published names
 # travel in the public surface. A val type spelling belongs to the
@@ -1587,25 +1592,53 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
     return symbol.target.past == symbol.target.type_name.past
 }
 
-func function_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
+# For an owner-bearing target this path retains exactly one bound
+# receiver role. Check the entire list, including unused gaps.
+func receiver_role(symbol:const VariableSymbol in N, site:ByteSpan, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    case symbol.owners of {
+        null -> { return false };
+        ref role:const Binder in N -> {
+            case role.next of { null -> {}; _ -> { return false } }
+            return (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) &&
+                same_word(source, site.first, site.past, role.name.first, role.name.past)
+        }
+    }
+}
+
+func function_value(symbol:const VariableSymbol in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
     if (symbol.form != (ByType:SymbolForm) && symbol.form != (ByFunction:SymbolForm)) return false
     case symbol.target.readonly of { null -> {}; _ -> { return false } }
     case symbol.target.function of {
         null -> { return false };
         ref fn:const FunctionType in N -> {
-            # A receiver owner extends the type past the result.
-            return fn.output.first < fn.output.past && fn.output.past == symbol.target.past
+            if (fn.output.first == fn.output.past) return false
+            case symbol.target.owner_name of {
+                null -> { return fn.output.past == symbol.target.past };
+                ref site:const ByteSpan in N -> { return receiver_role(symbol, site, source) }
+            }
         }
     }
 }
 
-func function_contract(scope:Bindings in N, member:Requirement in N, fn:const FunctionType in N,
-    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func function_contract(scope:Bindings in N, member:Requirement in N, symbol:const VariableSymbol in N,
+    fn:const FunctionType in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     const ref output = copy(scope, source, fn.output.first, fn.output.past)
-    const ref value = make FunctionValue in N { input = null; output = output }
+    const ref value = make FunctionValue in N { input = null; output = output; receiver = null }
     case fn.input of {
         null -> {};
         ref ty:const ByteSpan in N -> { value.input = copy(scope, source, ty.first, ty.past) }
+    }
+    case symbol.owners of {
+        null -> {};
+        ref role:const Binder in N -> {
+            const ref name = copy(scope, source, role.name.first, role.name.past)
+            const ref receiver = make ReceiverOwner in N {
+                name = name; readonly <- role.kind == (ConstOwner:BinderKind)
+            }
+            value.receiver = receiver
+        }
     }
     member.function = value
 }
@@ -1644,7 +1677,7 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
                         val written <- variable.target.type_name
                         member.value_type = copy(scope, source, written.first, written.past)
                     };
-                    ref fn:const FunctionType in N -> { function_contract(scope, member, fn, source) }
+                    ref fn:const FunctionType in N -> { function_contract(scope, member, variable, fn, source) }
                 }
             }
         }
@@ -3084,10 +3117,18 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
         null -> {};
         ref fn:const FunctionValue in O -> {
             const ref output = copy(dest, fn.output, 0:ByteOffset, fn.output.size)
-            const ref value = make FunctionValue in W { input = null; output = output }
+            const ref value = make FunctionValue in W { input = null; output = output; receiver = null }
             case fn.input of {
                 null -> {};
                 ref ty:const SourceBytes in O -> { value.input = copy(dest, ty, 0:ByteOffset, ty.size) }
+            }
+            case fn.receiver of {
+                null -> {};
+                ref role:const ReceiverOwner in O -> {
+                    const ref spelling = copy(dest, role.name, 0:ByteOffset, role.name.size)
+                    const ref receiver = make ReceiverOwner in W { name = spelling; readonly <- role.readonly }
+                    value.receiver = receiver
+                }
             }
             entry.function = value
         }
@@ -3741,7 +3782,7 @@ func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const 
     case declared of {
         null -> {};
         ref head:Binding in N -> {
-            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) || function_value(symbol)) {
+            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) || function_value(symbol, source)) {
                 const ref needed = need_contract(pending, head)
                 needed.variable = symbol
             }
@@ -4183,7 +4224,7 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
                     }
                 }
             }
-            type_denial("plain value, function value, plain procedure, local owner-only view or zero-input here symbol",
+            type_denial("plain value, function or functor value, plain procedure, local owner-only view or zero-input here symbol",
                 head, source, first, past, run, issue)
         }
     }
