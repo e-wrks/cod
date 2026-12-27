@@ -2774,7 +2774,9 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         if (reference) { expect("ref", source, run, issue, token) }
         else { expect("val", source, run, issue, token) }
     }
-    val local <- name(source, run, issue, token)
+    val local <- if (fresh && !reference && spells(source, token, ":")) {
+        missing_name("identifier", source, run, issue, token)
+    } else { name(source, run, issue, token) }
     val past <- local.past
     ptr annotation:const ByteSpan in N = null
     if (fresh && !reference && spells(source, token, ":")) {
@@ -2865,11 +2867,13 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     val reference <- spells(source, next, "ref")
     if (fixed && !reference) return false
     if (existing || reference || spells(source, next, "val")) {
-        if (!existing) {
-            scan(source, next.past, source.size, next)
-            if (!identifier(source, next)) return false
+        if (!existing) { scan(source, next.past, source.size, next) }
+        # Allow a missing val name only at the colon. A supplier can
+        # still write to an annotated destination named val.
+        if (identifier(source, next)) { scan(source, next.past, source.size, next) }
+        else {
+            if (reference || !spells(source, next, ":")) return false
         }
-        scan(source, next.past, source.size, next)
         if (!existing && !reference && spells(source, next, ":")) {
             scan(source, next.past, source.size, next)
             # A missing type still needs the same marker or list boundary.

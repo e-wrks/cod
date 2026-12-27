@@ -1,0 +1,6 @@
+proc recover() -> void {
+    visit() { val :UInt64 <- count }
+    visit() { val :UInt64 <- count } := inspect()
+    { val <- count, val : <- number, ref =, } := read()
+    return
+}

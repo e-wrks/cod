@@ -87,7 +87,8 @@ production owns both delimiters, its draft and any missing node.
   records `ref` as its mode and any leading `const` separately.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
-  A colon after the local value name can have an empty
+  A written `val` mode can retain an empty local name at a colon.
+  The colon can also have an empty
   [receiver type](../examples/projects/README.md#keep-each-result-list-in-source-order)
   at `<-`, a comma or the closing brace. Without the colon the type
   edge is absent.

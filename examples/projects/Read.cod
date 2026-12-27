@@ -1722,6 +1722,19 @@ proc value_types() -> void {
         "read_count -> UInt64\n{\nval total:UInt64 inspect()\nconst val indexed:bool ready()\nval missing:? ?\nreturn total\n}\n")
 }
 
+proc receiver_names() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ReceiverNames.cod:3:19: error\n      visit() { val :UInt64 <- count } := inspect()\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("ReceiverNames.cod:4:25: error\n      { val <- count, val : <- number, ref =, } := read()\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("ReceiverNames.cod:4:27: error\n      { val <- count, val : <- number, ref =, } := read()\n  unexpected \"<-\"\n  expected label \"receiver type\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ReceiverNames.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "recover -> void\n{\ncall visit() group { val :UInt64 <- count }\ncall visit()\nval ?:UInt64<-count := inspect()\nval<-count val ?:?<-number ref= := read()\nreturn\n}\n")
+}
+
 proc receiver_types() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -1931,6 +1944,7 @@ export proc missing_signature_parts() -> void {
     receiver_gaps()
     mixed_receivers()
     receiver_types()
+    receiver_names()
     value_types()
     return_gaps()
     return_operand()
