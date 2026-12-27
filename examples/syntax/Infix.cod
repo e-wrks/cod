@@ -197,10 +197,27 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                     ref ty:const ByteSpan in N -> {
                         case item.qualifier of { null -> {}; _ -> { assert false } }
                         case item.mode of { null -> { assert false }; _ -> {} }
-                        assert start < ty.first && ty.first < ty.past
+                        assert start < ty.first
                         out.append(":")
-                        append_written(out, text, ty.first, ty.past)
-                        start <- ty.past
+                        if (ty.first == ty.past) {
+                            out.append("?")
+                            case item.marker of {
+                                null -> {
+                                    assert start < item.past && item.past <= ty.first
+                                    assert byte_at(text, item.past - 1:ByteLength) == 58
+                                    assert byte_at(text, ty.first) == 44 || byte_at(text, ty.first) == 125
+                                    start <- item.past
+                                };
+                                ref arrow:const ByteSpan in N -> {
+                                    assert arrow.first == ty.first
+                                    start <- arrow.first
+                                }
+                            }
+                        } else {
+                            assert ty.first < ty.past
+                            append_written(out, text, ty.first, ty.past)
+                            start <- ty.past
+                        }
                     }
                 }
                 case item.marker of {

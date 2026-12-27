@@ -2778,11 +2778,14 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     val past <- local.past
     ptr annotation:const ByteSpan in N = null
     if (fresh && !reference && spells(source, token, ":")) {
-        advance(source, run, token)
-        val ty <- type_name(source, run, issue, token)
+        val colon <- take(source, run, token)
+        val ty <- if (spells(source, token, "<-") || spells(source, token, ",") || spells(source, token, "}")) {
+            missing_name("receiver type", source, run, issue, token)
+        } else { type_name(source, run, issue, token) }
         const ref site = make ByteSpan in N { first <- ty.first; past <- ty.past }
         annotation = site
-        past <- ty.past
+        # The insertion at the next token may follow comments after the colon.
+        past <- if (ty.first == ty.past) { colon.past } else { ty.past }
     }
     val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
     ptr marker:const ByteSpan in N = null
@@ -2869,8 +2872,8 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (!existing && !reference && spells(source, next, ":")) {
             scan(source, next.past, source.size, next)
-            if (!identifier(source, next)) return false
-            scan(source, next.past, source.size, next)
+            # A missing type still needs the same marker or list boundary.
+            if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         }
         if (existing || (reference && spells(source, next, "=")) || (!reference && spells(source, next, "<-"))) {
             scan(source, next.past, source.size, next)

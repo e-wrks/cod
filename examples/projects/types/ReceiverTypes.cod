@@ -1,0 +1,6 @@
+func annotated() -> T {
+    visit() { val n: <- count }
+    visit() { val n: <- count } := inspect()
+    return case item of { Pair { val a <- left, val b: # 界
+        , val c <- right } -> c; _ -> n }
+}
