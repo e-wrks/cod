@@ -10,7 +10,7 @@ Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-co
 
 Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
 
-Start from the idiomatic production caller even when the current seed cannot translate it. When a workaround spreads or a new case requires maintaining the same distinction in several places, [revisit the missing operation](design/Bootstrap.md#what-the-seed-needs) before extending the workaround.
+When a real caller needs a settled CoD feature, [decide immediately to implement it](design/Bootstrap.md#what-the-seed-needs), including the necessary Lean seed and pcl support. Choose how to deliver it by authoring ergonomics. Cost, a workaround and the current subset cannot delay that decision. Only complex diagnostic analysis may be deferred temporarily. Discuss alternatives to implementing the feature with the human user only on concrete evidence of an engineering obstacle intrinsic to Lean.
 
 Give each major reusable namespace a [`__modu__.cod` interface](design/Parsing.md#design-the-namespace-interface) for its clients. Keep implementation details in ordinary `.cod` files. Document their narrower interfaces with a module doclet and `default { ... }` when other modules select them. Check that a typical client can work through the namespace even when the implementation is split further.
 

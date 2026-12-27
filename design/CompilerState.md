@@ -54,4 +54,4 @@ Across edits, use recorded dependencies to refresh affected facts where reuse is
 
 ## What justifies more work?
 
-For each traversal, proof or snapshot, identify the decision, diagnostic or emitted behavior that depends on it. Keep proofs needed solely for an optional optimization with that optimization. Apply the [analysis guideline](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-to-defer-stronger-analysis). Preserve promised inference, rejection, cleanup and diagnostics. Revisit deferred analysis when real callers are blocked or repeatedly pay for the same workaround.
+For each traversal, proof or snapshot, identify the decision, diagnostic or emitted behavior that depends on it. Keep proofs needed solely for an optional optimization with that optimization. Apply the [analysis guideline](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-to-defer-stronger-analysis). Preserve promised inference, rejection, cleanup and diagnostics. Apply the [first-use decision](Bootstrap.md#what-the-seed-needs) to settled features. Temporary deferral is limited to complex diagnostic analysis.

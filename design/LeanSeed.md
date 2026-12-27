@@ -95,7 +95,10 @@ export var @points
 fault demonstrates a maintenance risk. No such omission was found in the
 merged copy.
 
-**Candidate CoD.** Give each completed membership a required
+**Implementation decision.** Add stored sums to the seed and use a
+separate contract on the formed requirement. The following source
+illustrates the intended operation. Delivery and migration are separate
+steps. Give each completed membership a required
 `const ref contract:const Contract`. Keep its name, visibility and list
 link on the membership. Construct the contract before linking the member.
 
@@ -171,7 +174,7 @@ classifies sums as bits. [Variants](https://github.com/e-wrks/cod/blob/38b8b32a6
 and [emission](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Emit.lean#L165-L172)
 use values throughout. This is a limit of the chosen translation.
 
-Evaluate a distinct stored path first. Start with a tag and either
+Implement a distinct stored path. Start with a tag and either
 no field or one required readonly reference under the same owner.
 Reuse the [product field and offset rules](../Seed/Code.lean). Construct
 in the given owner, select only the active arm, and lend its target with
@@ -179,15 +182,46 @@ the original owner and restricted access. Reject bits transfer of this
 sum. Check region growth between selection and use, wrong-owner edges
 and attempts to gain writable access. Keep `RuneRead` working by value.
 
-With a four-byte tag and one aligned edge, the layout estimate at 32/64
-bits is 16/32 bytes for the membership plus 8/16 for a new contract,
-versus 32/64 for the existing membership. This excludes the referenced
-objects. Each fresh contract adds one reservation.
-Sharing needs only the new membership. Measure real allocation, peak
-and live storage and costs of construction, matching and copying before
-choosing a layout. Compare the actual `Rating` client before adding
-another kind of contract. Generic sums and the rest of the path library can be evaluated
-independently.
+### Compare the ways to store a contract
+
+[Rated](../examples/projects/writers/Rated.cod) exercises four free
+declarations, one direct member, ten detached and thirteen linked
+cross-world copies, and nine further inclusions. These counts come from
+observing the four requirement allocation sites and the two callers of
+`copy_member` in an otherwise unchanged [frontend](https://github.com/e-wrks/cod/tree/9edc6eec890af4a0d886545db7ce0b567b7779d2/compiler).
+The linked copies and direct member need list membership. Detached
+bindings can stand alone.
+
+| Layout | Reservations | Bytes at 32 bits | Bytes at 64 bits |
+| --- | ---: | ---: | ---: |
+| Current membership with five optional payloads | 37 | 1,184 | 2,368 |
+| Product with a separate stored contract | 65 | 816 | 1,632 |
+| Whole requirement as a sum with a separate list cell | 51 | 632 | 1,264 |
+
+The alternatives project the observed events onto uniform owner widths.
+These figures cover the objects shown, excluding the referenced payloads
+and allocator rounding. They predict neither peak memory nor speed.
+
+* A byte tag beside the publication bit would fit existing padding.
+  It still takes a check on each path to ensure the tag and payload agree.
+* With a separate contract, 37 memberships of 16/32 bytes need 28 new
+  contracts of 8/16 bytes. A one-byte tag and one aligned edge fit that
+  size. Each inclusion can share the contract. A copy handles only the
+  active payload. Lookup can still follow `name`, `published` and `next`
+  directly.
+* With the whole requirement as a sum, 28 objects each hold a tag,
+  name, publication bit and payload space in that order for 16/32 bytes.
+  The 23 list cells each need two edges. This saves reservations but
+  repeats the common metadata on each alternative, including the empty
+  exit. Reading the name now requires projecting it through a match.
+  A separate trace counted 46 visits to members in `member_named` alone.
+
+Keep the common operations simple. Compare actual construction,
+matching, copying, growth, cleanup and storage in the migration.
+The first seed step needs only empty and single-reference alternatives.
+A change to the set of contracts must be visible at the exhaustive
+copy. The [first-use rule](Bootstrap.md#what-the-seed-needs) applies
+as other real callers need further forms.
 
 ## Generate C
 

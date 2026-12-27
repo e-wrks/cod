@@ -183,11 +183,18 @@ records an expectation and [registers a snapshot](../bundled/pcl/Session.cod)
 in P. The [allocator selection](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Form.lean#L235-L255)
 must identify the actual backing through a component and verify the
 caller's authority for that role. A writable field by itself cannot grant
-allocation. Compare this seed extension with keeping registration inside
-pcl's active session. Check a real grammar edit through the token operations,
-including any remaining explicit arguments, access checks, recovery and
-cost. Keep the active record private. Bring any proposed public pcl
-operation to review with an independent caller.
+allocation. Implement that support for the allocating lexical record
+formal. Check a real grammar edit through the token operations, including
+remaining explicit arguments, access checks, recovery and cost.
+
+A disposable comparison installed a second private view in
+`declarations` and read its components from a committed cap input.
+It translated and matched the plain item's success or failure on twenty
+inputs. It still repeated component access and introduced an implicit
+requirement. Direct symbol access also needs a procedure. Both
+`missing_name` and `recover_selection` are functions. Keep pcl's active
+record private and make the explicit borrowed reader usable. Review any
+new public pcl operation with an independent caller.
 
 ### Recognize the complete dot spelling
 
