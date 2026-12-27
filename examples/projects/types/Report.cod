@@ -1,0 +1,4 @@
+using "./Status.cod" Status as Signal
+
+export cap Reports { using @report }
+export symbol @report:here (UInt64, Signal) -> ⊥;

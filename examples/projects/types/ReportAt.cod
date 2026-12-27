@@ -1,0 +1,2 @@
+symbol from "./ReportRelay.cod" @reportAt
+symbol from "./Report.cod" @report as @reportAt

@@ -851,17 +851,30 @@ proc parameter_list(inputs:Parameters in N, source:const SourceBytes in I, run:P
     }}
 }
 
-proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
+proc formal_position(list:const Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:const Lexeme in L) -> void ∀[const owner N, const owner I, owner P, const owner L] {
     case list.last of {
         null -> {};
-        ref previous:Parameter in N -> {
+        ref previous:const Parameter in N -> {
             case previous.ellipsis of {
                 null -> {};
                 _ -> { reject(source, run, issue, token, Label:Expectation, "final variadic or pack formal") }
             }
         }
     }
+}
+
+func append_parameter(list:Parameters in N, current:Parameter in N) -> void ∀[owner N] {
+    case list.last of {
+        null -> { list.first = current };
+        ref previous:Parameter in N -> { previous.next = current }
+    }
+    list.last = current
+}
+
+proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
+    formal_position(list, source, run, issue, token)
     # Only an item starting at a comma is wholly missing. Leave it
     # to round_list, after checking any preceding final pack.
     val missing <- token.kind == (Delimiter:TokenKind) && spells(source, token, ",")
@@ -955,12 +968,65 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         place = place; raw = raw; ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
         target = ty; callback = callback; contract = contract; default_value = null; next = null
     }
-    case list.last of {
-        null -> { list.first = current };
-        ref previous:Parameter in N -> { previous.next = current }
-    }
-    list.last = current
+    append_parameter(list, current)
     return current
+}
+
+# In a type-oriented here list a bare name before the comma or
+# close is a type. Leave labels, modes and nested callbacks to parameter.
+func positional_type(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ",") || spells(source, next, ")")
+}
+
+proc exit_input(decided:bool, head:SymbolHead in N, inputs:Parameters in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> bool ∀[owner N, const owner I, owner P, const owner L] {
+    val gap <- spells(source, token, ",")
+    val first <- token.first
+    val past <- token.past
+    val positional <- positional_type(source, token)
+    if (positional) {
+        formal_position(inputs, source, run, issue, token)
+        val site <- take(source, run, token)
+        const ref ty = plain_type_use(site) where [N -> N]
+        const ref item = make Parameter in N {
+            place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
+            name <- make ByteSpan { first <- first; past <- first }
+            target = ty; callback = null; contract = null; next = null
+        }
+        append_parameter(inputs, item)
+    } else {
+        parameter(inputs, source, run, issue, token):void
+    }
+    if (!gap && (spells(source, token, ",") || spells(source, token, ")"))) {
+        if (!decided) {
+            head.positional <- positional
+            return true
+        } else {
+            if (positional != head.positional) {
+                if (positional) {
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "named input")
+                } else {
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "positional input")
+                }
+                run.register_diagnostic(issue)
+            }
+        }
+    }
+    return decided
+}
+
+proc exit_inputs(head:SymbolHead in N, inputs:Parameters in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    val decided <- false
+    return round_list(source, run, issue, token) {{
+        decided <- exit_input(decided, head, inputs, source, run, issue, token)
+    }}
 }
 
 # Keep a readonly target and its written owner together. Both a
@@ -5740,12 +5806,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val leading <- take(source, run, token)
     val kind <- if (exit_symbol) { HereExit:SymbolKind } else { ProcedureFamily:SymbolKind }
     val family <- exit_symbol || typed || (procedure && !dotted && symbol_after(source, token, "symbol"))
-    ptr symbol_mark:const SymbolHead in N = null
+    ptr symbol_mark:SymbolHead in N = null
     if (family && !typed) {
         val keyword <- take(source, run, token)
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref head = make SymbolHead in N {
-            default_export = prefix; kind <- kind; keyword <- keyword; kind_keyword <- leading; colon = null
+            default_export = prefix; kind <- kind; positional <- false; keyword <- keyword; kind_keyword <- leading; colon = null
         }
         symbol_mark = head
     }
@@ -5787,7 +5853,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val keyword <- take(source, run, token)
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref head = make SymbolHead in N {
-            default_export = prefix; kind <- kind; keyword <- leading; kind_keyword <- keyword; colon = colon
+            default_export = prefix; kind <- kind; positional <- false; keyword <- leading; kind_keyword <- keyword; colon = colon
         }
         symbol_mark = head
     }
@@ -5822,8 +5888,15 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             }}
         }
     } else {
-        extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
-            else { parameter_list(inputs, source, run, issue, token) }
+        if (start == (HereType:SymbolStart)) {
+            case symbol_mark of {
+                null -> { assert false };
+                ref head:SymbolHead in N -> { extent <- exit_inputs(head, inputs, source, run, issue, token) }
+            }
+        } else {
+            extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
+                else { parameter_list(inputs, source, run, issue, token) }
+        }
     }
     val grouped <- ordinary && !procedure && spells(source, token, "of")
     # Only the suffix distinguishes a grouped constructor from a routine.

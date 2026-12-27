@@ -484,8 +484,8 @@ retains both declaration spellings. [Early](../examples/projects/README.md#disti
 includes an exit with plain named inputs. The ordered labels and type
 spellings travel with the symbol kind and original key. Selecting the
 exit yields the same identity as `symbol from`. The written bottom site
-stays in the original tree. Type-only positional inputs, richer
-signatures and installation remain outside this subset.
+stays in the original tree. Richer signatures and installation
+remain outside this subset.
 
 A free view such as [`@ctx`](../examples/projects/README.md#keep-the-borrowed-input-private)
 can supply a local lexical record with owner parameters alone.
@@ -656,8 +656,13 @@ use either declaration order with named inputs or `()`, a written
 `-> ⊥` and a semicolon. The routine retains the input list and result.
 A short binding carries the free symbol's kind and defining key.
 `symbol from` selects the identity. Neither `var` nor `proc` can select
-or mark it. The type-oriented positional signature, additional contract
-clauses and checking a handler against its declaration remain open.
+or mark it. In the type-oriented spelling a list of
+[plain positional types](../examples/projects/README.md#preserve-positional-types-on-a-free-exit)
+has a style on the symbol head and no labels on the copied inputs.
+Each written type remains distinguishable from a missing name at
+a colon and from a whole gap. A mixed list retains all readable
+entries but supplies no contract. Richer positional types, additional
+contract clauses and checking handlers remain open.
 
 In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
 `not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
