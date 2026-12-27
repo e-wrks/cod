@@ -1433,13 +1433,43 @@ proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
     behave Parsing::@reject()
 }
 
-# Calls and ordinary constructions keep a supplied label after its value.
-proc supplied(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
+func labeled_argument(args:Arguments in N, value:const Expression in N, arrow:ByteSpan, label:ByteSpan)
+    -> void ∀[owner N] {
+    const ref marker = make ByteSpan in N { first <- arrow.first; past <- arrow.past }
+    const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = span; marker = marker; next = null }
+    link(args, current)
+}
+
+# Return fields and region options require both the arrow and the name.
+proc delivery(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, "->")) {
-        delivery(args, value, source, run, issue, token)
-    } else { argument(args, value) }
+    require("->", source, run, issue, token)
+    val arrow <- take(source, run, token)
+    labeled_argument(args, value, arrow, name(source, run, issue, token))
+}
+
+# Report a missing label to the caller so it can decide the list's role.
+proc supplied(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> bool ∀[owner N, const owner I, owner P, const owner L] {
+    if (!spells(source, token, "->")) {
+        argument(args, value)
+        return false
+    }
+    val arrow <- take(source, run, token)
+    val missing <- spells(source, token, ",") || spells(source, token, ")")
+    val label <- if (missing) { make ByteSpan { first <- token.first; past <- token.first } }
+        else { name(source, run, issue, token) }
+    labeled_argument(args, value, arrow, label)
+    return missing
+}
+
+func report_label_gap(at:ByteOffset, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner I, owner P] {
+    issue.expected_failure(source, at, 1:ByteLength, Label:Expectation, "identifier")
+    run.register_diagnostic(issue)
 }
 
 proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
@@ -1455,8 +1485,8 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         return false
     }
     const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-    supplied(args, value, source, run, issue, token)
-    return operand_gap(value)
+    val missing_label <- supplied(args, value, source, run, issue, token)
+    return missing_label || operand_gap(value)
 }
 
 # Inspect only this list's own gaps. A later argument may already have
@@ -1473,6 +1503,12 @@ func report_gaps(args:const Arguments in N, source:const SourceBytes in I,
                     finding.expected_failure(source, item.value.first, 1:ByteLength, Label:Expectation, "expression")
                     run.register_diagnostic(finding)
                 } else { report_operand(item.value, source, run, finding) }
+                case item.label of {
+                    null -> {};
+                    ref label:const ByteSpan in N -> {
+                        if (label.first == label.past) { report_label_gap(label.first, source, run, finding) }
+                    }
+                }
                 cursor = item.next
             }
         }
@@ -1737,7 +1773,9 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
                     delivery(args, value, source, run, issue, token)
                 } else {
                     ordinary <- true
-                    supplied(args, value, source, run, issue, token)
+                    if (supplied(args, value, source, run, issue, token)) {
+                        report_label_gap(token.first, source, run, issue)
+                    }
                 }
             }}
         }
@@ -2199,17 +2237,6 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         chain.edge <- Standalone:Edge
     }
     return result
-}
-
-proc delivery(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref arrow = make ByteSpan in N { first <- token.first; past <- token.past }
-    expect("->", source, run, issue, token)
-    val label <- name(source, run, issue, token)
-    const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = span; marker = arrow; next = null }
-    link(args, current)
 }
 
 func value_binding(kind:StatementKind) -> bool {

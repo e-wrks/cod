@@ -358,7 +358,11 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
                 ref name:const ByteSpan in N -> {
                     assert arrow.past <= name.first && name.past < value.past
                     append_written(out, text, arrow.first, arrow.past)
-                    append_written(out, text, name.first, name.past)
+                    if (name.first == name.past) {
+                        val delimiter <- byte_at(text, name.first)
+                        assert delimiter == 44 || delimiter == 41
+                        out.append("?")
+                    } else { append_written(out, text, name.first, name.past) }
                 }
             }
         }

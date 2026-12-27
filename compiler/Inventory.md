@@ -69,7 +69,9 @@ production owns both delimiters, its draft and any missing node.
   operations and nested `here` signatures. Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
 * Calls and ordinary parenthesized constructions share `supplied` for the
-  optional label. For call gaps and forwarding, edit `call_argument`.
+  optional label. It keeps the arrow and [an empty label at a comma or close](../examples/projects/README.md#keep-the-supplied-value-and-arrow).
+  Named returns and region options use `delivery` and require the label.
+  For call gaps and forwarding, edit `call_argument`.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
   and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
