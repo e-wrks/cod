@@ -1947,6 +1947,20 @@ This positional subset accepts plain names. The leading
 named grammar. See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+## Keep a missing procedure result at the terminator
+
+[QuoteResult.cod](writers/QuoteResult.cod) asks for `@quote` in
+`Pricing` before declaring the family. Its arrow occupies [73,75).
+The result and its plain type name have the empty site [76,76).
+The reader consumes the semicolon once and ends the declaration at
+byte 77. The later routine keeps its initializer gap and `return 42`.
+
+In either spelling of the free procedure, the missing result prevents
+forming a contract for inclusion. The observer checks the three
+reports in source order, starting with the inclusion even though
+formation discovers that error later. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
 ## Keep the terminator after a missing bottom result
 
 [ExitResult.cod](types/ExitResult.cod) writes `->` at [44,46) before

@@ -588,7 +588,9 @@ receiver ownership and installation remain separate.
 
 A [free procedure](../examples/projects/README.md#include-a-free-procedure-in-a-cap)
 can supply a cap inclusion with `()` or plain named inputs and one
-written result name. A short selection retains the original free
+written result name. A [missing procedure result](../examples/projects/README.md#keep-a-missing-procedure-result-at-the-terminator)
+after the arrow retains a type gap at the semicolon and withholds
+the contract. A short selection retains the original free
 family and the result spelling, including `void`. An incomplete input,
 a mode, a richer type, a bottom result or an additional contract
 clause prevents this inclusion. Other declarations still have their

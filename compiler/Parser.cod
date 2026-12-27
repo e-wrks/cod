@@ -5934,9 +5934,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         marker <- take(source, run, token)
         if (marker_kind == (Yields:ResultMarker)) { require("{", source, run, issue, token) }
-        if (exit_symbol && spells(source, token, ";")) {
-            # The declaration still owns the terminator.
-            issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "⊥")
+        if (family && spells(source, token, ";")) {
+            # The symbol declaration still owns the terminator.
+            if (exit_symbol) {
+                issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "⊥")
+            } else {
+                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "result type")
+            }
             run.register_diagnostic(issue)
             result <- make ByteSpan { first <- token.first; past <- token.first }
             const ref gap = plain_type_use(result) where [N -> N]
