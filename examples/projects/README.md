@@ -1810,10 +1810,34 @@ inside both delimiters. The branch and frozen message follow the scope.
 The tree also distinguishes the fixed `const val` binding in
 `line_bytes_after` from a mutable `val`.
 
-The reader still diagnoses double-brace receipts
-and unsupported runs of opening braces. See CoD v0.8.5
-[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
-and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+Opening triples such as `return { {{ v }} -> x }` remain unsupported.
+See CoD v0.8.8 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
+
+## Recognize a temporary reception
+
+[TemporaryReceipt](types/TemporaryReceipt.cod) reads the existing
+reference `total` after receiving `count` in a temporary full scope.
+In `{{ val count <-, total <- count }} := inspect()`, the statement
+starts at the outer brace. `Receipt.outer` covers both brace pairs.
+The list keeps its inner braces and the marker covers only `:=`.
+The producer belongs to the same statement.
+
+Compare the next three calls.
+
+* `visit() {{ total <- count }}` supplies a full scope.
+* With `:= inspect()` after both closes, the call ends at `)` and the
+  separate reception has a temporary scope.
+* In `visit() {{ val count <-, total <- count } := inspect() }` the
+  marker follows the first close. The call has a group supplier whose
+  first statement is an ordinary reception.
+
+The reader looks across flat receiver tokens to find the two closes
+and marker. It leaves nested blocks to the ordinary grammar. A comma
+cannot decide between these uses. Both forms use the same receiver
+list reader, including for an empty list. The temporary scope covers
+the producer, reception and cleanup under CoD v0.8.8
+[Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+The reader retains the distinction for later capture and lifetime checks.
 
 ## Keep the current parse session private
 

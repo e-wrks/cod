@@ -1,0 +1,8 @@
+proc adjust() -> void {
+    ref total:UInt64 = 0;
+    {{ val count <-, total <- count }} := inspect();
+    visit() {{ total <- count }}
+    visit() {{ total <- count }} := inspect()
+    visit() {{ val count <-, total <- count } := inspect() }
+    use(total)
+}
