@@ -203,6 +203,9 @@ private def checkProductSlot (offset : String) (id : Link) (members : List Produ
     s!"_Static_assert({agrees}, \"product layout\");\n"
   s!"_Static_assert({offset} != 0, \"present slot\");\n" ++ String.join offsets
 
+private def pointer (source : Option StoredRef) : String :=
+  (source.map fun r => operand r.operand).getD "(Ref){0}"
+
 private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
     (destination : Option Backing) (handler : IOExit) : String :=
   let scalar := readValue spec
@@ -256,6 +259,10 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
+    | .pointer src none => pointer src
+    | .pointer src (some owner) =>
+      let v := pointer src
+      s!"(Ref)\{{controller owner}, {v}.image, {v}.offset}"
     | .loan l => operand l.operand
   let params := if carriesBindings sig then "active" :: params else params
   let params := params ++ destination.toList.map controller
@@ -272,9 +279,6 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
   let exit := if sig.single matches some .bottom then leave pending "d"
     else s!"if (d.failed || d.target) {leave pending "d"}"
   decl ++ s!"\{ {setup}Departure d = {call}; {route}{exit} }\n"
-
-private def pointer (source : Option StoredRef) : String :=
-  (source.map fun r => operand r.operand).getD "(Ref){0}"
 
 private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
@@ -546,7 +550,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
       s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
     | .lexical shape writable =>
       (if writable then "" else "const ") ++ s!"view{shape.link.index} *p{i}"
-    | .borrow .. => s!"Ref p{i}"
+    | .pointer .. | .borrow .. => s!"Ref p{i}"
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
   let params := if carriesBindings sig then "Bindings active" :: params else params

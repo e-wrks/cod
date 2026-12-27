@@ -58,7 +58,7 @@ private inductive Binding where
   | slot (kind : ValueType) (target : Slot)
   | predicate (input : ValueType) (target : Predicate)
   | loan (ref : Loan)
-  | pointer (ref : StoredRef)
+  | pointer (ref : StoredRef) (fixed : Bool)
 
 private abbrev Env := List (String × Binding)
 
@@ -95,6 +95,7 @@ private structure Context where
   capturedLoans : Array Token := #[]
   -- none denotes the supplying callable's own lexical backing.
   capturedRoles : Array (Option String) := #[]
+  ownerParameters : List (Token × Bool) := []
   allocators : List (String × Backing) := []
   next : Nat := 0
   steps : Array Step := #[]
@@ -593,7 +594,10 @@ private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (wri
   return (record, roles)
 
 private def placementOwner (actual : Token) : Build Owner := do
-  if actual.text != "here" then return .parameter actual.text
+  if actual.text != "here" then
+    unless (← get).ownerParameters.any (·.1.text == actual.text) do
+      throw (actual.error "undeclared owner")
+    return .parameter actual.text
   if (← get).inObserver || (← get).scopeId.isSome then
     throw (actual.error "seed needs a callable scope for here placement")
   return .frame
@@ -695,6 +699,7 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
     | .constrained query =>
       let some actual := eqs.lookup query.parameter | throw (site.error "unbound view type")
       return .constrained { query with parameter := actual }
+    | .pointer t role fixed writable => return .pointer (t.substitute eqs) role fixed writable
     | .borrow layout role writable => return Formal.borrow (← subst layout) role writable
     | .observer contract =>
       return .observer { contract with inputs := ← contract.inputs.mapM fun input => do
@@ -823,7 +828,7 @@ private def constrainedArgument (view : View X) (env : Env) (demand : Constraine
   | _ => throw (n.error "expected a live view")
 
 private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
-    (borrow : Expr → Layout → Build Loan)
+    (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
     (callee : Token) (sig : Signature) (args : List Actual)
     (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
     (placement : Option (Token × Token)) :
@@ -845,7 +850,7 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
   -- Evaluate ordinary arguments in order. Here inputs can depend on
   -- types and owner roles supplied by later ordinary arguments.
   let mut inputs : List (Formal → List (String × Owner) → Build Argument) := []
-  for actual in args, param in sig.params do
+  for actual in args, param in sig.params, i in [:args.length] do
     if let .callback names body := actual then
       unless param matches .observer _ do throw (callee.error "unexpected here argument")
       inputs := (fun formal roles => do
@@ -860,6 +865,27 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
       inputs := forwardHere name source actual :: inputs
       continue
     let arg ← match param with
+      | .pointer target binder _ writable => do
+        let site := exprSite e
+        -- Read the selection now, before another argument can rebind it.
+        let src ← stored e
+        if let .nullAt _ role := e then
+          owners ← bindOwner owners binder (← placementOwner role) e
+        if let some ref := src then
+          unless target.arguments.length == ref.target.arguments.length do throw (site.error "wrong pointer target")
+          equations ← matchIdentity site flexible equations target.head ref.target.head
+          for a in target.arguments, b in ref.target.arguments do
+            equations ← matchIdentity site flexible equations a b
+          if writable && !ref.writable then throw (site.error "expected a writable pointer target")
+          owners ← bindOwner owners binder ref.owner e
+        -- Later inputs can establish the owner of a bare null or
+        -- restrict the completed role. Only then request its backing.
+        let carrier := sig.allocators.lookup binder == some (.reference i)
+        inputs := (fun _ roles => do
+          let some actual := roles.lookup binder | throw (site.error "unbound pointer owner")
+          let controller ← if carrier then some <$> backing site actual else pure none
+          return .pointer src controller) :: inputs
+        continue
       | .constrained demand => do
         let (actual, arg) ← constrainedArgument view env demand e
         equations ← matchIdentity (exprSite e) flexible equations demand.parameter actual
@@ -917,7 +943,7 @@ private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef :=
   match e with
   | .field base label => edge (← container view env base) label
   | .atom name =>
-    let some (.pointer ref) := env.lookup name.text | throw (name.error "expected a pointer")
+    let some (.pointer ref _) := env.lookup name.text | throw (name.error "expected a pointer")
     -- The arm keeps the old target even when its body advances the pointer.
     let id ← fresh fun i => .readPointer i ref
     return { ref with operand := .temporary id }
@@ -1356,7 +1382,7 @@ private partial def reference (view : View X) (env : Env)
 private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : Signature)
     (args : List Actual) (placement : Option (Token × Token) := none) :
     Build (Nat × List (String × Owner)) :=
-  prepareCall view env (fun e k => value view env e (some k)) (reference view env)
+  prepareCall view env (fun e k => value view env e (some k)) (reference view env) (storedSource view env)
     callee sig args (prepareObserver view env callee) placement
 
 private partial def value (view : View X) (env : Env) (e : Expr)
@@ -1649,22 +1675,16 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr) :
   let result ← invoke view env name sig actuals placement
   return (sig, result)
 
-private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
-    (nullable writable : Bool) : Build (Option StoredRef) := do
-  if let .nullAt site role := e then
-    unless nullable do throw (site.error "required reference cannot be null")
-    unless owner.shares (← placementOwner role) do throw (role.error "wrong null owner")
-    return none
+private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build (Option StoredRef) := do
+  if e matches .nullAt .. then return none
   if let .atom n := e then
-    if n.text == "null" then
-      unless nullable do throw (n.error "required reference cannot be null")
-      return none
+    if n.text == "null" then return none
   let asStored := fun (n : Token) (l : Loan) => do
     let some id := l.layout.target? | throw (n.error "expected a stored target")
     pure (StoredRef.mk id l.owner false l.writable l.operand)
   let src ← match e with
     | .atom n =>
-      if env.lookup n.text matches some (.pointer _) then readLink view env e
+      if env.lookup n.text matches some (.pointer ..) then readLink view env e
       else do asStored n (← loan env n)
     | .call .. | .invocation .. => do
       let name := exprSite e
@@ -1675,6 +1695,15 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
         pure (StoredRef.mk id role true access (.temporary res.1))
       else asStored name (← returned name sig res)
     | _ => readLink view env e
+  return some src
+
+private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
+    (nullable writable : Bool) : Build (Option StoredRef) := do
+  let some src ← storedSource view env e | do
+    unless nullable do throw ((exprSite e).error "required reference cannot be null")
+    if let .nullAt _ role := e then
+      unless owner.shares (← placementOwner role) do throw (role.error "wrong null owner")
+    return none
   unless src.owner.shares owner && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
     throw ((exprSite e).error "expected matching target, owner and access")
@@ -2035,9 +2064,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let owner ← placementOwner p.owner
       let src ← linkSource view env init id owner true p.writable
       let slot ← fresh fun i => .pointer i src
-      env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩)
+      env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩ false)
     | .rebind (.atom name) rhs =>
-      let some (.pointer dest) := env.lookup name.text | throw (name.error "expected a pointer slot")
+      let some (.pointer dest fixed) := env.lookup name.text | throw (name.error "expected a pointer slot")
+      if fixed then throw (name.error "fixed pointer binding")
       let src ← linkSource view env rhs dest.target dest.owner true dest.writable
       emit (.setPointer dest src)
     | .rebind (.field base label) rhs =>
@@ -2234,7 +2264,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | _ => discard (commands view (scope ++ outer) body none)
   let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
-      allocators := ctx.allocators, supplier := some supplier, observers := ctx.observers,
+      ownerParameters := ctx.ownerParameters, allocators := ctx.allocators,
+      supplier := some supplier, observers := ctx.observers,
       destination, throwsIO, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
@@ -2276,6 +2307,13 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .wordSlot owner brand => pure (.slot (.wordOf brand) (.forwarded i owner))
       | .observer contract => pure (.observer (.parameter i) contract)
       | .predicate input => pure (Binding.predicate input (.parameter i))
+      | .pointer target role fixed writable => do
+        let initial : StoredRef := ⟨target, .parameter role, true, writable, .parameter i⟩
+        if fixed then pure (.pointer initial true)
+        else
+          -- Rebinding the local slot cannot change the incoming carrier.
+          let slot ← fresh fun j => .pointer j (some initial)
+          pure (.pointer { initial with operand := .temporary slot } false)
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
   let locals ← commands view env fn.body sig.single .callable
@@ -2318,7 +2356,8 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | _ => .unavailable
     | _ => .unavailable
   let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
-    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link, allocators, destination }
+    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link,
+    ownerParameters := fn.owners, allocators, destination }
   if sig.single.isSome && !completes state.steps then
     throw (fn.name.error "seed needs a final value return or bottom call")
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩

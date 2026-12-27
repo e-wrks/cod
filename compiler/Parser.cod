@@ -4976,6 +4976,16 @@ func check_cap_inputs(procedure:bool, parens:ByteSpan, inputs:const Parameters i
     }
 }
 
+func new_member(ptr doclet:const ByteSpan in N, first:ByteOffset, published:bool, label:ByteSpan)
+    -> ref CapMember in N ∀[owner N] {
+    return make CapMember in N {
+        doclet = doclet; first <- first; past <- label.past; published <- published
+        name <- label
+        free_inclusion <- false; inclusion = null; value = null; borrowed = null
+        view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
+    }
+}
+
 proc cap_member(view r:Reader[I,P,L])
     -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
     if (r.at("using")) {
@@ -5021,11 +5031,7 @@ proc cap_member(view r:Reader[I,P,L])
         if (missing) { r.missing("cap member") }
         else { r.missing("symbol name") }
     } else { r.symbol_name() }
-    const ref member = make CapMember in N {
-        doclet = doclet; first <- first; past <- label.past; published <- published
-        name <- make ByteSpan { first <- label.first; past <- label.past }
-        free_inclusion <- false; inclusion = null; value = null; borrowed = null; view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
-    }
+    const ref member = new_member(doclet, first, published, label) where [N -> N]
     if (variable) {
         member.past <- r.token.past
         expect(":", r.source, r.run, r.issue, r.token)

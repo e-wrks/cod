@@ -128,12 +128,14 @@ end
 
 def RecordShape.target (r : RecordShape) : Target := ⟨r.link, r.arguments⟩
 
+def Target.substitute (t : Target) (bindings : List (Link × Link)) : Target :=
+  let subst := fun id => (bindings.lookup id).getD id
+  ⟨subst t.head, t.arguments.map subst⟩
+
 def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : RecordShape :=
   let subst := fun id => (bindings.lookup id).getD id
   let fields := r.fields.map fun field => match field.kind with
-    | .edge t mode array =>
-      let actual : Target := ⟨subst t.head, t.arguments.map subst⟩
-      { field with kind := .edge actual mode array }
+    | .edge t mode array => { field with kind := .edge (t.substitute bindings) mode array }
     | _ => field
   { r with fields, arguments := r.arguments.map subst }
 
@@ -313,6 +315,7 @@ structure ConstrainedView where
   writable : Bool
 
 inductive Formal where
+  | pointer (target : Target) (owner : String) (fixed writable : Bool)
   | constrained (query : ConstrainedView)
   | lexical (shape : LexicalRecord) (writable : Bool)
   | handle (identity : Link) (role : String)
@@ -669,6 +672,8 @@ inductive Saved where
   | lexical (place : ViewPlace) (record : Link) (writable : Bool)
 
 inductive Argument where
+  /-- A pointer can supply an allocating role even at offset zero. -/
+  | pointer (source : Option StoredRef) (controller : Option Backing)
   /-- One readonly accessor invocation on an already received flat product.
       This temporary has no independently usable owner or loan. -/
   | valueSelf (record : Link) (fields : List ProductField) (source : Operand)

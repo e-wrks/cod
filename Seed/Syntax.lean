@@ -183,6 +183,7 @@ inductive HereResult where
   deriving BEq
 
 inductive ParamType where
+  | pointer (target : Pattern) (fixed : Bool)
   | lexical (ty : Token) (roles : List Token) (writable : Bool)
   | handle (ty role : Token)
   | action (input : Option Token) (result cap owner : Token)
