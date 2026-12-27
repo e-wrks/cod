@@ -2801,6 +2801,18 @@ the suffix. In `f(x -> ,y) => body` the arrow is the first invalid callback
 binding. In `if(x -> ){a}else{b}` the reader expects one condition at the
 opening brace. Both keep any independent findings inside nested calls.
 
+[CallOperand.cod](types/CallOperand.cod) starts with a request for
+`n`. In the next argument, `x and ->`, the operand is missing at byte
+53. The finding covers the whole arrow at [53,55). The missing label
+is at the comma at byte 70 after a UTF-8 comment. [Read.cod](Read.cod)
+checks both findings, the following `and -> flag` with a bare name
+as its value, the last argument `t` and the later routine.
+
+If a label stops the list before its item is linked, the reader
+still reports that item's missing operand. In
+`f(a + -> ok, b and -> ;)` both arrows get operand findings before
+the identifier finding at the semicolon.
+
 A call can also [request a default](../syntax/README.md#visit-the-operands-around-a-default-request)
 without supplying a value. In `RequestGap.cod`, [prepare.sh](prepare.sh)
 writes a CRLF after the comment.

@@ -91,6 +91,9 @@ production owns both delimiters, its draft and any missing node.
   share `BeforeArrow`. A prefix or infix missing its operand there
   leaves the exact `->` for the enclosing rule.
   For call gaps and forwarding, edit `call_argument`.
+  Only `SuppliedItem` defers an operand gap at a delivery arrow.
+  If reading the label fails before the item joins the list,
+  `incomplete_argument` reports the gap on departure.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
   and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
