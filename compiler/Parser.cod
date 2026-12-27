@@ -353,9 +353,25 @@ func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, ")"))
 }
 
+# The same word can be the output in "->in in O" or "->in throwing X".
+# Leave both written continuations to their own readers, even on damage.
+func function_owner(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || spells(source, next, "in") || spells(source, next, "throwing")) return false
+    scan(source, next.past, source.size, next)
+    if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, next)
+    return member_delimiter(source, next)
+}
+
 func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, token)
+    if (site == (FunctionParameter:ClauseSite)) {
+        return formal_delimiter(source, token) || function_owner(site, source, token)
+    }
+    if (site == (FunctionField:ClauseSite)) return function_owner(site, source, token)
     if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
     return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
 }

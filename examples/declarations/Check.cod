@@ -8,6 +8,7 @@ using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
+using "compiler/Spelling.cod" starts_with
 using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
@@ -231,7 +232,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         }
                         out.append(")")
                         append(out, source, fn.arrow.first, fn.arrow.past)
-                        append(out, source, fn.output.first, fn.output.past)
+                        if (fn.output.first == fn.output.past) {
+                            assert starts_with(source, fn.output.first, source.size, "in")
+                            out.append("?")
+                        } else { append(out, source, fn.output.first, fn.output.past) }
                         case fn.exits of {
                             null -> {};
                             ref exits:const ContractSet in N -> {
