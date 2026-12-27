@@ -7,4 +7,6 @@ func g -> T { return 2 }
 data T { s:UInt64 }
 using "./AbsentFile.cod" Z as
 func T(n:UInt64) of { (x:UInt64) => { s <- x } }
+using "./AbsentFile.cod" W as
+proc (T).mark() -> void {}
 proc later() -> T { val x <- ; return 42 }
