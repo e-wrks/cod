@@ -3453,6 +3453,23 @@ ordinary meaning. [Read.cod](Read.cod) checks all four findings and
 the later initializer error, then observes the retained trees after
 three other reads. The damaged file cannot publish `adjust`.
 
+## Locate a missing action owner
+
+[ActionOwners](types/ActionOwners.cod) omits two names after written
+`in` clauses. The first belongs to the nested action. Its comma still
+separates that input from `R...`. The outer action retains its own O.
+The second gap is on the right parenthesis of the formal list.
+
+The signature reader takes its boundary from its caller. A field ends
+at a comma or closing brace, a formal at a comma or closing parenthesis.
+A nested input can end at a comma or the complete outer arrow, a
+nested output at the outer closing bracket. An operation result can
+leave a quantifier followed by `[` for the operation. In
+`in forall ∀[owner forall]`, the first `forall` names the owner.
+A missing `in` still stops the rule. See CoD v0.8.8
+[Capability contracts for actions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#capability-contracts-for-actions)
+and [Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+
 ## Locate a missing action input
 
 [ActionInputs](types/ActionInputs.cod) keeps two empty type sites

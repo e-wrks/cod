@@ -1901,6 +1901,18 @@ proc adjust_result() -> void {
         "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc action_owners() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ActionOwners.cod:1:63: error\n  proc apply(action target:[action[-> I] throwing XI from FI in , R... -> A] throwing X from F in O,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("ActionOwners.cod:2:48: error\n      action value:[-> I] throwing XI from FI in ) -> void ∀[I, R..., A, X, F, XI, FI, owner O] {}\n  unexpected \")\"\n  expected label \"identifier\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ActionOwners.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "apply action target:[action[->I] throwing XI from FI in ?,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in ? -> void I R... A X F XI FI owner O\n{\n}\n")
+}
+
 proc action_inputs() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2304,6 +2316,7 @@ export proc missing_signature_parts() -> void {
     input_gap()
     parameter_owners()
     field_owners()
+    action_owners()
     action_inputs()
     action_result()
     summary_result()

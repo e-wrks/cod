@@ -259,6 +259,9 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
                             null -> { assert false };
                             ref inner:const ActionContract in N -> {
                                 assert end <= inner.signature.first
+                                if (inner.owner_name.first == inner.owner_name.past && byte_at(text, inner.owner_name.first) != 44) {
+                                    check_introducer(text, inner.owner_name.first, "->")
+                                }
                                 action_type(out, text, inner)
                                 end <- inner.owner_name.past
                             }
@@ -303,6 +306,9 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
         null -> {};
         ref inner:const ActionContract in N -> {
             assert contract.output.past <= inner.signature.first && inner.owner_name.past < contract.signature.past
+            if (inner.owner_name.first == inner.owner_name.past) {
+                assert inner.owner_name.first + 1:ByteLength == contract.signature.past
+            }
             action_type(out, text, inner)
         }
     }
@@ -331,7 +337,9 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     }
     assert past < contract.owner_name.first
     out.append(" in ")
-    append_written(out, text, contract.owner_name.first, contract.owner_name.past)
+    if (contract.owner_name.first == contract.owner_name.past) {
+        out.append("?")
+    } else { append_written(out, text, contract.owner_name.first, contract.owner_name.past) }
 }
 
 func show_default(out:StringBuilder in D, text:const String in S, written:const FormalDefault in N)
@@ -471,6 +479,10 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
         null -> {};
         ref contract:const ActionContract in N -> {
             assert item.name.past <= contract.signature.first
+            if (contract.owner_name.first == contract.owner_name.past) {
+                val marker <- byte_at(text, contract.owner_name.first)
+                assert marker == 44 || marker == 41
+            }
             action_type(out, text, contract)
             return
         }
@@ -942,6 +954,7 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
         null -> {};
         ref result:const ActionContract in N -> {
             assert op.result_name.past <= result.signature.first && result.owner_name.past <= op.clause.first
+            if (result.owner_name.first == result.owner_name.past) { assert result.owner_name.first == op.clause.first }
             action_type(out, text, result)
         }
     }

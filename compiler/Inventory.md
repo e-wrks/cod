@@ -194,8 +194,10 @@ requires the arrow immediately. A longer operator such as `->+` fails
 that check. A [missing action result](../examples/projects/README.md#retain-a-nested-action-result-gap)
 leaves an empty site on the closing bracket of its own signature.
 A [missing input](../examples/projects/README.md#locate-a-missing-action-input)
-leaves an empty plain type on the comma. A missing owner still stops
-the rule.
+leaves an empty plain type on the comma. After a written `in`, a
+[missing owner](../examples/projects/README.md#locate-a-missing-action-owner)
+leaves its caller's delimiter or operation quantifier in place. Missing
+arrows and missing `in` still stop the rule.
 
 The binder and type argument rules use their `site` parameters directly
 inside the list callback. The [seed](../Seed/Select.lean) preserves the enum

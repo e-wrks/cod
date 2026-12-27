@@ -1,0 +1,2 @@
+proc apply(action target:[action[-> I] throwing XI from FI in , R... -> A] throwing X from F in O,
+    action value:[-> I] throwing XI from FI in ) -> void ∀[I, R..., A, X, F, XI, FI, owner O] {}
