@@ -3720,10 +3720,6 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
 proc module_wildcard(list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     require_wildcard(source, run, issue, token)
-    if (publication_only(list)) {
-        cut()
-        reject(source, run, issue, token, Label:Expectation, "explicit public selector")
-    }
     val dots <- take(source, run, token)
     const ref all = make Selection in N {
         kind <- AllEntries:SelectionKind; original <- dots; local <- dots; members = null; next = null

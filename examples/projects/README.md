@@ -1520,6 +1520,21 @@ The findings at byte columns 30 and 43 name the public variable from
 No active writer or reuse handler is required for these selections.
 See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Forward the complete symbol table
+
+[AllSymbols](writers/AllSymbols.cod) forwards the public entries of
+[Symbols](writers/Symbols.cod) with `export from "./Symbols.cod" {..}`.
+[SameSymbols](writers/SameSymbols.cod) receives the same variable
+and procedure through this path, by name from Symbols and from their
+original providers. The private declarations stay in Symbols.
+
+[OfferConflict](writers/OfferConflict.cod) also forwards the table,
+then publishes its own `@offer` procedure. The [request visitor](../declarations/Check.cod)
+retains `..` at [40,42) after the comment. The conflict at line 2,
+byte column 5 names the local procedure and the original `@reuse`.
+Forwarding supplies no local binding. The forwarding file may choose
+its own [defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 ## Read the installed reuse policy
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)
