@@ -732,7 +732,11 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
         | other => pure other
       return .observer ⟨inputs, result⟩
     | _ => return param
-  return { sig with params, parameters := [] }
+  let single ← sig.single.mapM fun
+    | .borrow layout role writable => do pure (Single.borrow (← subst layout) role writable)
+    | .pointer layout role writable => do pure (.pointer (← subst layout) role writable)
+    | other => pure other
+  return { sig with params, single, parameters := [] }
 
 private def forwardHere (name : Token) (source : Callback) (actual : HereContract)
     (formal : Formal) (owners : List (String × Owner)) : Build Argument := do
@@ -867,7 +871,7 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
     (callee : Token) (sig : Signature) (args : List Actual)
     (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
     (placement : Option (Token × Token)) :
-    Build (Nat × List (String × Owner)) := do
+    Build (Signature × Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
   let ctx ← get
@@ -972,7 +976,8 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
     else requireAllocator callee actual
   let sig ← instantiate view callee sig equations
   let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
-  return (← invokePrepared callee sig prepared destination handler, owners)
+  -- The receipt and the emitted invocation share the same instantiation.
+  return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
 private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
   match e with
@@ -1424,7 +1429,8 @@ private partial def reference (view : View X) (env : Env)
       let some heads := fact.direct? | throw (name.error "expected a reference result")
       let actuals := args.map Actual.expression
       let sig ← applicable env name heads actuals
-      returned name sig (← invoke view env name sig actuals)
+      let (actual, result) ← invoke view env name sig actuals
+      returned name actual result
   | .invocation .. =>
     -- The inner call supplies its own owner and access. The receiving
     -- argument checks that loan only after ordinary delivery.
@@ -1435,7 +1441,7 @@ private partial def reference (view : View X) (env : Env)
 
 private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : Signature)
     (args : List Actual) (placement : Option (Token × Token) := none) :
-    Build (Nat × List (String × Owner)) :=
+    Build (Signature × Nat × List (String × Owner)) :=
   prepareCall view env (fun e k => value view env e (some k)) (reference view env) (storedSource view env)
     callee sig args (prepareObserver view env callee) placement
 
@@ -1540,12 +1546,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else
         let sig ← method view env receiver name args
         let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
-        let (id, _) ← invoke view env name sig (.expression receiver :: args)
+        let (_, id, _) ← invoke view env name sig (.expression receiver :: args)
         pure ⟨kind, .temporary id⟩
     | .invocation none t args none => do
       let sig ← signature view env t args
       let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-      let (id, _) ← invoke view env t sig args
+      let (_, id, _) ← invoke view env t sig args
       pure ⟨kind, .temporary id⟩
     | .call t args => do
       let read := fun a k => value view env a (some k)
@@ -1612,7 +1618,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let actuals := args.map Actual.expression
           let sig ← applicable env t heads actuals
           let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-          let (id, _) ← invoke view env t sig actuals
+          let (_, id, _) ← invoke view env t sig actuals
           pure ⟨kind, .temporary id⟩
     | .atom t => do
       if t.text.toNat?.isSome then
@@ -1686,7 +1692,7 @@ private partial def call (view : View X) (env : Env) (callee : Token) (args : Li
   let actuals := args.map Actual.expression
   let sig ← signature view env callee actuals
   if sig.single.isSome then throw (callee.error "expected a void or named result")
-  let (id, _) ← invoke view env callee sig actuals
+  let (_, id, _) ← invoke view env callee sig actuals
   return (id, sig)
 
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
@@ -1727,8 +1733,7 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr)
       let inputs := args.map Actual.expression
       pure (← signature view env name inputs, inputs, none)
     | _ => throw (name.error missing)
-  let result ← invoke view env name sig actuals placement
-  return (sig, result)
+  invoke view env name sig actuals placement
 
 private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build (Option StoredRef) := do
   if e matches .nullAt .. then return none
@@ -2001,7 +2006,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let sig ← signature view env callee args
       unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
         throw (callee.error "expected a scalar, pointer or reference result")
-      let res ← invoke view env callee sig args
+      let (sig, res) ← invoke view env callee sig args
       -- Discard needs no target access, but the call must still determine its result owner.
       match sig.single with
       | some (.borrow ..) => discard (returned callee sig res)
@@ -2110,7 +2115,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let actuals := args.map Actual.expression
       let sig ← signature view env callee actuals
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
-      let result ← invoke view env callee sig actuals
+      let (_, result) ← invoke view env callee sig actuals
       env ← bind env n (.lexical (← receivedView callee shape result))
     | .receiveRef n e =>
       let ref ← match ← suppliedLoan? view env e with
@@ -2126,7 +2131,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let sig ← signature view env callee actuals
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
-      let (region, _) ← invoke view env callee sig actuals
+      let (_, region, _) ← invoke view env callee sig actuals
       let id ← fresh fun i => .receiveRegion i region
       env ← bind env n (.loan ⟨.record roots, .region region, true, .temporary id⟩)
     | .returnRegion site width initializers =>
