@@ -2178,6 +2178,9 @@ the `here` contract.
 selection. Its [definition doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
 ends before `default export`. A short declaration such as
 `cap Ordinary;` can also carry its own doclet.
+The description on `@cancel` belongs to that direct member. Its
+declaration starts at `export`. The inherited `@reject` still belongs
+to `Parsing`.
 [RetryOnly.cod](writers/RetryOnly.cod) uses the inherited
 `Retry::@reject` and the new `Retry::@cancel`. Its two publication
 attempts find neither bare name. They check the short bindings
@@ -4177,7 +4180,8 @@ Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
-enum members, knowhow requirements and their operations.
+enum members, [caps and their direct members](#keep-the-current-parse-session-private),
+knowhow requirements and their operations.
 
 ## Read a name-only procedure installation
 

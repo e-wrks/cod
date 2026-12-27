@@ -497,7 +497,7 @@ context.append("separated here element()->void here after_separator()->void sepa
 const ref context_text = make String(context)
 installed_client("streams", "pcl/Parsing.cod", 35, 2, 4, context_text)
 installed_client("writers", "Retry.cod", 0, 0, 0,
-    "\"\"\"Add cancellation to a parsing rule.\"\"\"\ndefault export cap Retry extends Parsing\nexport here @cancel()->⊥\n")
+    "\"\"\"Add cancellation to a parsing rule.\"\"\"\ndefault export cap Retry extends Parsing\n\"\"\"Leave the rule through its cancellation handler.\"\"\"\nexport here @cancel()->⊥\n")
 in_roots("writers", "RetryOnly.cod", "bundled", false,
     "RetryOnly.cod:6:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\nRetryOnly.cod:7:13: error\n  export proc @cancel;\n  unexpected \"@cancel\"\n  expected label \"bound export name\"\n")
 in_roots("writers", "Rule.cod", "bundled", true, "")
