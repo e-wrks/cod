@@ -44,6 +44,17 @@ proc check_insertion(width:UInt64) -> void {
     assert parsing.issue.offset == 7:ByteOffset && parsing.issue.unexpected_past == 8:ByteOffset
 }
 
+data Spans {
+    const ref first:const ByteSpan,
+    ref current:const ByteSpan,
+}
+
+func begin_list(view r:const Cursor[I,P,L]) -> ref Spans in P
+    ∀[const owner I, owner P, const owner L] {
+    const ref first = r.retain()
+    return make Spans in P { first = first; current = first }
+}
+
 export proc check_reader(width:UInt64) -> void {
     check_insertion(width)
     const ref source = text_bytes("T,,->+, # 界\r\n->") where [here -> W]
@@ -54,6 +65,8 @@ export proc check_reader(width:UInt64) -> void {
     val count <- 0:UInt64
     during(source, lines, parsing.session, parsing.issue) {{
         item() {{
+            const ref spans = begin_list(r)
+            assert spans.current.first == 0:ByteOffset && spans.current.past == 1:ByteOffset
             val trailing <- r.commas("->", AllowEmpty:FirstItem) {{
                 if (r.at(",")) {
                     val gap <- r.missing("input")
@@ -65,6 +78,10 @@ export proc check_reader(width:UInt64) -> void {
                 count <- count + 1
             }}
             assert trailing && count == 3
+            const ref arrow_span = r.retain()
+            spans.current = arrow_span
+            assert spans.first.first == 0:ByteOffset && spans.first.past == 1:ByteOffset
+            assert spans.current.first == 15:ByteOffset && spans.current.past == 17:ByteOffset
             r.commas(() => {{ assert false }}, "->", AllowEmpty:FirstItem)
             val arrow <- r.at("->")
             assert arrow && r.run.state.offset == 15:ByteOffset

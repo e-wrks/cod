@@ -80,9 +80,16 @@ inductive Initializer where
   | transfer (value : Expr)
   | bind (source : Expr)
 
+/-- Rebinding the slot and writing through its target are independent. -/
+structure EdgeMode where
+  fixed : Bool
+  nullable : Bool
+  writable : Bool
+  deriving Inhabited
+
 inductive FieldMode where
   | action (input : Option Token) (cap : Token)
-  | bits | edge (nullable writable : Bool)
+  | bits | edge (mode : EdgeMode)
 
 structure RootInit where
   label : Token
