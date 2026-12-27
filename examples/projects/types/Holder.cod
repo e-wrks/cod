@@ -14,3 +14,7 @@ func empty() -> bool {
     func test = isEmpty
     return test(0)
 }
+
+func carry(test:func(UInt64)->bool) -> { callback:func(UInt64)->bool } {
+    return { test -> callback }
+}

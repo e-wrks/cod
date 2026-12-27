@@ -15,6 +15,17 @@ using "compiler/Syntax.cod" {
 }
 using "examples/syntax/Infix.cod" { show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
+func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
+    first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+    assert first <= fn.input.first && fn.input.past <= fn.arrow.first
+    assert fn.arrow.past <= fn.output.first && fn.output.past <= past
+    out.append("(")
+    append_written(out, text, fn.input.first, fn.input.past)
+    out.append(")")
+    append_written(out, text, fn.arrow.first, fn.arrow.past)
+    append_written(out, text, fn.output.first, fn.output.past)
+}
+
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
     out.append("{")
@@ -41,6 +52,13 @@ func fields(out:StringBuilder in D, text:const String in S, routine:const Routin
                         assert byte_at(text, item.type_name.first) == 44 || byte_at(text, item.type_name.first) == 125
                         out.append("?")
                     } else { append_written(out, text, item.type_name.first, item.type_name.past) }
+                }
+                case item.function of {
+                    null -> {};
+                    ref fn:const FunctionType in N -> {
+                        case fn.exits of { null -> {}; _ -> { assert false } }
+                        function_signature(out, text, fn, item.type_name.past, routine.result.past)
+                    }
                 }
                 cursor = item.next
             }
@@ -121,13 +139,7 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     case ty.function of {
         null -> {};
         ref fn:const FunctionType in N -> {
-            assert ty.type_name.past <= fn.input.first && fn.input.past <= fn.arrow.first
-            assert fn.arrow.past <= fn.output.first && fn.output.past <= ty.past
-            out.append("(")
-            append_written(out, text, fn.input.first, fn.input.past)
-            out.append(")")
-            append_written(out, text, fn.arrow.first, fn.arrow.past)
-            append_written(out, text, fn.output.first, fn.output.past)
+            function_signature(out, text, fn, ty.type_name.past, ty.past)
             val last <- fn.output.past
             case fn.exits of {
                 null -> {};
