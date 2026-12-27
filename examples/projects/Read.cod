@@ -1722,6 +1722,21 @@ proc value_types() -> void {
         "read_count -> UInt64\n{\nval total:UInt64 inspect()\nconst val indexed:bool ready()\nval missing:? ?\nreturn total\n}\n")
 }
 
+proc mixed_receivers() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("MixedReceivers.cod:2:20: error\n      { val x, ref y = node, val z, val k <- } := inspect()\n  unexpected \"=\"\n  expected label \"positional receiver\"\n")
+    messages.append("MixedReceivers.cod:2:41: error\n      { val x, ref y = node, val z, val k <- } := inspect()\n  unexpected \"<-\"\n  expected label \"positional receiver\"\n")
+    messages.append("MixedReceivers.cod:3:49: error\n      return case item of { Pair { val a <- left, _, val b:UInt64 } -> a; _ -> x }\n  unexpected \"_\"\n  expected label \"labeled receiver\"\n")
+    messages.append("MixedReceivers.cod:3:52: error\n      return case item of { Pair { val a <- left, _, val b:UInt64 } -> a; _ -> x }\n  unexpected \"val b:UInt64\"\n  expected label \"labeled receiver\"\n")
+    messages.append("MixedReceivers.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "MixedReceivers.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "mixed -> T\n{\nval x ref y=node val z val k<- := inspect()\nreturn case(item){Pair{val a<-left _ val b:UInt64 }->a;_->x}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc receiver_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1900,6 +1915,7 @@ export proc missing_signature_parts() -> void {
     here_gaps()
     result_gaps()
     receiver_gaps()
+    mixed_receivers()
     value_types()
     return_gaps()
     return_operand()

@@ -2785,12 +2785,6 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         past <- ty.past
     }
     val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
-    if (style == (Positional:ReceiverStyle) && labeled) {
-        reject(source, run, issue, token, Label:Expectation, "positional receiver")
-    }
-    if (style == (Labeled:ReceiverStyle) && !labeled) {
-        reject_span(source, run, issue, first, past, "labeled receiver")
-    }
     ptr marker:const ByteSpan in N = null
     ptr label:const ByteSpan in N = null
     if (labeled) {
@@ -2812,7 +2806,22 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         type_name = annotation; marker = marker; label = label; next = null
     }
     append_receiver(list, item)
-    return if (labeled) { Labeled:ReceiverStyle } else { Positional:ReceiverStyle }
+    val written <- if (labeled) { Labeled:ReceiverStyle } else { Positional:ReceiverStyle }
+    if (style == (Undecided:ReceiverStyle)) return written
+    # Compare complete items to the first written style. Leave malformed
+    # markers, selectors and separators to their own rules.
+    if (style != written && (spells(source, token, ",") || spells(source, token, "}"))) {
+        case marker of {
+            null -> {
+                issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "labeled receiver")
+            };
+            ref site:const ByteSpan in N -> {
+                issue.expected_failure(source, site.first, site.byte_length, Label:Expectation, "positional receiver")
+            }
+        }
+        run.register_diagnostic(issue)
+    }
+    return style
 }
 
 proc receipt(source:const SourceBytes in I, run:ParseSession in P,

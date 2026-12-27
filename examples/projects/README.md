@@ -195,6 +195,16 @@ position as `?` and a written positional discard as `_`.
 The reader reports the missing initializer in the later routine and keeps
 `return 42` in its body.
 
+In [MixedReceivers](types/MixedReceivers.cod), `val x` establishes
+positional reception. The reader reports the markers on `ref y = node`
+and `val k <-`, keeping `val z` between them. In the `Pair` arm,
+`val a <- left` establishes labeled reception. Both `_` and the full
+`val b:UInt64` get findings. Each list retains its first written style
+through the close. [Read](Read.cod) checks both lists, the arm result,
+the later initializer error and `return 42`. A malformed marker or
+missing separator still stops the list before a style comparison on
+that item.
+
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 This step covers simple named field types, named return items and fresh
