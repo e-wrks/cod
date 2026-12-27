@@ -159,9 +159,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
       let some kind := row.flatProduct? | throw (t.error "expected a flat product of UInt64, branded words or enum tags")
       return .bits kind
     | _ => throw (t.error "seed expects a UInt64, numeric brand, enum or flat product value parameter")
-  | .observer inputs =>
+  | .observer inputs result =>
     unique (inputs.map (Sum.elim Prod.fst (·.name)))
-    return .observer (← inputs.mapM fun input => do
+    return .observer ⟨(← inputs.mapM fun input => do
       match input with
       | .inl (_, ty) =>
         if ty.text == "bool" then return .boolean
@@ -169,7 +169,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
         let .brand id ← layout types ty | throw (ty.error "expected bool, UInt64 or a numeric brand on UInt64")
         return .word (some id)
       | .inr p =>
-        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)
+        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), result⟩
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w

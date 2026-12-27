@@ -4,7 +4,7 @@ default {}
 using "bytes" ByteOffset
 using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
 using "compiler/TokenReader.cod" look
-using "compiler/Lexer.cod" Lexeme
+using "compiler/Lexer.cod" { Lexeme, spells }
 
 export view Reader[owner I, owner P, owner L] {
     const ref source:const SourceBytes in I,
@@ -23,6 +23,11 @@ export func reader(source:const SourceBytes in I, run:ParseSession in P,
 const func Reader[I,P,L].start() -> ByteOffset
     ∀[const owner I, const owner P, const owner L] {
     return self.token.first
+}
+
+export const func Reader[I,P,L].at(close:const String in S)
+    -> bool ∀[const owner I, const owner P, const owner L, const owner S] {
+    return spells(self.source, self.token, close)
 }
 
 export const func Reader[I,P,L].retain() -> ref const ByteSpan in P

@@ -10,6 +10,12 @@ using "compiler/SourcePosition.cod" source_lines
 using "compiler/TokenReader.cod" new_lexeme
 using "./reading" { Reader as Cursor, reader }
 
+func at_close(here test() -> bool) -> bool { return test() }
+
+func check_close(here test() -> bool, expected:bool) -> void {
+    assert at_close(test) == expected
+}
+
 proc declarations(view r:Cursor[I,P,L], saved:const ByteSpan in P)
     -> void ∀[const owner I, owner P, const owner L] {
     val gap <- r.missing("cap member")
@@ -24,6 +30,10 @@ export proc check_reader(width:UInt64) -> void {
     const ref word = new_lexeme() where [here -> L]
     view r := reader(source, parsing.session, parsing.issue, word)
     during(source, lines, parsing.session, parsing.issue) {{
+        check_close(() => {{ return r.at("}") }}, false)
+        check_close(() => {{ return r.at(",") }}, true)
+        assert r.run.state.offset == 7:ByteOffset && r.run.state.registered == 0
+        assert r.token.first == 7:ByteOffset && r.token.past == 8:ByteOffset
         item() {
             const ref saved = r.retain()
             declarations(r, saved)
