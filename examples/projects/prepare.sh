@@ -283,6 +283,12 @@ COD
 done
 echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"
 echo 'export func rate() -> UInt64 { return 43 }' > "$work/revised/billing/__modu__.cod"
+echo 'export func charge() -> UInt64 { return 13 }' > "$work/rates/billing/__main__.cod"
+cat > "$work/rates/billing/Client.cod" <<'COD'
+using "./../billing/__main__.cod" charge
+export from "billing/__main__.cod" charge
+proc later() -> UInt64 { val x <- ; return 42 }
+COD
 cat > "$work/rates/Edit.cod" <<'COD'
 symbol from "std:io" @print
 val charge <- ;
