@@ -1,0 +1,7 @@
+default { Status { Ready } }
+export enum Status:UInt8 {
+    Busy,,
+    """No name here.""",
+    """Work can start.""" Ready,
+}
+func later() -> UInt64 { val broken <- ; return 42 }

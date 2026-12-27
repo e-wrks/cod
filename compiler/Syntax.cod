@@ -244,7 +244,7 @@ export func publication_only(request:const Request in N) -> bool ∀[const owner
 
 export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Handle, Sum, Enumeration, NamedArray }
 
-export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction }
+export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction, MissingMember }
 
 # An omitted code has no node. An explicit '=' with no operand
 # retains a zero-width value at the following delimiter.
@@ -252,6 +252,8 @@ export data EnumCode { equals:ByteSpan, value:ByteSpan, alias:bool }
 
 export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 
+# MissingMember records an empty field or enum position at a delimiter.
+# Its name is empty and a preceding doclet stays on this position.
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {

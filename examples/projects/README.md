@@ -1066,6 +1066,13 @@ The tree keeps the equals sign and operand as separate spans.
 the default group.
 A missing operand at a comma or close has a zero-width span.
 
+[BrokenStatus.cod](types/BrokenStatus.cod) leaves two empty positions
+before `Ready`. The second one has a doclet. Each keeps its own insertion
+site at the comma. Formation skips both positions, so the earlier default
+group can still find `Ready`. The three findings cover the missing member,
+the missing name after the doclet and the later initializer. The revision
+retains `return 42` and cannot supply a client with a usable module.
+
 The [scanner](types/Scanner.cod) explicitly selects two names from
 the installed entry and another through [a renamed type](types/Characters.cod).
 Both paths lead to the same original enum. Formation checks named
