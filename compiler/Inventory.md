@@ -598,6 +598,8 @@ that starts with an unambiguous term.
 In a data field holding a function or a lexical record component
 marked `ref` or `ptr`, an `in` followed by the comma or close keeps
 an [empty owner name](../examples/projects/README.md#retain-a-missing-field-owner).
+On a [formal input](../examples/projects/README.md#keep-an-incomplete-owner-on-a-parameter)
+the empty owner also determines the end of the written type use.
 
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents

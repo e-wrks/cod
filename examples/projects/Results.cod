@@ -194,7 +194,10 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
             assert ty.type_name.past <= role.first && role.past == ty.past
             assert ty.symbolic_owner == (byte_at(text, role.first) == 64)
             out.append(" in ")
-            append_written(out, text, role.first, role.past)
+            if (role.first == role.past) {
+                assert byte_at(text, role.first) == 44 || byte_at(text, role.first) == 41
+                out.append("?")
+            } else { append_written(out, text, role.first, role.past) }
         }
     }
 }
