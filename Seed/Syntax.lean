@@ -93,6 +93,14 @@ inductive Actual where
   | expression (value : Expr)
   | callback (inputs : List Token) (body : List Command)
 
+inductive PayloadBinding where
+  | value (dest label : Token)
+  | loan (dest label : Token)
+
+inductive SumField where
+  | value (ty : Token)
+  | loan (ty : Token)
+
 inductive Command where
   | alias (name : Token) (target : Expr)
   | installRecord (cap member source : Token)
@@ -134,7 +142,7 @@ inductive Command where
   | deliver (site : Token) (value : Expr)
   | presence (subject : Expr) (binding : Option Pattern) (absent present : List Command)
   | cases (site : Token) (subject : Expr)
-      (arms : List (Token × List (Token × Token) × Option Expr × List Command))
+      (arms : List (Token × List PayloadBinding × Option Expr × List Command))
   | check (site : Token) (condition : Expr)
   | branch (condition : Expr) (yes no : List Command)
   | range (index : Token) (start stop : Expr) (body : List Command)
@@ -279,7 +287,7 @@ inductive Item where
   | synonym (name target : Token) (args : List Token)
   | schema (name : Token) (parameters : List (Token × Option Token))
       (fields : List (Token × FieldMode × Token × List Token))
-  | sum (name : Token) (variants : List (Token × List (Token × Token)))
+  | sum (name : Token) (variants : List (Token × List (Token × SumField)))
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
   | region (name : Token) (roots : List (Token × FieldMode × Token))

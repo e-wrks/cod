@@ -215,6 +215,22 @@ structure SumShape where
   variants : List Variant
   deriving Inhabited
 
+/-- The payload is a required, fixed loan of a readonly record or named array.
+    It is never an element of the value union, even on a fieldless arm. -/
+inductive PayloadTarget where
+  | record (shape : RecordShape)
+  | array (id : Link) (shape : ArrayShape)
+  deriving Inhabited
+
+structure StoredSum where
+  link : Link
+  variants : List (String × Option (String × PayloadTarget))
+  deriving Inhabited
+
+-- One byte for the tag, then one aligned owner-relative offset.
+def StoredSum.payload : Measure := ⟨4, 8⟩
+def StoredSum.size : Measure := payload.zip payload (· + ·)
+
 inductive Layout where
   | parameter (id : Link)
   | contract (id : Link)
@@ -223,6 +239,7 @@ inductive Layout where
   | brand (id : Link)
   | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
+  | storedSum (shape : StoredSum)
   | boolean
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
@@ -237,6 +254,7 @@ def Layout.field? (ty : Layout) (name : String) : Option Field := do
 
 def Layout.target? : Layout → Option Target
   | .record shape => some shape.target
+  | .storedSum shape => some ⟨shape.link, []⟩
   | .parameter id | .array id .. => some ⟨id, []⟩
   | _ => none
 
@@ -244,6 +262,7 @@ def Layout.sameType : Layout → Layout → Bool
   | .word, .word => true
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
+  | .storedSum a, .storedSum b => a.link == b.link
   | .boolean, .boolean | .text, .text | .bytes, .bytes => true
   | .parameter a, .parameter b => a == b
   | .region a, .region b | .record a, .record b => a.target == b.target
@@ -450,6 +469,7 @@ inductive Fact where
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
+  | storedConstructor (shape : StoredSum) (tag : Nat)
   | utf8Slice | appendSpan
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
@@ -675,6 +695,10 @@ inductive IOExit where
   | supplier
   deriving Inhabited
 
+inductive CaseSubject where
+  | value (subject : Value)
+  | stored (subject : Loan)
+
 inductive Step where
   | invokeEvidence (formal : Nat) (source : Loan) (offset : Value)
   | acquire (id : Nat) (name : String)
@@ -712,7 +736,7 @@ inductive Step where
   | product (id : Nat) (link : Link) (fields : List (Nat × Value))
   | project (id : Nat) (base : Value) (index : Nat) (kind : ValueType)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)
-  | cases (subject : Value) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
+  | cases (subject : CaseSubject) (arms : List (Nat × Array Step)) (fallback : Option (Array Step))
   | negate (id : Nat) (arg : Value)
   | decide (id : Nat) (condition : Value) (yes no : Array Step) (whenYes whenNo : Value)
   | apply (id : Nat) (target : Predicate) (arg : Value)

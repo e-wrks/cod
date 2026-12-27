@@ -402,9 +402,12 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
         let cases := arms.map fun (tag, body) =>
           s!"case {tag}: \{\n" ++ indent (steps body pending ++ "break;\n") ++ "}\n"
         let rest := match fallback with
-          | none => ""
+          | none => s!"default: {failed pending}\n"
           | some body => "default: {\n" ++ indent (steps body pending ++ "break;\n") ++ "}\n"
-        s!"switch ({scalar subject}.tag) \{\n" ++ String.join cases ++ rest ++ "}\n"
+        let tag := match subject with
+          | .value v => s!"{scalar v}.tag"
+          | .stored l => s!"read8({operand l.operand}, 0)"
+        s!"switch ({tag}) \{\n" ++ String.join cases ++ rest ++ "}\n"
       | .decodeUtf8 i target first limit src site =>
         let args := s!"&v{target}, {scalar first}, {scalar limit}, {operand src.operand}, &v{i}"
         s!"uint64_t v{i};\n" ++ failure pending s!"!decode_utf8({args})" site "invalid UTF-8 input bounds"

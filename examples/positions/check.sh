@@ -38,6 +38,7 @@ run_file_case() {
 indexed=examples/indexed/__main__.cod
 revisions=examples/revisions/__main__.cod
 runes=examples/runes/__main__.cod
+contracts=examples/contracts/__main__.cod
 predicates=examples/predicates/__main__.cod
 unicode=examples/unicode/__main__.cod
 lines=examples/lines/__main__.cod
@@ -97,6 +98,8 @@ for build in first second; do
     run_case "$build-revisions" "$revisions"
     printf '2\n128640\n5\n' > "$work/expected"
     run_case "$build-runes" "$runes"
+    printf '%s\n' 3 3 > "$work/expected"
+    run_case "$build-contracts" "$contracts"
     echo 12 > "$work/expected"
     run_case "$build-predicates" "$predicates"
     printf '7\n9\n15\n' > "$work/expected"
@@ -167,9 +170,25 @@ for build in first second; do
     run_file_case projects "$work"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
+for example in indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
+
+# Each edited contract must fail before the translator writes any C.
+member=examples/contracts/Member.cod
+reject_contract() {
+    sed "$1" "$member" > "$work/$member"
+    expect_status 1 "$seed" "$work" "$contracts" > "$work/rejected.c" 2> "$work/actual"
+    test ! -s "$work/rejected.c"
+    grep -Fq "$2" "$work/actual"
+}
+reject_contract 's/in D { value = copied }/in D { value = fn }/' 'matching target, owner and access'
+reject_contract 's/assert loan.nullable/loan.nullable <- false/' 'readonly destination'
+reject_contract 's/target = loan/target = fn/' 'matching target, owner and access'
+reject_contract 's/assert classify(exit) == 6/val invalid <- make EmptyExit {}/' 'stored sum requires a reference'
+reject_contract '/EmptyExit -> { return 6 }/d' 'seed requires exhaustive cases'
+reject_contract 's/EmptyExit -> { return 6 }/EmptyExit | true -> { return 6 }; _ -> {}/' 'final value return'
+cp "$member" "$work/$member"
 
 # Both substitutions used to compile and change the tree at a unary tie.
 for boundary in prefix postfix; do
@@ -657,4 +676,4 @@ if [ -c /dev/full ]; then
     expect_status 74 "$seed" 2> /dev/full
     expect_status 74 "$seed" "$work" missing/__main__.cod 2> /dev/full
 fi
-echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, nested parser actions, parser bind and choice, file input, project discovery, edits, failures and source locations.'
+echo 'Verified two clean builds, byte positions, line bounds, bounded Runes, stored contracts, predicate calls, Unicode spellings, checkpoints, expectations, snapshots, registration, bundles, region-backed runs, failure selection, exact fixity lookup, attempt and lookahead, recovery hints, byte records, frozen messages, diagnostic rendering, scoped writing, display and diagnostic text, bounded decimals, scoped rejection, complete manifests, operator scans, typed leaves, group spans, recursive and iterative expressions, outward results, nested parser actions, parser bind and choice, file input, project discovery, edits, failures and source locations.'
