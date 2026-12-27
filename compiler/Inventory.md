@@ -275,7 +275,8 @@ on independent scratch. It borrows only the source and current lexeme.
 A bare `forall` can be a summary term. Before `[` it starts a binder
 list. The symbol `∀` is a marker, so it cannot pass the identifier
 check in `term_name`. The formal delimiter probe recognizes only
-the comma and closing parenthesis.
+the comma and closing parenthesis. The member probe recognizes
+the comma and closing brace. Neither consumes the delimiter.
 
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part

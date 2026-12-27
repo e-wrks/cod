@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader }
-using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter }
+using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -4577,13 +4577,6 @@ func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:
     return doc
 }
 
-# comma_list handles an empty list and a trailing comma. At member
-# entry a close can remain only after a doclet without a declaration.
-func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
-}
-
 proc field_owner(entry:Member in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -4599,6 +4592,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     val start <- token.first
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
+    # comma_list handles an empty list and a trailing comma. A close can
+    # remain here only after a doclet without a declaration.
     val missing <- member_delimiter(source, token)
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)

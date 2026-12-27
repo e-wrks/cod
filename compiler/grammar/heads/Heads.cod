@@ -38,3 +38,8 @@ func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, ")"))
 }
+
+func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
+}
