@@ -92,6 +92,8 @@ for build in first second; do
     seed="$work/$build-build/.lake/build/bin/cod-lean"
     printf '1\n5\n2\n8\n' > "$work/expected"
     run_case "$build"
+    echo 42 > "$work/expected"
+    run_case "$build-grammar" examples/projects/graph/__main__.cod
     printf '1\n5\n2\n8\n2\n1\n2\n8\n' > "$work/expected"
     run_case "$build-indexed" "$indexed"
     printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
@@ -170,7 +172,7 @@ for build in first second; do
     run_file_case projects "$work"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

@@ -1,4 +1,4 @@
-"""Form type and family bindings in one world. Only copied publications cross owners."""
+"""Form type and family bindings in one world. Copy the selected facts across owners."""
 default {}
 
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
@@ -180,11 +180,14 @@ data LocalOperation {
 data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
 export data Bindings {
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
+    # Separate from the public names, even when an ordinary client
+    # happens to finish reading a dependency before its parent does.
+    ptr private_names:Bindings,
 }
 
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
-    const ref scope = make Bindings in B { first = null; fresh = null; forwarded = null; operators = rows }
+    const ref scope = make Bindings in B { first = null; private_names = null; fresh = null; forwarded = null; operators = rows }
     return scope
 }
 
@@ -551,13 +554,39 @@ export func public_bindings(scope:const Bindings in W, usable:bool, unit:const U
     -> ref const Bindings in B ∀[owner B, const owner W, const owner N, const owner I, owner P] {
     const ref entries = bindings() where [B -> B]
     if (usable || has_defaults(unit)) {
-        publish(entries, scope)
+        publish(entries, scope, usable)
         check_defaults(unit, entries, source, run, issue)
     }
     return entries
 }
 
-func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner D, const owner W] {
+# The child region will be gone when a later request reaches the same
+# file. Retain its ordinary families separately, with no outgoing marks
+# or extension grants. The requesting spelling gets its own permissions.
+func private_table(entries:Bindings in D) -> ref Bindings in D ∀[owner D] {
+    case entries.private_names of {
+        null -> {
+            const ref names = bindings() where [D -> B]
+            entries.private_names = names
+            return names
+        };
+        ref names:Bindings in D -> { return names }
+    }
+}
+
+func keep_private(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
+    const ref names = private_table(entries)
+    const ref spelling = copy(names, item.spelling, 0:ByteOffset, item.spelling.size)
+    const ref family = add(names, spelling, item, false, false, false)
+}
+
+func ordinary_family(item:const Binding in W) -> bool ∀[const owner W] {
+    if (item.kind != (Family:Head) || item.operator_name) return false
+    case item.declaring of { null -> {}; _ -> { return false } }
+    case item.fixity of { null -> { return true }; _ -> { return false } }
+}
+
+func publish(entries:Bindings in D, scope:const Bindings in W, usable:bool) -> void ∀[owner D, const owner W] {
     ptr fresh:const LocalOperation in W = scope.fresh
     val more <- true
     while (more) {
@@ -575,7 +604,11 @@ func publish(entries:Bindings in D, scope:const Bindings in W) -> void ∀[owner
         case cursor of {
             null -> { more <- false };
             ref item:const Binding in W -> {
-                if (item.published) { publish_item(entries, item) }
+                if (item.published) {
+                    publish_item(entries, item)
+                } else {
+                    if (usable && ordinary_family(item)) { keep_private(entries, item) }
+                }
                 cursor = item.next
             }
         }
@@ -1199,10 +1232,29 @@ func select_member(scope:Bindings in W, source:const SourceBytes in I, request:c
     select_name(scope, source, request, site, source, site.first, site.past, family, run, issue):void
 }
 
+# Check the public spelling before its kind. An unsuitable public
+# namesake still hides the private one. No permission is cached here.
+func offered_name(entries:const Bindings in D, source:const SourceBytes in I,
+    request:const Request in N, select:const Selection in N, from_parent:bool)
+    -> ptr const Binding in D ∀[const owner D, const owner I, const owner N] {
+    val first <- select.original.first
+    val past <- select.original.past
+    ptr found:const Binding in D = lookup(entries, source, first, past)
+    case found of {
+        null -> {};
+        ref item:const Binding in D -> { return item }
+    }
+    if (!from_parent || publication_only(request) || select.kind != (Ordinary:SelectionKind)) return null in D
+    case entries.private_names of {
+        null -> { return null in D };
+        ref names:const Bindings in D -> { return lookup(names, source, first, past) }
+    }
+}
+
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
-    request:const Request in N, select:const Selection in N, run:ParseSession in P, issue:Diagnostic in P)
+    request:const Request in N, select:const Selection in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
-    ptr found:const Binding in D = lookup(entries, source, select.original.first, select.original.past)
+    ptr found:const Binding in D = offered_name(entries, source, request, select, from_parent)
     case found of {
         null -> {};
         ref item:const Binding in D -> {
@@ -1418,7 +1470,7 @@ func select_all(entries:const Bindings in D, scope:Bindings in N, source:const S
 }
 
 export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
-    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     case request.first of {
         null -> { select_defaults(entries, scope, source, request, run, issue) return };
@@ -1435,7 +1487,7 @@ export func select_group(entries:const Bindings in D, scope:Bindings in N, sourc
         case cursor of {
             null -> { more <- false };
             ref item:const Selection in N -> {
-                select_entry(entries, scope, source, request, item, run, issue)
+                select_entry(entries, scope, source, request, item, from_parent, run, issue)
                 cursor = item.next
             }
         }
@@ -1474,7 +1526,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     if (named(source, first, past, "std:io")) {
         const ref io = text_bytes("std:io") where [here -> W]
         resource_head(entries, io, "@print", ProcedureSymbol:Head)
-        select_group(entries, scope, source, request, run, issue)
+        select_group(entries, scope, source, request, false, run, issue)
         return
     }
     if (named(source, first, past, "std:exceptions")) {
@@ -1483,7 +1535,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         resource_head(entries, exceptions, "Error", Nominal:Head)
         resource_head(entries, exceptions, "IOException", Nominal:Head)
         resource_head(entries, exceptions, "IndexOutOfBoundsError", Nominal:Head)
-        select_group(entries, scope, source, request, run, issue)
+        select_group(entries, scope, source, request, false, run, issue)
         return
     }
     # Private bootstrap linkage used by the path library.
@@ -1491,7 +1543,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         const ref os = text_bytes("std:os-storage") where [here -> W]
         resource_head(entries, os, "raise_lookup_io", Family:Head)
         resource_head(entries, os, "raise_lookup_oom", Family:Head)
-        select_group(entries, scope, source, request, run, issue)
+        select_group(entries, scope, source, request, false, run, issue)
         return
     }
     const ref resource = text_bytes("std:text-storage") where [here -> W]
@@ -1512,7 +1564,7 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     resource_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
     resource_head(entries, resource, "append_utf8", Family:Head)
     resource_head(entries, resource, "try_append_utf8_span", Family:Head)
-    select_group(entries, scope, source, request, run, issue)
+    select_group(entries, scope, source, request, false, run, issue)
 }
 
 func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, unit:const Unit in N,

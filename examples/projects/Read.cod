@@ -27,6 +27,10 @@ proc read(root:const String in R, entry:const String in T, doc:Document in N)
 }
 
 proc changed() -> UInt64 throws IOException {
+    own region grammar:SyntaxTree <- new_tree(32)
+    read("examples/projects/graph", "grammar/__modu__.cod", grammar.root)
+    check_request(grammar.root, 164:ByteLength, 0,
+        "using ./signatures signature_id as identify\nusing ./signatures/Leaf.cod identify\n")
     own region old:SyntaxTree <- new_tree(64)
     read("examples/projects/graph", "Main.cod", old.root)
     assert result(old.root) == 14
@@ -1024,8 +1028,8 @@ export proc regional_sources() -> void {
 
     check_declarations(retained.root,
         "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
-    compiler_routines(retained.root, 9, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nsupply here request_file(ref query:const FileRequest in N)->void sources:Sources in D dest:Bindings in N file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
+    compiler_routines(retained.root, 8, 0, 1,
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P const owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
