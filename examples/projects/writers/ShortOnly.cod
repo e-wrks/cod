@@ -1,0 +1,3 @@
+symbol from "./Short.cod" @stop
+export proc @stop;
+export proc @reject;

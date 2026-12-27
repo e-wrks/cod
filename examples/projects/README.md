@@ -1648,6 +1648,17 @@ Another public `@reject` makes that name ambiguous. The report on
 the two dots at [37,39) names both declaring caps. The later mark on
 `@cancel` still identifies `Fallback::@cancel`.
 
+[Short.cod](writers/Short.cod) selects `Grammar as P { @reject as @stop }`
+with `using`, then publishes the same selection with `export import`.
+[ShortOnly.cod](writers/ShortOnly.cod) selects just `@stop` with
+`symbol from`. Its first procedure mark finds the original
+`Parsing::@reject` contract. Its second finds no short `@reject`.
+[ShortAgain.cod](writers/ShortAgain.cod) brings the same symbol in
+through pcl under `@stop`. Both paths agree.
+[WrongShort.cod](writers/WrongShort.cod) requests a procedure family
+instead. The diagnostic at `@stop` identifies the declaring cap and
+the `here` contract.
+
 [DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
 of the same cap. Its `default { P { @reject }, Q, R {..} }` selects
 the symbol through P and R. [Omitted.cod](writers/Omitted.cod)
@@ -1658,7 +1669,7 @@ export finds no short name. [DefaultConflict.cod](writers/DefaultConflict.cod)
 already has a local `@reject`. The two paths to the public symbol
 give one conflict at the path. [PublishDefaults.cod](writers/PublishDefaults.cod)
 uses `export import` without a selector. The reader reports the path
-because it cannot yet republish the selected cap symbol.
+because it cannot yet republish cap symbols through omission.
 
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses

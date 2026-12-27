@@ -1,0 +1,2 @@
+symbol from "./Short.cod" @stop
+using "pcl" Parsing { @reject as @stop }

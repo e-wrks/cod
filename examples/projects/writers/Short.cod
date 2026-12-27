@@ -1,0 +1,2 @@
+using "./Grammar.cod" Grammar as P { @reject as @stop }
+export import "./Grammar.cod" Grammar as P { @reject as @stop }
