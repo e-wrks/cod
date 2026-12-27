@@ -41,6 +41,9 @@ are removed on exit.
   `locate as position` through `./helper/Marks.cod`. Both resolve to the
   original family. The caller still prints 1, 5, 2 and 8. Direct logical
   selection of `locate` must fail even after that file has been loaded.
+- Publish `offset` as `using`, `import` or `var`. Each client calls the
+  selected family and prints 13. A following quoted path distinguishes a
+  directive after `export`, and `var @name` selects a variable symbol.
 - Omit the name after `as` in a file with a CRLF before the selection and
   `位置` in the module path. The seed must fail at `}` on line 2, byte
   column 50, without delivering any C.
