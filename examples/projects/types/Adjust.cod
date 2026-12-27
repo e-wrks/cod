@@ -1,0 +1,12 @@
+using "cod/operators" { (+), (*) }
+
+func adjust(value:UInt64, scale:UInt64 { 2 }, bias:UInt64 { 0 }) -> UInt64 {
+    return value * scale + bias
+}
+
+proc adjusted(bias:UInt64 { 2 ⊗ 3 + 4 }) -> UInt64 {
+    return adjust(5, -> scale, bias -> bias)
+}
+
+infix left 1400 (⊗)
+func (⊗)(x:UInt64, y:UInt64) -> UInt64 { return x * y }

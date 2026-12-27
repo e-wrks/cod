@@ -1900,6 +1900,41 @@ See CoD v0.8.6 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/
 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#asserting-and-forwarding-a-cap)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#stored-fields).
 
+## Group a default in the declaring world
+
+[Adjust.cod](types/Adjust.cod) declares two defaults. The caller supplies
+the first and last values and [requests the middle default](../syntax/README.md#visit-the-operands-around-a-default-request).
+
+```cod
+func adjust(value:UInt64, scale:UInt64 { 2 }, bias:UInt64 { 0 }) -> UInt64 {
+    return value * scale + bias
+}
+
+proc adjusted(bias:UInt64 { 2 ⊗ 3 + 4 }) -> UInt64 {
+    return adjust(5, -> scale, bias -> bias)
+}
+```
+
+The default on `adjusted` uses an operator declared later in the file.
+[prepare.sh](prepare.sh) changes only its rank in a second copy.
+[Read.cod](Read.cod) keeps both results alive. The first default tree
+groups as `2 ⊗ (3 + 4)` at rank 1400. The second groups as `(2 ⊗ 3) + 4`
+at rank 1600. The selected `+` has rank 1500 in both worlds.
+
+[Results.cod](Results.cod) checks both brace bytes in
+`Parameter.default_value.braces` and visits the interior expression
+separately. Its chains and qualified uses belong to the enclosing routine.
+The single braces give the expression no extra lexical scope.
+
+This reader accepts a definition-context default on an unmarked `name:T`
+in an ordinary named `func` or `proc`. It declines a default on a marked,
+qualified, applied or variadic formal, in a nested signature, or on a
+constructor. The `of` after a function header settles the constructor case.
+A second opening brace, even after trivia, stops this reader.
+[CoD v0.8.8 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults)
+distinguishes the caller-context form `{{ return expression; }}`.
+Overload selection and evaluation remain separate.
+
 ## Read an action parameter with a local contract
 
 [Apply.cod](types/Apply.cod) is the `apply` procedure from
