@@ -9,14 +9,25 @@ using "os/path/PathStorage.cod" PathBytes
 using "os/file/Storage.cod" FileBytes
 using "os/file/Input.cod" read_if_present
 
+func host_path(name:const String in S) -> ref const PathBytes in P ∀[const owner S, owner P] {
+    const ref path = make PathBytes(utf8_size(name), 0) in P
+    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(name, i) }
+    return path
+}
+
+func check_bytes(bytes:const FileBytes in B, expected:const String in E)
+    -> void ∀[const owner B, const owner E] {
+    assert bytes.byte_length == utf8_size(expected):ByteLength
+    for (i in 0:ByteOffset .. bytes.size) { assert bytes[i] == utf8_byte(expected, i:UInt64) }
+}
+
 proc compare(path:const PathBytes in P, expected:const String in E)
     -> UInt64 throws IOException ∀[const owner P, const owner E] {
     ptr found:const FileBytes in here = read_if_present(path) where [here -> B]
     case found of {
         null -> { return 1:UInt64 };
         ref bytes:const FileBytes in here -> {
-            assert bytes.byte_length == utf8_size(expected):ByteLength
-            for (i in 0:ByteOffset .. bytes.size) { assert bytes[i] == utf8_byte(expected, i:UInt64) }
+            check_bytes(bytes, expected)
             return 0:UInt64
         }
     }
@@ -24,11 +35,50 @@ proc compare(path:const PathBytes in P, expected:const String in E)
 
 export proc observe(name:const String in S, expected:const String in E)
     -> UInt64 ∀[const owner S, const owner E] {
-    const ref path = make PathBytes(utf8_size(name), 0)
-    for (i in 0:UInt64 .. path.size) { path[i] <- utf8_byte(name, i) }
+    const ref path = host_path(name) where [here -> P]
     try {
         return compare(path, expected)
     } catch (failure:const IOException) {
         return 2:UInt64
     }
+}
+
+export data Snapshot { ptr content:const FileBytes }
+
+export proc (Snapshot in B).load(name:const String in S)
+    -> ref Snapshot in B throws IOException ∀[owner B, const owner S] {
+    const ref path = host_path(name) where [here -> P]
+    self.content = read_if_present(path) where [B -> B]
+    return self
+}
+
+func check_snapshot(file:const Snapshot in B, expected:const String in E)
+    -> void ∀[const owner B, const owner E] {
+    case file.content of {
+        null -> { assert false };
+        ref bytes:const FileBytes in B -> { check_bytes(bytes, expected) }
+    }
+}
+
+export proc reload(name:const String in S, expected:const String in E)
+    -> void ∀[const owner S, const owner E] {
+    const ref file = make Snapshot { content = null }
+    try {
+        const ref loaded = file.load(name)
+        check_snapshot(loaded, expected)
+    } catch (failure:const IOException) { assert false }
+
+    ptr selected:Snapshot in here = null
+    try {
+        selected = file.load(".")
+        assert false
+    } catch (failure:const IOException) {
+        case selected of { null -> {}; _ -> { assert false } }
+        check_snapshot(file, expected)
+    }
+
+    try {
+        const ref missing = file.load("absent")
+        case missing.content of { null -> {}; _ -> { assert false } }
+    } catch (failure:const IOException) { assert false }
 }

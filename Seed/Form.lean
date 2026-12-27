@@ -1015,8 +1015,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         throw (n.error "seed does not lend views to C")
     if let some ty := fn.raises then
       unless localTypes.lookup ty.text matches some .ioException do throw (ty.error "expected the selected std:exceptions IOException")
-      unless fn.kind == .procedure && fn.receiver.isNone && !fn.requirement do
-        throw (fn.name.error "seed supports checked free procedures")
+      unless fn.kind == .procedure && !fn.requirement do
+        throw (fn.name.error "expected a checked procedure definition")
+      if fn.receiver.isSome && (fn.native || !(fn.single matches some (.borrow ..))) then
+        throw (fn.name.error "seed expects a CoD procedure method returning a reference")
     if fn.native then
       unless !publicHead && fn.raises.isSome && fn.owners.all (fun o => !o.2) && parameters.isEmpty do
         throw (fn.name.error "expected a private checked C procedure borrowing its inputs")
