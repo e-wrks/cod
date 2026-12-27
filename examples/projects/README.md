@@ -3052,7 +3052,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all three publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its six names.
+also loses its selection and its nine names.
 [Summaries](../../compiler/grammar/types/Summaries.cod) needs TokenReader,
 heads and the reader entry, so all three requests fail. The types entry
 loses its selection and its five names. Only the final five failed
