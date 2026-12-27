@@ -4790,16 +4790,26 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         name <- make ByteSpan { first <- label.first; past <- label.past }
         value = null; view_type = null; owners = null; callback = null; next = null
     }
-    if (variable) { expect(":", source, run, issue, token) }
+    if (variable) {
+        member.past <- token.past
+        expect(":", source, run, issue, token)
+    }
+    val absent_type <- variable && member_delimiter(source, token)
     if (value_member) {
-        val ty <- type_name(source, run, issue, token)
+        val ty <- if (absent_type) { missing_name("value type", source, run, issue, token) }
+            else { type_name(source, run, issue, token) }
         const ref value = make ValueMember in N {
             keyword <- make ByteSpan { first <- start; past <- end }; type_name <- ty
         }
         member.value = value
-        member.past <- ty.past
+        if (!absent_type) { member.past <- ty.past }
     }
-    if (view_member) {
+    if (view_member && absent_type) {
+        val hole <- missing_name("view type", source, run, issue, token)
+        const ref blank = plain_type_use(hole) where [N -> N]
+        member.view_type = blank
+    }
+    if (view_member && !absent_type) {
         const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         member.view_type = ty
         member.past <- ty.past

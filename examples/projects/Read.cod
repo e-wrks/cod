@@ -1872,6 +1872,19 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_types() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapTypes.cod:4:5: error\n      ,\n  unexpected \",\"\n  expected label \"value type\"\n")
+    messages.append("CapTypes.cod:5:25: error\n      export view @active:,\n  unexpected \",\"\n  expected label \"view type\"\n")
+    messages.append("CapTypes.cod:10:40: error\n  func later() -> UInt64 { val broken <- ; return Service::@now }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapTypes.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap Service\nexport val @now:?\nexport view @active:?\nexport val @now:UInt64\nexport view @active:Session[O] owner O\nlater -> UInt64\n{\nval broken ?\nreturn Service::@now\n}\n")
+}
+
 proc cap_results() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2015,6 +2028,7 @@ export proc missing_signature_parts() -> void {
     cap_gaps()
     cap_names()
     cap_results()
+    cap_types()
     parameter_gaps()
     parameter_names()
     callback_gaps()
