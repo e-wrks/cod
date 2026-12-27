@@ -416,7 +416,7 @@ private partial def localValue? (view : View X) (env : Env) (e : Expr)
   match e with
   | .call .. => return some (← read e)
   | .atom name =>
-    match env.lookup name.text with
+    match ← localBinding env name with
     | some (.bits v) => return some v
     | some (.slot kind target) =>
       return some ⟨kind, .temporary (← fresh fun i => .readSlot i kind target)⟩
@@ -2175,7 +2175,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot .rune target => (key, Binding.outer .rune target)
     | .observer cb ty => (key, Binding.outerCallback cb ty)
     | .bits v => match v.kind with
-      | .word | .brand _ | .boolean | .rune | .enumeration _ | .variable _ => (key, Binding.outerBits v)
+      | .word | .brand _ | .boolean | .rune | .enumeration _ | .variable _ | .product .. =>
+        (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
     | _ => (key, Binding.unsupportedCapture)
