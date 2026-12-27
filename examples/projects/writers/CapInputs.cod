@@ -1,6 +1,7 @@
 export cap Logging {
     export proc @log(, : # incomplete
         , message:String,),
+    export proc @log(, ref message:String, val code:UInt64),
     export proc @log(message:String),
 }
 default { Logging { @log } }

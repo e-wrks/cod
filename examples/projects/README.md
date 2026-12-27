@@ -1573,16 +1573,18 @@ coverage and dispatch remain open.
 ## Check the written contract before copying it
 
 The [formation entry](../../compiler/formation/__modu__.cod) selects
-`complete_inputs` and `plain_signature` through [contracts](../../compiler/formation/contracts/__modu__.cod).
+`unsupported_cap_input`, `complete_inputs` and `plain_signature` through [contracts](../../compiler/formation/contracts/__modu__.cod).
 Only that inner entry selects the private definitions from
 [Inputs.cod](../../compiler/formation/contracts/Inputs.cod).
-The cap member check needs the input test. The free symbol check also
-needs the written result and clauses. Both use the original syntax and
+Parser checks the shape of each written cap input during collection.
+Formation also needs to know whether any position is empty. For a
+free symbol it checks the written result and clauses too. Both use the original syntax and
 spelling while the declaring revision is live. Neither needs the
 destination bindings or a copy of the parameters.
 
-The prepared `PrivateInputs.cod` selects both through formation, then
-tries to select `plain_target` at each interface and `complete_inputs`
+The prepared `PrivateInputs.cod` selects the two completeness checks
+through formation, then tries to select `plain_target` at each
+interface and `complete_inputs`
 directly from the implementation. All three bypasses fail under CoD
 v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 The spelling `plain_target` stays internal even to clients of contracts.
@@ -2953,22 +2955,29 @@ remain open.
 [CapInputs](writers/CapInputs.cod) omits a whole input at the first
 comma. The next input lacks a name at the colon and a type at the
 comma after the comment. The following `message:String` and trailing
-comma stay on the damaged declaration. Only the complete second
-procedure can supply the default group and the later qualified use.
+comma stay on the damaged declaration. Its gaps alone produce no
+complaint about the supported input forms. The second declaration
+starts with a gap too, then writes both `ref` and `val`. The reader
+retains both inputs and reports the restriction once at the opening
+parenthesis. Only the third declaration can supply the default group
+and the later qualified use. The later initializer still fails.
 
 An empty list `()` declares a procedure. A single gap in `(,)` prevents
 that declaration from contributing a requirement. This recovery
-applies after a direct cap procedure introducer. The lookahead that
+applies to direct cap procedures and exits. Both read
+[one input list](../../design/GrammarRules.md#one-input-list-per-committed-callable)
+and check the retained parameters even for an outline. The lookahead that
 distinguishes a method or constructor from a call still needs intact
 inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its six compiler
+[compiler/Parser.cod](../../compiler/Parser.cod). Its seven compiler
 dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
-[Families](../../compiler/Families.cod), Syntax, Spelling and Grouping.
-All seven files select the
+[Families](../../compiler/Families.cod), Syntax, Spelling, Grouping
+and [formation](../../compiler/formation/__modu__.cod). Parser and the
+first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
 

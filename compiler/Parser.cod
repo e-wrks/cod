@@ -14,6 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
+using "./formation" unsupported_cap_input
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -3481,7 +3482,7 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
 # Require the exact result arrow for either kind of method.
 func method_arrow(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
-    if (!flat_inputs(TentativeHeader:FlatListSite, source, next)) return false
+    if (!flat_inputs(source, next)) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "->")
 }
@@ -4278,25 +4279,17 @@ func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "]")
 }
 
-enum FlatListSite:UInt8 { TentativeHeader, CapCallable }
-
-# A tentative method or constructor can still be a call. Only a
-# committed cap member leaves gaps to the ordinary formal reader.
-func flat_inputs(site:FlatListSite, source:const SourceBytes in I, next:Lexeme in L)
+# A tentative method or constructor can still be a call.
+func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    val committed <- site == (CapCallable:FlatListSite)
     while (!spells(source, next, ")")) {
-        if (!committed || !spells(source, next, ",")) {
-            if (!committed || !spells(source, next, ":")) {
-                if (!identifier(source, next)) return false
-                scan(source, next.past, source.size, next)
-            }
-            if (!spells(source, next, ":")) return false
-            scan(source, next.past, source.size, next)
-            if (identifier(source, next)) { scan(source, next.past, source.size, next) }
-            else { if (!committed) return false }
-            if (!spells(source, next, ",")) return spells(source, next, ")")
-        }
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ":")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ",")) return spells(source, next, ")")
         scan(source, next.past, source.size, next)
     }
     return true
@@ -4351,7 +4344,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     scan(source, next.past, source.size, next)
     val empty <- spells(source, next, ")")
     val function <- spells(source, token, "func")
-    if (!empty && (!function || !flat_inputs(TentativeHeader:FlatListSite, source, next))) return false
+    if (!empty && (!function || !flat_inputs(source, next))) return false
     scan(source, next.past, source.size, next)
     if (empty && spells(source, next, "->")) return true
     if (!function || !spells(source, next, "of")) return false
@@ -4950,6 +4943,39 @@ proc cap_target(borrowed:bool, source:const SourceBytes in I, run:ParseSession i
     return ty
 }
 
+func each_parameter(here visit(ref input:const Parameter in N) -> void, inputs:const Parameters in N)
+    -> void ∀[const owner N] {
+    ptr cursor:const Parameter in N = inputs.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref input:const Parameter in N -> {
+                visit(input)
+                cursor = input.next
+            }
+        }
+    }
+}
+
+# Collection must report the unsupported shape even for an outline.
+# The single-brace return stops this check at the first such input.
+func check_cap_inputs(procedure:bool, parens:ByteSpan, inputs:const Parameters in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    each_parameter(inputs) (input) => {
+        if (unsupported_cap_input(input)) {
+            if (procedure) {
+                issue.expected_failure(source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap procedure inputs")
+            } else {
+                issue.expected_failure(source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap exit inputs")
+            }
+            run.register_diagnostic(issue)
+            return
+        }
+    }
+}
+
 proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, "using")) {
@@ -5050,15 +5076,9 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         }
     }
     if (procedure || here_member) {
-        require("(", source, run, issue, token)
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (!flat_inputs(CapCallable:FlatListSite, source, next)) {
-            if (procedure) { reject(source, run, issue, token, Label:Expectation, "plain named cap procedure inputs") }
-            reject(source, run, issue, token, Label:Expectation, "plain named cap exit inputs")
-        }
         const ref inputs = make Parameters in N { first = null; last = null }
         val extent <- method_inputs(inputs, source, run, issue, token)
+        check_cap_inputs(procedure, extent, inputs, source, run, issue)
         if (procedure) {
             const ref signature = make ProcedureMember in N {
                 keyword <- make ByteSpan { first <- start; past <- end }
