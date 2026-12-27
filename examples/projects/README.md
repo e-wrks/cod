@@ -2268,8 +2268,13 @@ The expression visitor checks `M::(>>=)(x,k) ⊗ (y ⊙ z)` because
 has its original name. See also [two operations named cross_cmp](../worlds/README.md#select-distinct-aliases-for-two-operations)
 and CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
 
+[Combine.cod](types/Combine.cod) documents the knowhow and its operation
+separately. [Results](Results.cod) reads each doclet before the associated
+`export`. The head starts at its own prefix and ends at the closing brace.
+See CoD v0.8.8 [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+
 [Overload.cod](types/Overload.cod) imports the operation declared by
-[Combine.cod](types/Combine.cod). That spelling grants a standalone
+`Combine`. That spelling grants a standalone
 overload. Its publication still names `Combine::(<+>)`.
 [CombineValues.cod](types/CombineValues.cod) selects both paths as
 `(⊕)`. The family retains rank 1500, so `a ⊕ b * c` groups as
@@ -3623,4 +3628,5 @@ discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
-supported on routines, [named types](#locate-a-type-doclet) and knowhow operations.
+supported on routines, [named types](#locate-a-type-doclet), knowhow
+requirements and their operations.
