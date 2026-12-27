@@ -1595,6 +1595,34 @@ See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks
 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Read the region symbol on a borrowed target
+
+[Cell.cod](writers/Cell.cod) and [ArenaLimit.cod](writers/ArenaLimit.cod)
+spell the owner as `in @arena` on a free reference and a nullable pointer.
+The target's `owner_name` covers the entire `@arena` token and
+`symbolic_owner` is true. Neither symbol has lexical owner binders.
+[Limit.cod](writers/Limit.cod) keeps the occurrence of `O` and its binder
+separately. This reader refuses a further owner clause after `in @arena`.
+
+[ArenaKind.cod](writers/ArenaKind.cod) selects the two limits as
+`@lexical` and `@regional`. Its wrong procedure mark identifies
+`ArenaLimit.cod @limit`. [LimitConflict.cod](writers/LimitConflict.cod)
+selects them both as `@bound`. The defining files distinguish them.
+
+After `export ptr symbol @limit:const UInt64`, the reader recognizes
+`in @arena` as part of the pointer declaration. With `in O;` the reader
+marks the name `ptr` for publication and reads
+`symbol @limit:const UInt64 in O;`
+as a separate private variable. The existing selector and
+alias boundaries also remain. End a preceding request with a semicolon
+or close its selector group to start a separate pointer declaration.
+
+The examples exercise syntax and the published variable identities.
+They leave `@arena` unresolved. Whole-region resource declarations,
+installation and lifetime checking remain open. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
+
 ## Read a function-valued variable symbol
 
 [Score.cod](writers/Score.cod) declares `export symbol @score:func() -> UInt64;`.
