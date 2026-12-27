@@ -1648,13 +1648,15 @@ Another public `@reject` makes that name ambiguous. The report on
 the two dots at [37,39) names both declaring caps. The later mark on
 `@cancel` still identifies `Fallback::@cancel`.
 
-[DefaultParsing.cod](writers/DefaultParsing.cod) publishes two spellings
-of the same cap. Its `default { P { @reject }, Q }` includes both heads
-and selects the symbol through P. [Omitted.cod](writers/Omitted.cod)
+[DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
+of the same cap. Its `default { P { @reject }, Q, R {..} }` selects
+the symbol through P and R. [Omitted.cod](writers/Omitted.cod)
 omits the selector. Its attempted procedure export identifies the
 short binding as the `here` symbol declared in Parsing.
 [NamedCap.cod](writers/NamedCap.cod) selects P alone. Its identical
-export finds no short name. [PublishDefaults.cod](writers/PublishDefaults.cod)
+export finds no short name. [DefaultConflict.cod](writers/DefaultConflict.cod)
+already has a local `@reject`. The two paths to the public symbol
+give one conflict at the path. [PublishDefaults.cod](writers/PublishDefaults.cod)
 uses `export import` without a selector. The reader reports the path
 because it cannot yet republish the selected cap symbol.
 

@@ -330,14 +330,17 @@ points at `@stop` and identifies the declaring caps. Two local spellings
 can have different selection verbs. The cap still uses the original
 name for qualification.
 
-In [`default { P { @reject }, Q }`](../examples/projects/writers/DefaultParsing.cod),
-P and Q publish the same cap. Only P carries the member mark.
+In [`default { P { @reject }, Q, R {..} }`](../examples/projects/writers/DefaultParsing.cod),
+P, Q and R publish the same cap. P and R carry the member mark.
 Named selections and `{..}` share the public layer lookup. Repeated
 marks coalesce by declaring key and original symbol name. Copying a
 cap clears these marks. An omitted `using` or `import` takes them from
 the offering table and binds each symbol to its receiving contract.
-An omitted `export import` that would publish a selected cap symbol
-fails at the path. A bare cap default still permits that verb.
+After a head merges, record each symbol attempted in this request.
+Even a failed short binding counts, so two paths to the same symbol
+give [one conflict](../examples/projects/writers/DefaultConflict.cod).
+An omitted `export import` that would publish selected cap symbols
+fails once at the path. A bare cap default still permits that verb.
 
 This step covers the admitted view and `here () -> ⊥` contracts.
 The selector verb is retained separately from symbol access checks.

@@ -77,17 +77,19 @@ data DefinitionKey {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
 
-# A default belongs to one outgoing cap spelling. A marked requirement
-# can come from an inherited layer, whose ceiling remains readonly.
+# Each outgoing cap spelling has its own marks. An omitted request
+# records the same keys across all the heads it successfully merged.
 data SymbolDefault {
     const ref origin:const DefinitionKey, const ref member:const Requirement,
     ptr next:SymbolDefault,
 }
 
+data SymbolMarks { ptr first:SymbolDefault }
+
 # Keep the declaring key even for a cap with no direct requirements.
 # Visibility belongs to this contribution, never to the derived name.
 data CapLayer {
-    const ref key:const DefinitionKey, ptr members:Requirement, ptr parent:const CapLayer, ptr defaults:SymbolDefault,
+    const ref key:const DefinitionKey, ptr members:Requirement, ptr parent:const CapLayer, ptr defaults:SymbolMarks,
 }
 
 # The only left slot of a diagonal reduction belongs to this binding.
@@ -1106,67 +1108,66 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     run.register_diagnostic(issue)
 }
 
-func take_symbols(layer:const CapLayer in D, scope:Bindings in N, parent:const Binding in N, source:const SourceBytes in I,
-    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
-    ptr cursor:const SymbolDefault in D = layer.defaults
-    while (true) {
-        case cursor of {
-            null -> { return };
-            ref choice:const SymbolDefault in D -> {
-                receive_symbol((key, member) => {
-                    bind_symbol(scope, key, member, member.name, source, request.path, request.extend, run, issue)
-                }, parent, choice.origin, choice.member)
-                cursor = choice.next
+func marked_symbols(item:const Binding in D) -> ptr const SymbolMarks in D ∀[const owner D] {
+    case item.ceiling of {
+        null -> { return null in D };
+        ref layer:const CapLayer in D -> {
+            case layer.defaults of {
+                null -> { return null in D };
+                ref marks:const SymbolMarks in D -> { return marks }
             }
         }
     }
 }
 
-# A named member list selects its parent once. Only the publishing
-# file's own marks can put these names in an omitted selection.
-func take_defaults(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
-    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> bool ∀[const owner D, owner N, const owner I, owner P] {
-    if (!item.defaulted) return false
-    case item.ceiling of {
-        null -> {};
-        ref layer:const CapLayer in D -> {
-            if (request.published) {
-                case layer.defaults of {
-                    null -> {};
-                    _ -> {
-                        issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
-                            Label:Expectation, "cap symbol selection on using or import")
-                        run.register_diagnostic(issue)
-                        return true
+# Only a merged head presents symbols. Remember the attempt even when
+# the short name conflicts, so two paths report one conflict per request.
+func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attempted:SymbolMarks in N,
+    scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, owner N, const owner I, owner P] {
+    ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
+    case target of {
+        null -> { return };
+        ref parent:Binding in N -> {
+            ptr cursor:const SymbolDefault in D = offered.first
+            while (true) {
+                case cursor of {
+                    null -> { return };
+                    ref choice:const SymbolDefault in D -> {
+                        receive_symbol((key, member) => {
+                            if (mark_symbol(attempted, key, member)) {
+                                bind_symbol(scope, key, member, member.name, source, request.path, request.extend, run, issue)
+                            }
+                        }, parent, choice.origin, choice.member)
+                        cursor = choice.next
                     }
                 }
             }
         }
     }
-    ptr target:Binding in N = merge(scope, source, request.path.first, request.path.past,
-        item.spelling, 0:ByteOffset, item.spelling.size, request.published, request.extend, item, run, issue)
-    case item.ceiling of {
-        null -> {};
-        ref layer:const CapLayer in D -> {
-            case target of {
-                null -> {};
-                ref parent:Binding in N -> { take_symbols(layer, scope, parent, source, request, run, issue) }
-            }
-            return true
-        }
-    }
+}
+
+func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Bindings in N,
+    source:const SourceBytes in I, request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ref SymbolMarks in N ∀[const owner D, owner N, const owner I, owner P] {
+    const ref attempted = make SymbolMarks in N { first = null }
+    take_symbols(item, offered, attempted, scope, source, request, run, issue)
+    return attempted
+}
+
+func take_names(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
+    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
     ptr cursor:const NestedName in D = item.nested_names
     ptr chosen:NestedName in N = null
-    val more <- true
-    while (more) {
+    while (true) {
         case cursor of {
-            null -> { more <- false };
+            null -> { return };
             ref name:const NestedName in D -> {
                 if (name.defaulted) {
                     case target of {
-                        null -> { return true };
+                        null -> { return };
                         ref parent:Binding in N -> {
                             chosen = nested(parent, name.name, 0:ByteOffset, name.name.size)
                             case chosen of {
@@ -1180,23 +1181,56 @@ func take_defaults(item:const Binding in D, scope:Bindings in N, source:const So
             }
         }
     }
-    return true
 }
 
+func take_default(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
+    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in N ∀[const owner D, owner N, const owner I, owner P] {
+    return merge(scope, source, request.path.first, request.path.past,
+        item.spelling, 0:ByteOffset, item.spelling.size, request.published, request.extend, item, run, issue)
+}
+
+# A named member list selects its parent once. Only the publishing
+# file's own marks can put these names in an omitted selection.
 func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
+    ptr attempted:SymbolMarks in N = null
+    ptr marks:const SymbolMarks in D = null
     val any <- false
+    val unsupported <- false
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref item:const Binding in D -> {
-                if (take_defaults(item, scope, source, request, run, issue)) { any <- true }
+                if (item.defaulted) {
+                    any <- true
+                    marks = marked_symbols(item)
+                    case marks of {
+                        null -> { take_names(item, scope, source, request, run, issue) };
+                        ref offered:const SymbolMarks in D -> {
+                            if (request.published) { unsupported <- true }
+                            else {
+                                case attempted of {
+                                    null -> { attempted = first_symbols(item, offered, scope, source, request, run, issue) };
+                                    ref seen:SymbolMarks in N -> {
+                                        take_symbols(item, offered, seen, scope, source, request, run, issue)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 cursor = item.next
             }
         }
+    }
+    if (unsupported) {
+        issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
+            Label:Expectation, "cap symbol selection on using or import")
+        run.register_diagnostic(issue)
     }
     if (!any) {
         issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
@@ -2483,21 +2517,33 @@ func default_operation(entries:Bindings in D, family:const Binding in D) -> void
     }
 }
 
-func mark_symbol(layer:CapLayer in D, origin:const DefinitionKey in D, member:const Requirement in D)
-    -> void ∀[owner D] {
-    ptr cursor:const SymbolDefault in D = layer.defaults
+func mark_symbol(marks:SymbolMarks in D, origin:const DefinitionKey in D, member:const Requirement in D)
+    -> bool ∀[owner D] {
+    ptr cursor:const SymbolDefault in D = marks.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref prior:const SymbolDefault in D -> {
-                if (same_key(origin, prior.origin) && same(member.name, prior.member.name)) return;
+                if (same_key(origin, prior.origin) && same(member.name, prior.member.name)) return false;
                 cursor = prior.next
             }
         }
     }
-    const ref choice = make SymbolDefault in D { origin = origin; member = member; next = layer.defaults }
-    layer.defaults = choice
+    const ref choice = make SymbolDefault in D { origin = origin; member = member; next = marks.first }
+    marks.first = choice
+    return true
+}
+
+func default_marks(layer:CapLayer in D) -> ref SymbolMarks in D ∀[owner D] {
+    case layer.defaults of {
+        null -> {
+            const ref marks = make SymbolMarks in D { first = null }
+            layer.defaults = marks
+            return marks
+        };
+        ref prior:SymbolMarks in D -> { return prior }
+    }
 }
 
 func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:const SourceBytes in I,
@@ -2510,7 +2556,7 @@ func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:cons
                 null -> { assert false };
                 ref layer:CapLayer in D -> {
                     select_symbols((selector, origin, member) => {
-                        mark_symbol(layer, origin, member)
+                        mark_symbol(default_marks(layer), origin, member):void
                     }, parent, first, false, source, run, issue)
                 }
             }
