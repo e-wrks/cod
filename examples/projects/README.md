@@ -2845,6 +2845,12 @@ The rendering also checks the named reception `view it:Scan[String,O]`.
 Checking the returned record and its loans remains separate.
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+[SelectCursor.cod](types/SelectCursor.cod) requests the same provider
+twice, once by name and once by omission. [Preparation](prepare.sh)
+removes the last `}` from a copy of `default { Scan }` in CursorAlias.
+The reader must report the missing close at EOF and refuse both
+requests. A fresh read against the original file admits both.
+
 [BadCursors.cod](types/BadCursors.cod) puts `ptr` in the type position
 of each receiver. The gap before `ptr` in `Back[,ptr]` must occupy the
 owner position for both errors to surface. In `Back[ref O,String]`

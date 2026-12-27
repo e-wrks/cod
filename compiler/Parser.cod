@@ -3944,13 +3944,13 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
         default_entry(group, source, run, issue, token)
     }}
     group.past <- token.past
+    expect("}", source, run, issue, token)
     case pending.last_default of {
         null -> { unit.defaults = group };
         ref previous:DefaultGroup in N -> { previous.next = group }
     }
     pending.last_default = group
     run.state.published <- run.state.published + 1
-    advance(source, run, token)
 }
 
 data Members { form:TypeForm, ptr binders:const Binder, ptr first:Member, ptr last:Member }

@@ -240,6 +240,11 @@ A closed group also ends an explicit selection. The same boundary
 applies before an owned callable. This reader decision
 uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
+The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its
+caller. The parser requires `}` before linking a default group. An
+[unfinished group](../examples/projects/README.md#distinguish-view-types-and-owners) leaves
+earlier complete groups intact and prevents publication.
+
 Revision validates the groups before finishing diagnostics. Discovery
 receives usable entries only after a clean read. A nonempty group in a
 damaged module can therefore keep an unexposed copy until the project
