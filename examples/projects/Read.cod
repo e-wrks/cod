@@ -1502,7 +1502,26 @@ proc view_head_gaps() -> void {
         "export cap Read\nexport view @one:Cell[O,X,O] owner O\nexport view @two:Cell[O,O,X] owner O\nexport here @cancel()->⊥\nuse -> void\n{\nval a Read::@one.n\nval b Read::@two.n\nbehave Read::@cancel()\n}\n")
 }
 
+func punctuation(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            case rev.syntax.doclet of { null -> {}; _ -> { assert false } }
+        }
+    }
+    const ref rules = make StringBuilder()
+    rules.append("\"\"\"Read a question mark.\"\"\"\ndefault::functor question -> bool\n{\ncall token(\"\"\"?\"\"\")\nreturn true\n}\n")
+    rules.append("\"\"\"Read an exclamation mark.\"\"\"\nexport::functor bang -> bool\n{\ncall token(\"!\")\nreturn true\n}\n")
+    const ref expected = make String(rules)
+    compiler_routines(doc, 2, 0, 2, expected)
+}
+
 proc owned_defaults() -> void {
+    own region pair:SyntaxTree <- new_tree(64)
+    try { observe("writers", "Punctuation.cod", "bundled", true, "", pair.root) }
+    catch (failure:const IOException) { assert false }
+    punctuation(pair.root)
+
     const ref names = make StringBuilder()
     names.append("default export functor keep value:bool -> bool\n{\nreturn value\n}\n")
     names.append("default export P::functor readBang -> bool\n{\ncall token(\"!\")\nreturn true\n}\n")

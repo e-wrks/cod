@@ -264,6 +264,12 @@ the cap name and `::`. The [source fixture](../examples/projects/README.md#read-
 also checks a renamed cap. [Formation](Formation.cod) resolves a written cap
 after selections and preserves the defining keys through publication.
 Neither form adds a free overload.
+
+An initial doclet belongs to the module only after the reader closes
+the initial `default { ... }` group. In [Punctuation.cod](../examples/projects/writers/Punctuation.cod)
+the first `default` names a cap. The doclet belongs to the following
+owned callable under CoD v0.8.8 [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+
 The resolver takes the written cap name as a `ByteSpan` value. For
 this read the seed snapshots the embedded words using their field
 offsets in the actual owner. Flat input products can contain `UInt64`,

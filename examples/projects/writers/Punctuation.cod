@@ -1,0 +1,13 @@
+"""Read a question mark."""
+default::functor question() -> bool {
+    token("""?""")
+    return true
+}
+
+using "pcl/Parsing.cod" { Parsing as default, Parsing as export, token }
+
+"""Read an exclamation mark."""
+export::functor bang() -> bool {
+    token("!")
+    return true
+}

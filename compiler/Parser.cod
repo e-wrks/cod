@@ -4960,11 +4960,6 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     if (token.kind == (TripleQuoted:TokenKind)) {
         const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
         advance(source, run, token)
-        if (initial && spells(source, token, "default") && !default_prefix(ItemStart:SelectionBoundary, source, token)) {
-            defaults(unit, pending, source, run, issue, token)
-            unit.doclet = doc
-            return
-        }
         doclet = doc
     }
     val first <- token.first
@@ -5000,11 +4995,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val mark <- published && !forward && !owned && !symbolic && !dotted && standalone(source, token)
     val declares_type <- type_start(source, token)
+    val default_list <- !published && spells(source, token, "default")
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!owned && !typed && !exit_symbol && !spells(source, token, "proc") &&
-                !spells(source, token, "func") && !declares_type)) {
+            val callable <- owned || typed || exit_symbol || spells(source, token, "proc") || spells(source, token, "func")
+            if (mark || !(callable || declares_type || (initial && default_list))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -5013,8 +5009,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         fixity(unit, source, run, issue, token)
         return
     }
-    if (!published && spells(source, token, "default")) {
+    if (default_list) {
+        # Only a completed initial default { ... } owns the module doclet.
+        # A cap spelled default has already supplied its owned head.
         defaults(unit, pending, source, run, issue, token)
+        if (initial) { unit.doclet = doclet }
         return
     }
     if (mark) {
