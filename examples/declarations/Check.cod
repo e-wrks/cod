@@ -183,7 +183,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                             }
                         }
                         out.append(" in ")
-                        append(out, source, contract.owner_name.first, contract.owner_name.past)
+                        if (contract.owner_name.first == contract.owner_name.past) {
+                            assert source[contract.owner_name.first] == 44 || source[contract.owner_name.first] == 125
+                            out.append("?")
+                        } else { append(out, source, contract.owner_name.first, contract.owner_name.past) }
                     }
                 }
                 case entry.field_type of {
