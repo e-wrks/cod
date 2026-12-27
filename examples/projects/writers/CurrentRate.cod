@@ -1,0 +1,7 @@
+symbol @rate:UInt64;
+symbol @quote:proc()->UInt64;
+effect @rate <- 10;
+effect @quote() -> UInt64 { return @rate; };
+effect @rate <- 20;
+val replayed <- perform @quote();
+val current <- behave @quote();

@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1351,10 +1351,17 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
     case item.installation of {
         null -> { assert item.kind != (Installation:StatementKind) };
-        ref marker:const ByteSpan in N -> {
-            assert item.kind == (Installation:StatementKind) && item.first < marker.first && marker.past <= expr.first
-            append_written(out, text, marker.first, marker.past)
-            out.append(" ")
+        ref site:const InstallationSite in N -> {
+            assert item.kind == (Installation:StatementKind)
+            case site.signature of { null -> {}; _ -> { assert false } }
+            case site.marker of {
+                null -> { assert false };
+                ref marker:const ByteSpan in N -> {
+                    assert item.first < marker.first && marker.past <= expr.first
+                    append_written(out, text, marker.first, marker.past)
+                    out.append(" ")
+                }
+            }
         }
     }
     val installation_gap <- expr.kind == (MissingInstallation:ExpressionKind)
@@ -1400,30 +1407,63 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
 }
 
-func installed_family(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+func installed_procedure(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    val local <- item.kind == (MethodInstallation:StatementKind)
+    assert local || item.kind == (ProcedureInstallation:StatementKind)
+    val past <- item.first + 6:ByteLength
+    append_written(out, text, item.first, past)
     case item.installation of {
         null -> { assert false };
-        ref word:const ByteSpan in N -> {
-            assert item.first + 6:ByteLength < word.first
-            append_written(out, text, item.first, item.first + 6:ByteLength)
-            out.append(" ")
-            append_written(out, text, word.first, word.past)
+        ref site:const InstallationSite in N -> {
+            case site.marker of {
+                null -> { assert local };
+                ref word:const ByteSpan in N -> {
+                    assert past < word.first
+                    out.append(" ")
+                    append_written(out, text, word.first, word.past)
+                    past <- word.past
+                }
+            }
             case item.binding of {
                 null -> { assert false };
                 ref symbol:const ByteSpan in N -> {
-                    assert word.past <= symbol.first && symbol.past <= item.past
+                    assert past <= symbol.first
                     out.append(" ")
                     append_written(out, text, symbol.first, symbol.past)
-                    if (symbol.past < item.past) {
-                        assert byte_at(text, item.past - 1:ByteLength) == 59
-                        out.append(";")
-                    }
-                    out.append("\n")
+                    past <- symbol.past
+                }
+            }
+            case site.signature of {
+                null -> { assert !local };
+                ref method:const LocalMethod in N -> {
+                    assert local && past <= method.inputs.first
+                    assert method.inputs.past <= method.arrow.first && method.arrow.past <= method.result.first
+                    append_written(out, text, method.inputs.first, method.inputs.past)
+                    out.append(" ")
+                    append_written(out, text, method.arrow.first, method.arrow.past)
+                    out.append(" ")
+                    append_written(out, text, method.result.first, method.result.past)
+                    past <- method.result.past
                 }
             }
         }
     }
+    case item.group of {
+        null -> { assert !local };
+        ref block:const Block in N -> {
+            assert local && past <= block.first
+            out.append("\n")
+            statements(out, text, block)
+            past <- block.past
+        }
+    }
+    assert past <= item.past
+    if (past < item.past) {
+        assert byte_at(text, item.past - 1:ByteLength) == 59
+        out.append(";")
+    }
+    if (!local || past < item.past) { out.append("\n") }
 }
 
 func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
@@ -1452,13 +1492,10 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
                                 }
                             }
                         } else {
-                            if (item.kind == (ProcedureInstallation:StatementKind)) {
-                                installed_family(out, text, item)
-                            } else {
-                                assert item.kind == (Return:StatementKind)
+                            if (item.kind == (Return:StatementKind)) {
                                 append_written(out, text, item.first, item.past)
                                 out.append("\n")
-                            }
+                            } else { installed_procedure(out, text, item) }
                         }
                     };
                     ref expr:const Expression in N -> { inspect(out, text, item, expr) }
@@ -2014,7 +2051,7 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                     ref item:const Statement in N -> {
                         assert past <= item.first && item.first < item.past && item.past <= rev.source.size
                         case item.value of {
-                            null -> { assert false };
+                            null -> { installed_procedure(out, text, item) };
                             ref expr:const Expression in N -> {
                                 assert item.first <= expr.first && expr.past <= item.past
                                 if (item.past != expr.past) {
