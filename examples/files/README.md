@@ -28,6 +28,19 @@ The expected output is `0 0 1 2 2 2`, one number per line.
 | absent | The nullable result is absent. |
 | Directory, embedded NUL, descent through a regular file | The caller catches `IOException`. In particular, the embedded NUL cannot shorten the request to `empty`. |
 
+The same [observer](Read.cod) reloads one `Snapshot` before printing
+the six results. Its `load` method assigns the result of `read_if_present`
+directly to `content` and returns a reference to the snapshot. The caller
+checks every byte of 图.bin, then tries `selected = file.load(".")`.
+The method leaves by `IOException` before either assignment. The
+selection stays null and the stored file still matches all eleven bytes.
+Loading absent then completes normally and replaces the content with null.
+
+The [seed](../../Seed/Form.lean) admits this checked method with a required
+reference result. It uses the selected exception type and the same handler
+and owner checks as a checked free call. A `throws` clause grants no
+allocation permission. See CoD v0.8.8 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#incoming-bindings-and-checked-departures).
+
 ## Delivery and cleanup
 
 [read_if_present](../../bundled/os/file/Input.cod) accepts a length-delimited
