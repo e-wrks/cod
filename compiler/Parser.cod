@@ -343,7 +343,7 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
     return target_word(source, next) || symbolic_head(source, next, false)
 }
 
-enum ClauseSite:UInt8 { ResultType, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
+enum ClauseSite:UInt8 { ResultType, FieldResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
 
 proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -355,7 +355,10 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     val first <- token.first
     val past <- token.past
     expect("->", source, run, issue, token)
-    val output <- name(source, run, issue, token)
+    val output <- if (site == (FieldResult:ClauseSite) &&
+        (spells(source, token, ",") || spells(source, token, "}"))) {
+        missing_name("function result", source, run, issue, token)
+    } else { name(source, run, issue, token) }
     if (site == (FunctionField:ClauseSite)) { check_type_name(source, output.first, output.past, run, issue) }
     const ref fn = make FunctionType in N {
         input <- make ByteSpan { first <- input.first; past <- input.past }
@@ -363,8 +366,9 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
         output <- make ByteSpan { first <- output.first; past <- output.past }
         exits = null
     }
-    # On a routine result the next clause belongs to the routine.
-    if (site != (ResultType:ClauseSite) && spells(source, token, "throwing")) {
+    # Only an input or an owner-bearing field admits an inner summary.
+    if ((site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) &&
+        spells(source, token, "throwing")) {
         const ref written = contract_set(site, source, run, issue, token) where [N -> N]
         fn.exits = written
     }
@@ -1364,7 +1368,7 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
         function = null; next = null
     }
     if (spells(source, token, "(") && named(source, ty.first, ty.past, "func")) {
-        const ref signature = function_type(ResultType:ClauseSite, source, run, issue, token) where [N -> N]
+        const ref signature = function_type(FieldResult:ClauseSite, source, run, issue, token) where [N -> N]
         field.function = signature
     }
     case draft.last_field of {

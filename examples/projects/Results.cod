@@ -23,7 +23,10 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     append_written(out, text, fn.input.first, fn.input.past)
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
-    append_written(out, text, fn.output.first, fn.output.past)
+    if (fn.output.first == fn.output.past) {
+        assert byte_at(text, fn.output.first) == 44 || byte_at(text, fn.output.first) == 125
+        out.append("?")
+    } else { append_written(out, text, fn.output.first, fn.output.past) }
 }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)

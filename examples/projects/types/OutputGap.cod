@@ -1,0 +1,7 @@
+func carry(test:func(UInt64)->bool) -> {
+    callback:func(UInt64)-> # Keep the separator.
+    ,, count:UInt64
+} {
+    return { test -> callback, 1 -> count }
+}
+func later() -> UInt64 { val broken <- ; return 42 }
