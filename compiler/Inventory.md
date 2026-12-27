@@ -85,8 +85,9 @@ production owns both delimiters, its draft and any missing node.
   name. It leaves the style unchanged. The written `_` is positional.
   A `val` receiver can retain one plain type name. A [fresh reference](../examples/projects/README.md#read-the-installed-subpath-arms)
   records `ref` as its mode and any leading `const` separately.
-  Labeled references take `=` and labeled values take `<-`. The marker
-  distinguishes a labeled receiver even when the source label is absent.
+  Labeled reference declarations take `=` and value declarations take
+  `<-`. An existing name has no mode and requires either marker.
+  A receiver with a marker stays labeled when the source label is absent.
   This recovery begins only after the reader has chosen a receiving list.
   In particular, a leading comma alone cannot distinguish a receipt from
   a full scope at the start of a block.
