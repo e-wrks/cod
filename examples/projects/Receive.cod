@@ -1,6 +1,6 @@
 
 func format_mark() -> { number:UInt64, column:UInt64, } {
-    { val row <- line, val byte_column <-, } := source_position(1, 6:ByteOffset, 13:ByteOffset)
+    { val row:UInt64 <- line, val byte_column:UInt64 <-, } := source_position(1, 6:ByteOffset, 13:ByteOffset)
     {} := source_position(0, 0:ByteOffset, 4:ByteOffset)
     return { byte_column -> column, row -> number, }
 }

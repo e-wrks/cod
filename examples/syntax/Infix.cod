@@ -185,10 +185,22 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                     }
                 }
                 append_written(out, text, item.name.first, item.name.past)
+                start <- item.name.past
+                case item.type_name of {
+                    null -> {};
+                    ref ty:const ByteSpan in N -> {
+                        case item.qualifier of { null -> {}; _ -> { assert false } }
+                        case item.mode of { null -> { assert false }; _ -> {} }
+                        assert start < ty.first && ty.first < ty.past
+                        out.append(":")
+                        append_written(out, text, ty.first, ty.past)
+                        start <- ty.past
+                    }
+                }
                 case item.marker of {
-                    null -> { assert item.past == item.name.past };
+                    null -> { assert item.past == start };
                     ref write:const ByteSpan in N -> {
-                        assert item.name.past <= write.first && write.past <= item.past
+                        assert start <= write.first && write.past <= item.past
                         append_written(out, text, write.first, write.past)
                         case item.label of {
                             null -> { assert item.past == write.past };

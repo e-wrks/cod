@@ -83,6 +83,8 @@ production owns both delimiters, its draft and any missing node.
   `receipt` carries the positional or labeled style from the first
   written receiver. A missing item at a comma has an empty extent and
   name. It leaves the style unchanged. The written `_` is positional.
+  A `val` receiver can retain one plain type name. The marker still
+  distinguishes a labeled receiver even when the source label is absent.
   This recovery begins only after the reader has chosen a receiving list.
   In particular, a leading comma alone cannot distinguish a receipt from
   a full scope at the start of a block.
