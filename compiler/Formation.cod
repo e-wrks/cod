@@ -904,10 +904,17 @@ func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family
     first:const SelectedMember in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner W, const owner D, const owner N, const owner I, owner P] {
     if (first.kind == (AllMembers:MemberSelection)) {
-        issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
-            Label:Expectation, "explicit knowhow operation")
-        run.register_diagnostic(issue)
-        return
+        # A head can publish no short names, or several for a single slot.
+        ptr rows:const Binding in D = entries.first
+        while (true) {
+            case rows of {
+                null -> { return };
+                ref row:const Binding in D -> {
+                    if (offers_operation(offered, row)) { accept(first.name.first, first.name.past, row) }
+                    rows = row.next
+                }
+            }
+        }
     }
     ptr cursor:const SelectedMember in N = first
     ptr found:const Binding in D = null
@@ -999,8 +1006,13 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                         ref first:const SelectedMember in N -> {
                             if (item.kind == (Constraint:Head)) {
                                 select_operations((start, stop, family) => {
-                                    merge(scope, source, start, stop, source, start, stop,
-                                        request.published, request.extend, family, run, issue):void
+                                    if (first.kind == (AllMembers:MemberSelection)) {
+                                        merge(scope, source, start, stop, family.spelling, 0:ByteOffset, family.spelling.size,
+                                            request.published, request.extend, family, run, issue):void
+                                    } else {
+                                        merge(scope, source, start, stop, source, start, stop,
+                                            request.published, request.extend, family, run, issue):void
+                                    }
                                 }, entries, item, parent, first, source, run, issue)
                             } else { check_members(false, parent, first, source, run, issue) }
                         }

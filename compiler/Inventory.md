@@ -186,8 +186,15 @@ The reader retains the original name and, if written, the `as` marker
 and alias. Resolve the source operation before merging its local spelling.
 The verb sets permissions on the selected spelling. An operator retains
 its original rank. A head alias keeps the original operation names.
-Member aliases in defaults, knowhow wildcards, publication-only member
-lists and abstract method selectors remain outside this path.
+
+`H {..}` selects H and every public spelling of a family that passes
+the same slot check. A head with no matching public names still supplies
+H. Repeated paths to one family under one spelling coalesce. If distinct
+families would bind the same spelling, the conflict points at the
+`..` that brings them together.
+
+Member aliases in defaults, publication-only member lists and abstract
+method selectors remain outside this path.
 An ordinary named overload beside an imported family can still conflict
 with the earlier local name collection, as with a flat import.
 See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
@@ -201,8 +208,11 @@ operation spelling in that copy. With `H::m` and `J::m` both public,
 `default { H { m } }` picks the former. A flat `m` remains ambiguous.
 A façade can publish one operation as both `mass` and `weight`.
 [`default { H { mass } }`](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
-adds only H and `mass` to the defaults.
-An omitted selector merges those marked entries under its own verb.
+adds only H and `mass` to the defaults. `default { H {..} }` marks
+both public spellings alongside H. It can also mark two distinct
+families under the same spelling. The marks create no local bindings.
+An omitted selector merges those marked entries under its own verb
+and reports any resulting conflict at the path.
 See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
