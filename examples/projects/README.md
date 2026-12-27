@@ -1625,6 +1625,24 @@ separate `symbol @q:UInt64;` can still begin a private declaration.
 The reader rejects leading descriptions on both variable spellings.
 This is a coverage limit under [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
 
+## Keep the receiver owner on a functor-valued variable
+
+[Adjust.cod](writers/Adjust.cod) declares
+`export symbol @adjust:func(UInt64) -> UInt64 in O ∀[owner O];`.
+The first `O` ends the target after its function signature. The second
+belongs to the written `owner O` binder. [Results.cod](Results.cod)
+visits the two sites separately. For a type-oriented variable, the
+reader takes an owner clause only after a function signature with a
+written receiver owner. The existing unquantified form still reads.
+
+[AdjustRelay.cod](writers/AdjustRelay.cod) forwards the variable as
+`@scale`. [AdjustKind.cod](writers/AdjustKind.cod) selects it as
+`@step` and selects the original through `symbol from` under the same
+name. The two paths agree. The procedure mark fails at `@step` and
+identifies `Adjust.cod @adjust`. Formation records the variable identity.
+Checking the receiver, its owner and installation remains open.
+See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
 ## Retain the path policy symbol
 
 [prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode

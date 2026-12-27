@@ -416,6 +416,10 @@ installed_client("writers", "OtherScore.cod", 0, 0, 0,
     "\nexport func symbol @score()->UInt64;\n")
 in_roots("writers", "ScoreConflict.cod", "bundled", false,
     "ScoreConflict.cod:2:30: error\n  using \\\"./OtherScore.cod\\\" var @score\n  conflicting symbol @score from Score.cod @score and OtherScore.cod @score\n")
+installed_client("writers", "Adjust.cod", 0, 0, 0,
+    "\nexport symbol @adjust:func(UInt64)->UInt64 in O owner O;\n")
+in_roots("writers", "AdjustKind.cod", "bundled", false,
+    "AdjustKind.cod:3:13: error\n  export proc @step\n  unexpected \"@step\"\n  expected label \"variable symbol publication for @step from Adjust.cod @adjust\"\n")
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
 installed_client("writers", "output/Relay.cod", 4, 1, 2,

@@ -5259,6 +5259,16 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
     return target
 }
 
+func symbol_owners(form:SymbolForm, target:const TypeUse in N)
+    -> bool ∀[const owner N] {
+    if (form != (ByType:SymbolForm)) {
+        return form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) || form == (ByView:SymbolForm)
+    }
+    # A functor-valued variable names the receiver owner after the signature.
+    case target.function of { null -> { return false }; _ -> {} }
+    case target.owner_name of { null -> { return false }; _ -> { return true } }
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
@@ -5394,8 +5404,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val keyword <- name(source, run, issue, token)
         val symbol <- symbol_name(source, run, issue, token)
         const ref target = variable_type(form, leading, source, run, issue, token) where [N -> N]
-        if ((form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) ||
-            form == (ByView:SymbolForm)) && quantifier(source, token)) {
+        if (quantifier(source, token) && symbol_owners(form, target)) {
             binder_clause(SymbolOwners:BinderSite, draft, source, run, issue, token)
         }
         require(";", source, run, issue, token)
