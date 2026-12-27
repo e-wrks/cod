@@ -2942,15 +2942,22 @@ Method selection at a use site remains separate.
 ## Keep each clause on its call
 
 The formation code calls `text_bytes` and `bindings` with labeled
-actuals. The [placement input](types/Placements.cod) exercises this
-spelling on an inner argument call, its enclosing call and successive
-invocations. Each call retains its own `where` extent and the actual,
-arrow and label spans. Grouping consumes the clause with its call
-postfix. The reader does not decide the kind of the named binder.
-See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses).
+actuals. The [placement input](types/Placements.cod) passes several names
+to an inner invocation and to successive calls. Each invocation keeps
+one `CallClause` from `where` through the closing bracket. Walk `items`
+and each `ClauseActual.next` to read the actual, arrow and label sites
+in source order. Grouping carries the clause with its call suffix,
+before any trailing callback.
 
-This step supports one named actual with an explicit label. A second
-clause on the same call is an error. A following call to `where` or
+The [syntax observer](../syntax/__main__.cod) keeps both occurrences in
+`chosen(two) where [n2 -> N, n2 -> N]`. Rejecting a second binding of N
+needs the signature at matching. See CoD v0.8.8
+[declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
+and the [action examples](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ActionReceiverConstraints.md).
+
+The reader accepts a nonempty list of explicitly labeled names with
+an optional trailing comma. A second clause on the same call is an
+error. A following call to `where` or
 write to `where[i]` remains a separate statement. After an invocation,
 `where [N] (input)` would supply a positional argument to that invocation.
 This subset reports it at `where`. An explicit semicolon before `where`

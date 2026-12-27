@@ -239,6 +239,12 @@ rejected_at("func f()->T { return f()(a -> first) => {x} }", 27:ByteOffset, 29:B
 # A clause belongs to its call, even when a rank tie changes the callee.
 mixed("1900", "a ⊗ b(1) where [N -> W]", "(a⊗b)(1) where [N->W]")
 mixed("1900", "a ⊗ b(1) where [N -> W] {{ f() }}:void", "(a⊗b)(1) where [N->W] full {{ f() }}:void")
+mixed("1900", "chosen(two) where [p2 -> P, n2 -> N, s2 -> S,]", "chosen(two) where [p2->P,n2->N,s2->S]")
+# Retain the second N for the matching diagnostic.
+mixed("1900", "chosen(two) where [n2 -> N, n2 -> N]", "chosen(two) where [n2->N,n2->N]")
+mixed("1900", "a ⊗ b(1) where [N -> W, S -> I] (x) => { f(x) }", "(a⊗b)(1) where [N->W,S->I] (x)=> group { f(x) }")
+rejected_at("func f()->T { return f() where [X -> A, Y] }", 41:ByteOffset, 42:ByteOffset)
+rejected_at("func f()->T { return f() where [X -> A, Y -> ] }", 45:ByteOffset, 46:ByteOffset)
 rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40:ByteOffset, 45:ByteOffset)
 rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOffset)
 

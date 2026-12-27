@@ -7,10 +7,10 @@ proc place() -> void {
     ref buckets = make VectorCells[ptr Entry[K,V], UInt64](capacity, null in O) in O
     val mark <- make
     table[slots[i]].n <- mark
-    const ref placed = outer(inner() where [here -> W]) where # named actual
+    const ref placed = outer(inner() where [here -> W, S -> T,]) where # named actual
         [N -> D]
     where(placed)
     where[i] <- first
     build(); where[i](placed)
-    return f() where [X -> A](second) where [Y -> B]
+    return f() where [X -> A, Z -> C](second) where [Y -> B, K -> D]
 }
