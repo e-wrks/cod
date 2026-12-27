@@ -562,7 +562,7 @@ export func public_bindings(scope:const Bindings in W, usable:bool, unit:const U
 }
 
 # The child region will be gone when a later request reaches the same
-# file. Keep eligible families and lexical records separate from public
+# file. Keep eligible families, enums and lexical records separate from public
 # entries. The requesting spelling gets its own permissions.
 func private_table(entries:Bindings in D) -> ref Bindings in D ∀[owner D] {
     case entries.private_names of {
@@ -583,6 +583,7 @@ func keep_private(entries:Bindings in D, item:const Binding in W) -> void ∀[ow
 
 func parent_entry(item:const Binding in W) -> bool ∀[const owner W] {
     if (item.kind == (Nominal:Head)) {
+        if (item.enumeration) return true
         return item.nominal_form == (PlainView:NominalForm) || item.nominal_form == (ViewFamily:NominalForm)
     }
     if (item.kind != (Family:Head) || item.operator_name) return false

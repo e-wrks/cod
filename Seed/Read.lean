@@ -126,6 +126,16 @@ private def name : Parser Token := do
   unless t.isName do throw (t.error "expected an ASCII name")
   return t
 
+private def typeName : Parser Token := do
+  let t ← name
+  unless t.isTypeName do throw (t.error "expected a type name")
+  return t
+
+private def identifier : Parser Token := do
+  let t ← name
+  unless t.isIdentifier do throw (t.error "expected an identifier")
+  return t
+
 private def commaList (left right : String) (item : Parser α) : Parser (List α) := do
   expect left
   let mut xs := []
@@ -1027,8 +1037,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     (inHead := false) (symbolic := false) : Parser Function := do
   let native ← accept "\"C\""
   let short ← if let some readonly := shortReadonly then do
-      let ty ← name
-      unless ty.isTypeName do throw (ty.error "expected a type name")
+      let ty ← typeName
       let args ← typeArguments
       expect "."
       pure (some (ty, args, readonly))
@@ -1048,7 +1057,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
       let mark ← pop
       let label ← name
       unless label.site.offset == mark.site.offset + 1 do throw (mark.error "expected an accessor name")
-      if label.text == "while" || label.text == "knowhow" then throw (label.error "expected an identifier")
+      unless label.isIdentifier do throw (label.error "expected an identifier")
       pure { mark with text := "@" ++ label.text }
     else if short.isSome && (← peek).text == "(" then do
       let op ← pop
@@ -1574,8 +1583,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         return ← templateMethod ops .procedure
     return .function (← function ops .procedure)
   if ← accept "view" then
-    let n ← name
-    unless n.isTypeName do throw (n.error "expected a type name")
+    let n ← typeName
     let roles ← optionalArguments (expect "owner" *> name) "expected a view owner"
     let components ← commaList "{" "}" do
       if ← accept "val" then
@@ -1602,18 +1610,18 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect ":"
     return .array n axis (← name)
   if ← accept "enum" then
-    let n ← name
+    let n ← typeName
     expect ":"
     expect "UInt8"
-    return .enumeration n (← commaList "{" "}" name)
+    return .enumeration n (← commaList "{" "}" identifier)
   if ← accept "type" then
-    let n ← name
+    let n ← typeName
     if (← peek).text == ";" then return .contract n
     if ← accept "=:" then
       expect "UInt64"
       return .brand n
     expect "="
-    return .synonym n (← name) (← typeArguments)
+    return .synonym n (← typeName) (← typeArguments)
   if ← accept "data" then
     let n ← familyName
     if (← peek).text == "[" then
