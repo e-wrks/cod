@@ -71,6 +71,25 @@ turns each empty outcome into a consumed one when it skips the prefix.
 Both failures finish with a single `routine declaration` expectation
 at the unmatched token. No declaration or gap has been registered.
 
+`entry_outcome` receives the bundle from
+`run.session.finish_diagnostics(run.issue)`. Only the readonly result
+goes to `entry_reports`. The [seed](../../Seed/Select.lean) uses the declared
+target of the required field to select the method with its arguments.
+It reads the receiver once before evaluating those arguments. Even if a
+later argument changes the binding, the call uses the saved target.
+A [direct assignment](../projects/Reading.cod) checks the delivered
+target, owner, access and nullability before writing the slot. The
+destination does not select a different method. See CoD v0.8.8
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+The seed supports a named receiver or one required component here.
+Nullable receivers still need a presence check.
+
+On a reference or pointer receipt, the placement clause belongs to the
+call. Write it after the argument list and before any trailing callback,
+as in `p.active.fresh() where [here -> W] {{ observe() }}`. Parentheses
+around that entire expression preserve the placement. Closing the group
+before `where` cannot supply an owner for the enclosed call.
+
 An independent outline request returns a readonly `Outline`
 with unresolved requests and type declarations under the input owner.
 The last example records `./Absent.cod` and reaches the private type

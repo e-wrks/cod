@@ -73,7 +73,8 @@ private def checkCall (method : SourceTemplate) (fields : List (String × MapRol
   unless sig.kind == .procedure && sig.args.isEmpty && sig.parameters.isEmpty &&
       b.text == r.output && sig.errors.map (·.text) == [r.sourceErrors,r.mapperErrors] &&
       sig.symbols.map (·.text) == [r.cap] do throw "wrong mapping method contract"
-  let .commands [.deliver _ (.method (.atom a) mapper [.expression (.method (.atom b) source [])])] := method.body
+  let .commands [.deliver _ (.invocation (some (.atom a)) mapper
+      [.expression (.invocation (some (.atom b)) source [] none)] none)] := method.body
     | throw "expected a single mapping of the source result"
   unless a.text == "self" && b.text == "self" &&
       fields.lookup mapper.text == some .mapper && fields.lookup source.text == some .source do
@@ -175,7 +176,8 @@ private def checkCall (method : SourceTemplate) (fields : List (String × BoundR
   unless sig.kind == .procedure && sig.parameters.isEmpty && pack.text == r.rest &&
       a.text == r.result && sig.errors.map (·.text) == [r.errors] &&
       sig.symbols.map (·.text) == [r.cap] do throw "wrong bound method contract"
-  let .commands [.deliver _ (.method (.atom lhs) target [.expression (.field (.atom rhs) saved), .expression (.spread tail)])] :=
+  let .commands [.deliver _ (.invocation (some (.atom lhs)) target
+      [.expression (.field (.atom rhs) saved), .expression (.spread tail)] none)] :=
       method.body | throw "expected one invocation with the stored input and remaining parameters"
   unless lhs.text == "self" && rhs.text == "self" && tail.text == rest.text &&
       fields.lookup target.text == some .target && fields.lookup saved.text == some .saved do

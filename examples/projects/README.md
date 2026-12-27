@@ -142,7 +142,8 @@ single-Rune lists still use the Rune overload.
 
 Before the first call, `begin_list` stores the span of `T` in two
 required fields of one `Spans` record in P. The first binding is fixed.
-The current one can be rebound to the span of `->` in the same owner.
+The call `spans.current = r.retain()` rebinds the other field directly
+to the span of `->` in the same owner.
 Both targets are readonly. The observer checks [0,1) and [15,17)
 after that change. The [seed](../../Seed/Select.lean) checks permission
 to change the binding separately from target access and nullability.
@@ -150,6 +151,11 @@ A fixed pointer accepts initialization with null but forbids a later
 rebind. A rebindable reference still requires a non-null target.
 See CoD v0.8.8 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields).
+
+After consuming the arrow, `r.run.finish_diagnostics(r.issue)` returns
+the bundle through a fixed component of the lexical record. The one
+report still belongs to the parse run. The [outline observer](../declarations/README.md#choose-where-to-keep-the-line-index)
+makes the same call through a stored reference.
 
 The seed checks the declared callback result on forwarding. A Boolean
 body in this subset needs double braces and a value on every normal

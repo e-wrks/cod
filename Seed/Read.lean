@@ -558,12 +558,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       else if ← accept "::" then
         pure (Expr.active t (← symbolName))
       else if (← peek).text == "(" then
-        let args ← arguments ops (block ops)
-        let ordinary := args.filterMap fun
-          | .expression e => some e
-          | .callback .. => none
-        if ordinary.length == args.length then pure (Expr.call t ordinary)
-        else pure (Expr.callbackCall t args)
+        invocation ops none t
       else if ← accept "..." then pure (Expr.spread t)
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
@@ -579,7 +574,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     if ← accept "." then
       let label ← name
       if (← peek).text == "(" then
-        lhs := .method lhs label (← arguments ops (block ops))
+        lhs ← invocation ops (some lhs) label
       else lhs := .field lhs label
       continue
     if ← accept ":" then
@@ -619,11 +614,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   expect "ref"
   let n ← name
   expect "="
-  unless ← accept "make" do
-    let first ← name
-    let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
-    let args ← inlineArguments ops (block ops)
-    return .receiveRef n base callee args (← placementClause)
+  unless ← accept "make" do return .receiveRef n (← expression ops)
   let ty ← name
   if ty.text == "bool" || ty.text == "UInt64" then
     expect "{"
@@ -654,10 +645,25 @@ private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser
     if ← callbackAhead then callbackArgument block
     else pure (.expression (← expression ops))
 
+-- A clause belongs to this argument list, before any trailing callback.
+private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) :
+    Parser Expr := do
+  let inlineArgs ← inlineArguments ops (block ops)
+  let placement ← placementClause
+  let args ← trailingArguments (block ops) inlineArgs false
+  if receiver.isNone && placement.isNone then
+    let ordinary := args.filterMap fun
+      | .expression e => some e
+      | .callback .. => none
+    if ordinary.length == args.length then return .call callee ordinary
+  return .invocation receiver callee args placement
+
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
-    (statementCall := false) :
-    Parser (List Actual) := do
-  let args ← inlineArguments ops block
+    (statementCall := false) : Parser (List Actual) := do
+  trailingArguments block (← inlineArguments ops block) statementCall
+
+private partial def trailingArguments (block : Scope → Parser (List Command))
+    (args : List Actual) (statementCall : Bool) : Parser (List Actual) := do
   if ← callbackAhead then return (← callbackArgument block) :: args
   if ← receiptAhead then return args
   let cursor ← get
@@ -805,9 +811,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     checkDeclaration scope t
     let binding ← pointerPattern
     expect "="
-    let init ← expression ops
-    let placement ← if init matches .call .. then placementClause else pure none
-    return .pointer binding init placement
+    return .pointer binding (← expression ops)
   let constant ← accept "const"
   if constant && (← peek).text == "val" then
     checkDeclaration scope t
@@ -956,10 +960,10 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       return .store dest (.binary op family dest rhs)
   if grouped then expect ")"
   if let .call n args := dest then return .invoke none n (args.map .expression)
-  if let .method receiver method args := dest then
+  if let .invocation (some receiver) method args none := dest then
     if grouped && (← accept ":") then expect "void"
     return .invoke (some receiver) method args
-  if let .cast ty (.method receiver method args) := dest then
+  if let .cast ty (.invocation (some receiver) method args none) := dest then
     if ty.text == "void" then return .invoke (some receiver) method args
   expect "<-"
   return .store dest (← expression ops)

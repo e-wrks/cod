@@ -78,8 +78,7 @@ export proc check_reader(width:UInt64) -> void {
                 count <- count + 1
             }}
             assert trailing && count == 3
-            const ref arrow_span = r.retain()
-            spans.current = arrow_span
+            spans.current = r.retain()
             assert spans.first.first == 0:ByteOffset && spans.first.past == 1:ByteOffset
             assert spans.current.first == 15:ByteOffset && spans.current.past == 17:ByteOffset
             r.commas(() => {{ assert false }}, "->", AllowEmpty:FirstItem)
@@ -92,4 +91,6 @@ export proc check_reader(width:UInt64) -> void {
     assert parsing.session.state.offset == source.size
     assert parsing.session.state.registered == 1
     assert parsing.issue.offset == 2:ByteOffset && parsing.issue.unexpected_past == 3:ByteOffset
+    const ref reports = r.run.finish_diagnostics(r.issue)
+    assert reports.size == 1
 }
