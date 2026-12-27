@@ -261,7 +261,7 @@ export data Member {
 }
 
 export data Variant {
-    name:ByteSpan, past:ByteOffset, ptr fields:Member, ptr next:Variant,
+    ptr doclet:const ByteSpan, name:ByteSpan, past:ByteOffset, ptr fields:Member, ptr next:Variant,
 }
 
 export data TypeDeclaration {

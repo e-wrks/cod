@@ -411,6 +411,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
         null -> {};
         ref first:const Member in N -> { fields(out, source, first, decl.form == (Enumeration:TypeForm)) }
     }
+    val previous <- decl.name.past
     ptr cursor:const Variant in N = decl.variants
     val more <- true
     while (more) {
@@ -419,7 +420,16 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             ref arm:const Variant in N -> {
                 assert decl.form == (Sum:TypeForm) && source[arm.past - 1:ByteLength] == 125
                 out.append(" | ")
+                case arm.doclet of {
+                    null -> {};
+                    ref description:const ByteSpan in N -> {
+                        assert previous < description.first && description.past <= arm.name.first
+                        append(out, source, description.first, description.past)
+                        out.append(" ")
+                    }
+                }
                 append(out, source, arm.name.first, arm.name.past)
+                previous <- arm.past
                 case arm.fields of {
                     null -> {};
                     ref first:const Member in N -> { fields(out, source, first, false) }

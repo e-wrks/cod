@@ -2827,8 +2827,10 @@ The [declaration renderer](../declarations/Check.cod) reads the text
 and both delimiters of a doclet from the original revision. In
 [Cursors.cod](types/Cursors.cod) the declaration starts at `default`
 after the doclet. In [FieldNames.cod](types/FieldNames.cod) the
-description of `Reply` appears once before the sum. Individual
-constructor, field and enum member doclets remain outside this subset.
+description of `Reply` appears once before the sum. The reader takes a
+constructor doclet after `=` or `|` and keeps the name and payload end
+separate. `Absent` and `Some` each have their own description. `Done`
+has none. Field and enum member doclets remain outside this subset.
 
 [Contribution.cod](types/Contribution.cod) starts with a module doclet
 before `default {}`. The later `data Buffer <: Sequence;` adds a
@@ -3628,5 +3630,5 @@ discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
-supported on routines, [named types](#locate-a-type-doclet), knowhow
+supported on routines, [named types and sum constructors](#locate-a-type-doclet), knowhow
 requirements and their operations.
