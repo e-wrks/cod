@@ -114,6 +114,81 @@ Ordinary lexical records, knowhow dispatch and scanners remain useful
 for their own jobs. A [revision](../examples/revisions/Compare.cod) pairs
 bytes with their line index for a location lookup.
 
+### Read committed inputs once
+
+For the [cap procedure and exit reader at 295014a](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod#L4998-L5007),
+an author extending the supported input forms has to edit a token scan
+as well as the actual rule. Split the decision by what remains possible.
+
+* In `using "./N.cod" X as effect @score(x:T)`, the alias can end at
+  `effect` and the following expression can be a call. The exact
+  [method arrow](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod#L3430-L3437)
+  changes the reading. Probe on another lexeme without registering a
+  finding, publishing a request or moving the real cursor.
+* In `cap C { proc @score(x:T) }` the member is committed.
+  The same applies to `here @reject(site:UInt64) -> ⊥`.
+  Read the inputs into the retained signature once. Keep parentheses
+  with `round_list`, progress and separator consumption with
+  [pcl's proposed `separated`](../bundled/pcl/README.md#read-a-separated-list),
+  and the zero-width position in `(,)` with the input rule.
+  [CoD v0.8.8 comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+  also admit `()` and `(x:T,)` here, each without a missing item.
+
+Deleting the committed pre-scan alone fails. In a disposable reader at
+[#470](https://github.com/e-wrks/cod/tree/38b8b32a6c6f988bd0d8e9938944397b8535eb65/compiler)
+`ref x:T` reached the broader parameter reader, then formation silently
+dropped the member. A missing input already has a finding. A real input
+outside the supported subset needs its own diagnostic. `ref:T` is a
+valid label and `x:ref` has a type-name finding.
+
+Compare the ordinary `method_inputs` path with a restriction on the
+retained syntax against a dedicated plain item under `round_list`.
+The latter duplicates part of the parameter grammar and can misreport
+`ref x:T` as a missing colon. Checking only at formation lets an outline
+reader miss the limitation. Prefer a local syntax check that preserves
+the signature and next member, diagnoses the limitation during collection
+and prevents admitting an unsupported contract. Check [CapInputs](../examples/projects/writers/CapInputs.cod),
+both tentative readings, later independent errors and withholding a
+damaged provider. No new separator operation is needed for this caller.
+A list ending at the exact token `->` presents a different question.
+A single closing rune `-` would also match a longer operator.
+
+### Borrow the state a grammar rule needs
+
+At [295014a](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod)
+113 of 245 routine heads explicitly take all four types below, including
+the saved diagnostic in `recover_selection`. Counting only the literal
+argument names would miss that distinction.
+
+| State | Who needs it |
+| --- | --- |
+| `SourceBytes` in I | The scanner reads the immutable revision. The result can outlive this parse. |
+| `ParseSession` in P | pcl owns the cursor, checkpoints, cuts and registered findings. |
+| `Diagnostic` in P | The current failure can be replaced. Recovery may need the original separately. |
+| `Lexeme` in L | [TokenReader](../compiler/TokenReader.cod) refreshes the current token on advance or restoration. Tentative scans need independent scratch. |
+
+[`during`](../bundled/pcl/Parsing.cod) already borrows the source, line
+index, session and diagnostic in the private `Parsing::@active`. The CoD
+lexeme belongs in the compiler. A useful target for the author is
+`method_inputs(inputs, reader)`, with the same borrowed reader used by
+the list and token operations. Keep output storage and tentative tokens
+separate. A lexical record can group these references. It cannot restore writes to a
+token on rejection. Check [transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state),
+nested calls at equal offsets and refresh on retry.
+
+A private `view Reader[owner I, owner P, owner L]` over these fields hit
+[a seed restriction on allocating view formals](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Form.lean#L974-L979).
+Changing P to `const owner P` loses a real permission. `missing_name`
+records an expectation and [registers a snapshot](../bundled/pcl/Session.cod)
+in P. The [allocator selection](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Form.lean#L235-L255)
+must identify the actual backing through a component and verify the
+caller's authority for that role. A writable field by itself cannot grant
+allocation. Compare this seed extension with keeping registration inside
+pcl's active session. Check a real grammar edit through the token operations,
+including any remaining explicit arguments, access checks, recovery and
+cost. Keep the active record private. Bring any proposed public pcl
+operation to review with an independent caller.
+
 ### Recognize the complete dot spelling
 
 For a member wildcard, accept exactly `..`. The first alternative in

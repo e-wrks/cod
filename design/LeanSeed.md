@@ -55,6 +55,140 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+## Represent a formed requirement
+
+In [Rated](../examples/projects/writers/Rated.cod) the free variable
+`@score` reaches one client directly and through
+[Rating](../examples/projects/writers/Rating.cod). Both paths must retain
+[Score](../examples/projects/writers/Score.cod)'s identity and its function
+value returning `UInt64`. The absence of an input to that function says
+nothing about whether the symbol is a variable or an exit.
+
+At [#119](https://github.com/e-wrks/cod/blob/216ce7c2924cc28854772e41daa23904056b9034/compiler/Formation.cod#L45-L48)
+an optional view contract distinguished the two contracts, a view and a zero-input
+exit. [Value](https://github.com/e-wrks/cod/pull/436),
+[procedure](https://github.com/e-wrks/cod/pull/438),
+[function](https://github.com/e-wrks/cod/pull/451),
+[borrow](https://github.com/e-wrks/cod/pull/453) and
+[exit input](https://github.com/e-wrks/cod/pull/454) work changed that
+trade-off. The later layout comparisons measured useful costs within
+the seed's subset. They left out the cost of extending the seed to
+express the alternatives directly. That omission can hide the very
+[demand for an extension](Bootstrap.md#what-the-seed-needs).
+
+At [#470](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/compiler/Formation.cod#L87-L96)
+five optional fields can denote several contracts at once.
+[Classification](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/compiler/Formation.cod#L855-L867)
+reads five absent fields as `here () -> ⊥`. In a disposable copy,
+changing only `entry.function = value` to `entry.function = null` in
+[`copy_member`](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/compiler/Formation.cod#L3242-L3290)
+made this client fail.
+
+```cod
+using "./Rating.cod" Rating { @score as @points }
+export var @points
+```
+
+`Rated` failed too. Replacing the first line with
+`using "./Score.cod" var @score as @points` still worked, as did reading
+`Rating` and `Score` themselves. All five succeeded unchanged. The induced
+fault demonstrates a maintenance risk. No such omission was found in the
+merged copy.
+
+**Candidate CoD.** Give each completed membership a required
+`const ref contract:const Contract`. Keep its name, visibility and list
+link on the membership. Construct the contract before linking the member.
+
+```cod
+data Contract =
+    ValueContract { const ref spelling:const SourceBytes }
+  | Loan { const ref target:const BorrowedTarget }
+  | Holder { const ref function:const FunctionValue }
+  | Lexical { const ref view:const ViewContract }
+  | Calls { const ref signature:const SymbolSignature }
+  | EmptyExit {};
+```
+
+`Calls` preserves the existing signature kind. A procedure can have zero
+inputs and no written result. A nonempty exit has its ordered inputs.
+Only the checked zero-input exit takes `EmptyExit`. A separate enum beside
+the five optional fields would still allow a function tag without a function.
+
+In a disposable caller the production reader accepted the declarations,
+`make ValueContract in W { spelling = ty }` and the observation below. This establishes syntax
+coverage only.
+
+```cod
+case member.contract of {
+    ValueContract { const ref ty = spelling } -> { return ty.size };
+    _ -> { return 0:ByteOffset }
+}
+```
+
+Keep a total branch for each alternative when copying. A default arm
+returning `EmptyExit` would reintroduce the fault. For an inclusion in
+the same world, [`include_symbol`](../compiler/Formation.cod) can bind
+the same immutable contract on a fresh membership. At a world boundary
+reconstruct the active alternative and everything it references in the
+destination. Check the declaring key, optional function input, output and
+receiver after disposing of the source, including a short alias alone.
+
+Keep [`CapMember`](../compiler/Syntax.cod) separate. In
+[CapGaps](../examples/projects/writers/CapGaps.cod) a whole missing member
+can retain a doclet. In [CapInputs](../examples/projects/writers/CapInputs.cod)
+a damaged signature still owns later inputs. A syntax sum would also need
+cases for gaps and both forms of inclusion, and sites for unfinished
+contracts. An incomplete view can also fail during formation. Build the
+contract only after its roles are established. Require a complete contract
+when admitting a requirement.
+
+### What the seed would have to translate
+
+[CoD v0.8.8 bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#bits-payloads)
+and [nominal construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#nominal-declarations-and-construction)
+make the whole sum non-bits, including its empty alternative.
+[PathComponent](../bundled/os/path/PathComponents.cod) gives another
+caller with an empty alternative and a stored spelling.
+[The original seed operation](https://github.com/e-wrks/cod/pull/18)
+served [RuneRead](../bundled/pcl/RuneDecode.cod). Preserving
+[ByteOffset](https://github.com/e-wrks/cod/pull/287) on `Decoded.past`
+still needed only a bits payload.
+
+At the same revision, the seed translated a product with the required
+spelling, construction in `W` and a read through `member.contract.spelling`.
+Three smaller probes isolate the sum gap.
+
+| Operation | Observed boundary |
+| --- | --- |
+| Declare the `ValueContract` alternative | [Read](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Read.lean#L1538-L1548) expects `:` at `ref`. |
+| Write just `spelling:SourceBytes` | [Form](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Form.lean#L684-L697) admits only `Rune`, `UInt64` and the supported numeric brands. |
+| Try a reference binding in an isolated case arm | [Read](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Read.lean#L326-L344) expects `val`. This probes parsing only. |
+
+The work spans the translator. [Result formation](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Form.lean#L122)
+classifies sums as bits. [Variants](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Code.lean#L208-L216),
+[construction](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Select.lean#L1294-L1306),
+[matching](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Select.lean#L1930-L1952)
+and [emission](https://github.com/e-wrks/cod/blob/38b8b32a6c6f988bd0d8e9938944397b8535eb65/Seed/Emit.lean#L165-L172)
+use values throughout. This is a limit of the chosen translation.
+
+Evaluate a distinct stored path first. Start with a tag and either
+no field or one required readonly reference under the same owner.
+Reuse the [product field and offset rules](../Seed/Code.lean). Construct
+in the given owner, select only the active arm, and lend its target with
+the original owner and restricted access. Reject bits transfer of this
+sum. Check region growth between selection and use, wrong-owner edges
+and attempts to gain writable access. Keep `RuneRead` working by value.
+
+With a four-byte tag and one aligned edge, the layout estimate at 32/64
+bits is 16/32 bytes for the membership plus 8/16 for a new contract,
+versus 32/64 for the existing membership. This excludes the referenced
+objects. Each fresh contract adds one reservation.
+Sharing needs only the new membership. Measure real allocation, peak
+and live storage and costs of construction, matching and copying before
+choosing a layout. Compare the actual `Rating` client before adding
+another kind of contract. Generic sums and the rest of the path library can be evaluated
+independently.
+
 ## Generate C
 
 Emit C for a host C compiler. Prepare effectful arguments in CoD order before the C call. Leaving both expressions in its argument list would let C choose their order. Preserve CoD arithmetic, layout, storage and calling conventions explicitly. Resolve a managed address only for the [immediate access](Ownership.md#no-early-managed-address).
