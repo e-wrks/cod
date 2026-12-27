@@ -72,8 +72,11 @@ export proc check_reader(width:UInt64) -> void {
                     val gap <- r.missing("input")
                     assert gap.first == 2:ByteOffset && gap.past == gap.first
                 } else {
-                    assert r.at("T") || r.at("->+")
-                    r.advance()
+                    if (count == 0) { r.expect("T") }
+                    else {
+                        assert r.at("->+")
+                        r.advance()
+                    }
                 }
                 count <- count + 1
             }}
@@ -85,7 +88,8 @@ export proc check_reader(width:UInt64) -> void {
             val arrow <- r.at("->")
             assert arrow && r.run.state.offset == 15:ByteOffset
             assert r.token.first == 15:ByteOffset && r.token.past == 17:ByteOffset
-            r.advance()
+            val past <- r.expect("->").past
+            assert past == 17:ByteOffset
         }}
     }}
     assert parsing.session.state.offset == source.size
