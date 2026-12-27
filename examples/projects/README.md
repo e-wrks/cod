@@ -1619,6 +1619,29 @@ See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks
 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Declare a borrowed target on a cap
+
+[Cells](writers/Cells.cod) declares `ref @cell:UInt64 in O` and
+`ptr @limit:const UInt64 in O`. Both bind `owner O`. The first needs
+a target. The second is nullable and has a readonly target. A
+`const owner` restriction would be an independent part of the binder.
+See CoD v0.8.8 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
+
+[Handles](writers/Handles.cod) inherits both declarations.
+[Limits](writers/Limits.cod) forwards the pointer as `@bound`.
+[BoundKind](writers/BoundKind.cod) requests a procedure there. The
+diagnostic identifies the pointer and `Cells::@limit`. A `var`
+selector can take the short name with its original cap key. The free
+`@limit` in [Limit.cod](writers/Limit.cod) has a separate identity.
+
+The reader admits one plain target name with a lexical owner and one
+matching binder. It reports richer targets and region-symbol owners
+even on an unused declaration. A missing type or unusable owner list
+prevents a requirement and leaves the name available for a complete
+member. An empty binder list still stops at the closing bracket.
+Installation, type resolution and checking access remain open.
+
 ## Include a borrowed target in a cap
 
 [Bounds.cod](writers/Bounds.cod) includes three free variables. Its

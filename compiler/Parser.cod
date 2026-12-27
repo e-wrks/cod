@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4860,6 +4860,20 @@ func append_cap_member(decl:Cap in N, member:CapMember in N) -> void ∀[const o
     decl.last = member
 }
 
+proc cap_target(borrowed:bool, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (member_delimiter(source, token)) {
+        val hole <- if (borrowed) { missing_name("borrowed type", source, run, issue, token) }
+            else { missing_name("view type", source, run, issue, token) }
+        const ref blank = plain_type_use(hole) where [N -> N]
+        return blank
+    }
+    val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
+    const ref ty = named_type(site, source, run, issue, token) where [N -> N]
+    return ty
+}
+
 proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, "using")) {
@@ -4880,7 +4894,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         const ref item = make CapMember in N {
             doclet = null; first <- start; published <- false; free_inclusion <- free
             past <- past; name <- label
-            inclusion = qualification; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+            inclusion = qualification; value = null; borrowed = null; view_type = null; owners = null; procedure = null; callback = null; next = null
         }
         append_cap_member(decl, item)
         return
@@ -4894,7 +4908,9 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     val end <- token.past
     val view_member <- spells(source, token, "view")
     val value_member <- spells(source, token, "val")
-    val variable <- value_member || view_member
+    val nullable <- spells(source, token, "ptr")
+    val borrowed <- nullable || spells(source, token, "ref")
+    val variable <- value_member || view_member || borrowed
     val procedure <- spells(source, token, "proc")
     val here_member <- !missing && !variable && !procedure
     if (variable || procedure) { advance(source, run, token) }
@@ -4907,14 +4923,14 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        free_inclusion <- false; inclusion = null; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+        free_inclusion <- false; inclusion = null; value = null; borrowed = null; view_type = null; owners = null; procedure = null; callback = null; next = null
     }
     if (variable) {
         member.past <- token.past
         expect(":", source, run, issue, token)
     }
-    val absent_type <- variable && member_delimiter(source, token)
     if (value_member) {
+        val absent_type <- member_delimiter(source, token)
         val ty <- if (absent_type) { missing_name("value type", source, run, issue, token) }
             else { type_name(source, run, issue, token) }
         const ref value = make ValueMember in N {
@@ -4923,20 +4939,24 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         member.value = value
         if (!absent_type) { member.past <- ty.past }
     }
-    if (view_member && absent_type) {
-        val hole <- missing_name("view type", source, run, issue, token)
-        const ref blank = plain_type_use(hole) where [N -> N]
-        member.view_type = blank
-    }
-    if (view_member && !absent_type) {
-        const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
-        member.view_type = ty
-        member.past <- ty.past
-        if (spells(source, token, "∀") || spells(source, token, "forall")) {
-            advance(source, run, token)
-            const ref roles = binder_list(OwnerList:BinderSite, source, run, issue, token) where [N -> N]
-            member.owners = roles.first
-            member.past <- roles.past
+    if (view_member || borrowed) {
+        const ref ty = cap_target(borrowed, source, run, issue, token) where [N -> N]
+        if (borrowed) {
+            const ref borrow = make BorrowMember in N {
+                keyword <- make ByteSpan { first <- start; past <- end }
+                nullable <- nullable; target = ty
+            }
+            member.borrowed = borrow
+        } else { member.view_type = ty }
+        if (ty.type_name.first != ty.type_name.past) {
+            member.past <- ty.past
+            if (quantifier(source, token)) {
+                advance(source, run, token)
+                val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
+                const ref roles = binder_list(site, source, run, issue, token) where [N -> N]
+                member.owners = roles.first
+                member.past <- roles.past
+            }
         }
     }
     if (procedure || here_member) {

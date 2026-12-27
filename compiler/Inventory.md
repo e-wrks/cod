@@ -558,12 +558,18 @@ A repeated path to the same symbol preserves both publication and
 extension permission. The short entry carries the declaring key and
 a copy of its requirement. That copy needs neither the cap nor a link
 to the next member. A [client selecting only the symbol](../examples/projects/writers/ShortOnly.cod)
-can use `symbol from` for any admitted contract. A view and a
+can use `symbol from` for any admitted contract. A view, a
 [`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap)
+and a [direct borrowed target](../examples/projects/README.md#declare-a-borrowed-target-on-a-cap)
 also accept `var`. A `here` symbol accepts neither `var` nor `proc`.
 For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
+
+A direct `ref` or `ptr` member needs a plain type and one matching
+lexical owner binder in this reader. Its original declaring cap and
+contract survive even on a short alias alone. A missing type, a
+richer target or an unsupported owner leaves no requirement.
 
 A [free reference or pointer](../examples/projects/README.md#include-a-borrowed-target-in-a-cap)
 can supply a cap with a borrowed target. This path requires a plain
@@ -615,9 +621,9 @@ Richer signatures, result semantics and matching remain open.
 
 The selector verb is retained separately from symbol access checks.
 A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)
-can publish a selected view or `val` under a local alias without publishing
+can publish a selected variable under a local alias without publishing
 the cap. The mark preserves that spelling's existing permissions.
-A procedure mark on either variable fails. Neither mark publishes a `here`
+A procedure mark on a variable fails. Neither mark publishes a `here`
 symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
