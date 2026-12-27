@@ -414,6 +414,8 @@ in_roots("writers", "Inherited.cod", "bundled", false,
     "Inherited.cod:3:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nInherited.cod:4:12: error\n  export var @active;\n  unexpected \"@active\"\n  expected label \"bound export name\"\n")
 in_roots("writers", "Competing.cod", "bundled", false,
     "Competing.cod:1:38: error\n  using \\\"./Requirements.cod\\\" Parallel {..}\n  conflicting member Parallel::@reject from Requirements.cod Parallel::@reject and bundled/pcl/Parsing.cod Parsing::@reject\nCompeting.cod:3:13: error\n  export proc @cancel;\n  expected a free symbol, found here () -> ⊥ from Requirements.cod Fallback::@cancel\n")
+in_roots("writers", "RenameReject.cod", "bundled", false,
+    "RenameReject.cod:5:36: error\n  proc renamed() -> void { behave P::@stop() }\n  no visible member P::@stop from bundled/pcl/Parsing.cod Parsing\nRenameReject.cod:6:13: error\n  export proc @stop;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nRenameReject.cod:7:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\n")
 in_roots("writers", "PublishReject.cod", "bundled", false,
     "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
 in_roots("writers", "Private.cod", "bundled", false,
