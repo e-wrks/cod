@@ -4109,3 +4109,33 @@ named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
 enum members, knowhow requirements and their operations.
+
+## Read a name-only procedure installation
+
+[Log.cod](writers/Log.cod) uses the two statements from the
+[runtime logging example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#runtime-logging)
+with a local symbol declaration and a simple report parameter.
+
+```cod
+{{
+    effect proc @log
+    perform @log(report)
+}}
+```
+
+The first statement ends at `@log`. Its `ProcedureInstallation` keeps
+`proc` on `installation` and the symbol on `binding`, with no value.
+A written semicolon extends the statement. The following call keeps
+its own verb, symbol and argument. In `effect proc::@quote = f`, the
+qualifier is a cap name and the installation marker is `=`.
+
+A path alone before `effect proc @log` takes the provider's defaults.
+After `X as`, the word `effect` still completes the alias. Close a
+selector group or write a semicolon to end the request explicitly.
+The reader still refuses a local method starting with
+`effect proc @log(...)` and a shared header starting with
+`effect proc @log ->`. Neither completes a name-only installation.
+
+CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
+describes the later obligations. The reader leaves family selection,
+incoming requirements, capture, scope checks and execution open.

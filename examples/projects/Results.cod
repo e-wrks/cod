@@ -1400,6 +1400,32 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
 }
 
+func installed_family(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case item.installation of {
+        null -> { assert false };
+        ref word:const ByteSpan in N -> {
+            assert item.first + 6:ByteLength < word.first
+            append_written(out, text, item.first, item.first + 6:ByteLength)
+            out.append(" ")
+            append_written(out, text, word.first, word.past)
+            case item.binding of {
+                null -> { assert false };
+                ref symbol:const ByteSpan in N -> {
+                    assert word.past <= symbol.first && symbol.past <= item.past
+                    out.append(" ")
+                    append_written(out, text, symbol.first, symbol.past)
+                    if (symbol.past < item.past) {
+                        assert byte_at(text, item.past - 1:ByteLength) == 59
+                        out.append(";")
+                    }
+                    out.append("\n")
+                }
+            }
+        }
+    }
+}
+
 func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
     -> void ∀[owner D, const owner S, const owner N] {
     val width <- if (block.form == (FullScope:BlockForm) || block.form == (CodeBlock:BlockForm)) { 2:ByteLength } else { 1:ByteLength }
@@ -1426,9 +1452,13 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
                                 }
                             }
                         } else {
-                            assert item.kind == (Return:StatementKind)
-                            append_written(out, text, item.first, item.past)
-                            out.append("\n")
+                            if (item.kind == (ProcedureInstallation:StatementKind)) {
+                                installed_family(out, text, item)
+                            } else {
+                                assert item.kind == (Return:StatementKind)
+                                append_written(out, text, item.first, item.past)
+                                out.append("\n")
+                            }
                         }
                     };
                     ref expr:const Expression in N -> { inspect(out, text, item, expr) }
