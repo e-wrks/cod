@@ -1652,18 +1652,21 @@ Type checking, refinements and access checks remain open.
 
 ## Assemble a parent namespace
 
-The [grammar interface](graph/grammar/__modu__.cod) selects `identify`
-and the lexical record `Signature` through [the signatures interface](graph/grammar/signatures/__modu__.cod)
+The [grammar interface](graph/grammar/__modu__.cod) selects `identify`,
+the lexical record `Signature` and the enum `ActionSite` through [the signatures interface](graph/grammar/signatures/__modu__.cod)
 and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod). The
 project observer checks both requests and their shared spellings.
 The [entry](graph/__main__.cod) receives `Head` and a fresh record
 through the interface. It compares `head.read()` with an independent
-call to `identify()`. The [native check](../positions/check.sh) expects
+call to `identify()`. The spelling `Place` arrives through `Site` and
+directly from the leaf. Both denote the type of the input to `describe`.
+Passing `Formal:Place` returns 42 and `Field:Place` returns 13 without
+exposing the helper `detail`. The [native check](../positions/check.sh) expects
 42. Marking `read` keeps its helper `raw` private to the defining file.
 [Private.cod](graph/Private.cod) loads the interface first, then fails
 at its own direct request for the private name.
 
-For named ordinary families and lexical records, [discovery](../../compiler/Discovery.cod)
+For named ordinary families, enums and lexical records, [discovery](../../compiler/Discovery.cod)
 checks the written `./`, the actual selecting `__modu__.cod` and the
 resolved package and directory. A climb can leave that directory.
 [Formation](../../compiler/Formation.cod) checks the public spelling
@@ -1672,6 +1675,9 @@ copy of the child's private binding. This includes an alias selected
 privately by the child. The receiving verb determines extension permission.
 Omission, wildcards and direct `export from` still see only public entries.
 Other private types, operators, methods and symbols are outside this step.
+The seed keeps a private enum call operator in the body environment
+where it was declared. A publication-only path can forward a public
+enum under an alias without adding a local binding.
 The production reader checks the name and declaration key. It keeps a
 zero-role lexical record distinct from both an ordinary product and a
 view with owner arguments. The seed checks method calls on the selected

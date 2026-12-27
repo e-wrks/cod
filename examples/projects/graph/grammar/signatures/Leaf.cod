@@ -1,8 +1,17 @@
 """Keep the signature implementation private to its parents."""
 default {}
 
+using "cod/operators" (==)
+
 func identify() -> UInt64 { return 42 }
 func detail() -> UInt64 { return 13 }
+
+enum ActionSite:UInt8 { Field, Formal, Operation, NestedInput, NestedOutput }
+
+func describe(site:ActionSite) -> UInt64 {
+    if (site == (Formal:ActionSite)) return identify()
+    return detail()
+}
 
 view Signature { val code:UInt64 }
 

@@ -1,6 +1,8 @@
 using "cod/operators" (==)
-using "./grammar" { identify, Head, signature }
+using "./grammar" { identify, Head, signature, Place, describe }
 symbol from "std:io" @print
 view head := signature()
 assert head.read() == identify()
+assert describe(Formal:Place) == identify()
+assert describe(Field:Place) == 13
 behave @print(head.read())

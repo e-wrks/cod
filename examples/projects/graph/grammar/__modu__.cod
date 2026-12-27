@@ -1,8 +1,10 @@
 """Expose one identity by its grammar spelling."""
 default {}
 
-using "./signatures" { signature_id as identify, Item as Head, signature }
-using "./signatures/Leaf.cod" { identify, Signature as Head }
+using "./signatures" { signature_id as identify, Item as Head, signature, Site as Place, describe }
+using "./signatures/Leaf.cod" { identify, Signature as Head, ActionSite as Place }
 export identify
 export Head
 export signature
+export Place
+export describe
