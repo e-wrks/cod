@@ -1908,6 +1908,13 @@ points at `forall`. The member continues through the closing bracket
 of its binder list. The target's `const` and the owner's `const`
 remain separate.
 
+[Owners](../../compiler/formation/contracts/Owners.cod) requires a
+nonempty use and a nonempty binder name before comparing their bytes.
+Two empty sites spell no owner. After a failed match, the cap check
+can still report a conflict established by the complete names alone.
+A single written binder matching the use beside an empty slot gives
+only the syntax finding for that slot.
+
 This recovery needs a comma, a closing brace or a complete `∀[`
 or `forall[` introducer apart from trivia. A name such as `forall`
 followed by a separate quantifier still names the owner. Neither
@@ -3020,7 +3027,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 The [integrated comparison](../../compiler/Inventory.md#read-three-revisions-with-the-current-and-frozen-inputs) measures the original, damaged and repaired reads.
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-49 files, including seventeen compiler files. Reading [Read.cod](Read.cod) as a project also
+50 files, including eighteen compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that

@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { complete_inputs, plain_signature }
+using "./formation" { complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -1713,15 +1713,6 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
     # Applications, function signatures and owner suffixes all
     # extend past the written head.
     return symbol.target.past == symbol.target.type_name.past
-}
-
-# For an owner-bearing target this path retains exactly one bound
-# role. Check the entire list, including unused gaps.
-func single_owner(role:const Binder in N, site:ByteSpan, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
-    case role.next of { null -> {}; _ -> { return false } }
-    return (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) &&
-        same_word(source, site.first, site.past, role.name.first, role.name.past)
 }
 
 func declared_role(scope:Bindings in N, role:const Binder in N, source:const SourceBytes in I)
@@ -3829,28 +3820,6 @@ func record_inputs(scope:Bindings in N, contract:SymbolSignature in N, first:con
             }
         }
     }
-}
-
-# After a failed single-owner check, report only what the complete names
-# establish. A gap already has a syntax finding at its own delimiter.
-func conflicting_owner(first:const Binder in N, site:ByteSpan, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
-    val found <- false
-    ptr cursor:const Binder in N = first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref role:const Binder in N -> {
-                if (role.name.first != role.name.past) {
-                    if (found || !same_word(source, site.first, site.past, role.name.first, role.name.past)) return true
-                    found <- true
-                }
-                cursor = role.next
-            }
-        }
-    }
-    return false
 }
 
 func cap_borrow(member:const CapMember in N, ty:const TypeUse in N, source:const SourceBytes in I,
