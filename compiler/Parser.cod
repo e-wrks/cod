@@ -729,12 +729,12 @@ proc parameter_list(inputs:Parameters in N, source:const SourceBytes in I, run:P
     issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     return round_list(source, run, issue, token) {{
-        parameter(inputs, source, run, issue, token)
+        parameter(inputs, source, run, issue, token):void
     }}
 }
 
 proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    issue:Diagnostic in P, token:Lexeme in L) -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
     case list.last of {
         null -> {};
         ref previous:Parameter in N -> {
@@ -827,6 +827,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         ref previous:Parameter in N -> { previous.next = current }
     }
     list.last = current
+    return current
 }
 
 enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
