@@ -1708,6 +1708,14 @@ func borrowed_contract(scope:Bindings in N, target:const TypeUse in N, nullable:
     }
 }
 
+func complete_function(fn:const FunctionType in N) -> bool ∀[const owner N] {
+    if (fn.output.first == fn.output.past) return false
+    case fn.input of {
+        null -> { return true };
+        ref ty:const ByteSpan in N -> { return ty.first < ty.past }
+    }
+}
+
 func function_value(symbol:const VariableSymbol in N, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
     if (symbol.form != (ByType:SymbolForm) && symbol.form != (ByFunction:SymbolForm)) return false
@@ -1715,7 +1723,7 @@ func function_value(symbol:const VariableSymbol in N, source:const SourceBytes i
     case symbol.target.function of {
         null -> { return false };
         ref fn:const FunctionType in N -> {
-            if (fn.output.first == fn.output.past) return false
+            if (!complete_function(fn)) return false
             case symbol.target.owner_name of {
                 null -> { return fn.output.past == symbol.target.past };
                 ref site:const ByteSpan in N -> { return symbol_role(symbol, site, source) }
@@ -3873,7 +3881,7 @@ func cap_borrow(member:const CapMember in N, ty:const TypeUse in N, source:const
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     case member.function of {
         null -> {};
-        ref value:const FunctionMember in N -> { return value.signature.output.first < value.signature.output.past }
+        ref value:const FunctionMember in N -> { return complete_function(value.signature) }
     }
     case member.procedure of {
         null -> {};

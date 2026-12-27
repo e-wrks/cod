@@ -1,0 +1,11 @@
+cap Evaluators {
+    export func @score(,) -> UInt64,
+    export func @score() -> UInt64,
+}
+
+func carry(test:func()->bool) -> { callback:func(,)-> } {
+    return { test -> callback }
+}
+
+data Saved[owner O] { callback:func(,)->bool in O }
+func later() -> UInt64 { val broken <- ; return 42 }

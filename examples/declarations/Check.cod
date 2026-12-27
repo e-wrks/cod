@@ -222,8 +222,11 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         case fn.input of {
                             null -> {};
                             ref ty:const ByteSpan in N -> {
-                                assert fn.inputs.first < ty.first && ty.first < ty.past && ty.past < fn.inputs.past
-                                append(out, source, ty.first, ty.past)
+                                assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
+                                if (ty.first == ty.past) {
+                                    assert source[ty.first] == 44
+                                    out.append("?")
+                                } else { append(out, source, ty.first, ty.past) }
                             }
                         }
                         out.append(")")

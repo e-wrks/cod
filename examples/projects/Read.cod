@@ -1803,6 +1803,22 @@ proc receiver_gaps() -> void {
         "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc input_gap() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("InputGap.cod:2:24: error\n      export func @score(,) -> UInt64,\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    messages.append("InputGap.cod:6:50: error\n  func carry(test:func()->bool) -> { callback:func(,)-> } {\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    messages.append("InputGap.cod:6:55: error\n  func carry(test:func()->bool) -> { callback:func(,)-> } {\n  unexpected \"}\"\n  expected label \"function result\"\n")
+    messages.append("InputGap.cod:10:37: error\n  data Saved[owner O] { callback:func(,)->bool in O }\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    messages.append("InputGap.cod:11:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "InputGap.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root, "private data Saved owner O callback:func(?)->bool in O\n", 5)
+    compiler_routines(tree.root, 2, 0, 2,
+        "cap Evaluators\nexport func @score(?)->UInt64\nexport func @score()->UInt64\ncarry test:func()->bool -> { callback:func(?)->? }\n{\ntest -> callback\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc output_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2105,6 +2121,7 @@ export proc missing_signature_parts() -> void {
     quote_result()
     result_gaps()
     output_gap()
+    input_gap()
     receiver_gaps()
     mixed_receivers()
     receiver_types()

@@ -121,6 +121,8 @@ export data Statement {
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 
+# No input link means (). An empty site at the comma keeps the
+# missing input in (,) distinct from an empty list.
 export data FunctionType {
     inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
     ptr input:const ByteSpan, ptr exits:const ContractSet,
