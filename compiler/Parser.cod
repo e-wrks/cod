@@ -1619,7 +1619,8 @@ func expression_list(edge:Edge) -> bool {
 func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (expression_list(edge)) return true
-    if (edge != (GroupValue:Edge) && edge != (GroupSource:Edge) && edge != (GroupDestination:Edge)) return false
+    if (edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
+        edge != (GroupDestination:Edge) && edge != (FunctionItem:Edge)) return false
     scan(source, next.past, source.size, next)
     if (ends_statement(GroupItem:StatementSite, source, next)) return true
     if (spells(source, next, "where")) {
@@ -2526,6 +2527,10 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
 }
 
 # Only the last written item of a value block can be its normal tail.
+func admits_tail(edge:Edge) -> bool {
+    return edge == (TailItem:Edge) || edge == (FunctionItem:Edge)
+}
+
 # A semicolon extends the statement, leaving the expression unchanged.
 func final_item(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -2587,7 +2592,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
     if (edge == (ModuleSource:Edge) || edge == (CodeSource:Edge) || edge == (GroupSource:Edge)) { chain.edge <- Source:Edge }
     if (edge == (CodeItem:Edge) || edge == (GroupValue:Edge)) { chain.edge <- BracedItem:Edge }
-    if (edge == (TailItem:Edge)) {
+    if (admits_tail(edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
     if (chain.edge == (Destination:Edge) && !transfer_marker(source, token)) {
@@ -2607,7 +2612,7 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind) || kind == (ActionBinding:StatementKind)
 }
 
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement, CodeItem }
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem }
 
 # A direct CodeBlock item ends at the adjacent quote and brace. Ordinary
 # nested groups still own their own closing brace.
@@ -2630,8 +2635,19 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     return (edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge)) && spells(source, token, ";")
 }
 
+# A direct function item keeps the ordinary group's clause witnesses
+# while its last expression can supply a value like a full scope's.
+func statement_edge(site:StatementSite) -> Edge {
+    if (site == (FunctionBody:StatementSite)) return FunctionItem:Edge
+    if (site == (TailStatement:StatementSite)) return TailItem:Edge
+    if (site == (GroupItem:StatementSite)) return GroupDestination:Edge
+    return Destination:Edge
+}
+
 func payload_edge(site:StatementSite, write:bool) -> Edge {
-    if (site == (GroupItem:StatementSite)) return if (write) { GroupSource:Edge } else { GroupValue:Edge }
+    if (site == (GroupItem:StatementSite) || site == (FunctionBody:StatementSite)) {
+        return if (write) { GroupSource:Edge } else { GroupValue:Edge }
+    }
     if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
     if (site == (ModulePrefix:StatementSite)) return if (write) { ModuleSource:Edge } else { ModuleItem:Edge }
     return if (write) { Source:Edge } else { BracedItem:Edge }
@@ -3545,13 +3561,11 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     }
     if (kind == (ValueTransfer:StatementKind)) {
         # An indexed where following a call cannot begin at byte zero.
-        val tail <- context == (TailStatement:StatementSite)
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
-        val site <- if (tail) { TailItem:Edge } else { Destination:Edge }
-        if (context == (GroupItem:StatementSite)) { site <- GroupDestination:Edge }
+        val site <- statement_edge(context)
         const ref dest = expression(draft, source, run, issue, token, site)
-        val last <- dest.kind != (Ungrouped:ExpressionKind) && tail && final_item(source, token)
+        val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
             case dest.literal of {
                 null -> { assert false };
@@ -5524,7 +5538,10 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
                 _ -> {}
             }
         } else {
-            const ref written = group(draft, source, run, issue, token)
+            val site <- if (ordinary && !procedure && marker_kind == (ResultArrow:ResultMarker)) {
+                FunctionBody:StatementSite
+            } else { GroupItem:StatementSite }
+            const ref written = read_group(site, draft, source, run, issue, token)
             body = written
             past <- written.past
         }

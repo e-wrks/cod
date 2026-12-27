@@ -193,6 +193,8 @@ routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read(
 routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\ncall visit() group { total <- count }\ncall visit()\ntotal<-count := read()\ntotal<-count selected= := refresh()\nselected=next\n}\n")
 routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\n")
 routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\n")
+declarations_and_routines("StockRoots.cod", "private region StockRoots available:UInt64\n",
+    "root_count region s:const StockRoots -> UInt64\n{\ntail s.available\n}\nanswer -> UInt64\n{\ntail 42;\n}\nexplicit region s:const StockRoots -> UInt64\n{\nreturn s.available\n}\n")
 declarations_and_routines("Roots.cod", "private data Node value:UInt64\nprivate region State count:UInt64 ptr next:Node\n",
     "update -> void\n{\nown region state:State make region(32->ptr_bits){count<-0;next=null}\nconst ref other make Node in state{value<-1}\nref n=count ptr p=next val old<-count := state\nn<-10\np=other\nstate.next=other\nstate.count<-11\np=null\n}\nroot_count region s:const State -> UInt64\n{\nreturn s.count\n}\nrebind region state:State other:Node in state -> void\n{\nstate.next=other\n}\n")
 reports("types", "ByteTypo.cod", false,

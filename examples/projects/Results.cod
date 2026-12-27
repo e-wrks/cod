@@ -1179,7 +1179,22 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
     if (item.kind == (ExpressionStatement:StatementKind)) {
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
-        else { assert expr.kind == (Call:ExpressionKind) out.append("call ") }
+        else {
+            if (expr.kind == (Call:ExpressionKind)) { out.append("call ") }
+            else {
+                assert expr.kind == (Field:ExpressionKind) || expr.kind == (Integer:ExpressionKind)
+                case item.next of { null -> {}; _ -> { assert false } }
+                assert item.first == expr.first && expr.past <= item.past
+                out.append("tail ")
+                show(out, text, expr)
+                if (expr.past < item.past) {
+                    assert byte_at(text, item.past - 1:ByteLength) == 59
+                    append_written(out, text, item.past - 1:ByteLength, item.past)
+                }
+                out.append("\n")
+                return
+            }
+        }
     }
     if (item.kind == (Throw:StatementKind)) {
         assert item.first + 5:ByteLength < expr.first

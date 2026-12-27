@@ -1904,6 +1904,31 @@ action contract grammar and `own region` as a formal remain outside
 this change. See CoD v0.8.8
 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Regions.md#root-access-and-owner-roles).
 
+## Read the last expression of a function
+
+[StockRoots](types/StockRoots.cod) uses the written
+[`root_count` body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/GraphGrainedMemoryManagement.md#L75).
+Its final `s.available` is a field expression on the last
+`ExpressionStatement`. The final `42;` in `answer` takes the same
+path for a single atom. Only the statement includes the semicolon.
+The third function writes `return` and keeps a `Return` node.
+
+The reader admits this tail directly in a single-brace body of an
+ordinary named `func` with `->`. A following declaration or deferred
+block prevents the earlier field from being a tail. Assignments and
+transfers keep their own destinations. A call still keeps its clause
+in `visit() where [N]`. In `visit(); where[N]` the semicolon ends
+the call and the index expression is the tail.
+
+The distinction is syntactic. Establishing a result, including discard
+under an independently void contract, belongs to checking. See CoD
+v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+and [Callable result inference](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/CallableResultInference.md#L132-L156).
+This step leaves ordinary procedures, methods and nested control bodies
+on their previous paths. Full scopes keep their existing limit on
+positional clauses such as `{{ visit() where [N] }}`. Three opening
+braces with an immediate invocation first in a group remain unsupported.
+
 ## Keep the current parse session private
 
 The [project observer](__main__.cod) reads all 31 routines of

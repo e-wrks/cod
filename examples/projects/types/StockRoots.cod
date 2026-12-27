@@ -1,0 +1,5 @@
+region StockRoots { available:UInt64 }
+
+func root_count(region s:const StockRoots) -> UInt64 { s.available }
+func answer() -> UInt64 { 42; }
+func explicit(region s:const StockRoots) -> UInt64 { return s.available }
