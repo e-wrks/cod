@@ -84,6 +84,12 @@ destination does not select a different method. See CoD v0.8.8
 The seed supports a named receiver or one required component here.
 Nullable receivers still need a presence check.
 
+On a reference or pointer receipt, the placement clause belongs to the
+call. Write it after the argument list and before any trailing callback,
+as in `p.active.fresh() where [here -> W] {{ observe() }}`. Parentheses
+around that entire expression preserve the placement. Closing the group
+before `where` cannot supply an owner for the enclosed call.
+
 An independent outline request returns a readonly `Outline`
 with unresolved requests and type declarations under the input owner.
 The last example records `./Absent.cod` and reaches the private type

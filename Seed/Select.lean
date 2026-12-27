@@ -289,7 +289,7 @@ private def exprSite : Expr → Token
   | .nullAt site _ => site
   | .active _ symbol => symbol
   | .presence subject .. | .index subject _ => exprSite subject
-  | .callbackCall t _ | .method _ t _ | .enumCase t .. => t
+  | .invocation _ t .. | .enumCase t .. => t
   | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .bytes t _ | .field _ t | .binary t .. => t
 
@@ -1447,7 +1447,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         return v
       let id ← fresh fun i => .construct i shape tag payload
       pure ⟨.sum shape.link, .temporary id⟩
-    | .method receiver name args => do
+    | .invocation _ _ _ (some (_, role)) => throw (role.error "expected a reference context")
+    | .invocation (some receiver) name args none => do
       let read := fun a k => value view env a (some k)
       if let some action ← callableField? env receiver name then
         invokeAction name action (← actionInputs name args) read
@@ -1457,7 +1458,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         let (id, _) ← invokeWith view env read name sig (.expression receiver :: args)
           (prepareObserver view env name)
         pure ⟨kind, .temporary id⟩
-    | .callbackCall t args => do
+    | .invocation none t args none => do
       let sig ← signature view env t args
       let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
       let (id, _) ← invokeWith view env (fun a k => value view env a (some k)) t sig args
@@ -1629,18 +1630,23 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
 
 -- A named receipt and a direct binding prepare the same call. The
 -- destination constrains the delivered edge only after selection.
-private partial def invokeResult (view : View X) (env : Env) (base : Option Expr)
-    (name : Token) (args : List Actual) (placement : Option (Token × Token)) :
+private partial def invokeResult (view : View X) (env : Env) (e : Expr) :
     Build (Signature × Nat × List (String × Owner)) := do
-  let (sig, actuals) ← match base with
-    | some receiver => do pure (← method view env receiver name args, .expression receiver :: args)
-    | none => do pure (← signature view env name args, args)
+  let name := exprSite e
+  let (sig, actuals, placement) ← match e with
+    | .invocation (some receiver) _ args placement => do
+      pure (← method view env receiver name args, .expression receiver :: args, placement)
+    | .invocation none _ args placement => do pure (← signature view env name args, args, placement)
+    | .call _ args => do
+      let inputs := args.map Actual.expression
+      pure (← signature view env name inputs, inputs, none)
+    | _ => throw (name.error "expected a call returning a reference")
   let result ← invokeWith view env (fun e k => value view env e (some k)) name sig actuals
     (prepareObserver view env name) placement
   return (sig, result)
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
-    (nullable writable : Bool) (placement : Option (Token × Token) := none) : Build (Option StoredRef) := do
+    (nullable writable : Bool) : Build (Option StoredRef) := do
   if let .nullAt site role := e then
     unless nullable do throw (site.error "required reference cannot be null")
     unless owner.shares (← placementOwner role) do throw (role.error "wrong null owner")
@@ -1652,20 +1658,18 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
   let asStored := fun (n : Token) (l : Loan) => do
     let some id := l.layout.target? | throw (n.error "expected a stored target")
     pure (StoredRef.mk id l.owner false l.writable l.operand)
-  let call := fun base name args => do
-    let (sig, res) ← invokeResult view env base name args placement
-    if let some (.pointer layout binder access) := sig.single then
-      let role ← pointerOwner name res.2 binder
-      let some id := layout.target? | throw (name.error "expected stored target")
-      pure (StoredRef.mk id role true access (.temporary res.1))
-    else asStored name (← returned name sig res)
   let src ← match e with
     | .atom n =>
       if env.lookup n.text matches some (.pointer _) then readLink view env e
       else do asStored n (← loan env n)
-    | .call name args => call none name (args.map .expression)
-    | .callbackCall name args => call none name args
-    | .method receiver name args => call (some receiver) name args
+    | .call .. | .invocation .. => do
+      let name := exprSite e
+      let (sig, res) ← invokeResult view env e
+      if let some (.pointer layout binder access) := sig.single then
+        let role ← pointerOwner name res.2 binder
+        let some id := layout.target? | throw (name.error "expected stored target")
+        pure (StoredRef.mk id role true access (.temporary res.1))
+      else asStored name (← returned name sig res)
     | _ => readLink view env e
   unless src.owner.shares owner && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
@@ -1673,9 +1677,8 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
   return some src
 
 private partial def linkField (view : View X) (env : Env) (base : Loan) (label : Token) (f : Field)
-    (e : Expr) (initializing : Bool) (placement : Option (Token × Token) := none) : Build Unit := do
+    (e : Expr) (initializing : Bool) : Build Unit := do
   if let .action shape := f.kind then
-    if let some (_, role) := placement then throw (role.error "unexpected action placement")
     unless base.writable do throw (label.error "readonly binding")
     let source ← actionSource view env e shape
     unless source.owner.shares base.owner do throw (label.error "expected the same action owner")
@@ -1683,7 +1686,7 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
     return
   let .edge target mode _ := f.kind | throw (label.error "expected a stored reference")
   unless base.writable && (initializing || !mode.fixed) do throw (label.error "readonly binding")
-  let src ← linkSource view env e target base.owner mode.nullable mode.writable placement
+  let src ← linkSource view env e target base.owner mode.nullable mode.writable
   emit (.writeEdge base f.offset src)
 
 private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
@@ -1998,9 +2001,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some owner := owners.lookup role | throw (callee.error "unbound component owner")
         return owner
       env ← bind env n record
-    | .receiveRef n base name args placement =>
-      let (sig, res) ← invokeResult view env base name args placement
-      env ← bind env n (.loan (← returned name sig res))
+    | .receiveRef n e =>
+      let (sig, res) ← invokeResult view env e
+      env ← bind env n (.loan (← returned (exprSite e) sig res))
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
@@ -2020,22 +2023,22 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let l ← makeRecord view env ty args placement fields
       env ← bind env n (.loan l)
     | .store dest e => store view env dest e
-    | .pointer p init placement =>
+    | .pointer p init =>
       let layout ← localType view p.ty p.arguments
       let some id := layout.target? | throw (p.ty.error "expected a stored target")
       let owner ← placementOwner p.owner
-      let src ← linkSource view env init id owner true p.writable placement
+      let src ← linkSource view env init id owner true p.writable
       let slot ← fresh fun i => .pointer i src
       env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩)
-    | .rebind (.atom name) rhs placement =>
+    | .rebind (.atom name) rhs =>
       let some (.pointer dest) := env.lookup name.text | throw (name.error "expected a pointer slot")
-      let src ← linkSource view env rhs dest.target dest.owner true dest.writable placement
+      let src ← linkSource view env rhs dest.target dest.owner true dest.writable
       emit (.setPointer dest src)
-    | .rebind (.field base label) rhs placement =>
+    | .rebind (.field base label) rhs =>
       if (← component? view env base label).isSome then throw (label.error "fixed view binding")
       let l ← container view env base
-      linkField view env l label (← member l label) rhs false placement
-    | .rebind dest .. => throw ((exprSite dest).error "unsupported binding destination")
+      linkField view env l label (← member l label) rhs false
+    | .rebind dest _ => throw ((exprSite dest).error "unsupported binding destination")
     | .finish site =>
       match (← get).destination with
       | .localVoid => emit .finish
