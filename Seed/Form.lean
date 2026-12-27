@@ -949,6 +949,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     publicCaps := (name.text, Fact.cap cap visible) :: publicCaps
 
   -- Parameter and result contracts use the completed type table. No body participates.
+  let mut publicMethods := []
   let mut bindings := types
   let mut definitions := []
   for (head, actual, borrowed, fn) in viewBodies do
@@ -1070,7 +1071,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     else if let (some receiver, .lexical shape _ :: _) := (fn.receiver, params) then
       unless views.any (fun (name, _, _) => name.text == receiver.text) do
         throw (receiver.error "seed expects a locally declared view receiver")
-      if publicHead then throw (fn.name.error "seed expects a private view method")
+      if publicHead then publicMethods := (shape.link, fn.name.text) :: publicMethods
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .lexical roles other methods := fact then
           if shape.link == other.link then
@@ -1145,10 +1146,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if fact matches .handle .. then throw (name.error "seed needs private handles")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
     let exposed := match exposed with
-      -- A mark on the local view does not publish its private methods.
-      -- A selected view already carries its public surface.
-      | .lexical roles shape _ =>
-        if views.any (fun (n, _, _) => n.text == name.text) then .lexical roles shape []
+      -- A mark names a family on this receiver, independently of the
+      -- mark on the type. Selected views already carry their public methods.
+      | .lexical roles shape methods =>
+        if views.any (fun (n, _, _) => n.text == name.text) then
+          .lexical roles shape (methods.filter fun (key, _) => publicMethods.contains (shape.link, key))
         else exposed
       | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
       | _ => exposed
@@ -1236,12 +1238,14 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
           let some (.family heads) := privateScope.lookup t.text
             | throw (t.error "no such exported name")
           pure (.family heads)
-      if item.rename.isSome && !(use matches .textStorage _) then
+      if fact matches .lexical .. then
+        unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
+      else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
-          throw (item.binding.error "seed renames only ordinary routine families")
+          throw (item.binding.error "seed renames only ordinary routine families and lexical records")
       if mode == .exportFrom then
-        unless fact matches .family _ | .viewHead _ do
-          throw (t.error "seed forwards only ordinary routines and view operation heads")
+        unless fact matches .family _ | .viewHead _ | .lexical .. do
+          throw (t.error "seed forwards only ordinary routines, view operation heads and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports

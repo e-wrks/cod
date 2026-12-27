@@ -117,9 +117,21 @@ also select `self.run.register_diagnostic` from the fixed target's type.
 `r.missing` borrows the writable record. Its call to `self.start()`
 borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 [Lexical records, Passing and updating](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
-The seed keeps the named methods on the local view. A mark on a view
-alone leaves its private methods out of the public entry. Explicit
-publication of a view method remains outside this seed step.
+
+The example now defines the type and factory in [Reader.cod](reading/Reader.cod).
+It publishes the type and the methods `retain` and `missing`. The
+[reading interface](reading/__modu__.cod) forwards only the type and
+factory. The client selects `Reader as Cursor` through that interface
+alone. The fresh record returned by `reader` has the same defining
+type as `Cursor`, so the client can call both methods. The private
+`start` remains available within `missing`. The forwarding module
+itself has no local `Reader` binding from `export from`.
+
+See CoD v0.8.8 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#visibility-and-family-identity).
+The seed marks the method family by receiver identity and name.
+It currently accepts one head per lexical method and requires the
+definition in the receiver's own module. The production reader checks
+the selection and receiver syntax. The seed exercises the actual calls.
 
 ## Follow the defining type
 

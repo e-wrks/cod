@@ -1,0 +1,4 @@
+"""Offer the lexical reader and its factory to the project observer."""
+default {}
+
+export from "./Reader.cod" { Reader, reader }
