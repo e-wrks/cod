@@ -84,15 +84,21 @@ data FunctionValue {
     ptr input:const SourceBytes, const ref output:const SourceBytes, ptr receiver:const OwnerRole,
 }
 
-# Every requirement contributes to the ceiling. Only published names
-# travel in the public surface. A val type spelling belongs to the
-# defining package and file, also retained on a short binding.
-# Without a signature or variable payload the member is here () -> ⊥.
+# Only completed contracts enter a ceiling. A value spelling belongs
+# to the defining package and file, also retained on a short binding.
+data Contract =
+    PlainValue { const ref spelling:const SourceBytes }
+  | Borrowed { const ref target:const BorrowedTarget }
+  | FunctionHolder { const ref value:const FunctionValue }
+  | LexicalView { const ref view:const ViewContract }
+  | Callable { const ref signature:const SymbolSignature }
+  | EmptyExit {}
+
+# Lists in one world can share a contract. Each membership has its own
+# successor. Only published names travel in the public surface.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
-    ptr value_type:const SourceBytes, ptr borrowed:const BorrowedTarget,
-    ptr function:const FunctionValue, ptr view_type:const ViewContract,
-    ptr signature:const SymbolSignature, ptr next:Requirement,
+    const ref contract:const Contract, ptr next:Requirement,
 }
 
 # The admitted native constructor is private. Only this world's head
@@ -853,17 +859,17 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
 # The contract gives the symbol kind. A cap member keeps CapSymbol
 # and its declaring key on the binding, even for a short alias.
 func contract_kind(member:const Requirement in D) -> val Head ∀[const owner D] {
-    case member.signature of {
-        null -> {};
-        ref signature:const SymbolSignature in D -> {
-            if (signature.kind == (ProcedureFamily:SymbolKind)) return ProcedureSymbol:Head
-        }
+    case member.contract of {
+        PlainValue -> { return Variable:Head };
+        Borrowed -> { return Variable:Head };
+        FunctionHolder -> { return Variable:Head };
+        LexicalView -> { return Variable:Head };
+        Callable { const ref signature = signature } -> {
+            if (signature.kind == (ProcedureFamily:SymbolKind)) return ProcedureSymbol:Head;
+            return HereSymbol:Head
+        };
+        EmptyExit -> { return HereSymbol:Head }
     }
-    case member.value_type of { null -> {}; _ -> { return Variable:Head } }
-    case member.borrowed of { null -> {}; _ -> { return Variable:Head } }
-    case member.function of { null -> {}; _ -> { return Variable:Head } }
-    case member.view_type of { null -> {}; _ -> { return Variable:Head } }
-    return HereSymbol:Head
 }
 
 func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
@@ -875,15 +881,15 @@ func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
 }
 
 func describe_variable(out:StringBuilder in O, member:const Requirement in D) -> void ∀[owner O, const owner D] {
-    case member.value_type of { null -> {}; _ -> { out.append("val"); return } }
-    case member.view_type of { null -> {}; _ -> { out.append("view"); return } }
-    case member.function of { null -> {}; _ -> { out.append("func"); return } }
-    case member.borrowed of {
-        null -> { assert false };
-        ref target:const BorrowedTarget in D -> {
+    case member.contract of {
+        PlainValue -> { out.append("val") };
+        LexicalView -> { out.append("view") };
+        FunctionHolder -> { out.append("func") };
+        Borrowed { const ref target = target } -> {
             if (target.nullable) { out.append("ptr") }
             else { out.append("ref") }
-        }
+        };
+        _ -> { assert false }
     }
 }
 
@@ -893,12 +899,13 @@ func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[
     case item.contract of {
         null -> { assert false };
         ref member:const Requirement in D -> {
-            case member.signature of {
-                null -> {};
-                ref signature:const SymbolSignature in D -> {
+            case member.contract of {
+                EmptyExit -> {};
+                Callable { const ref signature = signature } -> {
                     assert signature.kind == (HereExit:SymbolKind)
                     cursor = signature.first
-                }
+                };
+                _ -> { assert false }
             }
         }
     }
@@ -1743,27 +1750,39 @@ func function_contract(scope:Bindings in N, fn:const FunctionType in N, source:c
     return value
 }
 
-func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:const VariableSymbol in N,
-    unit:const Unit in N, source:const SourceBytes in I) -> bool ∀[owner N, const owner I] {
+func attach_symbol(head:Binding in N, contract:const Contract in N) -> void ∀[owner N] {
+    const ref entry = make Requirement in N {
+        name = head.original; published <- head.published; contract = contract; next = null
+    }
+    head.contract = entry
+}
+
+func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const VariableSymbol in N,
+    unit:const Unit in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     if (symbol.form == (ByView:SymbolForm)) {
         const ref bound = make OwnerRoles in N { first = symbol.owners; size <- 0:OwnerIndex }
         ptr invalid:const Binder in N = invalid_role(bound, source)
-        case invalid of { null -> {}; _ -> { return false } }
-        return local_view(scope, member, bound, symbol.target, unit, source) == (BoundView:ViewStatus)
+        case invalid of { null -> {}; _ -> { return } }
+        # A free symbol can stand alone. Only inclusion needs the contract.
+        local_view((contract) => { attach_symbol(head, contract) }, () => {}, scope, bound, symbol.target, unit, source)
+        return
     }
     if (symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)) {
         case symbol.owners of {
-            null -> { return false };
+            null -> { return };
             ref role:const Binder in N -> {
-                member.borrowed = borrowed_contract(scope, symbol.target, symbol.form == (ByPointer:SymbolForm), role, source)
-                return true
+                const ref target = borrowed_contract(scope, symbol.target, symbol.form == (ByPointer:SymbolForm), role, source)
+                const ref contract = make Borrowed in N { target = target }
+                attach_symbol(head, contract)
+                return
             }
         }
     }
     case symbol.target.function of {
         null -> {
             val written <- symbol.target.type_name
-            member.value_type = copy(scope, source, written.first, written.past)
+            const ref contract = make PlainValue in N { spelling = copy(scope, source, written.first, written.past) }
+            attach_symbol(head, contract)
         };
         ref fn:const FunctionType in N -> {
             const ref value = function_contract(scope, fn, source)
@@ -1771,44 +1790,44 @@ func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:cons
                 null -> {};
                 ref role:const Binder in N -> { value.receiver = declared_role(scope, role, source) }
             }
-            member.function = value
+            const ref contract = make FunctionHolder in N { value = value }
+            attach_symbol(head, contract)
         }
     }
-    return true
 }
 
 func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
     unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
-    const ref member = make Requirement in N {
-        name = symbol.head.original; published <- symbol.head.published
-        value_type = null; borrowed = null; function = null; signature = null; view_type = null; next = null
-    }
     case symbol.variable of {
-        null -> {
-            case symbol.callable of {
-                null -> { assert symbol.head.kind == (HereSymbol:Head) };
-                ref routine:const Routine in N -> {
-                    val kind <- if (symbol.head.kind == (ProcedureSymbol:Head)) {
-                        ProcedureFamily:SymbolKind
-                    } else { HereExit:SymbolKind }
-                    const ref contract = new_signature(kind) where [N -> W]
-                    if (kind == (ProcedureFamily:SymbolKind)) {
-                        contract.result = copy(scope, source, routine.result.first, routine.result.past)
-                    }
-                    case routine.parameters of {
-                        null -> {};
-                        ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
-                    }
-                    member.signature = contract
-                }
-            }
-        };
+        null -> {};
         ref variable:const VariableSymbol in N -> {
-            if (!variable_contract(scope, member, variable, unit, source)) return
+            variable_contract(scope, symbol.head, variable, unit, source)
+            return
         }
     }
-    symbol.head.contract = member
+    case symbol.callable of {
+        null -> {
+            assert symbol.head.kind == (HereSymbol:Head)
+            const ref contract = make EmptyExit in N {}
+            attach_symbol(symbol.head, contract)
+        };
+        ref routine:const Routine in N -> {
+            val kind <- if (symbol.head.kind == (ProcedureSymbol:Head)) {
+                ProcedureFamily:SymbolKind
+            } else { HereExit:SymbolKind }
+            const ref signature = new_signature(kind) where [N -> W]
+            if (kind == (ProcedureFamily:SymbolKind)) {
+                signature.result = copy(scope, source, routine.result.first, routine.result.past)
+            }
+            case routine.parameters of {
+                null -> {};
+                ref start:const Parameter in N -> { record_inputs(scope, signature, start, source) }
+            }
+            const ref contract = make Callable in N { signature = signature }
+            attach_symbol(symbol.head, contract)
+        }
+    }
 }
 
 func symbol_contracts(scope:Bindings in N, pending:PendingUses in N,
@@ -3180,17 +3199,16 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const Source
     }
 }
 
-func copy_contract(dest:Bindings in W, member:Requirement in W, source:const ViewContract in O)
-    -> void ∀[owner W, const owner O] {
+func copy_view(dest:Bindings in W, source:const ViewContract in O)
+    -> ref ViewContract in W ∀[owner W, const owner O] {
     const ref original = copy(dest, source.original, 0:ByteOffset, source.original.size)
     const ref roles = make Roles(source.roles.size, 0:OwnerIndex) in W
     for (i in 0:ParameterIndex .. roles.size) { roles[i] <- source.roles[i] }
     const ref readonly = make Restrictions(source.readonly.size, 0) in W
     for (i in 0:OwnerIndex .. readonly.size) { readonly[i] <- source.readonly[i] }
-    const ref view_type = make ViewContract in W {
+    return make ViewContract in W {
         original = original; record_readonly <- source.record_readonly; roles = roles; readonly = readonly
     }
-    member.view_type = view_type
 }
 
 func add_input(contract:SymbolSignature in W, ty:const SourceBytes in W)
@@ -3239,36 +3257,23 @@ func copy_role(dest:Bindings in W, role:const OwnerRole in O) -> ref OwnerRole i
     return make OwnerRole in W { name = spelling; readonly <- role.readonly }
 }
 
-func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
-    -> ref Requirement in W ∀[owner W, const owner O] {
-    const ref entry = make Requirement in W {
-        name = name; published <- member.published
-        value_type = null; borrowed = null; function = null; view_type = null; signature = null; next = null
-    }
-    case member.signature of {
-        null -> {};
-        ref signature:const SymbolSignature in O -> { entry.signature = copy_signature(dest, signature) }
-    }
-    case member.value_type of {
-        null -> {};
-        ref name_type:const SourceBytes in O -> {
-            entry.value_type = copy(dest, name_type, 0:ByteOffset, name_type.size)
-        }
-    }
-    case member.borrowed of {
-        null -> {};
-        ref target:const BorrowedTarget in O -> {
+# Rebuild the selected payload in the receiving world. A new alternative
+# must also say how to copy its owner-relative fields.
+func copy_contract(dest:Bindings in W, source:const Contract in O)
+    -> ref Contract in W ∀[owner W, const owner O] {
+    case source of {
+        PlainValue { const ref name = spelling } -> {
+            return make PlainValue in W { spelling = copy(dest, name, 0:ByteOffset, name.size) }
+        };
+        Borrowed { const ref target = target } -> {
             const ref spelling = copy(dest, target.type_name, 0:ByteOffset, target.type_name.size)
             const ref borrow = make BorrowedTarget in W {
                 type_name = spelling; role = copy_role(dest, target.role)
                 nullable <- target.nullable; readonly <- target.readonly
             }
-            entry.borrowed = borrow
-        }
-    }
-    case member.function of {
-        null -> {};
-        ref fn:const FunctionValue in O -> {
+            return make Borrowed in W { target = borrow }
+        };
+        FunctionHolder { const ref fn = value } -> {
             const ref output = copy(dest, fn.output, 0:ByteOffset, fn.output.size)
             const ref value = make FunctionValue in W { input = null; output = output; receiver = null }
             case fn.input of {
@@ -3277,18 +3282,25 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
             }
             case fn.receiver of {
                 null -> {};
-                ref role:const OwnerRole in O -> {
-                    value.receiver = copy_role(dest, role)
-                }
+                ref role:const OwnerRole in O -> { value.receiver = copy_role(dest, role) }
             }
-            entry.function = value
-        }
+            return make FunctionHolder in W { value = value }
+        };
+        LexicalView { const ref ty = view } -> {
+            return make LexicalView in W { view = copy_view(dest, ty) }
+        };
+        Callable { const ref signature = signature } -> {
+            return make Callable in W { signature = copy_signature(dest, signature) }
+        };
+        EmptyExit -> { return make EmptyExit in W {} }
     }
-    case member.view_type of {
-        null -> {};
-        ref ty:const ViewContract in O -> { copy_contract(dest, entry, ty) }
+}
+
+func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
+    -> ref Requirement in W ∀[owner W, const owner O] {
+    return make Requirement in W {
+        name = name; published <- member.published; contract = copy_contract(dest, member.contract); next = null
     }
-    return entry
 }
 
 func add_member(dest:Bindings in W, target:CapLayer in W, member:const Requirement in O)
@@ -3639,14 +3651,12 @@ func bind_roles(roles:Roles in N, bound:const OwnerRoles in N, ty:const TypeUse 
     return false
 }
 
-enum ViewStatus:UInt8 { BoundView, IncompleteView, InvalidView }
-
 # Only report independent failures on a head without a role map.
 # An unnamed owner still establishes an owner position. A missing
 # binder establishes no role. Neither establishes arity.
-func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
+func consistent_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
     bound:const OwnerRoles in N, source:const SourceBytes in I)
-    -> ViewStatus ∀[const owner N, const owner I] {
+    -> bool ∀[const owner N, const owner I] {
     ptr cursor:const Binder in N = first
     ptr args:const Argument in N = ty.arguments
     val more <- true
@@ -3654,12 +3664,12 @@ func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
         case cursor of {
             null -> { more <- false };
             ref slot:const Binder in N -> {
-                if (slot.kind == (TypeParameter:BinderKind)) return InvalidView:ViewStatus
+                if (slot.kind == (TypeParameter:BinderKind)) return false
                 case args of {
                     null -> {};
                     ref arg:const Argument in N -> {
                         if (slot.kind != (MissingBinder:BinderKind) &&
-                            argument_owner(arg, bound, source) == bound.size) return InvalidView:ViewStatus
+                            argument_owner(arg, bound, source) == bound.size) return false
                         args = arg.next
                     }
                 }
@@ -3667,23 +3677,27 @@ func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
             }
         }
     }
-    return IncompleteView:ViewStatus
+    return true
 }
 
-func view_contract(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRoles in N,
+func view_contract(here accept(ref contract:const Contract in N) -> void, here invalid() -> void,
+    scope:Bindings in N, bound:const OwnerRoles in N,
     ty:const TypeUse in N, decl:const TypeDeclaration in N, source:const SourceBytes in I)
-    -> ViewStatus ∀[owner N, const owner I] {
+    -> void ∀[owner N, const owner I] {
     val inputs <- 0:ParameterIndex
     # A cap contract currently records one borrowed owner per argument.
     case decl.binders of {
         null -> {};
         ref first:const Binder in N -> {
-            if (member_slots(first) != 0) return check_unmapped_view(first, ty, bound, source)
+            if (member_slots(first) != 0) {
+                if (!consistent_unmapped_view(first, ty, bound, source)) { invalid() }
+                return
+            }
             inputs <- role_count(first):ParameterIndex
         }
     }
     const ref roles = make Roles(inputs, 0:OwnerIndex) in N
-    if (!bind_roles(roles, bound, ty, source)) return InvalidView:ViewStatus
+    if (!bind_roles(roles, bound, ty, source)) { invalid(); return }
     const ref readonly = make Restrictions(bound.size, 0) in N
     record_roles(readonly, bound)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
@@ -3692,15 +3706,16 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, bound:const Owne
     const ref contract = make ViewContract in N {
         original = name; record_readonly <- record_readonly; roles = roles; readonly = readonly
     }
-    entry.view_type = contract
-    return BoundView:ViewStatus
+    const ref completed = make LexicalView in N { view = contract }
+    accept(completed)
 }
 
-func local_view(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRoles in N,
+func local_view(here accept(ref contract:const Contract in N) -> void, here invalid() -> void,
+    scope:Bindings in N, bound:const OwnerRoles in N,
     ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
-    -> ViewStatus ∀[owner N, const owner I] {
-    case ty.owner_name of { null -> {}; _ -> { return InvalidView:ViewStatus } }
-    case ty.function of { null -> {}; _ -> { return InvalidView:ViewStatus } }
+    -> void ∀[owner N, const owner I] {
+    case ty.owner_name of { null -> {}; _ -> { invalid(); return } }
+    case ty.function of { null -> {}; _ -> { invalid(); return } }
     ptr cursor:const TypeDeclaration in N = unit.types
     val more <- true
     while (more) {
@@ -3709,13 +3724,14 @@ func local_view(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRo
             ref decl:const TypeDeclaration in N -> {
                 if (decl.form == (LexicalRecord:TypeForm) &&
                     same_word(source, ty.type_name.first, ty.type_name.past, decl.name.first, decl.name.past)) {
-                    return view_contract(scope, entry, bound, ty, decl, source)
+                    view_contract(accept, invalid, scope, bound, ty, decl, source)
+                    return
                 }
                 cursor = decl.next
             }
         }
     }
-    return InvalidView:ViewStatus
+    invalid()
 }
 
 func member_named(head:const CapLayer in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
@@ -3919,6 +3935,35 @@ func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     }
 }
 
+func insert_member(scope:Bindings in N, head:CapLayer in N, member:const CapMember in N,
+    contract:const Contract in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+    const ref name = copy(scope, source, member.name.first, member.name.past)
+    const ref entry = make Requirement in N {
+        name = name; published <- member.published; contract = contract; next = head.members
+    }
+    head.members = entry
+}
+
+func invalid_view(ty:const TypeUse in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    # A missing role already has a finding at its own delimiter.
+    ptr args:const Argument in N = ty.arguments
+    while (true) {
+        case args of {
+            null -> {
+                issue.expected_failure(source, ty.type_name.first, byte_distance(ty.type_name.first, ty.past),
+                    Label:Expectation, "local lexical record with only owner parameters and bound owner arguments")
+                run.register_diagnostic(issue)
+                return
+            };
+            ref part:const Argument in N -> {
+                if (part.value.kind == (MissingTypeArgument:ExpressionKind)) return;
+                args = part.next
+            }
+        }
+    }
+}
+
 func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember in N,
     unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -3940,49 +3985,59 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
             return
         }
     }
-    const ref name = copy(scope, source, first, past)
-    const ref entry = make Requirement in N {
-        name = name; published <- member.published
-        value_type = null; borrowed = null; function = null; view_type = null; signature = null; next = head.members
-    }
     case member.function of {
         null -> {};
-        ref value:const FunctionMember in N -> { entry.function = function_contract(scope, value.signature, source) }
+        ref value:const FunctionMember in N -> {
+            const ref contract = make FunctionHolder in N { value = function_contract(scope, value.signature, source) }
+            insert_member(scope, head, member, contract, source)
+            return
+        }
     }
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
-            const ref contract = new_signature(ProcedureFamily:SymbolKind) where [N -> W]
+            const ref called = new_signature(ProcedureFamily:SymbolKind) where [N -> W]
             case signature.inputs of {
                 null -> {};
-                ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
+                ref start:const Parameter in N -> { record_inputs(scope, called, start, source) }
             }
             case signature.result of {
                 null -> {};
                 ref result:const ProcedureResult in N -> {
-                    contract.result = copy(scope, source, result.type_name.first, result.type_name.past)
+                    called.result = copy(scope, source, result.type_name.first, result.type_name.past)
                 }
             }
-            entry.signature = contract
+            const ref contract = make Callable in N { signature = called }
+            insert_member(scope, head, member, contract, source)
+            return
         }
     }
     case member.callback of {
         null -> {};
         ref callback:const HereInput in N -> {
             case callback.inputs of {
-                null -> {};
+                null -> {
+                    const ref contract = make EmptyExit in N {}
+                    insert_member(scope, head, member, contract, source)
+                };
                 ref start:const Parameter in N -> {
-                    const ref contract = new_signature(HereExit:SymbolKind) where [N -> W]
-                    record_inputs(scope, contract, start, source)
-                    entry.signature = contract
+                    const ref signature = new_signature(HereExit:SymbolKind) where [N -> W]
+                    record_inputs(scope, signature, start, source)
+                    const ref contract = make Callable in N { signature = signature }
+                    insert_member(scope, head, member, contract, source)
                 }
             }
+            return
         }
     }
     case member.value of {
         null -> {};
         ref value:const ValueMember in N -> {
-            entry.value_type = copy(scope, source, value.type_name.first, value.type_name.past)
+            const ref contract = make PlainValue in N {
+                spelling = copy(scope, source, value.type_name.first, value.type_name.past)
+            }
+            insert_member(scope, head, member, contract, source)
+            return
         }
     }
     case member.borrowed of {
@@ -3991,13 +4046,16 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
             case member.owners of {
                 null -> { assert false };
                 ref role:const Binder in N -> {
-                    entry.borrowed = borrowed_contract(scope, borrow.target, borrow.nullable, role, source)
+                    const ref target = borrowed_contract(scope, borrow.target, borrow.nullable, role, source)
+                    const ref contract = make Borrowed in N { target = target }
+                    insert_member(scope, head, member, contract, source)
                 }
             }
+            return
         }
     }
     case member.view_type of {
-        null -> {};
+        null -> { assert false };
         ref ty:const TypeUse in N -> {
             const ref bound = make OwnerRoles in N { first = member.owners; size <- 0:OwnerIndex }
             ptr duplicate:const Binder in N = invalid_role(bound, source)
@@ -4010,29 +4068,10 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                     return
                 }
             }
-            val status <- local_view(scope, entry, bound, ty, unit, source)
-            if (status != (BoundView:ViewStatus)) {
-                if (status == (IncompleteView:ViewStatus)) return;
-                # A missing role already has a finding at its own delimiter.
-                ptr args:const Argument in N = ty.arguments
-                val more <- true
-                while (more) {
-                    case args of {
-                        null -> { more <- false };
-                        ref part:const Argument in N -> {
-                            if (part.value.kind == (MissingTypeArgument:ExpressionKind)) return;
-                            args = part.next
-                        }
-                    }
-                }
-                issue.expected_failure(source, ty.type_name.first, byte_distance(ty.type_name.first, ty.past),
-                    Label:Expectation, "local lexical record with only owner parameters and bound owner arguments")
-                run.register_diagnostic(issue)
-                return
-            }
+            local_view((contract) => { insert_member(scope, head, member, contract, source) },
+                () => { invalid_view(ty, source, run, issue) }, scope, bound, ty, unit, source)
         }
     }
-    head.members = entry
 }
 
 func need_contract(pending:PendingUses in N, head:Binding in N)
@@ -4420,8 +4459,7 @@ func include_symbol(root:CapLayer in N, key:const DefinitionKey in N, member:con
     ptr found:const Requirement in N = member_named(selected, member.name, 0:ByteOffset, member.name.size)
     case found of { null -> {}; _ -> { return } }
     const ref part = make Requirement in N {
-        name = member.name; published <- member.published; value_type = member.value_type; borrowed = member.borrowed
-        function = member.function; view_type = member.view_type; signature = member.signature; next = selected.members
+        name = member.name; published <- member.published; contract = member.contract; next = selected.members
     }
     selected.members = part
 }

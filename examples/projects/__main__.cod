@@ -474,6 +474,7 @@ installed_client("writers", "Price.cod", 1, 0, 1,
 installed_client("writers", "Quote.cod", 2, 0, 2,
     "proc symbol @quote -> UInt64\n;\nread_quote -> UInt64\n{\nval direct @quote()\nval replayed perform @quote()\nval current behave @quote()\nreturn behave @quote()\n}\n")
 in_roots("writers", "Rated.cod", "bundled", true, "")
+in_roots("writers", "ScoreOnly.cod", "bundled", true, "")
 installed_client("writers", "Evaluators.cod", 0, 0, 0,
     "export cap Evaluators\nexport func @score()->UInt64\nexport func @scale(UInt64)->UInt64\nexport proc @reset()->void\n")
 in_roots("writers", "EvaluationMethod.cod", "bundled", false,
