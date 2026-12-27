@@ -1,0 +1,6 @@
+proc symbol @log(report:UInt64) -> void;
+
+proc send(report:UInt64) -> void {{
+    effect proc @log
+    perform @log(report)
+}}

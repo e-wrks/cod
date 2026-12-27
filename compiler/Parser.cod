@@ -3329,6 +3329,20 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))
 }
 
+# A local method or shared header continues past the symbol. Neither
+# can be split into a name-only installation and another statement.
+func procedure_installation(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "effect")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "proc")) return false
+    scan(source, next.past, source.size, next)
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return !spells(source, next, "(") && !spells(source, next, "->") && !transfer_marker(source, next)
+}
+
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     # A dotted or qualified operand can begin with a contextual word.
@@ -3346,6 +3360,7 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, token.past, source.size, next)
         if (!spells(source, next, "{") || temporary_list(source, next)) return Reception:StatementKind
     }
+    if (procedure_installation(source, token)) return ProcedureInstallation:StatementKind
     if (symbol_statement(source, token, "effect")) return Installation:StatementKind
     if (symbol_statement(source, token, "behave")) return Behavior:StatementKind
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
@@ -3590,6 +3605,19 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
     }
     ptr installation:const ByteSpan in N = null
+    if (kind == (ProcedureInstallation:StatementKind)) {
+        advance(source, run, token)
+        val word <- take(source, run, token)
+        val label <- symbol_name(source, run, issue, token)
+        const ref marker = make ByteSpan in N { first <- word.first; past <- word.past }
+        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+        const ref selected = make Statement in N {
+            kind <- kind; first <- first; past <- label.past; installation = marker; binding = span
+            value = null; target = null; receipt = null; raw = null; transfer = null; placement = null
+            group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+        }
+        return selected
+    }
     if (kind == (Installation:StatementKind)) {
         advance(source, run, token)
         if (identifier(source, token)) {
@@ -3812,7 +3840,8 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
-    if (symbol_definition(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
+    if (symbol_definition(source, token) || begins_binding(source, token) ||
+        procedure_installation(source, token) || symbol_statement(source, token, "effect")) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
     # declaration_start already checked the contextual cap head.
@@ -4139,7 +4168,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     # a declaration here. Keep the preceding singleton, even export.
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
-        symbol_statement(source, next, "effect")) return false
+        procedure_installation(source, next) || symbol_statement(source, next, "effect")) return false
     if (symbol_definition(source, next)) return spells(source, token, "export")
     if (spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, AfterPath:SelectionBoundary)) return false
