@@ -1961,11 +1961,30 @@ inner brace pair, the `return` keyword and the optional semicolon.
 In either case `value` points directly to the expression.
 
 The current caller form requires a single explicit return with one
-expression on the same plain formals as above. A missing final operand
-can leave a gap at the semicolon or inner close. Bare returns, extra
-statements and incomplete closes stop this reader. Neither `return.x`
-nor `return::f()` starts a return statement. Binding names, choosing
-an overload and evaluating defaults remain separate.
+expression on the same plain formals as above. Missing return keywords,
+extra statements and incomplete closes stop this reader. Neither
+`return.x` nor `return::f()` starts a return statement. Binding names,
+choosing an overload and evaluating defaults remain separate.
+
+## Keep an empty default in the signature
+
+[EmptyDefault.cod](types/EmptyDefault.cod) contains four damaged defaults.
+Each finding covers one unexpected delimiter. The missing node has zero
+width at that byte. The formal reader still consumes the delimiter and
+keeps both the following parameter and the routine body.
+
+| Default | Missing node | Unexpected byte | Expected |
+| --- | --- | --- | --- |
+| `{ }` | `MissingDefault` | `}` | default expression |
+| `{{ return; }}` | `MissingDefault` | `;` | return value |
+| `{ value + }` | `MissingOperand` after `+` | `}` | operand |
+| `{{ return }}` | `MissingDefault` | inner `}` | return value |
+
+The semicolon can terminate a caller's return. It cannot end a
+definition-context expression. A bare return elsewhere retains its
+ordinary meaning. [Read.cod](Read.cod) checks all four findings and
+the later initializer error, then observes the retained trees after
+three other reads. The damaged file cannot publish `adjust`.
 
 ## Read an action parameter with a local contract
 

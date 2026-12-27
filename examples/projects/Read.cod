@@ -1236,14 +1236,20 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
 }
 
 export proc default_arguments() -> void {
+    own region damaged:SyntaxTree <- new_tree(64)
     own region caller:SyntaxTree <- new_tree(32)
     own region lower:SyntaxTree <- new_tree(32)
     own region higher:SyntaxTree <- new_tree(64)
     try {
+        observe("types", "EmptyDefault.cod", "installed", false,
+            "EmptyDefault.cod:3:35: error\n  export func adjust(value:UInt64 { }, scale:UInt64 {{ return; }},\n  unexpected \"}\"\n  expected label \"default expression\"\nEmptyDefault.cod:3:60: error\n  export func adjust(value:UInt64 { }, scale:UInt64 {{ return; }},\n  unexpected \";\"\n  expected label \"return value\"\nEmptyDefault.cod:4:27: error\n      bias:UInt64 { value + }, limit:UInt64 {{ return }}, next:UInt64 { 9 }) -> UInt64 {\n  unexpected \"}\"\n  expected label \"operand\"\nEmptyDefault.cod:4:53: error\n      bias:UInt64 { value + }, limit:UInt64 {{ return }}, next:UInt64 { 9 }) -> UInt64 {\n  unexpected \"}\"\n  expected label \"return value\"\nEmptyDefault.cod:8:35: error\n  proc later() -> UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n",
+            damaged.root)
         observe("types", "Caller.cod", "installed", true, "", caller.root)
         observe("types", "Adjust.cod", "installed", true, "", lower.root)
         observe("types", "Higher.cod", "installed", true, "", higher.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(damaged.root, 2, 0, 2,
+        "adjust value:UInt64{?} scale:UInt64{{return ?;}} bias:UInt64{(value+<operand>)} limit:UInt64{{return ?}} next:UInt64{9} -> UInt64\n{\nreturn next\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(caller.root, 3, 0, 3,
         "\nexport symbol @step:UInt64;\nnext n:UInt64{{return @step;}} -> UInt64\n{\nreturn (n+1)\n}\nlocal n:UInt64{{return amount}} -> UInt64\n{\nreturn n\n}\nuse amount:UInt64 -> UInt64\n{\nreturn local()\n}\n")
     compiler_routines(lower.root, 3, 0, 2,

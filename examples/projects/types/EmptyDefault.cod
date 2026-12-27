@@ -1,0 +1,8 @@
+using "cod/operators" (+)
+
+export func adjust(value:UInt64 { }, scale:UInt64 {{ return; }},
+    bias:UInt64 { value + }, limit:UInt64 {{ return }}, next:UInt64 { 9 }) -> UInt64 {
+    return next
+}
+
+proc later() -> UInt64 { val x <- ; return 42 }

@@ -258,8 +258,15 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
     assert byte_at(text, written.braces.first) == 123
     assert byte_at(text, written.braces.past - 1:ByteLength) == 125
     out.append("{")
+    val missing <- written.value.kind == (MissingDefault:ExpressionKind)
+    if (missing) { assert written.value.first == written.value.past }
     case written.caller of {
-        null -> { show(out, text, written.value) };
+        null -> {
+            if (missing) {
+                assert written.value.first == written.braces.past - 1:ByteLength
+                out.append("?")
+            } else { show(out, text, written.value) }
+        };
         ref call:const CallerDefault in N -> {
             assert written.braces.first < call.inner.first && call.inner.past < written.braces.past
             assert byte_at(text, call.inner.first) == 123
@@ -269,11 +276,12 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
             out.append("{")
             append_written(out, text, call.keyword.first, call.keyword.past)
             out.append(" ")
-            show(out, text, written.value)
+            if (missing) { out.append("?") } else { show(out, text, written.value) }
             case call.semicolon of {
-                null -> {};
+                null -> { if (missing) { assert written.value.first == call.inner.past - 1:ByteLength } };
                 ref mark:const ByteSpan in N -> {
                     assert written.value.past <= mark.first && mark.past < call.inner.past
+                    if (missing) { assert written.value.first == mark.first }
                     append_written(out, text, mark.first, mark.past)
                 }
             }
