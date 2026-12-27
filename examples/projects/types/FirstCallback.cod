@@ -1,0 +1,7 @@
+default export proc func(here step() -> void) -> void {
+    step()
+}
+
+export func proc(here measure() -> UInt64) -> UInt64 {
+    return measure()
+}

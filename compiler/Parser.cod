@@ -4978,13 +4978,18 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         if (!spells(source, next, "(")) return true
         if (!another_routine) return false
         # Distinguish a declaration named func or proc from a following
-        # symbolic family or receiver. Both ordinary parameter heads need :.
+        # symbolic family or receiver. A callback starts with here name(,
+        # while here: still names an ordinary parameter.
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
         if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return false
+        val callback <- spells(source, next, "here")
         val marked <- parameter_mark(source, next)
         scan(source, next.past, source.size, next)
-        if (marked && identifier(source, next)) { scan(source, next.past, source.size, next) }
+        if ((callback || marked) && identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (callback) return !spells(source, next, "(")
+        }
         return !spells(source, next, ":")
     }
     if (spells(source, token, "data")) return !spells(source, next, "[") && !spells(source, next, "{") && !spells(source, next, "=") && !spells(source, next, "<:")

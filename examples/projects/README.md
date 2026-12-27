@@ -1491,6 +1491,13 @@ parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
+[FirstCallback.cod](types/FirstCallback.cod) starts both public
+signatures with a callback parameter. The routine names are `func`
+and `proc`. The opening `here name(` lets the reader keep the prefix on
+that routine. A receiver such as `(here).name` can still follow a
+standalone export. Only `func` carries the combined prefix for
+[default selection](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 [HereGaps](types/HereGaps.cod) drops the name and result from a
 formal like `here trivia() -> void` in
 [parenthesized_expression](../../bundled/pcl/Expressions.cod#L212).
