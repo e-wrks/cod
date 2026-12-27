@@ -2989,6 +2989,27 @@ Likewise a positional construction and a bare `null` take a placement
 only when `in` is followed by an owner name. This leaves `in(1)` and
 `in[1] <- 42` available to the next statement.
 
+### Recover a name after the call clause is certain
+
+In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
+`g() where [X -> , , Y]` settles the role of the brackets. The first
+comma has a missing label at its start. X keeps its arrow and an empty
+label. At the second comma a whole generic argument is missing. That
+item has an empty name and no binding. Both findings cover one byte.
+The [observer](Read.cod) requires the two independent findings in order
+and renders the items as `X->?,?,Y`.
+
+The outer invocation keeps `[N, T -> ,]` and its trailing callback.
+The one trailing comma ends the list after T's missing label.
+[The list reader](../../bundled/pcl/Parsing.cod) consumes each separator.
+The clause reader reports the missing name without advancing. The next
+routine still reports the missing initializer and retains `return 42`.
+
+CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+require a finding for an empty item. Recovery here needs a committed
+clause. It leaves `where [N,,M]` and `where []` on the earlier
+undecided path. A missing actual before an arrow still stops the read.
+
 ## Separate nested construction from an indexed destination
 
 [Placements.cod](types/Placements.cod) uses the positional part of

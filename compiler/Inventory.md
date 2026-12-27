@@ -518,6 +518,11 @@ The reader applies [CoD v0.8.6 type names](https://github.com/e-wrks/cod-lang/bl
 
 The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a nonempty [comma-separated list](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists), including index arguments and static array elements. At equal rank an [infix groups before an adjacent prefix or postfix](https://github.com/e-wrks/cod-lang/pull/177). [`export data default {}`](https://github.com/e-wrks/cod-lang/pull/179) publishes the empty product. The [current entry sample](../examples/projects/README.md#entry-coverage) covers the seven static array sites in the unchanged inputs.
 
+After a written call-clause arrow, a [missing label or later generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+can recover at a comma or closing bracket. The missing label stays with its arrow.
+An empty item between commas has no binding. A missing actual before an arrow
+or damage before the clause is established can still stop the read.
+
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
