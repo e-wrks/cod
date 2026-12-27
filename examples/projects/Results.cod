@@ -1679,12 +1679,15 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             }
             out.append("\n")
             assert symbol.published && symbol.first < symbol.keyword.first && symbol.keyword.past <= symbol.name.first
-            assert symbol.name.past < symbol.target.type_name.first
+            val leading <- symbol.form == (ByFunction:SymbolForm)
             case symbol.mode of {
                 null -> { assert symbol.form == (ByType:SymbolForm) };
                 ref mode:const ByteSpan in N -> {
                     assert symbol.first <= mode.first && mode.past < symbol.keyword.first
                     assert symbol.form != (ByType:SymbolForm)
+                    if (leading) {
+                        assert mode.first == symbol.target.type_name.first && mode.past == symbol.target.type_name.past
+                    }
                     if (symbol.form == (ByValue:SymbolForm)) {
                         assert mode.past == mode.first + 3:ByteLength && byte_at(text, mode.first) == 118
                     }
@@ -1696,10 +1699,21 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 }
             }
             append_written(out, text, symbol.first, symbol.name.past)
-            out.append(":")
-            target(out, text, symbol.target)
+            if (leading) {
+                case symbol.target.function of {
+                    null -> { assert false };
+                    ref fn:const FunctionType in N -> {
+                        function_signature(out, text, fn, symbol.name.past, symbol.target.past)
+                        assert fn.output.past == symbol.target.past
+                    }
+                }
+            } else {
+                assert symbol.name.past < symbol.target.type_name.first
+                out.append(":")
+                target(out, text, symbol.target)
+            }
             case symbol.owners of {
-                null -> { assert symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm) };
+                null -> { assert leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm) };
                 ref role:const Binder in N -> {
                     assert symbol.target.past < role.first && role.past < symbol.past
                     if (symbol.form == (ByView:SymbolForm)) { binders(out, text, role) }

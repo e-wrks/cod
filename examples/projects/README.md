@@ -1611,6 +1611,20 @@ checking remain separate. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+[OtherScore.cod](writers/OtherScore.cod) uses the other spelling,
+`export func symbol @score() -> UInt64;`. The same written `func`
+locates both the mode and the type name. The input list follows
+`@score` directly. [ScoreConflict.cod](writers/ScoreConflict.cod)
+selects both variables. Their distinct defining files make this a
+conflict even though the contracts agree.
+
+The reader looks through `func symbol @name (` before treating the
+leading word as the variable's mode. This leaves `func symbol = isEmpty`
+on the local function path. After a selector ending in `as func`, a
+separate `symbol @q:UInt64;` can still begin a private declaration.
+The reader rejects leading descriptions on both variable spellings.
+This is a coverage limit under [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+
 ## Retain the path policy symbol
 
 [prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode
