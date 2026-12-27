@@ -1,13 +1,14 @@
-"""Leave the next clause or enclosing delimiter for the signature reader."""
+"""Read function types and summaries up to the next clause or enclosing delimiter."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" ContractSet
-using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start }
+using "./../../Syntax.cod" { ContractSet, FunctionType }
+using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier }
 using "./../reader" Reader
+using "./../../Spelling.cod" check_type_name
 
 enum ClauseSite:UInt8 {
     ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
@@ -96,4 +97,84 @@ proc contract_set(view r:Reader[I,P,L], site:ClauseSite)
         exits.second = saved(contract_term(r, site, ceiling, false)) where [N -> N]
     }
     return exits
+}
+
+# The same word can be the output in "->in in O" or "->in throwing X".
+# Leave both written continuations to their own readers, even on damage.
+func function_suffix(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) {
+        if (site == (TypedSymbolResult:ClauseSite) || !spells(source, token, "throwing")) return false
+        const ref term = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, term)
+        return term_name(source, term) && !spells(source, term, "in") && !spells(source, term, "throwing")
+    }
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || spells(source, next, "in")) return false
+    if (site == (TypedSymbolResult:ClauseSite)) {
+        # A type-oriented symbol admits a receiver and no inner summary.
+        # Leave a written owner clause to the binder reader.
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, ";")) return true
+        if (!quantifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "[")
+    }
+    if (spells(source, next, "throwing")) return false
+    scan(source, next.past, source.size, next)
+    if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, next)
+    return member_delimiter(source, next)
+}
+
+func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (FunctionParameter:ClauseSite)) {
+        return formal_delimiter(source, token) || function_suffix(site, source, token)
+    }
+    if (site == (FunctionField:ClauseSite)) return function_suffix(site, source, token)
+    if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
+    if (site == (TypedSymbolResult:ClauseSite)) {
+        return spells(source, token, ";") || function_suffix(site, source, token)
+    }
+    return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
+}
+
+func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, ",")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ")")
+}
+
+proc function_type(view r:Reader[I,P,L], site:ClauseSite)
+    -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
+    val opening <- r.expect("(")
+    ptr input:const ByteSpan in N = null
+    if (!r.at(")")) {
+        val ty <- if (lone_input_gap(r.source, r.token)) { r.missing("function input type") }
+            else { r.name() }
+        check_type_name(r.source, ty.first, ty.past, r.run, r.issue)
+        input = saved(ty) where [N -> N]
+        r.accept(",")
+    }
+    val closing <- r.expect(")")
+    val arrow <- r.expect("->")
+    val output <- if (function_result_gap(site, r.source, r.token)) {
+        r.missing("function result")
+    } else { r.name() }
+    if (site == (FunctionField:ClauseSite)) {
+        check_type_name(r.source, output.first, output.past, r.run, r.issue)
+    }
+    const ref fn = make FunctionType in N {
+        inputs <- make ByteSpan { first <- opening.first; past <- closing.past }
+        input = input; arrow <- arrow; output <- output
+        exits = null
+    }
+    # Only an input or an owner-bearing field admits an inner summary.
+    if ((site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) && r.at("throwing")) {
+        fn.exits = contract_set(r, site) where [N -> N]
+    }
+    return fn
 }
