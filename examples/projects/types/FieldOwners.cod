@@ -1,0 +1,8 @@
+view RuneIter[owner O] {
+    const ref source:const String in ,
+    val offset:UInt64,
+    ptr pending:Node in }
+data Compose[owner O] {
+    inner:func(I)->A in ,
+    outer:func(A)->B in O,
+}

@@ -595,6 +595,10 @@ A field or formal can also retain a missing output at a
 [written throwing summary](../examples/projects/README.md#keep-the-summary-after-a-missing-function-result)
 that starts with an unambiguous term.
 
+In a data field holding a function or a lexical record component
+marked `ref` or `ptr`, an `in` followed by the comma or close keeps
+an [empty owner name](../examples/projects/README.md#retain-a-missing-field-owner).
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.

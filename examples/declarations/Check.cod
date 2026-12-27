@@ -257,7 +257,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                             ref f:const FunctionType in N -> { assert f.output.past <= role.first }
                         }
                         out.append(" in ")
-                        append(out, source, role.first, role.past)
+                        if (role.first == role.past) {
+                            assert source[role.first] == 44 || source[role.first] == 125
+                            out.append("?")
+                        } else { append(out, source, role.first, role.past) }
                     }
                 }
                 cursor = entry.next
