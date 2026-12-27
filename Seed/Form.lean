@@ -163,8 +163,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     return .observer (← inputs.mapM fun input => do
       match input with
       | .inl (_, ty) =>
+        if ty.text == "bool" then return .boolean
         if ty.text == "UInt64" then return .word none
-        let .brand id ← layout types ty | throw (ty.error "expected UInt64 or a numeric brand on UInt64")
+        let .brand id ← layout types ty | throw (ty.error "expected bool, UInt64 or a numeric brand on UInt64")
         return .word (some id)
       | .inr p =>
         return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable)

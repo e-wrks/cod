@@ -271,6 +271,7 @@ def Layout.sameType : Layout → Layout → Bool
   | _, _ => false
 
 inductive HereInput where
+  | boolean
   | loan (layout : Layout) (owner : String) (writable : Bool)
   | word (brand : Option Link)
 
@@ -658,6 +659,7 @@ inductive Argument where
   | loan (ref : Loan)
 
 inductive HereArgument where
+  | boolean (value : Value)
   | word (value : Value)
   | loan (target : Loan)
 
