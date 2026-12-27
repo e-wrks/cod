@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -70,13 +70,17 @@ func new_procedure() -> ref ProcedureContract in W ∀[owner W] {
     return make ProcedureContract in W { first = null; last = null; result = null }
 }
 
+# A function variable can have no input. Its output is still
+# distinct from a plain value type or a procedure result.
+data FunctionValue { ptr input:const SourceBytes, const ref output:const SourceBytes }
+
 # Every requirement contributes to the ceiling. Only published names
 # travel in the public surface. A val type spelling belongs to the
 # defining package and file, also retained on a short binding.
 # Without a procedure or variable contract the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
-    ptr value_type:const SourceBytes, ptr view_type:const ViewContract,
+    ptr value_type:const SourceBytes, ptr function:const FunctionValue, ptr view_type:const ViewContract,
     ptr procedure:const ProcedureContract, ptr next:Requirement,
 }
 
@@ -1583,12 +1587,35 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
     return symbol.target.past == symbol.target.type_name.past
 }
 
+func function_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
+    if (symbol.form != (ByType:SymbolForm) && symbol.form != (ByFunction:SymbolForm)) return false
+    case symbol.target.readonly of { null -> {}; _ -> { return false } }
+    case symbol.target.function of {
+        null -> { return false };
+        ref fn:const FunctionType in N -> {
+            # A receiver owner extends the type past the result.
+            return fn.output.first < fn.output.past && fn.output.past == symbol.target.past
+        }
+    }
+}
+
+func function_contract(scope:Bindings in N, member:Requirement in N, fn:const FunctionType in N,
+    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+    const ref output = copy(scope, source, fn.output.first, fn.output.past)
+    const ref value = make FunctionValue in N { input = null; output = output }
+    case fn.input of {
+        null -> {};
+        ref ty:const ByteSpan in N -> { value.input = copy(scope, source, ty.first, ty.past) }
+    }
+    member.function = value
+}
+
 func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
     unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
     const ref member = make Requirement in N {
         name = symbol.head.original; published <- symbol.head.published
-        value_type = null; procedure = null; view_type = null; next = null
+        value_type = null; function = null; procedure = null; view_type = null; next = null
     }
     case symbol.variable of {
         null -> {
@@ -1612,8 +1639,13 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
                 case invalid of { null -> {}; _ -> { return } }
                 if (local_view(scope, member, bound, variable.target, unit, source) != (BoundView:ViewStatus)) return
             } else {
-                val written <- variable.target.type_name
-                member.value_type = copy(scope, source, written.first, written.past)
+                case variable.target.function of {
+                    null -> {
+                        val written <- variable.target.type_name
+                        member.value_type = copy(scope, source, written.first, written.past)
+                    };
+                    ref fn:const FunctionType in N -> { function_contract(scope, member, fn, source) }
+                }
             }
         }
     }
@@ -3035,7 +3067,8 @@ func copy_procedure(dest:Bindings in W, entry:Requirement in W, original:const P
 func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
     -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
-        name = name; published <- member.published; value_type = null; view_type = null; procedure = null; next = null
+        name = name; published <- member.published
+        value_type = null; function = null; view_type = null; procedure = null; next = null
     }
     case member.procedure of {
         null -> {};
@@ -3045,6 +3078,18 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
         null -> {};
         ref name_type:const SourceBytes in O -> {
             entry.value_type = copy(dest, name_type, 0:ByteOffset, name_type.size)
+        }
+    }
+    case member.function of {
+        null -> {};
+        ref fn:const FunctionValue in O -> {
+            const ref output = copy(dest, fn.output, 0:ByteOffset, fn.output.size)
+            const ref value = make FunctionValue in W { input = null; output = output }
+            case fn.input of {
+                null -> {};
+                ref ty:const SourceBytes in O -> { value.input = copy(dest, ty, 0:ByteOffset, ty.size) }
+            }
+            entry.function = value
         }
     }
     case member.view_type of {
@@ -3613,7 +3658,8 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     }
     const ref name = copy(scope, source, first, past)
     const ref entry = make Requirement in N {
-        name = name; published <- member.published; value_type = null; view_type = null; procedure = null; next = head.members
+        name = name; published <- member.published
+        value_type = null; function = null; view_type = null; procedure = null; next = head.members
     }
     case member.procedure of {
         null -> {};
@@ -3695,7 +3741,7 @@ func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const 
     case declared of {
         null -> {};
         ref head:Binding in N -> {
-            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm)) {
+            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) || function_value(symbol)) {
                 const ref needed = need_contract(pending, head)
                 needed.variable = symbol
             }
@@ -3848,6 +3894,7 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
         kind <- HereSymbol:Head
         case member.procedure of { null -> {}; _ -> { kind <- ProcedureSymbol:Head } }
         case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
+        case member.function of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.view_type of { null -> {}; _ -> { kind <- Variable:Head } }
     }
     const ref symbol = named_head(key.filename, key.package, name, member.name, kind, request.published)
@@ -4067,7 +4114,7 @@ func include_symbol(root:CapLayer in N, key:const DefinitionKey in N, member:con
     ptr found:const Requirement in N = member_named(selected, member.name, 0:ByteOffset, member.name.size)
     case found of { null -> {}; _ -> { return } }
     const ref part = make Requirement in N {
-        name = member.name; published <- member.published; value_type = member.value_type
+        name = member.name; published <- member.published; value_type = member.value_type; function = member.function
         view_type = member.view_type; procedure = member.procedure; next = selected.members
     }
     selected.members = part
@@ -4136,7 +4183,7 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
                     }
                 }
             }
-            type_denial("free plain value or procedure, local owner-only view or zero-input here symbol",
+            type_denial("plain value, function value, plain procedure, local owner-only view or zero-input here symbol",
                 head, source, first, past, run, issue)
         }
     }

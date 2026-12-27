@@ -1,0 +1,3 @@
+import "./Rating.cod" Rating { @score as @points }
+
+proc @points() -> UInt64 { return 42 }

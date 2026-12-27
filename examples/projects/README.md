@@ -1716,6 +1716,20 @@ separate `symbol @q:UInt64;` can still begin a private declaration.
 A [definition doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
 can precede either variable spelling, including its publication prefix.
 
+## Select a function variable through a cap
+
+[Rating.cod](writers/Rating.cod) includes the function variable
+`@score`, the procedure family `@quote` and the exit `@reject`.
+It inherits `@now` from Clock. [Rated.cod](writers/Rated.cod)
+receives all four with `Rating {..}` and selects the three free
+symbols again. Each path reaches the original identity.
+
+[ScoreMethod.cod](writers/ScoreMethod.cod) imports `@score` as
+`@points`. The grant on that spelling cannot turn a variable into
+a procedure family. The rejected method identifies `Score.cod @score`.
+See CoD v0.8.8 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#procedure-call-forms)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Keep the receiver owner on a functor-valued variable
 
 [Adjust.cod](writers/Adjust.cod) declares

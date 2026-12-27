@@ -1,0 +1,10 @@
+using "./Score.cod" var @score
+using "./Pricing.cod" proc @quote
+using "./Clock.cod" Clock
+symbol from "./Reject.cod" @reject
+
+export cap Rating extends Clock {
+    using @score,
+    using @quote,
+    using @reject,
+}

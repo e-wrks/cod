@@ -1,0 +1,4 @@
+using "./Rating.cod" Rating {..}
+using "./Score.cod" var @score
+using "./Pricing.cod" proc @quote
+symbol from "./Reject.cod" @reject
