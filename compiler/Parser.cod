@@ -2764,16 +2764,17 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         qualifier = word
         advance(source, run, token)
     }
+    val reference <- fixed || spells(source, token, "ref")
     if (!ignored) {
         const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = word
-        if (fixed) { expect("ref", source, run, issue, token) }
+        if (reference) { expect("ref", source, run, issue, token) }
         else { expect("val", source, run, issue, token) }
     }
     val local <- name(source, run, issue, token)
     val past <- local.past
     ptr annotation:const ByteSpan in N = null
-    if (!ignored && !fixed && spells(source, token, ":")) {
+    if (!ignored && !reference && spells(source, token, ":")) {
         advance(source, run, token)
         val ty <- type_name(source, run, issue, token)
         const ref site = make ByteSpan in N { first <- ty.first; past <- ty.past }
@@ -2793,7 +2794,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         const ref write = make ByteSpan in N { first <- token.first; past <- token.past }
         marker = write
         past <- token.past
-        if (fixed) { expect("=", source, run, issue, token) }
+        if (reference) { expect("=", source, run, issue, token) }
         else { expect("<-", source, run, issue, token) }
         if (identifier(source, token)) {
             val field <- name(source, run, issue, token)
@@ -2846,18 +2847,19 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     val fixed <- spells(source, next, "const")
     if (fixed) {
         scan(source, next.past, source.size, next)
-        if (!spells(source, next, "ref")) return false
     }
-    if (fixed || spells(source, next, "val")) {
+    val reference <- spells(source, next, "ref")
+    if (fixed && !reference) return false
+    if (reference || spells(source, next, "val")) {
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return false
         scan(source, next.past, source.size, next)
-        if (!fixed && spells(source, next, ":")) {
+        if (!reference && spells(source, next, ":")) {
             scan(source, next.past, source.size, next)
             if (!identifier(source, next)) return false
             scan(source, next.past, source.size, next)
         }
-        if ((fixed && spells(source, next, "=")) || (!fixed && spells(source, next, "<-"))) {
+        if ((reference && spells(source, next, "=")) || (!reference && spells(source, next, "<-"))) {
             scan(source, next.past, source.size, next)
             if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         }
