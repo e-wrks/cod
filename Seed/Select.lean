@@ -568,15 +568,37 @@ private def bindOwner (owners : List (String × Owner)) (binder : String) (actua
 
 -- Borrowing a readonly path also restricts every loan derived through it.
 -- A fixed binding alone says nothing about access to the selected target.
-private def viewBinding (shape : LexicalRecord) (place : ViewPlace) (writable : Bool)
-    (owner : String → Build Owner) : Build Binding := do
+private def viewLoan (shape : LexicalRecord) (place : ViewPlace) (writable : Bool)
+    (owner : String → Build Owner) : Build ViewLoan := do
   let fields ← shape.components.mapM fun (name, part) => do
     match part with
     | .bits kind => return (name, ViewPart.bits kind)
     | .fixed t =>
       let l := ViewTarget.mk t.layout (← owner t.owner) (writable && t.writable)
       return (name, ViewPart.fixed l)
-  return .lexical ⟨shape.link, place, writable, fields⟩
+  return ⟨shape.link, place, writable, fields⟩
+
+private def receivedView (site : Token) (shape : LexicalRecord)
+    (result : Nat × List (String × Owner)) : Build ViewLoan :=
+  viewLoan shape (.received result.1) true fun role => do
+    let some owner := result.2.lookup role | throw (site.error "unbound component owner")
+    return owner
+
+-- Only an invocation supplies this receipt. Its nominal link fixes slot
+-- order and access, but the wrapper can bind each owner role differently.
+private def forwardView (site : Token) (expected : LexicalRecord) (sig : Signature)
+    (result : Nat × List (String × Owner)) : Build Unit := do
+  let some (.lexical shape) := sig.single | throw (site.error "expected a fresh view result")
+  unless shape.link == expected.link do throw (site.error "wrong view result type")
+  let record ← receivedView site shape result
+  let mut fields := []
+  for (_, part) in expected.components, ((_, actual), i) in record.components.zipIdx do
+    if let .fixed t := part then
+      let .fixed target := actual | throw (site.error "expected a fixed view reference")
+      unless target.owner.shares (.parameter t.owner) do
+        throw (site.error "wrong view result owner")
+    fields := Operand.viewField record.place i :: fields
+  emit (.returnView fields.reverse)
 
 private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (writable : Bool)
     (owners : List (String × Owner)) : Build (ViewLoan × List (String × Owner)) := do
@@ -1659,9 +1681,10 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
   emit (.store p (← value view env e (some p.kind.valueType)))
 
--- A named receipt and a direct binding prepare the same call. The
--- destination constrains the delivered edge only after selection.
-private partial def invokeResult (view : View X) (env : Env) (e : Expr) :
+-- Named receipts, direct bindings and forwarders prepare the same call.
+-- The destination constrains the result only after selection.
+private partial def invokeResult (view : View X) (env : Env) (e : Expr)
+    (missing := "expected a call returning a reference") :
     Build (Signature × Nat × List (String × Owner)) := do
   let name := exprSite e
   let (sig, actuals, placement) ← match e with
@@ -1671,7 +1694,7 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr) :
     | .call _ args => do
       let inputs := args.map Actual.expression
       pure (← signature view env name inputs, inputs, none)
-    | _ => throw (name.error "expected a call returning a reference")
+    | _ => throw (name.error missing)
   let result ← invoke view env name sig actuals placement
   return (sig, result)
 
@@ -2030,11 +2053,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let actuals := args.map Actual.expression
       let sig ← signature view env callee actuals
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
-      let (id, owners) ← invoke view env callee sig actuals
-      let record ← viewBinding shape (.received id) true fun role => do
-        let some owner := owners.lookup role | throw (callee.error "unbound component owner")
-        return owner
-      env ← bind env n record
+      let result ← invoke view env callee sig actuals
+      env ← bind env n (.lexical (← receivedView callee shape result))
     | .receiveRef n e =>
       let (sig, res) ← invokeResult view env e
       env ← bind env n (.loan (← returned (exprSite e) sig res))
@@ -2118,7 +2138,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .deliver site e =>
       match result with
       | some .bottom => throw (site.error "bottom callable cannot return normally")
-      | some (.lexical _) => throw (site.error "seed needs a labelled view return")
+      | some (.lexical shape) =>
+        let (sig, receipt) ← invokeResult view env e "expected a labelled view return or fresh invocation"
+        forwardView (exprSite e) shape sig receipt
       | some (.region _) => throw (site.error "seed expects direct region construction")
       | some (.bits kind) => emit (.deliver (← value view env e (some kind)))
       | some (.pointer layout binder writable) =>
@@ -2300,7 +2322,8 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
     let arg ← match formal with
       | .constrained query => pure (Binding.constrained query i)
-      | .lexical shape writable => viewBinding shape (.formal i) writable (pure ∘ Owner.parameter)
+      | .lexical shape writable =>
+        Binding.lexical <$> viewLoan shape (.formal i) writable (pure ∘ Owner.parameter)
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
       | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
