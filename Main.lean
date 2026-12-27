@@ -145,7 +145,11 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
           libraries := p.libraries.push lib, fixities := p.fixities.push published,
           completed := (src, i) :: p.completed }
         pure i
-    uses := Form.Use.earlier step s.names s.mode :: uses
+    -- Resolution has checked every segment and currently rejects climbs.
+    -- The same completed step can also be selected by an ordinary client.
+    let parent := s.path.text.startsWith "./" &&
+      (caller.logical.splitOn "/").getLast? == some "__modu__.cod"
+    uses := Form.Use.earlier step s.names s.mode parent :: uses
     -- The dependency still contributes a publication, never a local fixity.
     if s.mode == .exportFrom then continue
     let some exported := (← get).fixities[step]? | throw (s.path.error "missing operator surface")

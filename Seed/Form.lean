@@ -6,7 +6,7 @@ namespace Seed.Form
 
 inductive Use where
   | catalog (item : Selector) (family : Operator) (mode : SelectionMode)
-  | earlier (step : Nat) (names : List Selector) (mode : SelectionMode)
+  | earlier (step : Nat) (names : List Selector) (mode : SelectionMode) (parent : Bool)
   | textStorage (names : List Selector)
   | exceptions (names : List Selector)
   deriving Inhabited
@@ -499,7 +499,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   return (⟨cap, target, row, writes⟩, fn, sig)
 
 /-- Retain uninstantiated declarations in their own completed environment.
-    A consumer receives only the contracts selected for publication. -/
+    A consumer receives only the facts admitted by its selection. -/
 private structure Bodies where
   bindings : Bindings
   functions : List (Function × Signature)
@@ -1185,33 +1185,44 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
 
 -- Only local selections are input to declaration formation. Direct
 -- publications travel separately to the completed public table.
-private def merge (earlier : Array Publication) (uses : List Use) :
+private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) :
     Except String (Selections × List (Token × Fact)) := do
   let mut visible : Bindings := []
   let mut imports := []
   let mut forwarded := []
   for use in uses do
-    let (published, selectors, mode) ← match use with
+    let (published, selectors, mode, privateScope) ← match use with
       | .catalog item family mode =>
-        pure (Publication.mk [(item.name.text, Fact.catalog family [])] [], [item], mode)
-      | .earlier step names mode => do
-        let some facts := earlier[step]? | throw "missing preceding publication"
-        pure (facts, names, mode)
-      | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, .use)
+        pure (Publication.mk [(item.name.text, Fact.catalog family [])] [], [item], mode, [])
+      | .earlier step names mode parent => do
+        let some (facts, bindings) := earlier[step]? | throw "missing preceding publication"
+        let scope := if parent && mode != .exportFrom then bindings else []
+        pure (facts, names, mode, scope)
+      | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, .use, [])
       | .textStorage names =>
         pure (Publication.mk [("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
                ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
                ("try_decode_utf8", Fact.decodeUtf8), ("utf8_byte", Fact.utf8Byte),
-               ("utf8_size", Fact.utf8Size)] [], names, .use)
+               ("utf8_size", Fact.utf8Size)] [], names, .use, [])
     for item in selectors do
       let t := item.name
       if published.qualifiedOnly.contains t.text then
         throw (t.error "seed requires a qualified view operation")
-      let some fact := published.bindings.lookup t.text | throw (t.error "no such exported name")
+      -- A public homonym wins even when the subsequent use is ill-formed.
+      let fact ← match published.bindings.lookup t.text with
+        | some fact => pure fact
+        | none => do
+          unless t.isName do throw (t.error "no such exported name")
+          let some (.family heads) := privateScope.lookup t.text
+            | throw (t.error "no such exported name")
+          pure (.family heads)
+      if item.rename.isSome && item.members.isEmpty && !(use matches .textStorage _) then
+        unless fact matches .family _ do
+          throw (item.binding.error "seed renames only ordinary routine families")
       if mode == .exportFrom then
         unless fact matches .family _ | .viewHead _ do
           throw (t.error "seed forwards only ordinary routines and view operation heads")
-        forwarded := (t, fact) :: forwarded
+        forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
       visible ← incorporate visible item.binding fact
@@ -1240,15 +1251,15 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     (cmds : List Command) :
     Build σ Program := do
   let next ← ST.mkRef 0
-  let mut publications := #[]
   let mut writers : List Writer := []
   let mut slots : List CapSlot := []
   let mut records : List LexicalRecord := []
   let mut products := []
   let mut sums := []
+  let mut earlier := #[]
   let mut work := #[]
   for lib in libraries do
-    let (selected, forwarded) ← ofExcept (merge publications lib.uses)
+    let (selected, forwarded) ← ofExcept (merge earlier lib.uses)
     let (localBodies, published, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     products := products ++ localBodies.products
@@ -1261,14 +1272,14 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
       if let .writer writer := fact then
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
-    publications := publications.push (← ofExcept (publish published forwarded))
+    earlier := earlier.push (← ofExcept (publish published forwarded), localBodies.bindings)
   -- Keep the defining environments live while checking their consumers.
   let mut definitions := []
   for localBodies in work do
     let bodies ← withWorld localBodies.bindings fun view =>
       localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
-  let (entryScope, forwarded) ← ofExcept (merge publications uses)
+  let (entryScope, forwarded) ← ofExcept (merge earlier uses)
   -- Libraries apply export import marks during declaration collection. An
   -- entry has no declarations, so its marks select directly from local scope.
   let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
