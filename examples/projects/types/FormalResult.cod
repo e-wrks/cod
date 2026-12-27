@@ -1,0 +1,5 @@
+proc apply(
+    f:func(UInt64)->,,
+    here step(g:func(,)->) -> void,
+    count:UInt64) -> void {}
+func later() -> UInt64 { val broken <- ; return 42 }

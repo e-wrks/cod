@@ -584,7 +584,9 @@ inside a function type retains an empty input site at the comma.
 A missing input or output prevents a function contract for a direct
 member or a free symbol. Both function-valued
 [free declaration forms](../examples/projects/README.md#keep-the-function-result-gap-at-the-terminator)
-can retain a missing output at the semicolon.
+can retain a missing output at the semicolon. A function type in a
+[formal parameter](../examples/projects/README.md#keep-the-function-result-gap-in-a-parameter-list)
+uses its enclosing comma or closing parenthesis instead.
 
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents

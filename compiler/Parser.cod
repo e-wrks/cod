@@ -348,6 +348,18 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
 
 enum ClauseSite:UInt8 { ResultType, SymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
 
+func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, ")"))
+}
+
+func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, token)
+    if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
+    return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
+}
+
 func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, ",")) return false
@@ -374,8 +386,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     val first <- token.first
     val past <- token.past
     expect("->", source, run, issue, token)
-    val braced <- site == (BracedResult:ClauseSite) && member_delimiter(source, token)
-    val output <- if (braced || (site == (SymbolResult:ClauseSite) && spells(source, token, ";"))) {
+    val output <- if (function_result_gap(site, source, token)) {
         missing_name("function result", source, run, issue, token)
     } else { name(source, run, issue, token) }
     if (site == (FunctionField:ClauseSite)) { check_type_name(source, output.first, output.past, run, issue) }
@@ -420,7 +431,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
             run.register_diagnostic(issue)
         } else { head <- name(source, run, issue, token) }
     } else {
-        if (formal && (spells(source, token, ",") || spells(source, token, ")"))) {
+        if (formal && formal_delimiter(source, token)) {
             issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter type")
             run.register_diagnostic(issue)
         } else {
@@ -668,7 +679,7 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
     -> bool ∀[const owner I, const owner L] {
     if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
         # A field still needs its owner. Only a formal can end here.
-        if (site == (FunctionParameter:ClauseSite) && (spells(source, token, ",") || spells(source, token, ")"))) return true
+        if (site == (FunctionParameter:ClauseSite) && formal_delimiter(source, token)) return true
         return owner_tail(source, token)
     }
     val action <- site == (ActionTerms:ClauseSite)
@@ -949,7 +960,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         val first <- token.first
         val past <- token.past
         expect("->", source, run, issue, token)
-        val result <- if (spells(source, token, ",") || spells(source, token, ")")) {
+        val result <- if (formal_delimiter(source, token)) {
             missing_name("callback result", source, run, issue, token)
         } else { name(source, run, issue, token) }
         const ref signature = make HereInput in N {
@@ -1013,7 +1024,7 @@ proc exit_input(decided:bool, head:SymbolHead in N, inputs:Parameters in N, sour
     } else {
         parameter(inputs, source, run, issue, token):void
     }
-    if (!gap && (spells(source, token, ",") || spells(source, token, ")"))) {
+    if (!gap && formal_delimiter(source, token)) {
         if (!decided) {
             head.positional <- positional
             return true

@@ -35,7 +35,7 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     append_written(out, text, fn.arrow.first, fn.arrow.past)
     if (fn.output.first == fn.output.past) {
         val marker <- byte_at(text, fn.output.first)
-        assert marker == 44 || marker == 125 || marker == 59
+        assert marker == 44 || marker == 125 || marker == 59 || marker == 41
         out.append("?")
     } else { append_written(out, text, fn.output.first, fn.output.past) }
 }
