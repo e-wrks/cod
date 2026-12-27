@@ -16,7 +16,10 @@ The final predicate token accepts both bytes of the middle dot.
 
 Two live calls to `accepted` install [the same rejection symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#bottom-returning-here-symbols).
 The inner rejection runs deferred diagnostic construction at byte 5
-before returning false. The outer call continues and returns true.
+before returning false. The outer call continues to byte 8, where
+`!` is absent. The conditional `behave` reaches the restored outer
+handler and skips the assertion after it. That call returns false.
+A fresh call accepts `3` and returns true at byte 9.
 A later alternative retries at byte 8. At the colon,
 a missing optional `!` and a predicate lexeme expecting
 a name contribute [both expectations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)

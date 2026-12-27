@@ -61,7 +61,7 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[own
     assert run.outcome == (ConsumedSuccess:ParseOutcome)
     assert span.first == 10:ByteOffset && span.past == 13:ByteOffset && offset() == 14:ByteOffset
     run.move_cursor(0:ByteOffset)
-    assert accepted(() => {{
+    assert !accepted(() => {{
         identifier(span, "name")
         assert span.first == 0:ByteOffset && span.past == 4:ByteOffset
         assert !accepted(() => { missing(issue) })
@@ -70,7 +70,14 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[own
         assert op.first == 5:ByteOffset && op.past == 7:ByteOffset && offset() == 7:ByteOffset
         lexeme(" ")
         assert offset() == 8:ByteOffset
+        if (!optional_token("!")) {
+            behave Parsing::@reject()
+            assert false
+        }
     }})
+    assert offset() == 8:ByteOffset
+    assert accepted(() => {{ token("3") }})
+    assert offset() == 9:ByteOffset
     run.move_cursor(0:ByteOffset)
     item() {{
         keyword("a界")
