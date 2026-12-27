@@ -481,6 +481,10 @@ private def placementClause : Parser (Option (Token × Token)) := do
   expect "]"
   return some (actual, binder)
 
+private def resultPlacement : Expr → Parser (Option (Token × Token))
+  | .call .. | .callbackCall .. | .method .. => placementClause
+  | _ => pure none
+
 -- These tokens continue a name or destination and cannot start the
 -- right operand of a word operator. A newline alone decides neither.
 private def nameSuffix (t : Token) : Bool :=
@@ -621,8 +625,12 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   expect "="
   unless ← accept "make" do
     let first ← name
-    let (base, callee) ← if ← accept "." then do pure (some first, ← name) else pure (none, first)
-    let args ← inlineArguments ops (block ops)
+    let (base, callee) ← if ← accept "." then do
+      let label ← name
+      if ← accept "." then pure (some (Expr.field (.atom first) label), ← name)
+      else pure (some (Expr.atom first), label)
+    else pure (none, first)
+    let args ← arguments ops (block ops)
     return .receiveRef n base callee args (← placementClause)
   let ty ← name
   if ty.text == "bool" || ty.text == "UInt64" then
@@ -806,8 +814,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let binding ← pointerPattern
     expect "="
     let init ← expression ops
-    let placement ← if init matches .call .. then placementClause else pure none
-    return .pointer binding init placement
+    return .pointer binding init (← resultPlacement init)
   let constant ← accept "const"
   if constant && (← peek).text == "val" then
     checkDeclaration scope t
@@ -931,11 +938,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   let dest ← expression ops
   if ← accept "=" then
     let rhs ← expression ops
+    let placement ← resultPlacement rhs
     if grouped then
       expect ")"
       expect ":"
       expect "void"
-    return .rebind dest rhs
+    return .rebind dest rhs placement
   if grouped && (← peek).text == "<-" then
     discard pop
     let rhs ← expression ops
