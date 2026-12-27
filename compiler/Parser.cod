@@ -4977,8 +4977,8 @@ func check_cap_inputs(procedure:bool, parens:ByteSpan, inputs:const Parameters i
     }
 }
 
-proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, "using")) {
         val start <- token.first
         advance(source, run, token)
@@ -4994,13 +4994,11 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
             past <- if (use.suffix.first == use.suffix.past) { use.separator.past } else { use.suffix.past }
             label <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
         }
-        const ref item = make CapMember in N {
+        return make CapMember in N {
             doclet = null; first <- start; published <- false; free_inclusion <- free
             past <- past; name <- label
             inclusion = qualification; value = null; borrowed = null; view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
         }
-        append_cap_member(decl, item)
-        return
     }
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
@@ -5120,7 +5118,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
             member.callback = callback
         }
     }
-    append_cap_member(decl, member)
+    return member
 }
 
 proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -5162,7 +5160,7 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
         }
         expect("{", source, run, issue, token)
         comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
-            cap_member(decl, source, run, issue, token)
+            append_cap_member(decl, cap_member(source, run, issue, token) where [N -> N])
         }}
         decl.past <- token.past
         expect("}", source, run, issue, token)

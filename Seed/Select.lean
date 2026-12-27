@@ -822,46 +822,11 @@ private def constrainedArgument (view : View X) (env : Env) (demand : Constraine
     return (given.parameter, .forwarded i)
   | _ => throw (n.error "expected a live view")
 
-mutual
-private partial def reference (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
-    (e : Expr) (expected : Layout) : Build Loan := do
-  match e with
-  | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
-    let cond ← read test .boolean
-    let (a, left) ← nested (directLoan view env yes .text)
-    let (b, right) ← nested (directLoan view env no .text)
-    let id ← fresh fun i => .chooseText i cond left right a b
-    return ⟨.text, .image, false, .temporary id⟩
-  | .call name args =>
-    if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
-    match ← ofExcept (resolve view name) with
-    | .utf8Slice =>
-      if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
-      let [source, first, past] := args | throw (name.error "expected text and byte bounds")
-      let text ← directLoan view env source .text
-      unless text.layout matches .text do throw ((exprSite source).error "expected a String")
-      let start ← read first .word
-      let stop ← read past .word
-      let storage ← backing name .frame
-      let id ← fresh fun i => .slice i name.site storage text start stop
-      return ⟨.text, .frame, false, .temporary id⟩
-    | fact =>
-      let some heads := fact.direct? | throw (name.error "expected a reference result")
-      let sig ← applicable env name heads (args.map .expression)
-      returned name sig (← invoke view env read name sig args)
-  | .index .. => object view env e read
-  | _ => directLoan view env e expected
-
-private partial def invoke (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
-    (callee : Token) (sig : Signature) (args : List Expr) (placement : Option (Token × Token) := none) :
-    Build (Nat × List (String × Owner)) :=
-  invokeWith view env read callee sig (args.map .expression)
-    (fun _ _ _ _ => throw (callee.error "expected a callback body")) placement
-
-private partial def invokeWith (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+    (borrow : Expr → Layout → Build Loan)
     (callee : Token) (sig : Signature) (args : List Actual)
     (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
-    (placement : Option (Token × Token) := none) :
+    (placement : Option (Token × Token)) :
     Build (Nat × List (String × Owner)) := do
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
@@ -926,7 +891,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
       | .borrow layout binder writable => do
         let l ← match ← slotArgument? env e layout binder sig.single writable with
           | some slot => pure slot
-          | none => reference view env read e layout
+          | none => borrow e layout
         equations ← matchLoan (exprSite e) flexible equations layout l.layout
         if writable && !l.writable then throw ((exprSite e).error "expected writable storage")
         owners ← bindOwner owners binder l.owner e
@@ -947,8 +912,6 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   let sig ← instantiate view callee sig equations
   let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
   return (← invokePrepared callee sig prepared destination handler, owners)
-
-end
 
 private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
   match e with
@@ -1318,7 +1281,7 @@ private partial def completes (steps : Array Step) : Bool :=
     arms.all (fun (_, body) => completes body) && fallback.all completes
   | _ => false
 
-private def hereArguments (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+private def hereArguments (read : Expr → ValueType → Build Value) (borrow : Expr → Layout → Build Loan)
     (callee : Token) (cb : Callback) (inputs : List HereInput) (args : List Actual) :
     Build (List HereArgument) := do
   if inputs.length != args.length then throw (callee.error "wrong callback input count")
@@ -1330,7 +1293,7 @@ private def hereArguments (view : View X) (env : Env) (read : Expr → ValueType
       | .boolean => do pure (HereArgument.boolean (← read e .boolean))
       | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
       | .loan layout binder writable => do
-        let l ← reference view env read e layout
+        let l ← borrow e layout
         unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
             (!writable || l.writable) do
           throw (callee.error "wrong callback input, owner or access")
@@ -1338,10 +1301,10 @@ private def hereArguments (view : View X) (env : Env) (read : Expr → ValueType
     prepared := arg :: prepared
   return prepared.reverse
 
-private def observeBool (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+private def observeBool (read : Expr → ValueType → Build Value) (borrow : Expr → Layout → Build Loan)
     (callee : Token) (cb : Callback) (contract : HereContract) (args : List Actual) : Build Value := do
   unless contract.result == .boolean do throw (callee.error "expected a Boolean callback")
-  let actuals ← hereArguments view env read callee cb contract.inputs args
+  let actuals ← hereArguments read borrow callee cb contract.inputs args
   let id ← fresh fun i => .observe cb actuals (some i)
   return ⟨.boolean, .temporary id⟩
 
@@ -1354,6 +1317,48 @@ private inductive CommandSite where
   | group (outerCount : Nat)
 
 mutual
+private partial def reference (view : View X) (env : Env)
+    (e : Expr) (expected : Layout) : Build Loan := do
+  let read := fun e k => value view env e (some k)
+  match e with
+  | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
+    let cond ← read test .boolean
+    let (a, left) ← nested (directLoan view env yes .text)
+    let (b, right) ← nested (directLoan view env no .text)
+    let id ← fresh fun i => .chooseText i cond left right a b
+    return ⟨.text, .image, false, .temporary id⟩
+  | .call name args =>
+    if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
+    match ← ofExcept (resolve view name) with
+    | .utf8Slice =>
+      if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
+      let [source, first, past] := args | throw (name.error "expected text and byte bounds")
+      let text ← directLoan view env source .text
+      unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+      let start ← read first .word
+      let stop ← read past .word
+      let storage ← backing name .frame
+      let id ← fresh fun i => .slice i name.site storage text start stop
+      return ⟨.text, .frame, false, .temporary id⟩
+    | fact =>
+      let some heads := fact.direct? | throw (name.error "expected a reference result")
+      let actuals := args.map Actual.expression
+      let sig ← applicable env name heads actuals
+      returned name sig (← invoke view env name sig actuals)
+  | .invocation .. =>
+    -- The inner call supplies its own owner and access. The receiving
+    -- argument checks that loan only after ordinary delivery.
+    let (sig, result) ← invokeResult view env e
+    returned (exprSite e) sig result
+  | .index .. => object view env e read
+  | _ => directLoan view env e expected
+
+private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : Signature)
+    (args : List Actual) (placement : Option (Token × Token) := none) :
+    Build (Nat × List (String × Owner)) :=
+  prepareCall view env (fun e k => value view env e (some k)) (reference view env)
+    callee sig args (prepareObserver view env callee) placement
+
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false)
     (numeralDefault : Option ValueType := none) : Build Value := do
@@ -1455,20 +1460,18 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else
         let sig ← method view env receiver name args
         let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
-        let (id, _) ← invokeWith view env read name sig (.expression receiver :: args)
-          (prepareObserver view env name)
+        let (id, _) ← invoke view env name sig (.expression receiver :: args)
         pure ⟨kind, .temporary id⟩
     | .invocation none t args none => do
       let sig ← signature view env t args
       let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-      let (id, _) ← invokeWith view env (fun a k => value view env a (some k)) t sig args
-        (prepareObserver view env t)
+      let (id, _) ← invoke view env t sig args
       pure ⟨kind, .temporary id⟩
     | .call t args => do
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
         match arg with
-        | .observer cb contract => observeBool view env read t cb contract (args.map .expression)
+        | .observer cb contract => observeBool read (reference view env) t cb contract (args.map .expression)
         | .action action =>
           invokeAction t action args read
         | .predicate input target =>
@@ -1526,9 +1529,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure ⟨.word, .temporary id⟩
         | fact =>
           let some heads := fact.direct? | throw (t.error "expected a function")
-          let sig ← applicable env t heads (args.map .expression)
+          let actuals := args.map Actual.expression
+          let sig ← applicable env t heads actuals
           let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-          let (id, _) ← invoke view env read t sig args
+          let (id, _) ← invoke view env t sig actuals
           pure ⟨kind, .temporary id⟩
     | .atom t => do
       if t.text.toNat?.isSome then
@@ -1599,9 +1603,10 @@ private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build C
 
 private partial def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
     Build (Nat × Signature) := do
-  let sig ← signature view env callee (args.map .expression)
+  let actuals := args.map Actual.expression
+  let sig ← signature view env callee actuals
   if sig.single.isSome then throw (callee.error "expected a void or named result")
-  let (id, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
+  let (id, _) ← invoke view env callee sig actuals
   return (id, sig)
 
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
@@ -1641,8 +1646,7 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr) :
       let inputs := args.map Actual.expression
       pure (← signature view env name inputs, inputs, none)
     | _ => throw (name.error "expected a call returning a reference")
-  let result ← invokeWith view env (fun e k => value view env e (some k)) name sig actuals
-    (prepareObserver view env name) placement
+  let result ← invoke view env name sig actuals placement
   return (sig, result)
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
@@ -1844,7 +1848,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless site matches .callable | .full do
         throw (sym.error "seed needs a direct installation in a full scope")
       let writer ← writerSymbol view sym
-      let target ← reference view env (fun e k => value view env e (some k)) source (.contract writer.contract)
+      let target ← reference view env source (.contract writer.contract)
       let .builder _ := target.layout | throw (sym.error "expected a concrete writer")
       requireAllocator sym target.owner
       let some row := view.receiver target.layout | throw (sym.error "unknown writer type")
@@ -1865,7 +1869,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let head ← selectMember view env name writer.methods [.expression arg]
       let some input := head.pieceType | throw (name.error "unsupported writer requirement")
       requireSymbol sym writer.toSymbolRef
-      let piece ← reference view env (fun e k => value view env e (some k)) arg input
+      let piece ← reference view env arg input
       unless piece.layout.sameType input do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
     | .scope body => fullScope view env body none
@@ -1879,7 +1883,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let read := fun e k => value view env e (some k)
       let binding ← localBinding env callee
       if let some (.observer cb contract) := binding then
-        discard (observeBool view env read callee cb contract args)
+        discard (observeBool read (reference view env) callee cb contract args)
         continue
       if let some (.action action) := binding then
         discard (invokeAction callee action (← actionInputs callee args) read)
@@ -1887,7 +1891,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let sig ← signature view env callee args
       unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
         throw (callee.error "expected a scalar, pointer or reference result")
-      let res ← invokeWith view env read callee sig args (prepareObserver view env callee)
+      let res ← invoke view env callee sig args
       -- Discard needs no target access, but the call must still determine its result owner.
       match sig.single with
       | some (.borrow ..) => discard (returned callee sig res)
@@ -1906,7 +1910,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let [_, .expression source, .expression atByte] := args
           | throw (callee.error "expected a view, input and offset")
         let read := fun e k => value view env e (some k)
-        let input ← reference view env read source family.input
+        let input ← reference view env source family.input
         unless input.layout.sameType family.input do throw ((exprSite source).error "wrong operation input type")
         let offset ← read atByte .word
         emit (.invokeEvidence i { input with writable := false } offset)
@@ -1914,8 +1918,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.lexical record) := arg | throw (n.error "expected a live view")
       let some sig := family.implementations.lookup record.identity
         | throw (callee.error "missing implementation for this view")
-      discard (invokeWith view env (fun e k => value view env e (some k)) callee
-        { sig with family := [sig.link] } args (prepareObserver view env callee))
+      discard (invoke view env callee
+        { sig with family := [sig.link] } args)
     | .invoke receiver callee args =>
       let read := fun e k => value view env e (some k)
       let (sig, actuals) ← if let some base := receiver then do
@@ -1924,7 +1928,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let binding ← localBinding env callee
         if let some (.observer cb contract) := binding then
           unless contract.result == .void do throw (callee.error "expected a void callback")
-          let actuals ← hereArguments view env read callee cb contract.inputs args
+          let actuals ← hereArguments read (reference view env) callee cb contract.inputs args
           emit (.observe cb actuals none)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
@@ -1949,7 +1953,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | _ => false
       unless statement && sig.fields.isEmpty do
         throw (callee.error "expected a scalar, flat product, void or bottom call")
-      discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
+      discard (invoke view env callee sig actuals)
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       env ← bindVal env n (← value view env e)
@@ -1994,9 +1998,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .bindAction n placement source =>
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
-      let sig ← signature view env callee (args.map .expression)
+      let actuals := args.map Actual.expression
+      let sig ← signature view env callee actuals
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
-      let (id, owners) ← invoke view env (fun e k => value view env e (some k)) callee sig args
+      let (id, owners) ← invoke view env callee sig actuals
       let record ← viewBinding shape (.received id) true fun role => do
         let some owner := owners.lookup role | throw (callee.error "unbound component owner")
         return owner
@@ -2007,10 +2012,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
-      let sig ← signature view env callee (args.map .expression)
+      let actuals := args.map Actual.expression
+      let sig ← signature view env callee actuals
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
-      let (region, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
+      let (region, _) ← invoke view env callee sig actuals
       let id ← fresh fun i => .receiveRegion i region
       env ← bind env n (.loan ⟨.record roots, .region region, true, .temporary id⟩)
     | .returnRegion site width initializers =>
@@ -2059,7 +2065,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let field ← match part with
           | .bits k => do pure (← value view env e (some k)).operand
           | .fixed t => do
-            let l ← reference view env (fun e k => value view env e (some k)) e t.layout
+            let l ← reference view env e t.layout
             unless l.layout.sameType t.layout && l.owner.shares (.parameter t.owner) &&
                 (!t.writable || l.writable) do
               throw ((exprSite e).error "wrong view target, owner or access")
@@ -2091,7 +2097,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       | some (.borrow layout binder writable) =>
         let ref ← match e with
           | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
-          | _ => reference view env (fun e k => value view env e (some k)) e layout
+          | _ => reference view env e layout
         unless ref.layout.sameType layout && ref.owner.shares (.parameter binder) && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })
