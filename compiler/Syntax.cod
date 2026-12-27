@@ -151,13 +151,15 @@ export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }
 
-export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand }
+export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }
 export data FinalMode { bar:ByteSpan, name:ByteSpan }
 export data ModeTail { bar:ByteSpan, name:ByteSpan, ptr last:const FinalMode }
 export data ModeChoices { parentheses:ByteSpan, first:ByteSpan, ptr rest:const ModeTail }
 export data TypeDefault { marker:ByteSpan, name:ByteSpan }
 export data TypeBound { marker:ByteSpan, name:ByteSpan, ptr brackets:const ByteSpan, ptr arguments:const Argument }
 export data OwnerSchema { colon:ByteSpan, name:ByteSpan }
+# MissingBinder has empty extent and name at the comma. It occupies a
+# written list position without introducing a parameter or demand.
 export data Binder {
     first:ByteOffset, past:ByteOffset, kind:BinderKind, name:ByteSpan,
     ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr bound:const TypeBound,

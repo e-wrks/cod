@@ -643,7 +643,11 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                     }
                 }
                 if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) { out.append("owner ") }
-                append_written(out, text, role.name.first, role.name.past)
+                if (role.kind == (MissingBinder:BinderKind)) {
+                    assert role.first == role.past && role.name.first == role.first && role.name.past == role.first
+                    assert byte_at(text, role.first) == 44
+                    out.append("?")
+                } else { append_written(out, text, role.name.first, role.name.past) }
                 case role.demand of {
                     null -> { assert role.kind != (KnowhowDemand:BinderKind) };
                     ref demand:const KnowhowNames in N -> {

@@ -2615,6 +2615,26 @@ type already owns `where[T]`. The introducers `forall` and `∀` still
 take the ordinary declaration path. See CoD v0.8.8
 [generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
 
+## Keep routine binders after empty entries
+
+[BinderGaps.cod](types/BinderGaps.cod) declares
+`pick(x:E) -> E forall [,, (val) E, I,, Eq[I],]`. The two leading
+commas and the second comma after I each get one finding. At each
+comma the [observer](Results.cod) checks the empty extent and name
+of a `MissingBinder` and renders `?`. The separator stays with
+[pcl](../../bundled/pcl/Parsing.cod). The single trailing comma
+after the demand adds no entry.
+
+The first written binder is still `(val) E`. A real T in
+`[T,, (val) E]` would prevent a mode group there. The [project
+reader](Read.cod) checks the retained demand `Eq[I]` against the
+selected [Eq](../../bundled/cod/operators/Vocabulary.cod), the
+return of x, the next routine's initializer finding and its return
+of 42. The damaged source cannot publish `pick`.
+
+See CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+and [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+
 ## Keep the result arrow after a missing parameter list
 
 In the [damaged input](prepare.sh), `export func first` is followed by a
