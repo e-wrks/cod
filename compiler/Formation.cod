@@ -1002,15 +1002,6 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
             if (publication_only(request)) {
-                case item.declaring of {
-                    null -> {};
-                    _ -> {
-                        issue.expected_failure(source, select.original.first, byte_distance(select.original.first, select.original.past),
-                            Label:Expectation, "standalone public name")
-                        run.register_diagnostic(issue)
-                        return
-                    }
-                }
                 case select.members of {
                     null -> {};
                     ref first:const SelectedMember in N -> {

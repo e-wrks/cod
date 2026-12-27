@@ -2071,6 +2071,15 @@ operators directly from the installed child. The precedence of 600
 for choice and 500 for bind give `(a <|> b) >>= k` and
 `a >>= (b <|> k)` on the two unparenthesized inputs.
 
+[Sequence.cod](types/Sequence.cod) publishes just the operation with
+`export from "monad" (>>=) as (⊗)`. [SequenceUse](types/SequenceUse.cod)
+gets `⊗` only from that façade. The tree for `p ⊗ q <|> r ⊗ k` is
+`((p ⊗ (q <|> r)) ⊗ k)` because `⊗` keeps left rank 500 and `<|>`
+has left rank 600. [SequenceAgain](types/SequenceAgain.cod) selects the
+same family through both paths under one spelling. The request for
+`Monad` in [SequenceHead](types/SequenceHead.cod) fails at the head
+name. See CoD v0.8.8 [Capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#capabilities-for-composition).
+
 [ForwardOperators.cod](types/ForwardOperators.cod) lists both
 operators and the alias `(⊞)` in a default group before re-exporting
 them. [DefaultOperators.cod](types/DefaultOperators.cod) omits the
