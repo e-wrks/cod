@@ -103,7 +103,7 @@ changes its unreleased defining key. Both sources and the entry publish it.
 ## Read a separated list
 
 Select `separated` and `FirstItem` from [pcl/Parsing.cod](Parsing.cod).
-This is a proposed addition for review in the production compiler.
+Both overloads are proposed additions for review in the production compiler.
 The [v0.8.8 API](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 and the `pcl` entry are unchanged.
 
@@ -124,16 +124,37 @@ grammar. Equal delimiters fail before either rule runs. Enter after the
 opener and its trivia. `AllowEmpty` skips the first item only at the close.
 `RequireFirst` always invokes the item, even at the close.
 
-Each item leaves the cursor at the next significant byte. A separator
-consumes one Rune and runs the first callback to handle trivia or refresh
-lookahead. An immediate close then ends the list. Otherwise another item
-is required. A missing separator stops the rule silently. The caller still
+For a close such as `->` that can be a prefix of `->+`, supply a synchronous
+Boolean observation. The [token reader](../../examples/projects/reading/Reader.cod)
+keeps the current lexeme in a lexical record.
+
+```cod
+return separated(element,
+    () => {{ return self.at(close) }},
+    () => {{ self.refresh() }},
+    ",":Rune, first)
+```
+
+The grammar must reserve the separator as a stand-alone Rune. The
+observer compares a whole token and may refresh private scratch. On
+either normal answer it must preserve the cursor, grammar state and
+findings. The list calls it once on entry for `AllowEmpty` and once
+after each successful separator action. A checked departure propagates.
+The observer overload returns true only for a trailing separator. Both an initially
+empty list and a stop without a separator return false.
+
+Both overloads use the same loop. Each item leaves the cursor at the next
+significant byte. A separator consumes one Rune and runs `after_separator`
+to handle trivia or refresh lookahead. An immediate close ends the list.
+Otherwise another item is required.
+A missing separator stops the rule silently. The caller still
 checks and consumes the close. Malformed input remains for the responsible
 rule to diagnose.
 
 The item can insert a zero-width recovery node. Each further iteration
-has already consumed a separator. Each callback must finish between its
-entry and the input end, inclusive. A violation reports a custom failure
+has already consumed a separator. Each item and separator action must
+finish between its entry and the input end, inclusive. A violation
+reports a custom failure
 at that callback's entry. Rejection propagates to the enclosing rule.
 The list adds no retry point, cut or expectation. Keep draft writes private
 until the enclosing production can publish them. Use [`repeat_until`](Choice.cod)

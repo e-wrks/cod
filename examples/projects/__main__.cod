@@ -529,8 +529,9 @@ context.append("horizontal\nspace\nlexeme\nbyte_count\nbyte_count\nbytes\nkeywor
 context.append("read_lines here step()->void here recover()->void source:const SourceBytes in S lines:const SourceLines in S ref run:ParseSession in P issue:Diagnostic in P -> void const owner S owner P\n")
 context.append("past_if\nlist_failure\nlist_step here parse()->void -> void\n")
 context.append("separated here element()->void here after_separator()->void separator:Rune close:Rune first:FirstItem -> void\n")
+context.append("separated here element()->void here at_close()->bool here after_separator()->void separator:Rune first:FirstItem -> bool\n")
 const ref context_text = make String(context)
-installed_client("streams", "pcl/Parsing.cod", 35, 2, 4, context_text)
+installed_client("streams", "pcl/Parsing.cod", 36, 2, 4, context_text)
 installed_client("writers", "Logging.cod", 0, 0, 0,
     "export cap Logging\nexport proc @log(message:String)\n")
 installed_client("writers", "Tracing.cod", 0, 0, 0,

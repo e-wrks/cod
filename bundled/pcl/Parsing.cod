@@ -313,7 +313,17 @@ export proc separated(here element() -> void, here after_separator() -> void,
     if ((separator:UInt32):UInt64 == (close:UInt32):UInt64) {
         list_failure(offset(), "separator and closing delimiter must differ")
     }
-    val more <- first == (RequireFirst:FirstItem) || past_if(close) == offset()
+    separated(element, () => {{ return past_if(close) > offset() }},
+        after_separator, separator, first):void
+}
+
+# Observe a complete closing token without consuming it. Only a close
+# immediately after a separator returns true. The observer must preserve
+# the cursor, grammar state and findings on either normal answer.
+export proc separated(here element() -> void, here at_close() -> bool,
+    here after_separator() -> void, separator:Rune, first:FirstItem) -> bool {
+    val more <- first == (RequireFirst:FirstItem) || !at_close()
+    val trailing <- false
     val past <- offset()
     while (more) {
         list_step(element)
@@ -323,7 +333,9 @@ export proc separated(here element() -> void, here after_separator() -> void,
             Parsing::@active.run.move_cursor(past)
             Parsing::@active.run.outcome <- ConsumedSuccess:ParseOutcome
             list_step(after_separator)
-            more <- past_if(close) == offset()
+            trailing <- at_close()
+            more <- !trailing
         }
     }
+    return trailing
 }
