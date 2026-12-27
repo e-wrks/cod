@@ -118,10 +118,15 @@ export data ArgumentDemand {
 
 export data InitialPlace { keyword:ByteSpan, mode:ByteSpan, variable:ByteSpan }
 
+# The braces delimit a definition-context expression. Its own span
+# excludes the delimiters and intervening trivia.
+export data FormalDefault { braces:ByteSpan, const ref value:const Expression }
+
 export data Parameter {
     ptr place:const InitialPlace,
     ptr raw:const ByteSpan, ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,
-    ptr mode:const ByteSpan, name:ByteSpan, ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
+    ptr mode:const ByteSpan, ptr default_value:const FormalDefault, name:ByteSpan,
+    ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
 export data HereInput {

@@ -1235,6 +1235,19 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
     compiler_routines(doc, 18, 6, 7, expected)
 }
 
+export proc default_arguments() -> void {
+    own region lower:SyntaxTree <- new_tree(32)
+    own region higher:SyntaxTree <- new_tree(64)
+    try {
+        observe("types", "Adjust.cod", "installed", true, "", lower.root)
+        observe("types", "Higher.cod", "installed", true, "", higher.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(lower.root, 3, 0, 2,
+        "adjust value:UInt64 scale:UInt64{2} bias:UInt64{0} -> UInt64\n{\nreturn ((value*scale)+bias)\n}\nadjusted bias:UInt64{(2⊗(3+4))} -> UInt64\n{\nreturn adjust(5,->scale,bias->bias)\n}\n⊗\n")
+    compiler_routines(higher.root, 3, 0, 2,
+        "adjust value:UInt64 scale:UInt64{2} bias:UInt64{0} -> UInt64\n{\nreturn ((value*scale)+bias)\n}\nadjusted bias:UInt64{((2⊗3)+4)} -> UInt64\n{\nreturn adjust(5,->scale,bias->bias)\n}\n⊗\n")
+}
+
 export proc keyword_operands() -> void {
     own region damaged:SyntaxTree <- new_tree(32)
     own region repaired:SyntaxTree <- new_tree(64)

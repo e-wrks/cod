@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -409,6 +409,10 @@ func check_result_name(names:const ContractNames in N, source:const SourceBytes 
 
 enum NameUse:UInt8 { TargetType, ArgumentName, PackName, ResultName }
 
+func bare_type(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    case ty.readonly of { null -> { return ty.past == ty.type_name.past }; _ -> { return false } }
+}
+
 func check_signature_type(names:const ContractNames in N, ty:const TypeUse in N, use:NameUse,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
@@ -424,8 +428,7 @@ func check_signature_type(names:const ContractNames in N, ty:const TypeUse in N,
     val first <- ty.type_name.first
     val past <- ty.type_name.past
     if (!forbidden_type(source, first, past)) return;
-    val bare <- ty.past == past
-    case ty.readonly of { null -> {}; _ -> { bare <- false } }
+    val bare <- bare_type(ty)
     if (bare && use == (ArgumentName:NameUse)) {
         case names.demand of {
             null -> {};
@@ -820,7 +823,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     }
     const ref current = make Parameter in N {
         place = place; raw = raw; ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
-        target = ty; callback = callback; contract = contract; next = null
+        target = ty; callback = callback; contract = contract; default_value = null; next = null
     }
     case list.last of {
         null -> { list.first = current };
@@ -828,6 +831,39 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     }
     list.last = current
     return current
+}
+
+# Definition-context defaults currently require an unmarked name:T.
+func plain_formal(input:const Parameter in N) -> bool ∀[const owner N] {
+    case input.place of { null -> {}; _ -> { return false } }
+    case input.raw of { null -> {}; _ -> { return false } }
+    case input.mode of { null -> {}; _ -> { return false } }
+    case input.ellipsis of { null -> {}; _ -> { return false } }
+    case input.target of {
+        null -> { return false };
+        ref ty:const TypeUse in N -> { return bare_type(ty) }
+    }
+}
+
+proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (!plain_formal(input)) {
+        reject(source, run, issue, token, Label:Expectation, "plain formal before a default")
+    }
+    val first <- token.first
+    advance(source, run, token)
+    if (spells(source, token, "{")) {
+        reject(source, run, issue, token, Label:Expectation, "definition-context default expression")
+    }
+    const ref value = expression(draft, source, run, issue, token, Free:Edge)
+    val past <- token.past
+    expect("}", source, run, issue, token)
+    const ref written = make FormalDefault in N {
+        braces <- make ByteSpan { first <- first; past <- past }
+        value = value
+    }
+    input.default_value = written
 }
 
 enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
@@ -4785,15 +4821,30 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val named_routine <- !owned && !native && !family && !operator_name
     val ordinary <- named_routine && !method
     val extent <- make ByteSpan { first <- token.first; past <- token.first }
-    if (ordinary && spells(source, token, "->")) {
-        # The entire list is missing. Leave the arrow for the result.
-        issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter list")
-        run.register_diagnostic(issue)
+    val has_default <- false
+    if (ordinary) {
+        if (spells(source, token, "->")) {
+            # The entire list is missing. Leave the arrow for the result.
+            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter list")
+            run.register_diagnostic(issue)
+        } else {
+            extent <- round_list(source, run, issue, token) {{
+                const ref input = parameter(inputs, source, run, issue, token)
+                if (spells(source, token, "{")) {
+                    formal_default(input, draft, source, run, issue, token)
+                    has_default <- true
+                }
+            }}
+        }
     } else {
         extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
             else { parameter_list(inputs, source, run, issue, token) }
     }
     val grouped <- ordinary && !procedure && spells(source, token, "of")
+    # Only the suffix distinguishes a grouped constructor from a routine.
+    if (grouped && has_default) {
+        reject(source, run, issue, token, Label:Expectation, "ordinary routine result")
+    }
     val candidate <- native && !procedure
     ptr external:const NativeHead in N = null
     if (native) {

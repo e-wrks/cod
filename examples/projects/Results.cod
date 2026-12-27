@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -344,6 +344,18 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
                 assert byte_at(text, ty.past) == 44 || byte_at(text, ty.past) == 41
                 out.append("?")
             } else { target(out, text, ty) }
+            case item.default_value of {
+                null -> {};
+                ref written:const FormalDefault in N -> {
+                    assert ty.past <= written.braces.first && written.braces.first < written.value.first
+                    assert written.value.past < written.braces.past
+                    assert byte_at(text, written.braces.first) == 123
+                    assert byte_at(text, written.braces.past - 1:ByteLength) == 125
+                    out.append("{")
+                    show(out, text, written.value)
+                    out.append("}")
+                }
+            }
             case item.ellipsis of {
                 null -> {};
                 ref mark:const ByteSpan in N -> {
