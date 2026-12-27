@@ -1,0 +1,786 @@
+# Writing a cap member, an action signature and a module selection
+
+[Parser decisions](Parsing.md) · [Module boundaries](CompilerModules.md) · [Delivered grammar](../compiler/Inventory.md)
+
+These are proposed CoD implementations for the forms below. Read them as
+one authoring exercise against [CoD v0.8.8](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.8).
+The examples use real grammar operations and proposed interfaces. They
+have not been compiled together. Existing callers and missing implementation
+support are identified [after the rules](#what-the-callers-require).
+
+* [Cap members](#a-cap-member) read each committed list once.
+* [Action signatures](#an-action-signature) leave the exact arrow to its rule.
+* [Module selections](#a-module-selection) publish only complete requests.
+
+## Enter the grammar once
+
+One invocation borrows its revision, the active pcl session and issue,
+and the current CoD token. Keep the syntax destination N explicit at
+the point that makes a node. A probe borrows the source and uses its
+own token. A nested read gets its own reader.
+
+```cod
+view Reader[owner I, owner P, owner L] {
+    const ref source:const SourceBytes in I,
+    const ref run:ParseSession in P,
+    const ref issue:Diagnostic in P,
+    const ref token:Lexeme in L,
+}
+
+func reader(source:const SourceBytes in I, run:ParseSession in P,
+            issue:Diagnostic in P, token:Lexeme in L)
+    -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
+    look(source, run, token)
+    return { source -> source, run -> run, issue -> issue, token -> token }
+}
+
+func Reader[I,P,L].missing(label:const String in S)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    val at <- self.start()
+    self.issue.expected_failure(self.source, at, self.token.byte_length, Label:Expectation, label)
+    self.run.register_diagnostic(self.issue)
+    return span(at, at)
+}
+
+proc read_items(unit:Unit in N, pending:Pending in N,
+                source:const SourceBytes in I, lines:const SourceLines in I,
+                run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    const ref word = new_lexeme() where [here -> L]
+    view r := reader(source, run, issue, word)
+    during(source, lines, run, issue) {{
+        item() {{ declarations(r, unit, pending) }}
+    }}
+}
+```
+
+`declarations` dispatches at the next significant token, leaves an optional
+semicolon to the enclosing loop and requires end of input. The entry
+caller checks both completion and findings. Use these conventions throughout.
+
+* `r.at(text)` compares the complete token. `r.ahead(text)` tests the
+  next significant token on independent scratch. `r.start()` returns
+  the first byte of the current token. All three observe the cursor of
+  the current branch. On a restored cursor, refresh the scratch before
+  inspecting it. A deterministic token at the same byte in the same
+  immutable revision can be reused. Never reuse facts about a grammar
+  mark merely because the bytes match.
+* `r.take()` saves the half-open `ByteSpan` before advancing.
+  `r.expect(text)` requires and takes it. `r.accept(text)` consumes
+  only on a match. `r.reject(label)` records the ordinary located failure
+  and invokes `Parsing::@reject`. Preserve the lexical failure for a
+  malformed token. `r.missing(label)` registers a finding and returns
+  `[start,start)` without consuming. The finding can cover a nonempty
+  delimiter. A token expectation such as `⊥` retains its token category.
+* `r.commas(close, first) {{ ... }}` runs an element at each position,
+  leaves the complete closer untouched and returns whether it consumed
+  a final comma. An empty element may leave progress to the separator.
+  A returned reference is formed in the named destination. Constructors
+  such as `new_member` initialize absent optional edges and `next` to
+  null. `append` sets the appropriate first, last and successor links
+  in source order on that list alone.
+
+## A cap member
+
+Apply [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders) and the [comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+Start with [CapInputs](../examples/projects/writers/CapInputs.cod) and
+[CapResults](../examples/projects/writers/CapResults.cod). The first
+`@log` below has two damaged inputs and one real input. Its later
+namesake must be usable. The final comma introduces no extra member.
+
+```cod
+export cap Logging {
+    export proc @log(, : , message:String,),
+    export proc @log(message:String),
+    export here @quit() -> ,
+    export here @cancel() -> ⊥,
+}
+default { Logging { @log, @cancel } }
+proc write(text:String) -> UInt64 {
+    val bad <- ;
+    perform Logging::@log(text)
+    return 42
+}
+```
+
+The enclosing cap rule reads the name and any parents. A short head
+owns its semicolon. For the braced form it calls `members` and links
+the declaration into the unit only on return. `cap_member` makes a
+single unlinked syntax node. Its location starts after any description,
+at `export` when present. `using` introduces neither a declaration nor
+a new publication mark.
+
+```cod
+proc members(view r:Reader[I,P,L], decl:Cap in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    r.expect("{")
+    r.commas("}", AllowEmpty:FirstItem) {{
+        decl.append(cap_member(r) where [N -> N])
+    }}
+    decl.past <- r.expect("}").past
+}
+
+proc cap_member(view r:Reader[I,P,L])
+    -> ref CapMember in N ∀[const owner I, owner P, const owner L, owner N] {
+    if (r.at("using")) {
+        val start <- r.take()
+        if (r.is_symbol()) {
+            return free_inclusion(start, r.take()) where [N -> N]
+        }
+        const ref use = qualified_name(r, CapInclusion:QualificationSite) where [N -> N]
+        return member_inclusion(start, use) where [N -> N]
+    }
+
+    ptr doc:const ByteSpan in N = leading_doclet(r) where [N -> N]
+    val first <- r.start()
+    if (r.at(",") || r.at("}")) {
+        return member_gap(doc, r.missing("cap member")) where [N -> N]
+    }
+    val published <- r.accept("export")
+    val kind <- member_keyword(r)
+    val keyword <- r.take()
+    val label <- if (r.at(name_follower(kind))) {
+        r.missing("symbol name")
+    } else { r.symbol_name() }
+    const ref m = new_member(doc, first, published, label) where [N -> N]
+
+    if (kind == (Procedure:MemberKind) || kind == (Exit:MemberKind)) {
+        callable_member(r, m, kind, keyword)
+        return m
+    }
+    if (kind == (Function:MemberKind)) {
+        const ref fn = function_type(r, BracedResult:ClauseSite) where [N -> N]
+        m.set_function(keyword, fn)
+        return m
+    }
+
+    val colon <- r.expect(":")
+    if (kind == (Value:MemberKind)) {
+        val ty <- if (r.at(",") || r.at("}")) {
+            r.missing("value type")
+        } else { r.type_name() }
+        m.set_value(keyword, colon, ty)
+        return m
+    }
+
+    val view_member <- kind == (View:MemberKind)
+    const ref ty = cap_target(r, !view_member) where [N -> N]
+    m.set_target(kind, keyword, colon, ty)
+    if (!empty(ty.type_name) && r.owner_clause_start()) {
+        r.take()
+        val site <- if (view_member) { OwnerList:BinderSite } else { SymbolOwners:BinderSite }
+        m.set_owners(binder_list(r, site) where [N -> N])
+    }
+    return m
+}
+```
+
+`member_keyword` recognizes exactly `val`, `view`, `ref`, `ptr`, `func`,
+`proc` and `here` before consumption and rejects any other introducer.
+`name_follower` is `:` on the first four and `(` on the last three.
+A bare `export` cannot turn into a whole-member gap. An orphan doclet
+before a comma or close belongs to the gap. A free inclusion keeps
+the entire symbol. A qualified inclusion keeps both colons, qualifier
+and suffix. For `using Clock::` at a delimiter, keep the empty suffix
+there and end the member at the separator. Resolve the qualifier but
+create no dependency on the absent suffix.
+
+The quantifier is consumed before the bracketed binder list.
+The setters fill just the corresponding [syntax fields](../compiler/Syntax.cod).
+Preserve `ptr` versus `ref`, target access separately from owner access,
+and actual binder sites. A missing target leaves the end at the colon.
+A missing function output leaves it at the arrow. Otherwise finish at
+the last written type, owner or binder close. Use the normal function
+output name check. A missing borrower role after `in` ends its written
+target at `in`, even if a subsequent binder list extends the member.
+Keep the [direct borrow checks](../examples/projects/writers/Cells.cod)
+before uniqueness, including a nonempty matching role.
+
+### One input list per committed callable
+
+```cod
+proc callable_member(view r:Reader[I,P,L], m:CapMember in N,
+                     kind:MemberKind, keyword:ByteSpan)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    const ref inputs = new_parameters() where [N -> N]
+    val parens <- method_inputs(r, inputs)
+    check_cap_inputs(r, kind, parens, inputs)
+
+    if (kind == (Procedure:MemberKind)) {
+        const ref proc_head = m.set_procedure(keyword, parens, inputs.first)
+        if (r.at("->")) {
+            val arrow <- r.take()
+            val result <- if (r.at(",") || r.at("}")) {
+                r.missing("result type")
+            } else { r.type_name() }
+            proc_head.set_result(arrow, result)
+            m.past <- if (empty(result)) { arrow.past } else { result.past }
+        }
+        return
+    }
+
+    val arrow <- r.expect("->")
+    val result <- if (r.at(",") || r.at("}")) {
+        r.missing_token("⊥")
+    } else { r.expect("⊥") }
+    m.set_exit(keyword, parens, inputs.first, arrow, result)
+    m.past <- if (empty(result)) { arrow.past } else { result.past }
+}
+
+proc method_inputs(view r:Reader[I,P,L], inputs:Parameters in N)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
+    val left <- r.expect("(")
+    r.commas(")", AllowEmpty:FirstItem) {{ parameter(r, inputs) }}
+    val right <- r.expect(")")
+    check_inputs(r, inputs)
+    return span(left.first, right.past)
+}
+
+func check_cap_inputs(view r:Reader[I,P,L], kind:MemberKind,
+                      parens:ByteSpan, inputs:const Parameters in N)
+    -> void ∀[const owner I, owner P, const owner L, const owner N] {
+    each_parameter(inputs) (input) => {
+        if (unsupported_cap_input(input)) {
+            if (kind == (Procedure:MemberKind)) {
+                r.expected_at(parens.first, 1:ByteLength, "plain named cap procedure inputs")
+            } else {
+                r.expected_at(parens.first, 1:ByteLength, "plain named cap exit inputs")
+            }
+            return
+        }
+    }
+}
+```
+
+`set_procedure` initializes the end at `parens.past`. No arrow means
+no result syntax. An explicit `void` is a real type. The ordinary
+parameter rule retains a whole missing item at a comma, the missing
+label at the colon in `:T`, and the absent type in `x:` at the comma
+or close. `()` has no item and `(,)` has one missing item. A label
+`ref:T` is a name. `x:ref` reaches the type-name check.
+
+`each_parameter` invokes a synchronous `here` callback. Its single-brace
+`return` leaves `check_cap_inputs` after the first limitation in the list.
+`unsupported_cap_input` checks written storage modes, initial places,
+raw markers, packs, callback and action forms and richer targets. A gap
+alone is never evidence of one of those forms. `expected_at` registers
+a finding without moving the cursor.
+
+`check_cap_inputs` inspects the returned parameters during collection,
+including on the outline path. While support is limited to flat named
+types, diagnose a written richer input such as `ref x:T` at the opening
+parenthesis. Inspect
+the real entries even if a different slot is missing. Never turn an
+unsupported entry into an unreported absence. Remove that restriction
+as its contract is implemented. Share that structural decision with
+formation. Missing names, gaps, unsupported shapes and a written arrow
+without a result cannot reserve a requirement. Two complete declarations
+still conflict. Keep the later initializer finding and `return 42`.
+
+No second scan is needed here. Keep a separate exact-arrow probe when
+`using "./N.cod" X as effect @score(x:T)` may end the alias at `effect`
+and leave a call. A tentative probe changes neither the cursor nor the
+grammar. The distinction is visible in [the committed-input comparison](Parsing.md#read-committed-inputs-once).
+
+## An action signature
+
+Read [BoundAction, both operators and join](../bundled/monad/__modu__.cod)
+under [Capability contracts for actions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#capability-contracts-for-actions).
+One field supplies an action as an input. The formal of `join` supplies
+one as a result. The inner `in O` belongs to the inner contract in both.
+
+```cod
+action target:[action[-> I] throwing XI from FI in O, R... -> A] throwing X from F in O
+action source:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in O
+```
+
+The field rule has already selected the action form. It owns the
+introducer and field name. The ordinary member loop owns the comma
+after the field. The formal reader calls the same rule with `Formal`.
+An operation calls it with `Operation` at the opening bracket.
+
+```cod
+proc action_field(view r:Reader[I,P,L], fields:Members in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    val keyword <- r.expect("action")
+    val label <- r.name()
+    r.expect(":")
+    const ref contract = action_contract(r, Field:ActionSite) where [N -> N]
+    fields.append(new_action_field(keyword, label, contract) where [N -> N])
+}
+
+proc action_contract(view r:Reader[I,P,L], site:ActionSite)
+    -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
+    val left <- r.expect("[")
+    const ref inputs = new_action_inputs() where [N -> N]
+    r.commas("->", AllowEmpty:FirstItem) {{
+        if (inputs.ends_in_pack()) { r.reject_token("->") }
+        inputs.append(signature_input(r) where [N -> N])
+    }}
+    val arrow <- r.expect("->")
+    val nested_result <- r.at("action") && r.ahead("[")
+    val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
+    ptr nested:const ActionContract in N = null
+    if (nested_result) {
+        nested = action_contract(r, NestedOutput:ActionSite) where [N -> N]
+    }
+    val right <- r.expect("]")
+
+    ptr capability:const ByteSpan in N = null
+    if (r.accept("with")) {
+        capability = saved(r.name()) where [N -> N]
+    }
+    ptr exits:const ContractSet in N = null
+    ptr incoming:const ContractSet in N = null
+    if (r.at("throwing")) {
+        exits = contract_set(r, ActionTerms:ClauseSite) where [N -> N]
+    }
+    if (r.at("from")) {
+        incoming = contract_set(r, ActionTerms:ClauseSite) where [N -> N]
+    }
+    r.expect("in")
+    val role <- if (owner_boundary(r, site)) {
+        r.missing("identifier")
+    } else { r.name() }
+    return make ActionContract in N {
+        signature <- span(left.first, right.past)
+        inputs = inputs.first
+        arrow <- arrow
+        output <- output
+        nested = nested
+        capability = capability
+        exits = exits
+        incoming = incoming
+        owner_name <- role
+    }
+}
+
+proc signature_input(view r:Reader[I,P,L])
+    -> ref ActionInput in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref input = new_action_input() where [N -> N]
+    if (r.at(",")) {
+        input.target = plain_type_use(r.missing("action input")) where [N -> N]
+        return input
+    }
+    if (r.at("action") && r.ahead("[")) {
+        input.mode = saved(r.take()) where [N -> N]
+        input.contract = action_contract(r, NestedInput:ActionSite) where [N -> N]
+        return input
+    }
+    val borrowed <- r.at("ref") && r.followed_by_name()
+    if (borrowed) { input.mode = saved(r.take()) where [N -> N] }
+    input.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
+    if (!borrowed && r.at("...")) {
+        input.ellipsis = saved(r.take()) where [N -> N]
+    }
+    return input
+}
+```
+
+`saved` stores a copy of the span in N. `ends_in_pack` checks the last
+item's real ellipsis. It runs only if another item is to be read.
+`[R..., -> A]` is complete. Reject `[R...,, -> A]` at the second comma
+and `[R..., S -> A]` at `S`. Never accept a prefix of a longer operator
+as the arrow. Keep the existing check of a plain name against its
+binders, including a contextual `ref` or `action` used without the
+introducing shape. Check written names even beside a gap.
+
+| Signature | Result at the enclosing rule |
+| --- | --- |
+| `[-> A]` | No inputs, real arrow and output |
+| `[, -> A]` | One empty type at the comma and an input finding |
+| `[T, -> A]` | One real input |
+| `[T,, R... -> ]` | T, an empty input and a pack, plus an empty result at the close |
+| `[action[-> ] in O -> A]` | The inner finding leaves both arrows, both closes and A intact |
+
+`owner_boundary` examines the follower of the **written** `in`. For a
+field allow comma or `}`, for a formal comma or `)`, for a nested input
+comma or exact `->`, for a nested output `]`, and for an operation a
+quantifier followed by `[`. Preserve the owner named `forall` in
+`in forall ∀[owner forall]`. The summary reader still decides where
+terms end, including a missing term before `in`. Leave each delimiter
+for its owner. An absent arrow or absent `in` is an ordinary rejection
+here. Check the next field, binder list or routine body independently
+after a recovered gap. A damaged tree remains inspectable and fails
+compilation.
+
+## A module selection
+
+Follow [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors) and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+In [Watch](../examples/projects/writers/Watch.cod) a short procedure
+name arrives by two paths. Only the last request grants extension at
+`@write`. An interrupted alias in that request must leave the earlier
+bindings and their permissions intact.
+
+```cod
+using "./Logging.cod" Logging { @log as @write }
+using "./Monitor.cod" var @requestId
+import "./Monitor.cod" Monitor { @requestId, @log as @write }
+proc @write(message:String) -> void {}
+```
+
+The declaration dispatcher has recognized a request and consumed any
+`export`. It leaves `using`, `import`, `from` or `symbol` to the rule.
+In particular `export from` needs the path witness, and `symbol from`
+is distinct from a symbol declaration. Every attempt owns its draft.
+The caller below runs at the outer item boundary, where no enclosing
+choice can undo a successful item.
+
+```cod
+proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    val nested <- false
+    ptr accepted:Request in N = recover_committed(
+        () => {{ return selection(r, published, nested) where [N -> N] }},
+        (original) => {{ return synchronize(r, original, nested) }}
+    )
+    case accepted of {
+        null -> {};
+        ref request:Request in N -> {
+            unit.append_request(request)
+            r.publish_request()
+        }
+    }
+}
+
+proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
+    -> ref Request in N ∀[const owner I, owner P, const owner L, owner N, const owner R] {
+    val identity <- r.at("symbol")
+    val extend <- r.at("import")
+    if (published) {
+        if (!extend && !r.at("from")) { r.reject("import or from") }
+    } else {
+        if (!extend && !identity && !r.at("using")) { r.reject("selection") }
+    }
+    r.take()
+    if (identity) { r.expect("from") }
+    val path <- r.quoted_path()
+    if (!identity && r.accept("{")) {
+        cut()
+        const ref group = choose(
+            () => {{
+                val dots <- r.require_wildcard()
+                const ref all = new_request(path, extend, published) where [N -> N]
+                all.append(all_entries(dots) where [N -> N])
+                return all
+            }},
+            () => {{
+                const ref list = new_request(path, extend, published) where [N -> N]
+                r.commas("}", RequireFirst:FirstItem) {{
+                    list.append(selector(r, GroupedSelector:SelectorSite, nested) where [N -> N])
+                }}
+                return list
+            }}
+        )
+        r.expect("}")
+        return group
+    }
+
+    const ref request = new_request(path, extend, published) where [N -> N]
+    if (identity || !omitted(r)) {
+        val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
+        request.append(selector(r, site, nested) where [N -> N])
+    } else {
+        if (publication_only(request)) {
+            cut()
+            r.reject("explicit public selector")
+        }
+    }
+    return request
+}
+```
+
+`quoted_path` requires a quoted token and returns its interior extent
+in the original source. `new_request` leaves both list ends, `next` and
+`shadow` null. Preserve the actual path spelling for [parent access](CompilerModules.md).
+`extend` is set by `import`, including `export import`. `export from`
+introduces no local binding. A `symbol from` request takes one symbol.
+`omitted` uses the existing [contextual boundaries](../compiler/Parser.cod)
+on independent scratch. At end of input, a semicolon or a witnessed
+next declaration, leave the selector list empty. A possible name such
+as `proc` followed by `@score` still needs the method-head distinction.
+`default { @stop }` can select a cap named `default`. A witnessed
+`default { var @count }` starts a separate default group. Preserve a
+following doclet or damaged lexical item for its own diagnostic.
+
+`require_wildcard` uses a quiet expectation for exactly `..`. The cut
+after `{` commits the open choices. The **later** choice still retries
+from just inside the brace. A successful wildcard followed by a comma
+fails at the required close. That failure cannot reenter the named arm.
+Both module and member `{..=}`, `{...}` and `{}` fail. A wildcard's name
+covers both dots. It is the sole entry. Omission and wildcard stay
+distinct until formation.
+
+### Names and nested members
+
+```cod
+proc selector(view r:Reader[I,P,L], site:SelectorSite, ref nested:bool in R)
+    -> ref Selection in N ∀[const owner I, owner P, const owner L, owner N, const owner R] {
+    val grouped <- site == (GroupedSelector:SelectorSite)
+    if (grouped && following_item(r, GroupName:SelectionBoundary)) {
+        r.reject("selector")
+    }
+    val kind <- if (site == (SymbolSelector:SelectorSite)) {
+        SymbolFrom:SelectionKind
+    } else { take_selector_kind(r) }
+    val original <- selected_name(r, kind)
+    val local <- original
+    if (r.at("as") && !rule_or_qualified_call(r)) {
+        r.take()
+        if (!grouped && interrupted_alias(r)) {
+            cut()
+            r.reject("alias of the same name form")
+        }
+        if ((grouped && following_item(r, GroupName:SelectionBoundary)) ||
+            ((kind == (OperatorName:SelectionKind)) != r.at("("))) {
+            r.reject("alias of the same name form")
+        }
+        local <- selected_name(r, kind)
+    }
+    const ref item = new_selection(kind, original, local) where [N -> N]
+    if (kind == (Ordinary:SelectionKind) && r.at("{")) {
+        if (grouped) { nested <- true } else { cut() }
+        const ref list = member_list(r) where [N -> N]
+        nested <- false
+        item.members = list.first
+    }
+    return item
+}
+
+proc member_list(view r:Reader[I,P,L])
+    -> ref SelectedMembers in N ∀[const owner I, owner P, const owner L, owner N] {
+    r.expect("{")
+    const ref members = new_selected_members() where [N -> N]
+    if (r.at("..")) {
+        members.append(all_members(r.take()) where [N -> N])
+    } else {
+        r.commas("}", RequireFirst:FirstItem) {{
+            if (r.at("}") || following_item(r, MemberName:SelectionBoundary)) {
+                r.reject("member name")
+            }
+            val kind <- member_kind(r)
+            val original <- member_name(r, kind)
+            const ref item = new_selected_member(kind, original) where [N -> N]
+            if (r.at("as") && !rule_or_qualified_call(r)) {
+                val marker <- r.take()
+                if (kind != member_kind(r) || following_item(r, ItemStart:SelectionBoundary)) {
+                    r.reject("alias of the same name form")
+                }
+                val local <- member_name(r, kind)
+                item.alias = make MemberAlias in N { marker <- marker; name <- local }
+            }
+            members.append(item)
+        }}
+    }
+    r.expect("}")
+    return members
+}
+```
+
+`take_selector_kind` consumes a kind word only on `var` or `proc` with
+a following symbol. `selected_name` reads the whole symbol on those
+paths and on `symbol from`, the inner spelling of an operator between
+parentheses, or an ordinary family name. `member_kind` distinguishes
+those same three name forms without a kind prefix. An unaliased
+selection's local span equals its original span. A member alias has
+its own marker and local name. Keep the original spelling for lookup
+and the selected spelling for the local grant. Validate a type alias
+as a type name after resolving the entry.
+
+`interrupted_alias` is the singleton after-`as` probe. Reuse the
+declaration, accessor, installation, binding and default witnesses.
+For example, preserve `X as default { (==) }` and `X as val` ahead of
+a separate transfer. In [RoutineAfterAs](../examples/projects/types/RoutineAfterAs.cod)
+the `V as` immediately before `default { var @count }` must reject at
+`default` and leave it untouched. A grouped selector already has a cut
+and uses the group boundary. A contextual `using` before a comma can
+name a member. Before a quoted path it starts a new request.
+
+### Recover once and publish once
+
+```cod
+proc synchronize(view r:Reader[I,P,L], original:const Diagnostic in P, nested:bool)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    val initial <- if (nested) { 1:UInt64 } else { 0:UInt64 }
+    val depth <- initial
+    val site <- ItemStart:SelectionBoundary
+    while (!r.end()) {
+        if (depth == 0 || depth == initial) {
+            if (following_item(r, site)) return true
+            if (r.accept(";")) {
+                if (depth != 0 && r.accept("}") && r.at(",")) {
+                    depth <- 0
+                } else {
+                    r.accept("}")
+                    return true
+                }
+            }
+        }
+        if (depth == 0 && r.accept("}")) return true
+        if (r.malformed() && r.start() != original.offset) {
+            r.report_malformed(original)
+        }
+        site <- ItemStart:SelectionBoundary
+        if (depth == 0 && (r.at(",") || r.at("as"))) {
+            site <- GroupName:SelectionBoundary
+        }
+        if (r.at("{")) { depth <- depth + 1 }
+        if (r.at("}")) { depth <- depth - 1 }
+        r.take()
+    }
+    return false
+}
+```
+
+Scan significant tokens. Braces in comments and strings have no
+effect. The recovery cursor can still be inside a member list in an
+outer group. `nested` records this one lexical fact on the final named
+arm. It is local to the item and never used to decide retry. An
+interrupted singleton member list has only one close to consume.
+A semicolon can precede both closes. After the inner close and an
+outer comma, continue scanning that group. Report additional malformed
+bytes once. Reaching end without synchronization propagates the failure.
+
+`recover_committed` registers the original finding once on accepted
+recovery. Only a successful parse delivers a request. The append and
+the single increment each of the visible `GrammarMark` and published
+count form one nonrejecting step. There is no path from an abandoned
+list to a dependency open, fixity change or grant. The dependency
+reader sees only linked requests. A valid request can still name a
+damaged provider. Fail both requests to that provider, retain the
+ordered findings and read a repair in a fresh world. In the clean
+Watch case both paths to `@write` merge at `Logging::@log`. Replacing
+the import by `using` leaves the method without a grant.
+
+## What the callers require
+
+These are proposed operations. The released semantics come from
+[choice](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#backtracking-at-choice),
+[commitment](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#committing-to-a-production)
+and [transactional state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
+Keep the existing callers of [Parsing](../bundled/pcl/Parsing.cod)
+working. Check the existing direct child selection for `separated`. Check
+any namespace publication through [pcl](../bundled/pcl/__modu__.cod)
+and review new public contracts with the owning library.
+
+### Reading a separated list
+
+```cod
+proc Reader[I,P,L].commas(here element() -> void,
+                          close:const String in S, first:FirstItem)
+    -> bool ∀[const owner I, owner P, const owner L, const owner S] {
+    return separated(element,
+        () => {{ return self.at(close) }},
+        () => {{ self.refresh() }},
+        ",":Rune, first)
+}
+```
+
+Add a `separated` overload with synchronous `here at_close() -> bool`
+and the existing after-separator action. Keep the Rune overload for
+single-rune clients. The closer may refresh private scratch. It cannot
+consume input, change grammar state or emit a finding. A checked
+departure still propagates. The grammar owns the exact token and the
+location of its eventual consumption. pcl owns the following loop.
+
+1. For `AllowEmpty`, an initial close returns false. For `RequireFirst`
+   run the element even there so it supplies the required expectation.
+2. Invoke the element once. Preserve its rejection or checked departure.
+   Enforce the existing session and cursor range checks. Without a
+   separator, finish with false and let the caller require the close.
+3. Consume the separator, run the supplied trivia and refresh action,
+   then test the closer. Return true at a close. Otherwise continue
+   with step 2. Every repeat has advanced over a real separator, even
+   when the element retained an empty site.
+
+Check a second caller with an exact multibyte closer and an element
+which rejects after consuming. Compare an initial close, an interior
+gap and a final comma. Preserve the recovery position independently of the retry cursor. No
+implicit choice or cut surrounds an element. A boolean suffices for
+[postfix and conditional](../compiler/Parser.cod). Pass it alongside
+the real parenthesis extent to distinguish `if(test,)` without asking
+`call_argument` to predict a separator. Keep the caller's delayed gap
+reporting until it knows whether the list belongs to a callback.
+
+### Choosing a result and recovering a committed item
+
+`choose` takes two synchronous producers of a value of the same type
+and placement, here `ref Request in N`. Deliver once after cleanup.
+`{{ return value }}` supplies the callback's result. A single-brace
+supplier's outward return has a different destination. Preserve that
+distinction in [result delivery](../bundled/pcl/Rules.cod). Cover
+empty successes including false and zero, ordinary consumed failures
+and a failure after a successful choice. The latter cannot retry a
+sibling. Restore cursor, visible state, publication count, history
+and incoming hints on retry. Retain the farthest failure and the
+proper expectations at a tie, including custom error priority.
+Preserve the committed failure even if a discarded branch went farther.
+
+The member example uses direct whole-token inspection. It has a
+disjoint first token and needs no competing failure evidence. Use
+that form on the outer list too if it preserves the quiet wildcard's
+diagnostics and every control above. Use the returning operation where
+the alternatives actually need retry. Avoid a shared mutable draft
+whose safety depends on the current first arm rejecting before its
+first append. Neither spelling makes arbitrary writes reversible.
+
+`recover_committed` owns one recovery item. It accepts a synchronous
+producer of a required reference and a synchronizer borrowing the
+original diagnostic. Deliver that reference on ordinary success.
+Propagate an uncommitted rejection. On a committed rejection discard
+the tentative result and restore the entry grammar and history.
+Invoke the synchronizer at the selected **failure** cursor. On true,
+register the original once, keep the recovery changes and return null.
+On false or rejection discard recovery changes and propagate failure.
+Keep outer cuts across nested recovery, including an earlier outer
+cut. Checked departures run cleanup and skip retry and recovery.
+Use [the existing choice and recovery machinery](../bundled/pcl/Choice.cod)
+for these operations. These rules should never have to interpret a cut
+counter, restore a checkpoint, compare outcomes or manufacture a success.
+
+Observe the request list, both grammar counters, diagnostic order,
+actual opens and the receiving operator table. Combine a malformed
+nested alias, a worse discarded failure, a later independent initializer
+and a following valid selection. Check an explicit terminator and a
+following item without one. Then close the group in a fresh revision.
+A parser that opens the abandoned path and later suppresses its error
+fails this comparison even if the printed diagnostics agree.
+
+### Reader placement and compiler support
+
+In [the reviewed Parser](https://github.com/e-wrks/cod/blob/21810909943df4742c34519778c01f9e57151cde/compiler/Parser.cod)
+114 of 248 routine heads mention all four types. The literal argument
+sequence `source, run, issue, token` appears 594 times. Each object has a
+real role. Repeating their wiring makes the grammar hard to see.
+Prefer the explicitly borrowed lexical record here. A second private
+active context installed by the compiler would shorten some procedure
+calls, but a `func` cannot acquire that installation implicitly.
+It would also need to agree with the private `Parsing::@active` during
+nested sessions. Keep `during` for pcl and keep tokenization with CoD.
+A name probe can still take only the source and a lexeme.
+
+| Needed by the examples | Work to demonstrate on the real caller |
+| --- | --- |
+| `r.missing` | Pass a view with allocating P. A diagnostic needs storage for an expectation, spelling and registered history. Changing P to `const owner` loses that authority. Keep I readonly and L nonallocating with writable token contents. |
+| `Reader.commas` | Select a view receiver method, borrow the view in synchronous callbacks, forward the element and return a real boolean from the closer. Neither the lexical record nor callback may escape. |
+| `choose` and `recover_committed` | Preserve the result type and destination owner across direct calls, forwarding, rejection and cleanup, including a required reference becoming optional only at the recovery boundary. Never capture the producing region past its lifetime. |
+| Private rule files | Complete [named parent selections](CompilerModules.md) in both readers before depending on those boundaries. |
+
+**Evidence boundary.** With [16f2d38](https://github.com/e-wrks/cod/tree/16f2d38f6b0353ffc0e69dba40c7bf547239d72c)
+the production project reader accepted the combined rule bodies with
+the standard operator selections. The damaged Logging example gave
+five findings in source order at the first comma, the colon, the
+next comma, the missing bottom and the later initializer. This checks
+the reader on these source texts. It does not establish name binding,
+type checking or execution of the proposed operations.
+
+The lexical-record experiment reached the nonallocating owner restriction
+in [Form](../Seed/Form.lean). The ordinary `here` reader in
+[Read](../Seed/Read.lean) requires `void` and the capture path in
+[Select](../Seed/Select.lean) can reject an outer lexical record.
+Exercise each operation independently, then run the combined grammar.
+Extend the seed and production readers for the settled features these
+callers need. Keep any unsupported syntax explicit until that stage
+lands. Recheck the original pcl clients, cost per actual revision,
+growth, cleanup and independent tree lifetimes under the
+[architecture criteria](Parsing.md#accept-an-architecture-change).

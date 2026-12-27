@@ -1,0 +1,224 @@
+# Organizing the compiler around its callers
+
+[Parser decisions](Parsing.md#design-the-namespace-interface) · [Three rules](GrammarRules.md) · [World formation](ModuleWorlds.md)
+
+## Keep the project reader small
+
+A client selects `read_project`, `new_tree` and the retained syntax
+through [compiler/__modu__.cod](../compiler/__modu__.cod). A change to
+cap input syntax should affect the rule, the corresponding check of a
+completed contract and its observers. There is no reason for that change
+to give the client access to the draft list or require it to learn a
+new dependency route.
+
+Organize large implementations into a directory tree. Give each level
+with consumers a `__modu__.cod` that assembles the operations **its**
+clients need. Keep implementation definitions private in ordinary
+files. Do not add an `export` to let another implementation file reach
+a helper. A smaller namespace can present a narrow interface to both.
+Where a direct child already has intentional clients, preserve that
+interface through the migration. The language's rules for an explicitly
+published child still apply, including the [pcl child interfaces](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#direct-child-selections).
+
+## Exercise the boundary before moving a definition
+
+The small example below replaces a long grammar with a routine whose
+actual result is easy to tell apart from another implementation.
+These are proposed inputs for both compilers. Apply CoD v0.8.8
+[Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module),
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
+and [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
+The [freight example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/NamespaceModules.md)
+shows why a second route matters.
+
+```cod
+# grammar/signatures/Leaf.cod
+func identify() -> UInt64 { return 42 }
+func detail() -> UInt64 { return 13 }
+```
+
+```cod
+# grammar/signatures/__modu__.cod
+"""Identify a signature."""
+default {}
+using "./Leaf.cod" identify as signature_id
+export signature_id
+```
+
+```cod
+# grammar/__modu__.cod
+"""Expose one identity by its grammar spelling."""
+default {}
+using "./signatures" signature_id as identify
+using "./signatures/Leaf.cod" identify
+export identify
+```
+
+```cod
+# __main__.cod
+using "./grammar" identify
+symbol from "std:io" @print
+behave @print(identify())
+```
+
+The root should print 42. Either route alone and both orders together must
+supply the same family from `grammar/signatures/Leaf.cod`. The grammar
+entry chooses which names to publish. Selecting `detail` through either
+entry fails. So does direct private lookup from an ordinary sibling.
+A parent is allowed to name `detail` explicitly via the relative file.
+That authority never passes to the sibling. A logical selection even
+from that parent still sees the public table.
+
+At [16f2d38](https://github.com/e-wrks/cod/tree/16f2d38f6b0353ffc0e69dba40c7bf547239d72c)
+both the Lean seed and the production project reader stopped at an
+unpublished name in the simpler unaliased example. We tried named
+`using` and `import`, immediate and deeper files. Publishing the routine
+made the plain controls pass, including native 42. On an ordinary
+published family alias the seed stopped at `as` while production
+accepted it. The four files above produced the same split. Removing
+both renamings exposed the private-name failure in both readers.
+Confirm the private source itself runs in each stage.
+A public control isolates the failure but cannot replace that evidence.
+
+### Compute permission on the use
+
+1. Check the selecting source is the actual `__modu__.cod`. Require a
+   named selection in `using` or `import`, including `export import`,
+   and a path written with leading `./`. Preserve that fact before
+   normalization. Resolve the dependency by the ordinary package rules.
+2. Check that the resolved target is a descendant of that entry in
+   the same package. Compare complete directory components. Include
+   `./signatures` and `./signatures/__modu__.cod` and deeper files.
+   From `grammar/` check `./../grammar/signatures/Leaf.cod` against
+   `./../other/Leaf.cod` and `./../grammar2/Leaf.cod`. Only the first
+   resolves below `grammar/`. Keep root escapes and module cycles
+   erroneous. A leading `../` is a different written form.
+3. Look up the requested spelling among completed public entries first.
+   On a miss, and only for an eligible use, consult that target's own
+   bindings, including a private selection under a local alias.
+   A published homonym wins even if its kind then fails the request.
+   Never fall through to a more convenient private definition.
+   A publication-only `export from`, omission, and `{..}` draw solely
+   on the public interface. Keep existing member visibility checks.
+4. Carry the actual definition and contributions through normal
+   formation. An alias changes the spelling. Apply the written verb
+   to the spelling in this receiving world. A sibling `using` path
+   cannot borrow a grant on another spelling. Neither mark a binding
+   public on account of the selection nor register a global answer.
+
+Check an ordinary logical use first and last, then two parents requesting
+different names. Reuse the same completed dependency. Keep public
+and parent-accessible facts distinct even when the first request
+did not need private access. The seed can consult completed local
+bindings during formation. In production compare copying a separate
+index of private bindings with materializing the needed facts while
+the child region is live. The latter needs evidence that **all**
+later eligible requests are known. Neither a second run of the pass
+nor a pointer into a retired child is acceptable. Exercise the two
+orders across child disposal and growth, a failed provider with
+two requests, and a repair in a fresh world. Measure the storage kept
+for an ordinary project with no parent lookup too.
+
+## Move one responsibility at a time
+
+At that revision [Parser](https://github.com/e-wrks/cod/blob/16f2d38f6b0353ffc0e69dba40c7bf547239d72c/compiler/Parser.cod)
+has 6,292 lines and [Formation](https://github.com/e-wrks/cod/blob/16f2d38f6b0353ffc0e69dba40c7bf547239d72c/compiler/Formation.cod)
+has 5,647. Choose boundaries by who needs a fact and who can change
+it. There is no target file length. This is a proposed dependency
+order. The first column names directories under `compiler/`. Each
+gets an entry when its interface is extracted. Ordinary files in the
+second column keep their helpers private.
+
+| Namespace | Work that belongs together | Interface to the next caller |
+| --- | --- | --- |
+| `grammar/reader` | `Reader.cod` borrows the current lexical state and implements token and list operations | A reader and its operations over the existing lexer and pcl |
+| `grammar/heads` | `Heads.cod` makes contextual witnesses on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
+| `grammar/types` | `Types.cod` reads type arguments, binders and summary terms | Located type and clause readers, separate from lookup |
+| `grammar/signatures/actions` | `Action.cod` reads nested action inputs and results together | `action_contract` and its call site distinction |
+| `grammar/signatures` | `Parameters.cod` reads formals, callbacks and committed lists | The signature operations consumed by routines and caps |
+| `grammar` | `Caps.cod` and `Selections.cod` each complete their own items | Cap and request readers, with just the additional signature operations required by the dispatcher |
+| `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
+| `formation` | Resolve names, form requirements and combine contributions in dependency order | Narrow world operations as the representation permits |
+
+For example, assemble the nested action rules as follows. The input
+routine is private and mutually recursive with the contract reader.
+A formal reader selects the namespace. An outer entry that also
+needs to offer `action_contract` selects it by name and deliberately
+publishes that same definition.
+
+```cod
+# compiler/grammar/signatures/actions/__modu__.cod
+"""Read the action contract at a known enclosing site."""
+default {}
+using "./Action.cod" { ActionSite, action_contract }
+export ActionSite
+export action_contract
+```
+
+```cod
+# compiler/grammar/signatures/Parameters.cod
+using "compiler/grammar/signatures/actions" { ActionSite, action_contract }
+```
+
+An ordinary file cannot reach the private bindings of its neighbor or
+load the entry that selects it. For two consumers of a private operation
+put that operation below both. For example, a signature implementation
+and a selection implementation may both select `compiler/grammar/heads`.
+Do not send either through `compiler/grammar`. Use a module doclet and
+an intentional default group at each interface. Availability through
+an internal namespace does not add a name to `"compiler"`.
+
+A scan of direct same-file calls at 16f2d38 identifies the pairs
+`signature_input` and `action_contract`, `parameter` and `parameter_list`,
+`name_argument` and `type_arguments`, and in formation `nominal` and
+`resolve`. Keep each pair together. A much larger group connects
+expression, postfix, callback, statement and block reading. For example,
+a call takes a callback whose block can contain another call. Keep that
+group together initially. Split it only at a genuine narrow operation,
+such as a synchronous block reader supplied to callback parsing. Check
+nested rejection and the return destination through both calls.
+A textual scan suggests boundaries to inspect. It cannot establish module
+independence or resolve overloads.
+
+On the formation side start with checks consuming only syntax and
+source bytes. In particular two empty name spans can compare equal.
+Require both the owner use and binder name to be present before
+`single_owner` can establish the role. Keep a gap, a mismatch and a
+matching complete pair distinct. A shared predicate on syntax used
+by both stages belongs below both, with no dependency on `Bindings`.
+Keep [the completed contract](LeanSeed.md#represent-a-formed-requirement),
+its constructors and exhaustive copy together until their dependencies
+on destination storage are explicit. Preserve the separate membership
+link on same-world inclusion. Rebuild the selected payload and its
+children on transfer between worlds. A function copied as an empty
+exit passes an exhaustive case check and breaks [ScoreOnly](../examples/projects/writers/ScoreOnly.cod).
+
+## Account for identity before moving code
+
+* [Revision](../compiler/Revision.cod) selects `collect` and `new_unit`
+  from `Parser.cod`. [The outline client](../examples/declarations/Check.cod)
+  also needs `Outline` and `read_outline`. Keep these definitions in
+  place as callers of the extracted operations. Keep mutable `Pending`
+  local to collection. A lower rule can return a completed node
+  without knowing the enclosing list or pending chain.
+* [Discovery](../compiler/Discovery.cod) consumes `Package`, `SourceRole`
+  and `Bindings`. [Vocabulary](../compiler/Vocabulary.cod) consumes
+  `Operator` and `Operators`. Keep those definitions and the public
+  operations of `Formation.cod` in place during the first extractions.
+  A lower helper that takes `Bindings` creates a cycle if its defining
+  module must import that helper. Pass the required narrower fact or a
+  synchronous operation instead. Keep grouping dependent only on
+  completed chains and vocabulary.
+* For each move list the old and new defining package, filename, kind,
+  enclosing declaration and name, its consumers and any persisted
+  identity. A moved definition changes its key even if a re-export
+  restores every former spelling. Preserve established identities
+  in their original files where clients rely on them. Review an
+  unavoidable public identity change before the move. Check layout
+  compatibility separately. See [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities).
+* Exercise the actual compiler through the project-only namespace
+  client and the specialist observers. Check that the old and new
+  routes agree on identity where promised, and that unselected
+  helpers stay inaccessible. Compare edited revisions, retained
+  sites, independent errors, opened files and actual ownership costs.
+  Use [the verification scope for the change](../AGENTS.md).
