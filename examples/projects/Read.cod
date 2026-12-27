@@ -2033,6 +2033,19 @@ proc cap_parents() -> void {
         "export cap TextParser extends <parent>, Parsing, <parent>, Tracing\nlater -> void\n{\nval broken ?\ncall perform TextParser::@trace(42)\nbehave TextParser::@reject()\n}\n")
 }
 
+proc cap_owners() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapOwners.cod:3:9: error\n          ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("CapOwners.cod:4:39: error\n      export ptr @bound:const UInt64 in forall[const owner O],\n  unexpected \"forall\"\n  expected label \"identifier\"\n")
+    messages.append("CapOwners.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; val seen <- Cells::@cell; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapOwners.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "cap Cells\nexport ref @cell:UInt64 in ?\nexport ptr @bound:const UInt64 in ? const owner O\nexport ref @cell:UInt64 in O owner O\nlater -> UInt64\n{\nval broken ?\nval seen Cells::@cell\nreturn 42\n}\n")
+}
+
 proc cap_inputs() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2207,6 +2220,7 @@ export proc missing_signature_parts() -> void {
     cap_parents()
     cap_inclusions()
     cap_inputs()
+    cap_owners()
     parameter_gaps()
     parameter_names()
     callback_gaps()

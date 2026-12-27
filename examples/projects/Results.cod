@@ -191,13 +191,16 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     case ty.owner_name of {
         null -> { assert !ty.symbolic_owner };
         ref role:const ByteSpan in N -> {
-            assert ty.type_name.past <= role.first && role.past == ty.past
+            assert ty.type_name.past <= role.first
             assert ty.symbolic_owner == (byte_at(text, role.first) == 64)
             out.append(" in ")
             if (role.first == role.past) {
-                assert byte_at(text, role.first) == 44 || byte_at(text, role.first) == 41
+                assert ty.past <= role.first
                 out.append("?")
-            } else { append_written(out, text, role.first, role.past) }
+            } else {
+                assert role.past == ty.past
+                append_written(out, text, role.first, role.past)
+            }
         }
     }
 }
@@ -468,7 +471,18 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
                 assert ty.past == ty.type_name.first && item.name.past < ty.past
                 assert byte_at(text, ty.past) == 44 || byte_at(text, ty.past) == 41
                 out.append("?")
-            } else { target(out, text, ty) }
+            } else {
+                case ty.owner_name of {
+                    null -> {};
+                    ref owner:const ByteSpan in N -> {
+                        if (owner.first == owner.past) {
+                            assert owner.past == ty.past
+                            assert byte_at(text, owner.first) == 44 || byte_at(text, owner.first) == 41
+                        }
+                    }
+                }
+                target(out, text, ty)
+            }
             case item.default_value of {
                 null -> {};
                 ref written:const FormalDefault in N -> {
@@ -1126,6 +1140,13 @@ func cap_result(out:StringBuilder in D, text:const String in S, member:const Cap
     }
 }
 
+func check_introducer(text:const String in S, first:ByteOffset, intro:const String in I)
+    -> void ∀[const owner S, const owner I] {
+    for (i in 0:UInt64 .. utf8_size(intro)) {
+        assert byte_at(text, first + i:ByteLength) == utf8_byte(intro, i)
+    }
+}
+
 func cap_target(out:StringBuilder in D, text:const String in S, member:const CapMember in N, ty:const TypeUse in N)
     -> void ∀[owner D, const owner S, const owner N] {
     cap_symbol(out, text, member, 58)
@@ -1197,6 +1218,26 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
             else { assert byte_at(text, borrow.keyword.first) == 114 }
             append_written(out, text, borrow.keyword.first, borrow.keyword.past)
             out.append(" ")
+            case borrow.target.owner_name of {
+                null -> {};
+                ref role:const ByteSpan in N -> {
+                    if (role.first == role.past) {
+                        val end <- borrow.target.past
+                        check_introducer(text, end - 2:ByteLength, "in")
+                        case member.owners of {
+                            null -> {
+                                assert member.past == end
+                                assert byte_at(text, role.first) == 44 || byte_at(text, role.first) == 125
+                            }
+                            ref binder:const Binder in N -> {
+                                assert role.first < binder.first && binder.past < member.past
+                                if (byte_at(text, role.first) == 102) { check_introducer(text, role.first, "forall") }
+                                else { check_introducer(text, role.first, "∀") }
+                            }
+                        }
+                    }
+                }
+            }
             cap_target(out, text, member, borrow.target)
             return
         }

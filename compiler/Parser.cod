@@ -440,7 +440,15 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
+enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
+
+func owner_clause_start(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!quantifier(source, token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "[")
+}
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -484,7 +492,8 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !spells(source, token, "[")) return current
-    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || site == (BorrowedSymbol:TypeSite) ||
+    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
+    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
@@ -515,16 +524,20 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
         current.past <- extent.past
     }
     if (view_contract || site == (ShortReceiver:TypeSite) || !spells(source, token, "in")) return current
+    val end <- token.past
     advance(source, run, token)
-    current.symbolic_owner <- site == (BorrowedSymbol:TypeSite) && token.kind == (SymbolName:TokenKind)
+    current.symbolic_owner <- borrowed && token.kind == (SymbolName:TokenKind)
+    val gap <- site == (CapBorrow:TypeSite) && (member_delimiter(source, token) || owner_clause_start(source, token))
     val role <- if (current.symbolic_owner) { symbol_name(source, run, issue, token) }
         else {
-            if (formal && formal_delimiter(source, token)) { missing_name("identifier", source, run, issue, token) }
+            if (gap || (formal && formal_delimiter(source, token))) { missing_name("identifier", source, run, issue, token) }
             else { name(source, run, issue, token) }
         }
     const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
     current.owner_name = owner_name
-    current.past <- role.past
+    # A direct member can end here. Keep its written end before
+    # the trivia leading to the delimiter or owner clause.
+    current.past <- if (gap) { end } else { role.past }
     return current
 }
 
@@ -4932,7 +4945,7 @@ proc cap_target(borrowed:bool, source:const SourceBytes in I, run:ParseSession i
         const ref blank = plain_type_use(hole) where [N -> N]
         return blank
     }
-    val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
+    val site <- if (borrowed) { CapBorrow:TypeSite } else { PlainType:TypeSite }
     const ref ty = named_type(site, source, run, issue, token) where [N -> N]
     return ty
 }

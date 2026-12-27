@@ -1,0 +1,7 @@
+cap Cells {
+    export ref @cell:UInt64 in # 界
+        ,
+    export ptr @bound:const UInt64 in forall[const owner O],
+    export ref @cell:UInt64 in O ∀[owner O],
+}
+func later() -> UInt64 { val broken <- ; val seen <- Cells::@cell; return 42 }

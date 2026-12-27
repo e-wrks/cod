@@ -1855,6 +1855,23 @@ named `in` and an empty owner after the second `in`. With only the
 first word, the result remains and there is no owner link.
 This recovery is limited to formal parameters with a written `in`.
 
+## Keep an incomplete owner on a cap member
+
+In [CapOwners](writers/CapOwners.cod) the first `@cell` ends at
+`in`, before a comment. Its empty owner points at the next comma.
+The target on `@bound` ends at its own `in`. The empty owner there
+points at `forall`. The member continues through the closing bracket
+of its binder list. The target's `const` and the owner's `const`
+remain separate.
+
+This recovery needs a comma, a closing brace or a complete `∀[`
+or `forall[` introducer apart from trivia. A name such as `forall`
+followed by a separate quantifier still names the owner. Neither
+incomplete member contributes a requirement. Only the later complete
+`@cell` can support `Cells::@cell`. See CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

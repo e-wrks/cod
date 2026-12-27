@@ -601,6 +601,10 @@ an [empty owner name](../examples/projects/README.md#retain-a-missing-field-owne
 On a [formal input](../examples/projects/README.md#keep-an-incomplete-owner-on-a-parameter)
 the empty owner also determines the end of the written type use.
 
+On a [direct cap borrow](../examples/projects/README.md#keep-an-incomplete-owner-on-a-cap-member)
+the missing owner can also precede a written binder list. The type
+ends at `in` and the empty owner points at the next token.
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.
