@@ -1,0 +1,6 @@
+using "./Base.cod" proc @score
+
+proc evaluate() -> UInt64 {
+    effect proc @score(x:UInt64) -> UInt64 { return x }
+    return perform @score(10)
+}
