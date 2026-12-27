@@ -731,6 +731,9 @@ Only an ordinary named function or
 procedure immediately followed by `->` can recover a
 [missing parameter list](../examples/projects/README.md#keep-the-result-arrow-after-a-missing-parameter-list).
 A missing opener before actual parameters remains terminal.
+Inside a written list a [missing parameter](../examples/projects/README.md#keep-a-missing-parameter-in-its-list)
+has an empty name at the comma and no type or callback. The reader
+checks a preceding final pack before admitting another position.
 
 [The four installed zip overloads](../examples/projects/README.md#read-all-four-zip-generators)
 retain a written `yields` group and flat applied routine bounds.

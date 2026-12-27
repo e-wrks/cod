@@ -141,6 +141,8 @@ export data CallerDefault { inner:ByteSpan, keyword:ByteSpan, ptr semicolon:cons
 # MissingDefault marks where the required expression would begin.
 export data FormalDefault { braces:ByteSpan, ptr caller:const CallerDefault, const ref value:const Expression }
 
+# A wholly absent parameter has an empty name at the comma and no
+# payload. A written name with an absent type still has a target.
 export data Parameter {
     ptr place:const InitialPlace,
     ptr raw:const ByteSpan, ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,

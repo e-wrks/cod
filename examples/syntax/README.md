@@ -60,7 +60,8 @@ proc test() -> UInt64 { return score(2, 3, 4) }
 ```
 
 The reader handles a nested expression before looking for the next comma.
-An empty interior parameter stops at the second comma. An empty call
+An empty interior parameter gets a [missing parameter](../projects/README.md#keep-a-missing-parameter-in-its-list)
+at the second comma. An empty call
 argument gets a [located missing node](../projects/README.md#keep-the-missing-argument-in-its-slot).
 A missing outer parenthesis stops at the closing brace and leaves the
 unfinished routine unpublished, even after a missing argument.

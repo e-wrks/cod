@@ -294,6 +294,14 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
 
 func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    if (item.name.first == item.name.past) {
+        assert byte_at(text, item.name.first) == 44
+        case item.target of { null -> {}; _ -> { assert false } }
+        case item.callback of { null -> {}; _ -> { assert false } }
+        case item.contract of { null -> {}; _ -> { assert false } }
+        out.append("<parameter>")
+        return
+    }
     case item.callback of {
         null -> {};
         ref callback:const HereInput in N -> {
