@@ -1119,6 +1119,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           if publicHead && !visible then publish := fn.name :: publish
           for head in prior do
             if head.params.length != sig.params.length then continue
+            if (head.params.zip sig.params).any (fun (a, b) =>
+                a.expectsHere.any fun x => b.expectsHere.any (· != x)) then continue
             if let some a := head.unaryInput then
               if let some b := sig.unaryInput then
                 unless a.sameType b do continue

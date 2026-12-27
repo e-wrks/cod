@@ -187,15 +187,49 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     pure captures.size
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
-private def applicable (name : Token) (heads : List Signature) (arity : Nat) : Build Signature := do
-  let [head] := heads.filter (·.params.length == arity)
-    | throw (name.error "no unique callable with this argument count")
+-- Inspect only the syntax and the lexical binding. Looking up a
+-- capture through localBinding here would already prepare part of a call.
+private def hereActual (env : Env) : Actual → Bool
+  | .callback .. => true
+  | .expression (.atom t) => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
+  | _ => false
+
+private def candidates (env : Env) (heads : List Signature) (args : List Actual) :
+    List Signature := Id.run do
+  let arity := args.length
+  let choices := heads.filter (·.params.length == arity)
+  unless choices matches _ :: _ :: _ do return choices
+  -- Only competing heads need positional access. Keep the original
+  -- signatures for checking the actual types, owners and callback bodies.
+  let mut rows := choices.map fun h => (h, h.params.toArray)
+  for arg in args, i in [:arity] do
+    let expects := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.expectsHere
+    unless rows.any (fun r => expects r == some true) &&
+        rows.any (fun r => expects r == some false) do continue
+    let body := hereActual env arg
+    rows := rows.filter fun r => (expects r).all (· == body)
+    if rows.length <= 1 then break
+  return rows.map Prod.fst
+
+private def applicable (env : Env) (name : Token) (heads : List Signature) (args : List Actual)
+    (unary : Option (Expr → Build Layout) := none) : Build Signature := do
+  let head ← match candidates env heads args, unary with
+    | [head], _ => pure head
+    | choices@(_ :: _ :: _), some input => do
+      let [.expression arg] := args | throw (name.error "expected one input")
+      let ty ← input arg
+      let some head := choices.find? (fun head => head.unaryInput.any (·.sameType ty))
+        | throw (name.error "no matching callable input")
+      pure head
+    | _, _ => throw (name.error "no unique callable with this argument count")
+  -- The chosen body receives the actuals. Every visible sibling still
+  -- contributes incoming requirements in Supply.
   return { head with family := heads.map (·.link) }
 
-private def signature (view : View X) (env : Env) (name : Token) (arity : Nat) : Build Signature := do
+private def signature (view : View X) (env : Env) (name : Token) (args : List Actual) : Build Signature := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
   let some heads := (← ofExcept (resolve view name)).direct? | throw (name.error "expected a declared callable")
-  applicable name heads arity
+  applicable env name heads args
 
 private def loan (env : Env) (name : Token) : Build Loan := do
   let some (.loan l) ← localBinding env name | throw (name.error "expected a reference")
@@ -507,7 +541,10 @@ private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType)
     let .predicate actual target := arg | throw (name.error expected)
     unless actual == input do throw (name.error expected)
     return target
-  let sig ← signature view env name 1
+  -- A predicate value has no supplied arguments at this site.
+  let some heads := (← ofExcept (resolve view name)).direct? | throw (name.error "expected a declared callable")
+  let [sig] := heads.filter (·.params.length == 1)
+    | throw (name.error "no unique callable with this argument count")
   let [.bits actual] := sig.params | throw (name.error expected)
   unless sig.kind == .function && actual == input && (sig.single matches some (.bits .boolean)) do
     throw (name.error expected)
@@ -802,7 +839,7 @@ private partial def reference (view : View X) (env : Env) (read : Expr → Value
       return ⟨.text, .frame, false, .temporary id⟩
     | fact =>
       let some heads := fact.direct? | throw (name.error "expected a reference result")
-      let sig ← applicable name heads args.length
+      let sig ← applicable env name heads (args.map .expression)
       returned name sig (← invoke view env read name sig args)
   | .index .. => object view env e read
   | _ => directLoan view env e expected
@@ -946,7 +983,7 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
       | .utf8Slice => pure Layout.text
       | fact =>
         let some heads := fact.direct? | throw (t.error "expected a reference result")
-        let some (.borrow ty ..) := (← applicable t heads actuals.length).single
+        let some (.borrow ty ..) := (← applicable env t heads (actuals.map .expression)).single
           | throw (t.error "expected a reference result")
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
@@ -985,16 +1022,6 @@ private def method (view : View X) (env : Env) (base : Expr) (name : Token)
   let some row := view.receiver layout | throw (receiver.error "unknown receiver type")
   let .type _ members := view.read row | throw (receiver.error "expected a receiver type")
   selectMember view env name members.methods args
-
-private def freeCall (view : View X) (env : Env) (name : Token) (heads : List Signature)
-    (args : List Actual) : Build Signature := do
-  let choices := heads.filter (·.params.length == args.length)
-  if choices.length <= 1 then return ← applicable name heads args.length
-  let [.expression arg] := args | throw (name.error "expected one input")
-  let ty ← pieceLayout view env arg
-  let some head := choices.find? (fun head => head.unaryInput.any (·.sameType ty))
-    | throw (name.error "no matching callable input")
-  return { head with family := heads.map (·.link) }
 
 private def writerSymbol (view : View X) (name : Token) : Build Writer := do
   if (← get).caller != .procedure then throw (name.error "writer use requires a procedure")
@@ -1418,7 +1445,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         let (id, _) ← invoke view env read name sig (receiver :: args)
         pure ⟨kind, .temporary id⟩
     | .callbackCall t args => do
-      let sig ← signature view env t args.length
+      let sig ← signature view env t args
       let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
       let (id, _) ← invokeWith view env (fun a k => value view env a (some k)) t sig args
         (prepareObserver view env t)
@@ -1485,7 +1512,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           pure ⟨.word, .temporary id⟩
         | fact =>
           let some heads := fact.direct? | throw (t.error "expected a function")
-          let sig ← applicable t heads args.length
+          let sig ← applicable env t heads (args.map .expression)
           let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
           let (id, _) ← invoke view env read t sig args
           pure ⟨kind, .temporary id⟩
@@ -1558,7 +1585,7 @@ private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build C
 
 private partial def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
     Build (Nat × Signature) := do
-  let sig ← signature view env callee args.length
+  let sig ← signature view env callee (args.map .expression)
   if sig.single.isSome then throw (callee.error "expected a void or named result")
   let (id, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
   return (id, sig)
@@ -1605,7 +1632,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
       if env.lookup n.text matches some (.pointer _) then readLink view env e
       else do asStored n (← loan env n)
     | .call name args => do
-      let sig ← signature view env name args.length
+      let sig ← signature view env name (args.map .expression)
       let res ← invoke view env (fun e k => value view env e (some k)) name sig args placement
       if let some (.pointer layout binder access) := sig.single then
         let role ← pointerOwner name res.2 binder
@@ -1829,7 +1856,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | .callback .. => throw (callee.error "unexpected here argument")
         discard (invokeAction callee action inputs read)
         continue
-      let sig ← signature view env callee args.length
+      let sig ← signature view env callee args
       unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
         throw (callee.error "expected a scalar, pointer or reference result")
       let res ← invokeWith view env read callee sig args (prepareObserver view env callee)
@@ -1884,7 +1911,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           emit (.append callee.site out (← textPiece view env input))
           continue
         let some heads := fact.direct? | throw (callee.error "expected a declared callable")
-        pure (← freeCall view env callee heads args, args)
+        pure (← applicable env callee heads args (some (pieceLayout view env)), args)
       unless (sig.single matches none | some .bottom) && sig.fields.isEmpty do
         throw (callee.error "expected a void or bottom call")
       discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
@@ -1932,7 +1959,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .bindAction n placement source =>
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
-      let sig ← signature view env callee args.length
+      let sig ← signature view env callee (args.map .expression)
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
       let (id, owners) ← invoke view env (fun e k => value view env e (some k)) callee sig args
       let record ← viewBinding shape (.received id) true fun role => do
@@ -1942,14 +1969,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .receiveRef n base name args placement =>
       let (sig, actuals) ← match base with
         | some receiver => do pure (← method view env (.atom receiver) name, .expression (.atom receiver) :: args)
-        | none => do pure (← signature view env name args.length, args)
+        | none => do pure (← signature view env name args, args)
       let res ← invokeWith view env (fun e k => value view env e (some k)) name sig actuals
         (prepareObserver view env name) placement
       env ← bind env n (.loan (← returned name sig res))
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
-      let sig ← signature view env callee args.length
+      let sig ← signature view env callee (args.map .expression)
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
       let (region, _) ← invoke view env (fun e k => value view env e (some k)) callee sig args
