@@ -260,7 +260,8 @@ nonempty bracket lists and annotations with a simple name and optional
 list of named type arguments. The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 also applies to these lists. The observer compares the number and
 order of operands in an indexed read, static literal, annotation and
-labeled call clause. Empty bracket lists, nested type arguments and
+[call clauses with positional and labeled names](../projects/README.md#keep-each-clause-on-its-call).
+Empty bracket lists, nested type arguments and
 other type forms remain outside this slice.
 The [file-backed result caller](../projects/README.md#keep-each-result-list-in-source-order)
 also checks structural fields, named returns and fresh `val` receptions.
