@@ -1,0 +1,8 @@
+"""Read throwing and incoming summaries at their enclosing signature sites."""
+default {}
+
+using "./Summaries.cod" { ClauseSite, contract_set, owner_boundary, saved }
+export ClauseSite
+export contract_set
+export owner_boundary
+export saved
