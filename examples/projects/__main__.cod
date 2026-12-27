@@ -508,6 +508,8 @@ installed_client("writers", "Monitor.cod", 1, 0, 1,
     "export cap Service extends Clock, Logging\nval @sequence:UInt64\nexport here @abort()->⊥\nexport cap Monitor\nusing Clock::@now\nusing Logging::@log\nusing Service::@sequence\nusing Service::@abort\nsequence -> UInt64\n{\nreturn Monitor::@sequence\n}\n")
 installed_client("writers", "Watch.cod", 2, 0, 2,
     "proc @write message:String -> void\n{\n}\nabort -> void\n{\nbehave Monitor::@abort()\n}\n")
+in_roots("writers", "CursorQualifier.cod", "bundled", false,
+    "CursorQualifier.cod:4:5: error\n      Cursor::action step = next\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\nCursorQualifier.cod:5:12: error\n      return Cursor::@offset\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\n")
 in_roots("writers", "PrivateSequence.cod", "bundled", false,
     "PrivateSequence.cod:3:45: error\n  func sequence() -> UInt64 { return Monitor::@sequence }\n  no visible member Monitor::@sequence from Monitor.cod Monitor\n")
 installed_client("writers", "Recorder.cod", 0, 0, 0,

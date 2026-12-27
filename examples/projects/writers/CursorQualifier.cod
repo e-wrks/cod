@@ -1,0 +1,6 @@
+using "bytes" ByteOffset as Cursor
+
+proc tick() -> UInt64 {
+    Cursor::action step = next
+    return Cursor::@offset
+}
