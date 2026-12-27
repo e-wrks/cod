@@ -59,7 +59,16 @@ data ViewContract {
 data ProcedureInput {
     const ref label:const SourceBytes, const ref type_name:const SourceBytes, ptr next:ProcedureInput,
 }
-data ProcedureContract { ptr first:ProcedureInput, ptr last:ProcedureInput }
+
+# A free declaration writes a result, including explicit void. Direct
+# cap procedure members in this subset have no written result.
+data ProcedureContract {
+    ptr first:ProcedureInput, ptr last:ProcedureInput, ptr result:const SourceBytes,
+}
+
+func new_procedure() -> ref ProcedureContract in W ∀[owner W] {
+    return make ProcedureContract in W { first = null; last = null; result = null }
+}
 
 # Every requirement contributes to the ceiling. Only published names
 # travel in the public surface. A val type spelling belongs to the
@@ -1557,10 +1566,11 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
 }
 
 # Wait for the original visibility and all local record heads. Only
-# variables need their written contract here. A zero-input exit has
-# already established its result.
+# variables and procedures still need syntax here. A zero-input
+# exit has already established its result.
 data PendingSymbol {
-    const ref head:Binding, ptr variable:const VariableSymbol, ptr next:PendingSymbol,
+    const ref head:Binding, ptr variable:const VariableSymbol,
+    ptr procedure:const Routine, ptr next:PendingSymbol,
 }
 
 func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
@@ -1581,7 +1591,20 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
         value_type = null; procedure = null; view_type = null; next = null
     }
     case symbol.variable of {
-        null -> { assert symbol.head.kind == (HereSymbol:Head) };
+        null -> {
+            case symbol.procedure of {
+                null -> { assert symbol.head.kind == (HereSymbol:Head) };
+                ref routine:const Routine in N -> {
+                    const ref contract = new_procedure() where [N -> W]
+                    contract.result = copy(scope, source, routine.result.first, routine.result.past)
+                    case routine.parameters of {
+                        null -> {};
+                        ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
+                    }
+                    member.procedure = contract
+                }
+            }
+        };
         ref variable:const VariableSymbol in N -> {
             if (variable.form == (ByView:SymbolForm)) {
                 const ref bound = make OwnerRoles in N { first = variable.owners; size <- 0:OwnerIndex }
@@ -2991,7 +3014,11 @@ func add_input(contract:ProcedureContract in W, label:const SourceBytes in W, ty
 
 func copy_procedure(dest:Bindings in W, entry:Requirement in W, original:const ProcedureContract in O)
     -> void ∀[owner W, const owner O] {
-    const ref contract = make ProcedureContract in W { first = null; last = null }
+    const ref contract = new_procedure() where [W -> W]
+    case original.result of {
+        null -> {};
+        ref ty:const SourceBytes in O -> { contract.result = copy(dest, ty, 0:ByteOffset, ty.size) }
+    }
     ptr cursor:const ProcedureInput in O = original.first
     while (true) {
         case cursor of {
@@ -3470,13 +3497,12 @@ func member_named(head:const CapLayer in N, source:const SourceBytes in I, first
     return null in N
 }
 
-func procedure_contract(scope:Bindings in N, entry:Requirement in N, signature:const ProcedureMember in N,
+func record_inputs(scope:Bindings in N, contract:ProcedureContract in N, first:const Parameter in N,
     source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
-    const ref contract = make ProcedureContract in N { first = null; last = null }
-    ptr cursor:const Parameter in N = signature.inputs
+    ptr cursor:const Parameter in N = first
     while (true) {
         case cursor of {
-            null -> { entry.procedure = contract; return };
+            null -> { return };
             ref input:const Parameter in N -> {
                 case input.target of {
                     null -> { assert false };
@@ -3491,20 +3517,31 @@ func procedure_contract(scope:Bindings in N, entry:Requirement in N, signature:c
     }
 }
 
-# An incomplete procedure cannot occupy the name before a complete
-# declaration. Check the actual inputs before testing uniqueness.
-func complete_inputs(signature:const ProcedureMember in N) -> bool ∀[const owner N] {
-    ptr cursor:const Parameter in N = signature.inputs
+# A direct member has already passed the flat grammar. Free
+# declarations admit more than the detached contract can retain.
+func plain_target(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    case ty.readonly of { null -> {}; _ -> { return false } }
+    # An application, owner suffix or function signature extends the name.
+    return !ty.operator_name && ty.type_name.first < ty.type_name.past && ty.past == ty.type_name.past
+}
+
+func complete_inputs(first:const Parameter in N) -> bool ∀[const owner N] {
+    ptr cursor:const Parameter in N = first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref input:const Parameter in N -> {
                 if (input.name.first == input.name.past) return false
+                case input.place of { null -> {}; _ -> { return false } }
+                case input.mode of { null -> {}; _ -> { return false } }
+                case input.raw of { null -> {}; _ -> { return false } }
+                case input.ellipsis of { null -> {}; _ -> { return false } }
+                # Here and action inputs have no named type target.
                 case input.target of {
                     null -> { return false };
                     ref ty:const TypeUse in N -> {
-                        if (ty.type_name.first == ty.type_name.past) return false
+                        if (!plain_target(ty)) return false
                     }
                 }
                 cursor = input.next
@@ -3514,10 +3551,36 @@ func complete_inputs(signature:const ProcedureMember in N) -> bool ∀[const own
     return true
 }
 
+func plain_procedure(routine:const Routine in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    case routine.binders of { null -> {}; _ -> { return false } }
+    case routine.failure of { null -> {}; _ -> { return false } }
+    case routine.exits of { null -> {}; _ -> { return false } }
+    case routine.incoming of { null -> {}; _ -> { return false } }
+    case routine.result_type of {
+        null -> { return false };
+        ref ty:const TypeUse in N -> {
+            # Raw and mode prefixes start the result before its type.
+            if (!plain_target(ty) || ty.type_name.first != routine.result.first) return false
+            if (named(source, routine.result.first, routine.result.past, "⊥")) return false
+        }
+    }
+    case routine.parameters of {
+        null -> { return true };
+        ref first:const Parameter in N -> { return complete_inputs(first) }
+    }
+}
+
+# A damaged direct member must not occupy a name before a complete one.
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     case member.procedure of {
         null -> {};
-        ref signature:const ProcedureMember in N -> { return complete_inputs(signature) }
+        ref signature:const ProcedureMember in N -> {
+            case signature.inputs of {
+                null -> { return true };
+                ref first:const Parameter in N -> { return complete_inputs(first) }
+            }
+        }
     }
     case member.callback of {
         null -> {};
@@ -3554,7 +3617,14 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     }
     case member.procedure of {
         null -> {};
-        ref signature:const ProcedureMember in N -> { procedure_contract(scope, entry, signature, source) }
+        ref signature:const ProcedureMember in N -> {
+            const ref contract = new_procedure() where [N -> W]
+            case signature.inputs of {
+                null -> {};
+                ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
+            }
+            entry.procedure = contract
+        }
     }
     case member.value of {
         null -> {};
@@ -3604,7 +3674,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
 func need_contract(pending:PendingUses in N, head:Binding in N)
     -> ref PendingSymbol in N ∀[owner N] {
     const ref needed = make PendingSymbol in N {
-        head = head; variable = null; next = pending.symbols
+        head = head; variable = null; procedure = null; next = pending.symbols
     }
     pending.symbols = needed
     return needed
@@ -3776,6 +3846,7 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     val kind <- CapSymbol:Head
     if (free) {
         kind <- HereSymbol:Head
+        case member.procedure of { null -> {}; _ -> { kind <- ProcedureSymbol:Head } }
         case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.view_type of { null -> {}; _ -> { kind <- Variable:Head } }
     }
@@ -4049,7 +4120,7 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
             run.register_diagnostic(issue)
         };
         ref head:Binding in N -> {
-            if (head.kind == (Variable:Head) || head.kind == (HereSymbol:Head)) {
+            if (head.kind == (Variable:Head) || head.kind == (HereSymbol:Head) || head.kind == (ProcedureSymbol:Head)) {
                 case head.contract of {
                     null -> {};
                     ref contract:const Requirement in N -> {
@@ -4065,7 +4136,8 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
                     }
                 }
             }
-            type_denial("free plain value, local owner-only view or zero-input here symbol", head, source, first, past, run, issue)
+            type_denial("free plain value or procedure, local owner-only view or zero-input here symbol",
+                head, source, first, past, run, issue)
         }
     }
 }
@@ -4904,8 +4976,13 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             case declared of {
                 null -> {};
                 ref symbol:Binding in N -> {
-                    if (kind == (HereSymbol:Head) && empty_exit(routine, source)) {
-                        need_contract(pending, symbol):void
+                    if (kind == (HereSymbol:Head)) {
+                        if (empty_exit(routine, source)) { need_contract(pending, symbol):void }
+                    } else {
+                        if (plain_procedure(routine, source)) {
+                            const ref needed = need_contract(pending, symbol)
+                            needed.procedure = routine
+                        }
                     }
                 }
             }

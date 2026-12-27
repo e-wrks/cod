@@ -1,0 +1,4 @@
+using "./Pricing.cod" proc @quote as @estimate
+import "./Pricing.cod" Pricing { @quote as @estimate }
+
+proc @estimate(n:UInt64) -> UInt64 { return n }

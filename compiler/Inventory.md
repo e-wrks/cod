@@ -562,6 +562,14 @@ For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
+A [free procedure](../examples/projects/README.md#include-a-free-procedure-in-a-cap)
+can supply a cap inclusion with `()` or plain named inputs and one
+written result name. A short selection retains the original free
+family and the result spelling, including `void`. An incomplete input,
+a mode, a richer type, a bottom result or an additional contract
+clause prevents this inclusion. Other declarations still have their
+ordinary syntax and identity.
+
 [A direct cap procedure](../examples/projects/README.md#extend-a-procedure-selected-from-a-cap)
 has a written input list and no written result in this subset.
 A selected short name retains the declaring cap and the ordered
