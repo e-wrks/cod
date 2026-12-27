@@ -150,15 +150,21 @@ publishes that same definition.
 # compiler/grammar/signatures/actions/__modu__.cod
 """Read the action contract at a known enclosing site."""
 default {}
-using "./Action.cod" { ActionSite, action_contract }
-export ActionSite
+using "./Action.cod" action_contract
 export action_contract
 ```
 
 ```cod
 # compiler/grammar/signatures/Parameters.cod
-using "compiler/grammar/signatures/actions" { ActionSite, action_contract }
+using "compiler/grammar/types" ClauseSite
+using "compiler/grammar/signatures/actions" action_contract
 ```
+
+In the [action rule](GrammarRules.md#an-action-signature) the caller passes
+one `ClauseSite` through the signature, its two summaries and the owner
+check. The type moves with the summaries from Parser to `grammar/types`
+in this plan. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
+has its own `ActionSite` to exercise private enum selection.
 
 An ordinary file cannot reach the private bindings of its neighbor or
 load the entry that selects it. For two consumers of a private operation

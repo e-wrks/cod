@@ -1906,13 +1906,15 @@ proc adjust_result() -> void {
 proc action_terms() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("ActionTerms.cod:2:76: error\n  export knowhow Monad[cap M] { export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O] }\n  unexpected \"in\"\n  expected label \"identifier\"\n")
-    messages.append("ActionTerms.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("ActionTerms.cod:3:50: error\n      export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O]\n  unexpected \"in\"\n  expected label \"identifier\"\n")
+    messages.append("ActionTerms.cod:4:45: error\n      export proc join() -> action[-> A] from in ∀[A, owner O]\n  unexpected \"in\"\n  expected label \"identifier\"\n")
+    messages.append("ActionTerms.cod:4:48: error\n      export proc join() -> action[-> A] from in ∀[A, owner O]\n  unexpected \"∀\"\n  expected label \"identifier\"\n")
+    messages.append("ActionTerms.cod:6:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "ActionTerms.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "export Monad cap M\nexport proc >>= -> action[->A] throwing ? in O A owner O\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+        "export Monad cap M\nexport proc >>= -> action[->A] throwing ? in O A owner O\nexport proc join -> action[->A] from ? in ? A owner O\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
 proc action_owners() -> void {

@@ -322,8 +322,8 @@ action source:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in 
 
 The field rule has already selected the action form. It owns the
 introducer and field name. The ordinary member loop owns the comma
-after the field. The formal reader calls the same rule with `Formal`.
-An operation calls it with `Operation` at the opening bracket.
+after the field. The formal reader calls the same rule with `ActionFormal`.
+An operation calls it with `ActionOperation` at the opening bracket.
 
 ```cod
 proc action_field(view r:Reader[I,P,L], fields:Members in N)
@@ -331,11 +331,11 @@ proc action_field(view r:Reader[I,P,L], fields:Members in N)
     val keyword <- r.expect("action")
     val label <- r.name()
     r.expect(":")
-    const ref contract = action_contract(r, Field:ActionSite) where [N -> N]
+    const ref contract = action_contract(r, ActionField:ClauseSite) where [N -> N]
     fields.append(new_action_field(keyword, label, contract) where [N -> N])
 }
 
-proc action_contract(view r:Reader[I,P,L], site:ActionSite)
+proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
     val left <- r.expect("[")
     const ref inputs = new_action_inputs() where [N -> N]
@@ -348,7 +348,7 @@ proc action_contract(view r:Reader[I,P,L], site:ActionSite)
     val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
     ptr nested:const ActionContract in N = null
     if (nested_result) {
-        nested = action_contract(r, NestedOutput:ActionSite) where [N -> N]
+        nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]
     }
     val right <- r.expect("]")
 
@@ -359,13 +359,13 @@ proc action_contract(view r:Reader[I,P,L], site:ActionSite)
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
     if (r.at("throwing")) {
-        exits = contract_set(r, ActionTerms:ClauseSite) where [N -> N]
+        exits = contract_set(r, site) where [N -> N]
     }
     if (r.at("from")) {
-        incoming = contract_set(r, ActionTerms:ClauseSite) where [N -> N]
+        incoming = contract_set(r, site) where [N -> N]
     }
     r.expect("in")
-    val role <- if (owner_boundary(r, site)) {
+    val role <- if (owner_boundary(site, r.source, r.token)) {
         r.missing("identifier")
     } else { r.name() }
     return make ActionContract in N {
@@ -390,7 +390,7 @@ proc signature_input(view r:Reader[I,P,L])
     }
     if (r.at("action") && r.ahead("[")) {
         input.mode = saved(r.take()) where [N -> N]
-        input.contract = action_contract(r, NestedInput:ActionSite) where [N -> N]
+        input.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
         return input
     }
     val borrowed <- r.at("ref") && r.followed_by_name()
@@ -423,8 +423,11 @@ introducing shape. Check written names even beside a gap.
 field allow comma or `}`, for a formal comma or `)`, for a nested input
 comma or exact `->`, for a nested output `]`, and for an operation a
 quantifier followed by `[`. Preserve the owner named `forall` in
-`in forall ∀[owner forall]`. The summary reader still decides where
-terms end, including a missing term before `in`. Leave each delimiter
+`in forall ∀[owner forall]`. The summary and owner readers use the
+same `ClauseSite` and the same nonconsuming test on the token after
+`in`. In `from in ∀[A, owner O]` on an operation, keep an empty term
+at `in` and an empty owner at `∀`. In `throwing in in O` the first
+`in` names the term and the second introduces O. Leave each delimiter
 for its owner. An absent arrow or absent `in` is an ordinary rejection
 here. Check the next field, binder list or routine body independently
 after a recovered gap. A damaged tree remains inspectable and fails
