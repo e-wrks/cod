@@ -1792,6 +1792,23 @@ own clause when that clause is incomplete. A written result permits
 an owner called `throwing` or `in`. No access check follows from the
 presence of these sites.
 
+## Keep the receiver after a missing functor result
+
+[AdjustResult](writers/AdjustResult.cod) removes the second `UInt64`
+from [Adjust](writers/Adjust.cod). The missing output points at
+`in`. The type ends after the receiver owner `O`. Its binder
+`owner O` and the semicolon still belong to the declaration.
+Restoring the result alone cannot supply an inclusion contract
+when the matching owner binder is also missing.
+
+Only the type-oriented variable spelling admits this receiver.
+Recovery requires `in`, an owner name and either the semicolon or
+a quantifier followed by `[`. The binder reader handles any damage
+inside that clause. This signature has no inner summary, so
+`throwing` can name the owner here. In `->in;` and `->in in O` the
+first `in` remains the output. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

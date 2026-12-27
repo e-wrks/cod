@@ -1,0 +1,2 @@
+export symbol @adjust:func(UInt64) -> in O ∀[owner O];
+func later() -> UInt64 { val broken <- ; return 42 }

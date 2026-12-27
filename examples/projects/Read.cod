@@ -1844,6 +1844,18 @@ proc owner_result() -> void {
         "apply f:func(A)->? in O x:A -> C owner O\n{\nreturn 42\n}\n")
 }
 
+proc adjust_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("AdjustResult.cod:1:39: error\n  export symbol @adjust:func(UInt64) -> in O ∀[owner O];\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    messages.append("AdjustResult.cod:2:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "AdjustResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2163,6 +2175,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    adjust_result()
     owner_result()
     formal_result()
     score_result()
