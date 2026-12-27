@@ -1,0 +1,3 @@
+infix left 500 (>>=)
+export knowhow Monad[cap M] { export proc (>>=)() -> action[-> A] throwing in O forall [A, owner O] }
+func later() -> UInt64 { val broken <- ; return 42 }

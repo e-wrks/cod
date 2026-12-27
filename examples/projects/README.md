@@ -3453,6 +3453,18 @@ ordinary meaning. [Read.cod](Read.cod) checks all four findings and
 the later initializer error, then observes the retained trees after
 three other reads. The damaged file cannot publish `adjust`.
 
+## Keep the action owner before an operation binder
+
+[ActionTerms](types/ActionTerms.cod) omits the first term of
+`throwing` on the result of `(>>=)`. The following `in O` still names
+the owner. Looking past O must recognize a complete `forall [` just
+as it recognizes `∀[`. Otherwise the reader takes `in` for the term,
+stops at O and loses the later initializer finding. The observer
+checks both reports and the retained operation, binders and return.
+In `throwing in in O`, the first `in` really does name a term.
+See CoD v0.8.8
+[Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+
 ## Locate a missing action owner
 
 [ActionOwners](types/ActionOwners.cod) omits two names after written
