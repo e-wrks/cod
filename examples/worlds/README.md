@@ -154,8 +154,21 @@ omitted selector tries to bind both as `cross_cmp` and reports the
 conflict at the path [7,20). Selecting both groups explicitly reports
 the second `..` at [49,51). Both diagnostics name the two heads.
 
-Scales publishes ByWeight as H and its operation as both `mass` and
-`weight`. A client can select `H { mass as compare_text }`. The public
+Relay offers both names unchanged through one publication-only request.
+
+```cod
+export from "./Compare.cod" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }
+```
+
+Relay binds neither short name. Pair selects both families under
+distinct aliases. Flat asks for just `cross_cmp` and gets both origins
+at [20,29). Changing the verb in Relay to `export import` makes the
+second `cross_cmp` conflict locally at [67,76). See CoD v0.8.8
+[Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
+
+Scales uses `export from` to publish ByWeight as H and its operation
+as both `mass` and `weight`. Its local function `mass` stays private.
+A client can select `H { mass as compare_text }`. The public
 spelling names the same family as the published slot on H. The original
 `cross_cmp` remains usable in `H::cross_cmp`, but Scales has no short
 entry for `H { cross_cmp }`. The group `default { H { mass } }` adds H
@@ -183,7 +196,8 @@ A client can call `Gate::accept(k)`. The sibling `Gate::deny` stays
 hidden, and a separate selection of the original head from Base
 still has no visible `accept`. Gate forwarded only the head and Key,
 so selecting a short `accept` directly from Gate fails. The same
-applies to `Gate { accept }`, even though `Gate::accept(k)` works.
+applies to `Gate { accept }` under both `using` and `export from`,
+even though `Gate::accept(k)` works.
 `Gate {..}` supplies Gate alone. `Admission { accept }` from Offer
 supplies both names.
 The client can publish `accept` in turn.

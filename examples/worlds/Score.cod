@@ -214,7 +214,15 @@ proc operation_aliases() -> void {
     supply(sources, "Compare.cod", "default { ByWeight {..}, ByVolume {..} }\nexport knowhow ByWeight[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nexport knowhow ByVolume[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }")
     supply(sources, "Both.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
     supply(sources, "Client.cod", "using \"./Both.cod\" { by_mass, by_volume }")
-    supply(sources, "Scales.cod", "default { H { mass } }\nexport import \"./Compare.cod\" ByWeight as H { cross_cmp as mass, cross_cmp as weight }")
+    supply(sources, "Relay.cod", "export from \"./Compare.cod\" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }")
+    supply(sources, "Pair.cod", "using \"./Relay.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
+    rejected(sources, "Flat.cod", "using \"./Relay.cod\" cross_cmp",
+        20:ByteOffset, 29:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    rejected(sources, "Local.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }",
+        67:ByteOffset, 76:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    supply(sources, "Scales.cod", "default { H { mass } }\nexport from \"./Compare.cod\" ByWeight as H { cross_cmp as mass, cross_cmp as weight }\nfunc mass()->UInt64 {return 1:UInt64}")
     supply(sources, "Expanded.cod", "using \"./Scales.cod\" H {..}\nexport mass; export weight;")
     supply(sources, "Again.cod", "using \"./Scales.cod\" H { mass as compare_text }\nexport compare_text;")
     supply(sources, "Omitted.cod", "using \"./Scales.cod\"; export mass;")
@@ -250,6 +258,8 @@ proc public_operation() -> void {
         36:ByteOffset, 42:ByteOffset, "")
     rejected(sources, "NotOffered.cod", "using \"./Gate.cod\" Gate { accept }",
         26:ByteOffset, 32:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
+    rejected(sources, "NotForwarded.cod", "export from \"./Gate.cod\" Gate { accept }",
+        32:ByteOffset, 38:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
     rejected(sources, "Hidden.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::deny(k) }",
         103:ByteOffset, 107:ByteOffset, "no visible member Gate::deny from Base.cod Admission")
     rejected(sources, "Short.cod", "using \"./Gate.cod\" accept",
