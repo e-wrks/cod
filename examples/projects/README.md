@@ -2999,6 +2999,12 @@ The [visitor](../syntax/Infix.cod) checks the outer parentheses and
 renders the inner symbol alone between them, omitting the comment.
 Choosing a method and matching T to a binder require signature checking.
 
+In [OperatorErrors.cod](types/OperatorErrors.cod) the two operators in
+`p ⊗ q ⊕ (⊙)(x)` have equal rank and opposite directions. The reader must
+report the need for parentheses at `⊕` even though the callee `⊙` is
+unavailable. Expect both findings and the later missing initializer, in
+that order.
+
 The formation code calls `text_bytes` and `bindings` with labeled
 actuals. The [placement input](types/Placements.cod) passes several names
 to an inner invocation and to successive calls. Each invocation keeps

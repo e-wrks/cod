@@ -260,12 +260,6 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
         case cursor of {
             null -> { more <- false };
             ref step:Step in N -> {
-                case step.operand of {
-                    null -> {};
-                    ref atom:const Expression in N -> {
-                        if (!visible_operand(atom, table, source, run, issue)) { grouping <- false }
-                    }
-                }
                 if (step.kind == (Binary:ExpressionKind)) {
                     step.row <- operator_row(step.first, step.past, table, source, run, issue)
                     if (step.row == table.count) { grouping <- false }
@@ -274,6 +268,14 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                             "explicit parentheses")
                         run.register_diagnostic(issue)
                         grouping <- false
+                    }
+                }
+                # The operator can already require parentheses even
+                # when its right operand names an unavailable family.
+                case step.operand of {
+                    null -> {};
+                    ref atom:const Expression in N -> {
+                        if (!visible_operand(atom, table, source, run, issue)) { grouping <- false }
                     }
                 }
                 if (grouping && step.kind != (Binary:ExpressionKind)) {
