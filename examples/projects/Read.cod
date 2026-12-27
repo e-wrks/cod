@@ -1712,6 +1712,16 @@ proc return_gaps() -> void {
         "position -> { line:UInt64 byte_column:UInt64 }\n{\nf(->line) -> line\n? -> byte_column\n}\ngaps -> { x:T y:T }\n{\n<item>\n? -> ?\n3 -> y\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc value_types() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "ValueTypes.cod", "bundled", false,
+            "ValueTypes.cod:4:18: error\n      val missing: <- ;\n  unexpected \"<-\"\n  expected label \"binding type\"\nValueTypes.cod:4:21: error\n      val missing: <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "read_count -> UInt64\n{\nval total:UInt64 inspect()\nconst val indexed:bool ready()\nval missing:? ?\nreturn total\n}\n")
+}
+
 proc receiver_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1890,6 +1900,7 @@ export proc missing_signature_parts() -> void {
     here_gaps()
     result_gaps()
     receiver_gaps()
+    value_types()
     return_gaps()
     return_operand()
     call_operand()

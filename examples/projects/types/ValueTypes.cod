@@ -1,0 +1,6 @@
+func read_count() -> UInt64 {
+    val total:UInt64 <- inspect()
+    const val indexed:bool <- ready()
+    val missing: <- ;
+    return total
+}

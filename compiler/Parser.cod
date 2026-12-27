@@ -1342,18 +1342,21 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     draft.last_field = field
 }
 
+func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
+    return make TypeUse in N {
+        operator_name <- false; type_name <- site; past <- site.past
+        brackets = null; arguments = null; readonly = null; owner_name = null; function = null
+    }
+}
+
 proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     if (spells(source, token, "⊥")) {
-        val past <- token.past
-        advance(source, run, token)
-        const ref result = make TypeUse in N {
-            operator_name <- false; type_name <- make ByteSpan { first <- first; past <- past }
-            past <- past; brackets = null; arguments = null; readonly = null; owner_name = null; function = null
-        }
+        val bottom <- take(source, run, token)
+        const ref result = plain_type_use(bottom) where [N -> N]
         draft.result_type = result
-        return make ByteSpan { first <- first; past <- past }
+        return bottom
     }
     if (!spells(source, token, "{")) {
         val pointer <- named_head(source, token, "raw", "ptr")
@@ -3406,6 +3409,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val view_binding <- kind == (ViewBinding:StatementKind)
         val optional <- view_binding || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind)
         val pointer <- kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)
+        if (bits && spells(source, token, ":")) {
+            advance(source, run, token)
+            val head <- if (spells(source, token, "<-")) {
+                missing_name("binding type", source, run, issue, token)
+            } else { type_name(source, run, issue, token) }
+            const ref written = plain_type_use(head) where [N -> N]
+            ty = written
+        }
         if (owned || pointer || (optional && spells(source, token, ":"))) {
             expect(":", source, run, issue, token)
             val site <- if (owned) { PlainType:TypeSite } else { LocalAnnotation:TypeSite }

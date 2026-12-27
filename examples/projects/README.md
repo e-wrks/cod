@@ -800,6 +800,27 @@ are distinct from the typed `ref` receivers in the case arms and from
 `raw ptr` requests. The [manager examples](#keep-the-manager-with-its-construction)
 also use these products.
 
+## Read a typed local value
+
+[ValueTypes](types/ValueTypes.cod) keeps the type of `total` at
+`[44,50)` and its initializer `inspect()` at `[54,63)`. The next
+statement fixes `indexed` with `const val` and supplies the type `bool`.
+Both forms take one plain type name after a colon and require `<-`.
+See CoD v0.8.8 [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#scalar-result-reception)
+and [declaration-leading const](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ScalarCallResults.md#L58).
+
+In `val missing: <- ;`, the type site is empty at byte 119.
+[Read](Read.cod) checks the finding on both bytes of `<-`, then
+the missing initializer at the semicolon at byte 122. The tree
+retains the following `return total`. Writing `:<-` without a gap
+gives one operator.
+
+After a module path, `val x:T <- n` can select `val` and then write to
+`x:T`. The reader keeps this split, also after `X as val`. Likewise,
+`const val x:T <- n` can select `const` before a `val` declaration.
+End the request with a semicolon or use a closed selector group to
+start the declaration at its first word.
+
 ## Read a typed local reference
 
 In the installed index, `leftmost` and `readonly_leftmost` both start
@@ -813,7 +834,8 @@ references retain an absent target. After a module path,
 binding even when the module also publishes a callable named
 `ref` or `const`. The pointer heads `ptr name`, `raw ptr name`
 and `const ptr name` need a colon to establish this boundary. The
-fixed value head `const val name` needs the transfer marker. A grouped
+fixed value head `const val name` needs the transfer marker immediately
+after the name to establish this boundary. A grouped
 or terminated selector remains explicit.
 
 The two omitted ASCII selections in [LocalTypes.cod](types/LocalTypes.cod)
