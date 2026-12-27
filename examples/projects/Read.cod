@@ -1674,6 +1674,16 @@ proc misplaced_clause() -> void {
         "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc return_operand() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    try {
+        observe("types", "ReturnOperand.cod", "bundled", false,
+            "ReturnOperand.cod:2:20: error\n      return { x and -> test, and -> word, f(x -> y) -> call }\n  unexpected \"->\"\n  expected label \"operand\"\nReturnOperand.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "flags x:T -> { test:T word:T call:T }\n{\n(xand<operand>) -> test\nand -> word\nf(x->y) -> call\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc return_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -1852,6 +1862,7 @@ export proc missing_signature_parts() -> void {
     here_gaps()
     result_gaps()
     return_gaps()
+    return_operand()
     binder_gaps()
     symbol_gaps()
     misplaced_clause()

@@ -1,0 +1,4 @@
+func flags(x:T) -> { test:T, word:T, call:T } {
+    return { x and -> test, and -> word, f(x -> y) -> call }
+}
+func later() -> UInt64 { val broken <- ; return 42 }

@@ -170,6 +170,13 @@ after a comment. The reader keeps `3 -> y`, reports the later
 initializer and reaches `return 42`. Each written value still requires
 an arrow.
 
+[ReturnOperand](types/ReturnOperand.cod) uses `and` twice. The first
+value, `x and`, lacks its right operand at byte 67. The finding covers
+the arrow at [67,69), which still delivers to `test`. The second value
+is the name `and` at [76,79). In `f(x -> y) -> call` the call consumes
+the inner arrow and the return keeps the outer one. [Read](Read.cod)
+also checks the later initializer error and `return 42`.
+
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 This step covers simple named field types, named return items and fresh
