@@ -525,8 +525,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
         let args := if cells.isEmpty then "NULL" else
           "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
         let (decl, out) := match answer with
-          | some i => (s!"bool v{i};\n", s!"&v{i}")
-          | none => ("", "NULL")
+          | .void => ("", "(HereOutput){0}")
+          | .boolean i => (s!"bool v{i};\n", s!"(HereOutput)\{.flag = &v{i}}")
+          | .borrow i => (s!"Ref v{i};\n", s!"(HereOutput)\{.loan = &v{i}}")
         decl ++ checked pending s!"{f}.call(&{f}, {args}, active, {out})"
       | .invokeEvidence i source offset =>
         checked pending s!"operation{i}(p{i}, {operand source.operand}, {scalar offset})"
@@ -607,13 +608,14 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
       | .boolean => s!"bool p{j} = inputs[{j}].boolean;\n(void)p{j};\n"
       | .word _ => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
-    let destination := match body.localReturn with
-      | some .void => "    frame.delivery.kind = VOID_RESULT;\n"
-      | some .boolean => "    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n"
-      | none => ""
-    let tail := if body.localReturn == some .boolean then "" else indent success
-    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active, bool *out) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active; (void)out;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
+    let (destination, tail) := match body.localReturn with
+      | some .void => ("    frame.delivery.kind = VOID_RESULT;\n", indent success)
+      | some .boolean =>
+        ("    bool *out = result.flag;\n    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n", "")
+      | some (.borrow ..) => ("    Ref *out = result.loan;\n    (void)out;\n", "")
+      | none => ("", indent success)
+    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active, HereOutput result) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active; (void)result;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
     tail ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (param, i) =>
     s!"    (void)p{i};\n" ++ (if param matches .constrained _ then s!"    (void)operation{i};\n" else "")
@@ -670,9 +672,10 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 typedef union { WordSlot word; bool *boolean; uint32_t *rune; uint8_t *tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
+typedef union { bool *flag; Ref *loan; } HereOutput;
 typedef struct Observer Observer;
 struct Observer {
-    Departure (*call)(const Observer *, const HereInput *, Bindings, bool *);
+    Departure (*call)(const Observer *, const HereInput *, Bindings, HereOutput);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;

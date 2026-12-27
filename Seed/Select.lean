@@ -724,16 +724,25 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
     | .pointer t role fixed writable => return .pointer (t.substitute eqs) role fixed writable
     | .borrow layout role writable => return Formal.borrow (← subst layout) role writable
     | .observer contract =>
-      return .observer { contract with inputs := ← contract.inputs.mapM fun input => do
+      let inputs ← contract.inputs.mapM fun input => do
         let .loan layout role writable := input | return input
-        return .loan (← subst layout) role writable }
+        return .loan (← subst layout) role writable
+      let result ← match contract.result with
+        | .borrow layout role writable => do pure (.borrow (← subst layout) role writable)
+        | other => pure other
+      return .observer ⟨inputs, result⟩
     | _ => return param
   return { sig with params, parameters := [] }
 
 private def forwardHere (name : Token) (source : Callback) (actual : HereContract)
     (formal : Formal) (owners : List (String × Owner)) : Build Argument := do
   let .observer expected := formal | throw (name.error "expected a here parameter")
-  if actual.result != expected.result then throw (name.error "incompatible forwarded here result")
+  match expected.result, actual.result with
+  | .void, .void | .boolean, .boolean => pure ()
+  | .borrow ty binder writable, .borrow arg role access =>
+    unless ty.sameType arg && (owners.lookup binder).any (·.shares (.parameter role)) && writable == access do
+      throw (name.error "incompatible forwarded here result")
+  | _, _ => throw (name.error "incompatible forwarded here result")
   if actual.inputs.length != expected.inputs.length then throw (name.error "wrong here input count")
   for input in expected.inputs, received in actual.inputs do
     match input, received with
@@ -813,7 +822,7 @@ private def fieldCall? (env : Env) (receiver : Expr) (name : Token) (args : List
 
 -- Only an ordinary input can borrow this storage. A result carrying
 -- its role would let the loan outlive the prepared call.
-private def carriesRole (result : Option Single) (role : String) : Bool :=
+private def carriesRole (result : Option (Single String)) (role : String) : Bool :=
   match result with
   | some (.pointer _ binder _) | some (.borrow _ binder _) => binder == role
   | some (.lexical record) => record.components.any fun
@@ -822,7 +831,7 @@ private def carriesRole (result : Option Single) (role : String) : Bool :=
   | _ => false
 
 private def slotArgument? (env : Env) (e : Expr) (layout : Layout) (role : String)
-    (result : Option Single) (writable : Bool) : Build (Option Loan) := do
+    (result : Option (Single String)) (writable : Bool) : Build (Option Loan) := do
   let .field base name := e | return none
   let some (record, i, .product id _) ← valueSlot? env base name | return none
   let .record row := layout | throw (name.error "expected a concrete product input")
@@ -1355,10 +1364,18 @@ private def hereArguments (read : Expr → ValueType → Build Value) (borrow : 
 
 private def observeBool (read : Expr → ValueType → Build Value) (borrow : Expr → Layout → Build Loan)
     (callee : Token) (cb : Callback) (contract : HereContract) (args : List Actual) : Build Value := do
-  unless contract.result == .boolean do throw (callee.error "expected a Boolean callback")
+  unless contract.result matches .boolean do throw (callee.error "expected a Boolean callback")
   let actuals ← hereArguments read borrow callee cb contract.inputs args
-  let id ← fresh fun i => .observe cb actuals (some i)
+  let id ← fresh fun i => .observe cb actuals (.boolean i)
   return ⟨.boolean, .temporary id⟩
+
+private def observeLoan (read : Expr → ValueType → Build Value) (borrow : Expr → Layout → Build Loan)
+    (callee : Token) (cb : Callback) (contract : HereContract) (args : List Actual) : Build Loan := do
+  let .borrow layout role writable := contract.result
+    | throw (callee.error "expected a reference callback")
+  let actuals ← hereArguments read borrow callee cb contract.inputs args
+  let id ← fresh fun i => .observe cb actuals (.borrow i)
+  return ⟨layout, .parameter role, writable, .temporary id⟩
 
 -- Only if-groups inherit the callable's registration site in this slice.
 -- A shorter-lived binding must never be referenced from its drain.
@@ -1369,6 +1386,14 @@ private inductive CommandSite where
   | group (outerCount : Nat)
 
 mutual
+-- The enclosing call already bound the result role. No placement
+-- clause on the observation can redirect it.
+private partial def suppliedLoan? (view : View X) (env : Env) (e : Expr) : Build (Option Loan) := do
+  let .call name args := e | return none
+  let some (.observer cb contract) ← localBinding env name | return none
+  let read := fun e k => value view env e (some k)
+  return some (← observeLoan read (reference view env) name cb contract (args.map .expression))
+
 private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
   let read := fun e k => value view env e (some k)
@@ -1381,7 +1406,8 @@ private partial def reference (view : View X) (env : Env)
     let id ← fresh fun i => .chooseText i cond left right a b
     return ⟨.text, .image, false, .temporary id⟩
   | .call name args =>
-    if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
+    if let some ref ← suppliedLoan? view env e then return ref
+    if (env.lookup name.text).isSome then throw (name.error "expected a declared callable")
     match ← ofExcept (resolve view name) with
     | .utf8Slice =>
       if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
@@ -1719,6 +1745,7 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
       else do asStored n (← loan env n)
     | .call .. | .invocation .. => do
       let name := exprSite e
+      if let some ref ← suppliedLoan? view env e then return some (← asStored name ref)
       let (sig, res) ← invokeResult view env e
       if let some (.pointer layout binder access) := sig.single then
         let role ← pointerOwner name res.2 binder
@@ -1850,7 +1877,7 @@ private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr
   scalar (← value view env e)
 
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
-    (result : Option Single)
+    (result : Option (Single Owner))
     (site : CommandSite := .unavailable) :
     Build Env := do
   let mut env := initial
@@ -1963,7 +1990,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let read := fun e k => value view env e (some k)
       let binding ← localBinding env callee
       if let some (.observer cb contract) := binding then
-        discard (observeBool read (reference view env) callee cb contract args)
+        if contract.result matches .borrow .. then
+          discard (observeLoan read (reference view env) callee cb contract args)
+        else discard (observeBool read (reference view env) callee cb contract args)
         continue
       if let some (.action action) := binding then
         discard (invokeAction callee action (← actionInputs callee args) read)
@@ -2007,9 +2036,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       else do
         let binding ← localBinding env callee
         if let some (.observer cb contract) := binding then
-          unless contract.result == .void do throw (callee.error "expected a void callback")
+          unless contract.result matches .void do throw (callee.error "expected a void callback")
           let actuals ← hereArguments read (reference view env) callee cb contract.inputs args
-          emit (.observe cb actuals none)
+          emit (.observe cb actuals .void)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
         let fact ← ofExcept (resolve view callee)
@@ -2083,8 +2112,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let result ← invoke view env callee sig actuals
       env ← bind env n (.lexical (← receivedView callee shape result))
     | .receiveRef n e =>
-      let (sig, res) ← invokeResult view env e
-      env ← bind env n (.loan (← returned (exprSite e) sig res))
+      let ref ← match ← suppliedLoan? view env e with
+        | some ref => pure ref
+        | none => do
+          let (sig, res) ← invokeResult view env e
+          returned (exprSite e) sig res
+      env ← bind env n (.loan ref)
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
@@ -2129,7 +2162,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       | _ => throw (site.error "expected a void callable")
     | .returnNull token owner =>
       let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
-      if owner.text != role then throw (owner.error "wrong null owner")
+      unless role.shares (.parameter owner.text) do throw (owner.error "wrong null owner")
       emit (.deliverPointer none)
     | .returnView site items =>
       let some (.lexical shape) := result | throw (site.error "expected a view result")
@@ -2172,10 +2205,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       | some (.bits kind) => emit (.deliver (← value view env e (some kind)))
       | some (.pointer layout binder writable) =>
         let some target := layout.target? | throw (site.error "expected stored target")
-        emit (.deliverPointer (← linkSource view env e target (.parameter binder) true writable))
+        emit (.deliverPointer (← linkSource view env e target binder true writable))
       | some (.borrow layout binder writable) =>
         let ref ← reference view env e layout
-        unless ref.layout.sameType layout && ref.owner.shares (.parameter binder) && (!writable || ref.writable) do
+        unless ref.layout.sameType layout && ref.owner.shares binder && (!writable || ref.writable) do
           throw ((exprSite e).error "expected the declared target and result owner")
         emit (.deliverRef { ref with writable })
       | none =>
@@ -2246,17 +2279,22 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
   return env
 
 private partial def fullScope (view : View X) (env : Env) (body : List Command)
-    (callback : Option (Token × HereResult)) : Build Unit := do
+    (callback : Option (Token × HereResult Layout Owner)) : Build Unit := do
   let (destination, result) := match callback with
     | none => (Destination.unavailable, none)
     | some (_, .void) => (.localVoid, none)
     | some (_, .boolean) => (.localValue .boolean, some (Single.bits .boolean))
+    | some (_, .borrow layout role writable) => (.unavailable, some (.borrow layout role writable))
   let owner ← nextId
   let (_, steps) ← nested do
     modify fun s => { s with scopeId := some owner, destination }
     commands view env body result .full
-  if let some (callee, .boolean) := callback then
-    unless completes steps do throw (callee.error "missing Boolean callback result")
+  if let some (callee, output) := callback then
+    unless completes steps do
+      match output with
+      | .void => pure ()
+      | .boolean => throw (callee.error "missing Boolean callback result")
+      | .borrow .. => throw (callee.error "missing reference callback result")
   emit (.scope steps)
 
 private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
@@ -2304,10 +2342,17 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     else .enclosing
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
-  if !full && contract.result == .boolean then
-    throw (callee.error "expected a full Boolean callback")
+  let result : HereResult Layout Owner ← match contract.result with
+    | .void => pure .void
+    | .boolean => do
+      unless full do throw (callee.error "expected a full Boolean callback")
+      pure .boolean
+    | .borrow layout role writable => do
+      unless full do throw (callee.error "expected a full reference callback")
+      let some actual := owners.lookup role | throw (callee.error "unbound callback result owner")
+      pure (.borrow layout actual writable)
   let read := match body with
-    | [.scope items] => fullScope view (scope ++ outer) items (some (callee, contract.result))
+    | [.scope items] => fullScope view (scope ++ outer) items (some (callee, result))
     | _ => discard (commands view (scope ++ outer) body none)
   let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
@@ -2317,7 +2362,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
-  let localReturn := if full then some contract.result else none
+  let localReturn := if full then some result else none
   modify fun s => { s with next := state.next, observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
@@ -2364,7 +2409,16 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
           pure (.pointer { initial with operand := .temporary slot } false)
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
-  let locals ← commands view env fn.body sig.single .callable
+  -- A routine checks against its own declared roles. A full here body
+  -- checks against the actual owners at the supplying invocation.
+  let result : Option (Single Owner) := sig.single.map fun
+    | .borrow ty role writable => .borrow ty (.parameter role) writable
+    | .pointer ty role writable => .pointer ty (.parameter role) writable
+    | .bits k => .bits k
+    | .lexical shape => .lexical shape
+    | .bottom => .bottom
+    | .region roots => .region roots
+  let locals ← commands view env fn.body result .callable
   let mut saved := []
   for (e, label) in fn.results do
     let some kind := sig.fields.lookup label.text | throw (label.error "unknown result label")
