@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -850,23 +850,43 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
-func procedure_member(member:const Requirement in D) -> bool ∀[const owner D] {
+# The contract gives the symbol kind. A cap member keeps CapSymbol
+# and its declaring key on the binding, even for a short alias.
+func contract_kind(member:const Requirement in D) -> val Head ∀[const owner D] {
     case member.signature of {
-        null -> { return false };
-        ref signature:const SymbolSignature in D -> { return signature.kind == (ProcedureFamily:SymbolKind) }
+        null -> {};
+        ref signature:const SymbolSignature in D -> {
+            if (signature.kind == (ProcedureFamily:SymbolKind)) return ProcedureSymbol:Head
+        }
     }
+    case member.value_type of { null -> {}; _ -> { return Variable:Head } }
+    case member.borrowed of { null -> {}; _ -> { return Variable:Head } }
+    case member.function of { null -> {}; _ -> { return Variable:Head } }
+    case member.view_type of { null -> {}; _ -> { return Variable:Head } }
+    return HereSymbol:Head
 }
 
 func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
     if (item.kind != (CapSymbol:Head)) return item.kind == (ProcedureSymbol:Head);
     case item.contract of {
         null -> { return false };
-        ref member:const Requirement in D -> { return procedure_member(member) }
+        ref member:const Requirement in D -> { return contract_kind(member) == (ProcedureSymbol:Head) }
     }
 }
 
-# A here symbol has no var or proc selector. Borrowed targets, view and val use
-# var. The same kinds apply to standalone marks.
+func describe_variable(out:StringBuilder in O, member:const Requirement in D) -> void ∀[owner O, const owner D] {
+    case member.value_type of { null -> {}; _ -> { out.append("val"); return } }
+    case member.view_type of { null -> {}; _ -> { out.append("view"); return } }
+    case member.function of { null -> {}; _ -> { out.append("func"); return } }
+    case member.borrowed of {
+        null -> { assert false };
+        ref target:const BorrowedTarget in D -> {
+            if (target.nullable) { out.append("ptr") }
+            else { out.append("ref") }
+        }
+    }
+}
+
 func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[owner O, const owner D] {
     out.append("here (")
     ptr cursor:const SymbolInput in D = null
@@ -903,21 +923,13 @@ func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
-    val variable <- false
-    ptr borrowed:const BorrowedTarget in D = null
-    val value_symbol <- false
+    val actual <- HereSymbol:Head
     case item.contract of {
         null -> { assert false };
-        ref member:const Requirement in D -> {
-            case member.view_type of { null -> {}; _ -> { variable <- true } }
-            case member.borrowed of {
-                null -> {};
-                ref target:const BorrowedTarget in D -> { variable <- true; borrowed = target }
-            }
-            case member.value_type of { null -> {}; _ -> { variable <- true; value_symbol <- true } }
-        }
+        ref member:const Requirement in D -> { actual <- contract_kind(member) }
     }
-    val procedure <- procedure_symbol(item)
+    val procedure <- actual == (ProcedureSymbol:Head)
+    val variable <- actual == (Variable:Head)
     if (procedure && kind == (Procedure:SelectionKind)) return true;
     if (variable && kind == (Variable:SelectionKind)) return true;
     const ref out = make StringBuilder()
@@ -940,16 +952,11 @@ func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bo
             out.append(", a ")
         }
         if (variable) {
-            case borrowed of {
-                null -> {
-                    if (value_symbol) { out.append("val symbol from ") }
-                    else { out.append("view symbol from ") }
-                };
-                ref target:const BorrowedTarget in D -> {
-                    if (target.nullable) { out.append("ptr symbol from ") }
-                    else { out.append("ref symbol from ") }
-                }
+            case item.contract of {
+                null -> { assert false };
+                ref member:const Requirement in D -> { describe_variable(out, member) }
             }
+            out.append(" symbol from ")
         } else {
             describe_exit(out, item)
             if (publication) { out.append(" from ") }
@@ -1717,21 +1724,15 @@ func function_value(symbol:const VariableSymbol in N, source:const SourceBytes i
     }
 }
 
-func function_contract(scope:Bindings in N, member:Requirement in N, symbol:const VariableSymbol in N,
-    fn:const FunctionType in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func function_contract(scope:Bindings in N, fn:const FunctionType in N, source:const SourceBytes in I)
+    -> ref FunctionValue in N ∀[owner N, const owner I] {
     const ref output = copy(scope, source, fn.output.first, fn.output.past)
     const ref value = make FunctionValue in N { input = null; output = output; receiver = null }
     case fn.input of {
         null -> {};
         ref ty:const ByteSpan in N -> { value.input = copy(scope, source, ty.first, ty.past) }
     }
-    case symbol.owners of {
-        null -> {};
-        ref role:const Binder in N -> {
-            value.receiver = declared_role(scope, role, source)
-        }
-    }
-    member.function = value
+    return value
 }
 
 func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:const VariableSymbol in N,
@@ -1756,7 +1757,14 @@ func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:cons
             val written <- symbol.target.type_name
             member.value_type = copy(scope, source, written.first, written.past)
         };
-        ref fn:const FunctionType in N -> { function_contract(scope, member, symbol, fn, source) }
+        ref fn:const FunctionType in N -> {
+            const ref value = function_contract(scope, fn, source)
+            case symbol.owners of {
+                null -> {};
+                ref role:const Binder in N -> { value.receiver = declared_role(scope, role, source) }
+            }
+            member.function = value
+        }
     }
     return true
 }
@@ -3863,6 +3871,10 @@ func cap_borrow(member:const CapMember in N, ty:const TypeUse in N, source:const
 
 # A damaged direct member must not occupy a name before a complete one.
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
+    case member.function of {
+        null -> {};
+        ref value:const FunctionMember in N -> { return value.signature.output.first < value.signature.output.past }
+    }
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
@@ -3923,6 +3935,10 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     const ref entry = make Requirement in N {
         name = name; published <- member.published
         value_type = null; borrowed = null; function = null; view_type = null; signature = null; next = head.members
+    }
+    case member.function of {
+        null -> {};
+        ref value:const FunctionMember in N -> { entry.function = function_contract(scope, value.signature, source) }
     }
     case member.procedure of {
         null -> {};
@@ -4177,14 +4193,7 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     -> void ∀[owner W, const owner I, const owner N, owner P] {
     val free <- free_symbol(key, member.name)
     val kind <- CapSymbol:Head
-    if (free) {
-        kind <- HereSymbol:Head
-        if (procedure_member(member)) { kind <- ProcedureSymbol:Head }
-        case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
-        case member.borrowed of { null -> {}; _ -> { kind <- Variable:Head } }
-        case member.function of { null -> {}; _ -> { kind <- Variable:Head } }
-        case member.view_type of { null -> {}; _ -> { kind <- Variable:Head } }
-    }
+    if (free) { kind <- contract_kind(member) }
     const ref symbol = named_head(key.filename, key.package, name, member.name, kind, request.published)
     if (!free) { symbol.declaring = key.original }
     symbol.contract = member

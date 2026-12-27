@@ -332,6 +332,7 @@ export data Qualification {
     qualifier:ByteSpan, separator:ByteSpan, suffix:ByteSpan, kind:QualificationKind, ptr next:Qualification,
 }
 
+export data FunctionMember { keyword:ByteSpan, const ref signature:const FunctionType }
 export data BorrowMember { keyword:ByteSpan, nullable:bool, const ref target:const TypeUse }
 export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
 export data ProcedureResult { arrow:ByteSpan, type_name:ByteSpan }
@@ -347,7 +348,7 @@ export data ProcedureMember {
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, free_inclusion:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr borrowed:const BorrowMember, ptr view_type:const TypeUse, ptr owners:Binder,
-    ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr inclusion:const Qualification, ptr next:CapMember,
+    ptr function:const FunctionMember, ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr inclusion:const Qualification, ptr next:CapMember,
 }
 
 export data CapParent { name:ByteSpan, ptr next:CapParent }

@@ -1,0 +1,5 @@
+export cap Evaluators {
+    export func @score() -> UInt64,
+    export func @scale(UInt64,) -> UInt64,
+    export proc @reset() -> void,
+}
