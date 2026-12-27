@@ -218,10 +218,11 @@ file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
 `name`, `symbol_name` and `commas`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
-selects the private type and factory directly. The
-[grammar entry](../../compiler/grammar/__modu__.cod) and the
-[reading interface](reading/__modu__.cod) forward those two names. The client selects `Reader as Cursor` through that interface
-alone. The factory `reader` looks at the first token once and
+selects the private type and both factories directly. The
+[grammar entry](../../compiler/grammar/__modu__.cod) forwards all three
+for the parser. The [reading interface](reading/__modu__.cod) forwards
+just `Reader` and `reader`. The client selects `Reader as Cursor`
+through that interface alone. The factory `reader` looks at the first token once and
 forwards the fresh result of `current_reader`. That constructor
 borrows the token without another scan. The result has the same
 defining type as `Cursor`, so the client can call those methods.
@@ -3046,7 +3047,7 @@ in source order. Parser reaches TokenReader directly, through Families
 and through both the reader and head probes. The report contains the
 three private uses once, then the failed requests in Families and
 the grammar files.
-The reader entry loses its selection and both publication marks lack a
+The reader entry loses its selection and all three publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection and its three names. Only the last four
 failed requests belong to the Parser revision. Restoring

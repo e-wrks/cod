@@ -15,7 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader }
+using "./grammar" { Reader, reader, current_reader }
 using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
@@ -785,96 +785,83 @@ proc contract_set(site:ClauseSite, source:const SourceBytes in I, run:ParseSessi
 
 data ActionInputs { ptr first:ActionInput, ptr last:ActionInput }
 
-proc signature_input(list:ActionInputs in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val reference <- spells(source, token, "ref") && followed_by_name(source, token)
-    val nested <- false
-    if (spells(source, token, "action")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        nested <- spells(source, next, "[")
-    }
+func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
+    return make ByteSpan in N { first <- span.first; past <- span.past }
+}
+
+proc signature_input(view r:Reader[I,P,L])
+    -> ref ActionInput in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref item = make ActionInput in N {
         mode = null; target = null; contract = null; ellipsis = null; next = null
     }
-    if (reference || nested) {
-        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-        item.mode = mark
-        advance(source, run, token)
-    }
-    if (nested) {
-        const ref inner = action_contract(source, run, issue, token) where [N -> N]
-        item.contract = inner
-    } else {
-        const ref ty = named_type(PossibleContract:TypeSite, source, run, issue, token) where [N -> N]
-        item.target = ty
-        if (!reference && spells(source, token, "...")) {
-            const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-            item.ellipsis = mark
-            advance(source, run, token)
-            if (spells(source, token, ",")) { advance(source, run, token) }
-            require("->", source, run, issue, token)
+    if (r.at("action")) {
+        const ref next = new_lexeme() where [here -> L]
+        scan(r.source, r.token.past, r.source.size, next)
+        if (spells(r.source, next, "[")) {
+            item.mode = saved(r.take()) where [N -> N]
+            item.contract = action_contract(r) where [N -> N]
+            return item
         }
     }
-    case list.last of {
-        null -> { list.first = item };
-        ref previous:ActionInput in N -> { previous.next = item }
-    }
-    list.last = item
+    val borrowed <- r.at("ref") && followed_by_name(r.source, r.token)
+    if (borrowed) { item.mode = saved(r.take()) where [N -> N] }
+    item.target = named_type(PossibleContract:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
+    if (!borrowed && r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
+    return item
 }
 
-proc action_contract(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
-    val first <- token.first
-    expect("[", source, run, issue, token)
-    const ref inputs = make ActionInputs in N { first = null; last = null }
-    if (!spells(source, token, "->")) {
-        signature_input(inputs, source, run, issue, token)
-        while (another("->", source, run, token)) {
-            signature_input(inputs, source, run, issue, token)
+func ends_in_pack(inputs:const ActionInputs in N) -> bool ∀[const owner N] {
+    case inputs.last of {
+        null -> { return false };
+        ref last:const ActionInput in N -> {
+            case last.ellipsis of { null -> { return false }; _ -> { return true } }
         }
     }
-    val left <- token.first
-    val right <- token.past
-    expect("->", source, run, issue, token)
-    val possible_action <- spells(source, token, "action")
-    val output <- name(source, run, issue, token)
+}
+
+func append_action_input(inputs:ActionInputs in N, item:ActionInput in N) -> void ∀[const owner N] {
+    case inputs.last of {
+        null -> { inputs.first = item };
+        ref previous:ActionInput in N -> { previous.next = item }
+    }
+    inputs.last = item
+}
+
+proc action_contract(view r:Reader[I,P,L])
+    -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
+    val left <- r.expect("[")
+    const ref inputs = make ActionInputs in N { first = null; last = null }
+    r.commas("->", AllowEmpty:FirstItem) {{
+        if (ends_in_pack(inputs)) { reject(r.source, r.run, r.issue, r.token, Token:Expectation, "->") }
+        append_action_input(inputs, signature_input(r) where [N -> N])
+    }}
+    val arrow <- r.expect("->")
+    val possible_action <- r.at("action")
+    val output <- r.name()
     ptr nested:const ActionContract in N = null
-    if (possible_action && spells(source, token, "[")) {
-        const ref inner = action_contract(source, run, issue, token) where [N -> N]
-        nested = inner
+    if (possible_action && r.at("[")) {
+        nested = action_contract(r) where [N -> N]
     }
-    val past <- token.past
-    expect("]", source, run, issue, token)
+    val right <- r.expect("]")
     ptr capability:const ByteSpan in N = null
-    if (spells(source, token, "with")) {
-        advance(source, run, token)
-        val cap <- name(source, run, issue, token)
-        const ref selected = make ByteSpan in N { first <- cap.first; past <- cap.past }
-        capability = selected
-    }
+    if (r.accept("with")) { capability = saved(r.name()) where [N -> N] }
     ptr exits:const ContractSet in N = null
     ptr incoming:const ContractSet in N = null
-    if (spells(source, token, "throwing")) {
-        const ref written = contract_set(ActionTerms:ClauseSite, source, run, issue, token) where [N -> N]
-        exits = written
+    if (r.at("throwing")) {
+        exits = contract_set(ActionTerms:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
     }
-    if (spells(source, token, "from")) {
-        const ref required = contract_set(ActionTerms:ClauseSite, source, run, issue, token) where [N -> N]
-        incoming = required
+    if (r.at("from")) {
+        incoming = contract_set(ActionTerms:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
     }
-    expect("in", source, run, issue, token)
-    val role <- name(source, run, issue, token)
-    const ref contract = make ActionContract in N {
-        signature <- make ByteSpan { first <- first; past <- past }
-        inputs = inputs.first
-        arrow <- make ByteSpan { first <- left; past <- right }
-        output <- make ByteSpan { first <- output.first; past <- output.past }
+    r.expect("in")
+    val role <- r.name()
+    return make ActionContract in N {
+        signature <- make ByteSpan { first <- left.first; past <- right.past }
+        inputs = inputs.first; arrow <- arrow; output <- output
         nested = nested; capability = capability
         exits = exits; incoming = incoming
-        owner_name <- make ByteSpan { first <- role.first; past <- role.past }
+        owner_name <- role
     }
-    return contract
 }
 
 proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -1019,7 +1006,8 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     if (!missing && !here_input) {
         expect(":", source, run, issue, token)
         if (action_input) {
-            const ref signature = action_contract(source, run, issue, token) where [N -> N]
+            view r := current_reader(source, run, issue, token)
+            const ref signature = action_contract(r) where [N -> N]
             contract = signature
         } else {
             const ref named = named_type(FormalType:TypeSite, source, run, issue, token) where [N -> N]
@@ -4653,7 +4641,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     }
     if (mode == (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
-        const ref signature = action_contract(source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref signature = action_contract(r) where [N -> N]
         const ref names = make ContractNames in N { binders = list.binders; demand = null }
         check_action(names, signature, source, run, issue)
         entry.contract = signature
@@ -5407,7 +5396,8 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val result <- name(source, run, issue, token)
     ptr signature:const ActionContract in N = null
     if (action && spells(source, token, "[")) {
-        const ref contract = action_contract(source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref contract = action_contract(r) where [N -> N]
         signature = contract
     }
     val clause <- token.first

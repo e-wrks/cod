@@ -184,9 +184,14 @@ production owns both delimiters, its draft and any missing node.
   terminal and one trailing comma after a
   member adds no entry under CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
-The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
-also applies before the action result arrow. That path still checks the
-whole token with `another`. A single Rune cannot identify `->`.
+The [action input list](../design/GrammarRules.md#an-action-signature)
+uses `Reader.commas` with the whole token `->` as its closer. The list
+leaves the arrow for the signature. Under CoD v0.8.8
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists),
+`[R..., -> A]` has one final pack. A second comma or an input after
+the pack is refused at that token. Without a comma, the signature
+requires the arrow immediately. A longer operator such as `->+` fails
+that check. Missing inputs, results and owners still stop the rule.
 
 The binder and type argument rules use their `site` parameters directly
 inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
@@ -228,12 +233,15 @@ and grouping still require the selected vocabulary.
 
 [Grammar](grammar/__modu__.cod) supplies the lexical reader through
 [its reader entry](grammar/reader/__modu__.cod). [Reader.cod](grammar/reader/Reader.cod)
-defines the private type and factory and selects Lexer and TokenReader
+defines the private type and factories and selects Lexer and TokenReader
 relative to the compiler tree. Collection owns one current token and
 [performs its first look inside pcl's item](../design/GrammarRules.md#enter-the-grammar-once).
 The declaration loop borrows the record and uses its methods for the
 optional semicolon. It passes the same reader to `declaration` and on
-to the cap rules. The statement path still takes the individual loans.
+to the cap rules. For an action formal, field or operation result,
+`current_reader` borrows the already current token. Nested action
+inputs and results share that reader. The statement path still takes
+the individual loans.
 The parent list requires a first item before `{`. The member list allows
 an immediate `}`. Both use `Reader.commas` with whole-token tests and
 refresh after each comma. The rule keeps the end of the closing brace
