@@ -123,7 +123,7 @@ through its unescaped closing delimiter, physical line end or input limit.
 ## Select one public type spelling by default
 
 [Score](Score.cod) uses the two-word product from the
-[UUID module](../../bundled/uuid/__modu__.cod#L12). In `Wire.cod`,
+[UUID module](../../bundled/uuid/__modu__.cod). In `Wire.cod`,
 `default { Id }` precedes a private product called `Id` and the
 publication of the original `UUID` as both `Id` and `Other`.
 The completed public table determines which definition a client gets.
