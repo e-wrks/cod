@@ -4434,7 +4434,8 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (owned_rule(name_form(source, next))) return true
     if (spells(source, token, "proc")) {
         if (next.kind == (SymbolName:TokenKind)) return true
-        if (symbol_after(source, next, "symbol")) return false
+        # A colon after @name starts a separate symbol declaration.
+        if (symbol_after(source, next, "symbol")) return symbol_definition(source, next)
     }
     if (!declaration_start(source, next)) return false
     if (selection) return true
