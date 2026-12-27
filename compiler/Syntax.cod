@@ -161,9 +161,9 @@ export data TypeBound { marker:ByteSpan, name:ByteSpan, ptr brackets:const ByteS
 export data OwnerSchema { colon:ByteSpan, name:ByteSpan }
 # MissingBinder has empty extent and name at the comma. It occupies a
 # written list position without introducing a parameter or demand.
-# A routine binder missing its name after const owner or a mode group
-# keeps that kind and ends at the prefix. Its empty name sits at the
-# comma or close, possibly beyond past.
+# A written prefix with a missing name keeps its kind and ends at the
+# prefix. This includes owner in a free symbol clause. The empty name
+# sits at the comma or close, possibly beyond past.
 export data Binder {
     first:ByteOffset, past:ByteOffset, kind:BinderKind, name:ByteSpan,
     ptr prefix:const ByteSpan, ptr modes:const ModeChoices, ptr pack:const ByteSpan, ptr fallback:const TypeDefault, ptr bound:const TypeBound,
