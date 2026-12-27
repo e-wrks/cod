@@ -1872,6 +1872,18 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_results() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapResults.cod:3:5: error\n      ,\n  unexpected \",\"\n  expected \"⊥\"\n")
+    messages.append("CapResults.cod:6:36: error\n  proc quit() -> void { behave Stop::@quit() }\n  no visible member Stop::@quit from CapResults.cod Stop\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapResults.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "export cap Stop\nexport here @quit()->?\nexport here @cancel()->⊥\nquit -> void\n{\nbehave Stop::@quit()\n}\ncancel -> void\n{\nbehave Stop::@cancel()\n}\n")
+}
+
 proc cap_names() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2002,6 +2014,7 @@ export proc missing_signature_parts() -> void {
     parameter_lists()
     cap_gaps()
     cap_names()
+    cap_results()
     parameter_gaps()
     parameter_names()
     callback_gaps()

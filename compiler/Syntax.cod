@@ -318,8 +318,9 @@ export data Qualification {
 }
 
 # An empty name at ( or : keeps the written callback or view contract.
-# A whole missing member has no extent or contract. In either case
-# the doclet stays on this item and formation adds no requirement.
+# A missing ⊥ leaves the member ending at the arrow, with an empty
+# result at the delimiter. A whole missing member has no extent or
+# contract. Each keeps its doclet and contributes no requirement.
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,

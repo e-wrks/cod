@@ -4806,14 +4806,23 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         val left <- token.first
         val right <- token.past
         expect("->", source, run, issue, token)
+        val result <- token.first
+        val past <- token.past
+        if (member_delimiter(source, token)) {
+            issue.expected_failure(source, result, token.byte_length, Token:Expectation, "⊥")
+            run.register_diagnostic(issue)
+            past <- result
+            member.past <- right
+        } else {
+            expect("⊥", source, run, issue, token)
+            member.past <- past
+        }
         const ref callback = make HereInput in N {
             keyword <- make ByteSpan { first <- start; past <- end }; inputs = null
             arrow <- make ByteSpan { first <- left; past <- right }
-            result <- make ByteSpan { first <- token.first; past <- token.past }
+            result <- make ByteSpan { first <- result; past <- past }
         }
         member.callback = callback
-        member.past <- token.past
-        expect("⊥", source, run, issue, token)
     }
     case decl.last of {
         null -> { decl.members = member };

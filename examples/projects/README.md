@@ -2204,6 +2204,13 @@ at its own `export`. Neither supplies a requirement. The intact
 local default group can still name `@reject`. See CoD v0.8.8
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
 
+[CapResults.cod](writers/CapResults.cod) omits `⊥` after the arrow
+on `@quit`. Its member ends at the arrow. The result has an empty
+span at the comma after the comment. The missing result prevents
+formation of that requirement, so the qualified call to `Stop::@quit`
+also fails. The intact `Stop::@cancel` remains available.
+See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
+
 [DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
 of the same cap. Its `default { P { @reject }, Q, R {..} }` selects
 the symbol through P and R. [Omitted.cod](writers/Omitted.cod)

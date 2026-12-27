@@ -1,0 +1,7 @@
+export cap Stop {
+    export here @quit() -> # incomplete
+    ,
+    export here @cancel() -> ⊥,
+}
+proc quit() -> void { behave Stop::@quit() }
+proc cancel() -> void { behave Stop::@cancel() }
