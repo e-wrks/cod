@@ -6,6 +6,9 @@ view Line[owner S, owner B] {
     const ref output:StringBuilder in B,
 }
 
+export view symbol @preview:const Line[S, B] ∀[const owner B, const owner S];
+
 export cap Writing {
+    using @preview,
     export view @line:Line[S, B] ∀[owner B, const owner S],
 }

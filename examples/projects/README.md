@@ -2253,10 +2253,19 @@ tries a procedure mark and then requests Writing from SelectedLine.
 The first finding identifies the view symbol. The second reports
 that the cap itself is absent from this public table.
 
-Formation copies both contracts into the receiving world. The view
-names a lexical record declared in the cap's own file. Its key uses
-that original package and filename and the record's own name, so the
-client's `Context` has no bearing on it.
+Writing also includes the free `@preview`. SameLine selects it as
+`@saved` both directly and through Writing. The two paths retain
+`Line.cod @preview`. The other binding keeps `Line.cod Writing::@line`.
+Each view names a record declared in the file defining its symbol.
+
+Both use `Line[S, B]` with binders in order B, S. Their arguments
+map to positions `[1, 0]`. The writable `@line` restricts S, giving
+owner flags `[0, 1]`. The readonly `@preview` has both flags set and
+records `const` on Line separately. Even an empty owner list can
+describe a readonly record. Formation preserves what was written.
+Checking whether a component supports allocation in an owner
+is separate. See CoD v0.8.8 [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#owner-qualified-construction).
 
 Each view argument refers to a position in the member's owner list.
 For `Context[P, S, P] ∀[const owner S, owner P]`, the three parameter
