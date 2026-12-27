@@ -7,7 +7,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, form, has_defaults, public_bindings }
+using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
@@ -88,7 +88,9 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
     ptr cursor:Chain in N = collect(unit, source, lines, run, issue)
     const ref scope = form((dest, file, request) => {
-        discover(request_file, sources, dest, file, role, source, request, run, scratch)
+        discover(request_file, (entries, parent) => {
+            select_group(entries, dest, source, request, parent, run, scratch)
+        }, sources, file, role, source, request, run, scratch)
     }, path, role, unit, source, run, scratch)
     case cursor of { null -> { return scope }; _ -> {} }
     const ref ranks = make Ranks {

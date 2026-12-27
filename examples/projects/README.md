@@ -1524,9 +1524,11 @@ The [observer](Results.cod) compares two distinct fixture trees.
   `here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void`.
   It supplies the receiving bindings, the selecting filename and the
   written request. [Revision](../../compiler/Revision.cod) connects the
-  callbacks in `parse_source`. It passes `dest` to `discover`, which knows
-  the resolved path and package. Formation's `select_group` applies the
-  request to that destination.
+  callbacks in `parse_source`. Discovery delivers the resolved entries and
+  this request's parent access together through
+  `here found(ref entries:const Bindings in D, parent:bool) -> void`.
+  Revision invokes Formation's `select_group` with those facts and `dest`.
+  Discovery has no access to that destination.
 
 The observer checks each signature in its own parameter order. The nested
 parameter list uses the ordinary parameter reader, including reference

@@ -12,7 +12,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
-using "./Formation.cod" { SourceRole, Package, file_package, Bindings, select_group }
+using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
 export SourceRole
 
 export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
@@ -172,9 +172,10 @@ func parent_entry(file:const SourceBytes in N, target:const SourceBytes in D)
 }
 
 # Only the resolver knows both the written path and the completed file
-# it reached. Apply the authority of this one request before returning.
+# it reached. Supply both facts together for this one request.
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, dest:Bindings in N, file:const SourceBytes in N, role:SourceRole,
+    here found(ref entries:const Bindings in D, parent:bool) -> void,
+    sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
     source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     val first <- request.path.first
@@ -217,7 +218,7 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                     };
                     ref entries:const Bindings in D -> {
                         val parent <- relative && package == item.package && parent_entry(file, item.path)
-                        select_group(entries, dest, source, request, parent, run, issue)
+                        found(entries, parent)
                     }
                 }
                 return
