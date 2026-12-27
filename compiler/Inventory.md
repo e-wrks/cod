@@ -562,6 +562,14 @@ For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
+A [function variable](../examples/projects/README.md#select-a-function-variable-through-a-cap)
+can supply a cap with a zero- or one-input function value. Its
+optional input and written output names travel with the original
+variable key. Both declaration orders support this path. A bare
+type named `func` follows the plain value path. An application
+`func[T]` and a functor with a receiver owner cannot yet supply
+this inclusion. Type resolution and installation remain separate.
+
 A [free procedure](../examples/projects/README.md#include-a-free-procedure-in-a-cap)
 can supply a cap inclusion with `()` or plain named inputs and one
 written result name. A short selection retains the original free

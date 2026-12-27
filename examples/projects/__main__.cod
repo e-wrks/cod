@@ -460,6 +460,9 @@ installed_client("writers", "Price.cod", 1, 0, 1,
     "proc @estimate n:UInt64 -> UInt64\n{\nreturn n\n}\n")
 installed_client("writers", "Quote.cod", 2, 0, 2,
     "proc symbol @quote -> UInt64\n;\nread_quote -> UInt64\n{\nval direct @quote()\nval replayed perform @quote()\nval current behave @quote()\nreturn behave @quote()\n}\n")
+in_roots("writers", "Rated.cod", "bundled", true, "")
+in_roots("writers", "ScoreMethod.cod", "bundled", false,
+    "ScoreMethod.cod:3:6: error\n  proc @points() -> UInt64 { return 42 }\n  unexpected \"@points\"\n  expected label \"procedure symbol for @points from Score.cod @score\"\n")
 installed_client("writers", "Score.cod", 0, 0, 0,
     "\nexport symbol @score:func()->UInt64;\n")
 in_roots("writers", "ScoreKind.cod", "bundled", false,
