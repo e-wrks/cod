@@ -49,13 +49,18 @@ private def present (file : System.FilePath) : IO Bool := do
 
 private def resolve (root : System.FilePath) (caller : Source) (path : Token) : Load Source := do
   let relative := path.text.startsWith "./"
-  let name := if relative then (path.text.drop 2).toString else path.text
+  let (baseDir, name) ← if relative then do
+    let dir := (caller.logical.splitOn "/").dropLast
+    let (up, rest) := ((path.text.drop 2).toString.splitOn "/").span (· == "..")
+    if up.length > dir.length || rest.isEmpty then
+      throw (path.error "expected a library file or namespace")
+    pure (dir.take (dir.length - up.length), String.intercalate "/" rest)
+  else pure ([], path.text)
   let logical := if name.endsWith ".cod" then name else name ++ "/__modu__.cod"
   unless sourceName logical && (logical.splitOn "/").getLast? != some "__main__.cod" do
     throw (path.error "expected a library file or namespace")
   if relative then
-    let dir := (caller.logical.splitOn "/").dropLast
-    return ⟨caller.root, String.intercalate "/" (dir ++ [logical])⟩
+    return ⟨caller.root, String.intercalate "/" (baseDir ++ [logical])⟩
   let project : Source := ⟨root, logical⟩
   let bundled : Source := ⟨root / "bundled", logical⟩
   if ← input (present bundled.file) then
@@ -145,10 +150,12 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
           libraries := p.libraries.push lib, fixities := p.fixities.push published,
           completed := (src, i) :: p.completed }
         pure i
-    -- Resolution has checked every segment and currently rejects climbs.
-    -- The same completed step can also be selected by an ordinary client.
-    let parent := s.path.text.startsWith "./" &&
-      (caller.logical.splitOn "/").getLast? == some "__modu__.cod"
+    -- A written relative request can climb into a different namespace.
+    -- Authority belongs to this use, even on a previously completed file.
+    let parts := caller.logical.splitOn "/"
+    let parent := s.path.text.startsWith "./" && caller.root == src.root &&
+      parts.getLast? == some "__modu__.cod" &&
+      parts.dropLast.isPrefixOf (src.logical.splitOn "/").dropLast
     uses := Form.Use.earlier step s.names s.mode parent :: uses
     -- The dependency still contributes a publication, never a local fixity.
     if s.mode == .exportFrom then continue

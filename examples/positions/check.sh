@@ -675,7 +675,7 @@ export offset
 END
 cat > "$work/locations/__modu__.cod" <<'END'
 using "./helper" position
-import "./helper/Marks.cod" { locate as position, offset }
+import "./../locations/helper/Marks.cod" { locate as position, offset }
 export position
 export offset
 END
@@ -690,6 +690,15 @@ printf 'using "locations" position\nusing "locations/helper/Marks.cod" locate\n'
 expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
 grep -Fq "no such exported name, found 'locate'" "$work/actual"
+
+# The normalized sibling shares a string prefix but is outside locations/.
+mkdir -p "$work/locations2"
+cp "$work/locations/helper/Marks.cod" "$work/locations2/Marks.cod"
+printf 'using "./../locations2/Marks.cod" offset\nexport offset\n' > "$work/locations/__modu__.cod"
+printf 'using "locations" offset\nsymbol from "std:io" @print\nbehave @print(offset())\n' > "$work/$entry"
+expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "no such exported name, found 'offset'" "$work/actual"
 
 # The same routine can be published under an ordinary contextual name.
 printf '13\n' > "$work/expected"
