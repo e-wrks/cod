@@ -1,11 +1,12 @@
 using "bytes" ByteOffset
-using "cod/operators" { (+) }
+using "cod/operators" { (+), (==) }
 using "pcl" { SourceBytes }
 using "std:text-storage" try_decode_utf8
 using "compiler/SourcePosition.cod" { copy_source }
 
-func pack(r:Rune, width:UInt64) -> UInt64 {
-    return (r:UInt32):UInt64 + width
+func pack(here report(total:UInt64) -> void, r:Rune, width:UInt64) -> Rune {
+    report((r:UInt32):UInt64 + width)
+    return r
 }
 
 export func observe(input:const array[UInt8, UInt64] in B)
@@ -13,6 +14,12 @@ export func observe(input:const array[UInt8, UInt64] in B)
     const ref source = make SourceBytes(input.size:ByteOffset, 0)
     {} := copy_source(input, source)
     val current <- "A":Rune
-    val got <- pack(current, try_decode_utf8(current, 0:ByteOffset, source.size, source))
-    return { got -> packed, (current:UInt32):UInt64 -> after }
+    val got <- 0:UInt64
+    val decoded <- current
+    val before <- pack((total) => {{
+        got <- total
+        decoded <- current
+    }}, current, try_decode_utf8(current, 0:ByteOffset, source.size, source))
+    assert (before:UInt32):UInt64 == 65
+    return { got -> packed, (decoded:UInt32):UInt64 -> after }
 }

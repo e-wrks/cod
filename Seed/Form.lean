@@ -113,6 +113,7 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
   return { shape with components }
 
 private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String Single := do
+  if t.text == "Rune" then return .bits .rune
   if t.text == "UInt8" then return .bits .byte
   if t.text == "UInt64" then return .bits .word
   if t.text == "bool" then return .bits .boolean

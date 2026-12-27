@@ -32,9 +32,15 @@ and consuming parser sessions still need their own callers.
 
 ## Preparing a Rune before a call
 
-[Arguments.cod](order/Arguments.cod) passes a local Rune followed by a
-decode that writes the same slot. Under [CoD v0.8.5 argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#argument-binding-and-defaults),
-the first argument holds A (65) before the second argument decodes 🚀
-and returns its width (4). [The observer](order/__main__.cod) prints their
-sum `69`, then the updated scalar `128640`. Delaying the first read until
-the call would give `128644` for the sum.
+[Arguments.cod](order/Arguments.cod) passes a callback, a local Rune
+and a decode that writes that same slot. Under CoD v0.8.8
+[argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults),
+`pack` receives A (65) before the decoder writes 🚀 and returns its
+width (4). The caller checks that `pack` returns the original Rune.
+
+The callback receives their sum and reads the live slot through
+[direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
+[The observer](order/__main__.cod) prints `69`, then `128640`.
+Delaying the argument read would give `128644` and fail the check on
+the returned Rune. Saving the slot's initial contents in the callback
+would give `65` on the second line.

@@ -604,13 +604,14 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | word (brand : Option Link) | boolean | enumeration (link : Link)
+  | word (brand : Option Link) | boolean | rune | enumeration (link : Link)
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
   | .enumeration link => .enumeration link
   | .word brand => .wordOf brand
   | .boolean => .boolean
+  | .rune => .rune
 
 inductive Backing where
   | destination
