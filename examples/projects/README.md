@@ -91,6 +91,24 @@ gives 10. Its original tree still gives 14.
 * A directory in the project slot raises a checked I/O error. A single-brace
   supplier passes it through three intervening calls with local handlers.
   All three deferred appends run before the supplier's caller catches it.
+* A separate log in [check_io](Read.cod) observes bare returns through
+  the same handlers. A single-brace callback leaves `stop_early`.
+  Three intervening cleanups append `!` before the supplier appends
+  `s` in its own cleanup. A nested single-brace callback then returns
+  from a double-brace invocation. Both guards run cleanup, the outer
+  caller resumes and appends `c`, and the complete log is `!!!s!!c`.
+  Both paths skip their intervening assertions. See CoD v0.8.8
+  [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access)
+  and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+The seed distinguishes a void destination from a frame that accepts
+no delivery. The supplier owns the former in a void callable or a
+double-brace callback. A single-brace body passes the destination on
+to nested grouping callbacks. Each intervening invocation leaves
+through its ordinary cleanup path. A value-required supplier still
+rejects a bare return. This covers void `here` inputs. Value-returning
+callback contracts and general returns from nested full scopes remain
+separate.
 
 ## Borrow the current token and diagnostic state
 
