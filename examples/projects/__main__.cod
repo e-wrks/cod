@@ -213,6 +213,15 @@ decoder.append("val width try_decode_utf8(current,first,limit,source):ByteLength
 decoder.append("return make Decoded{value<-current;past<-(first+width)}\n}\n")
 const ref rune = make String(decoder)
 routines("pcl/RuneDecode.cod", rune)
+
+const ref unclosed = make StringBuilder()
+unclosed.append("CursorAlias.cod:3:1: error\n  \n  unexpected end of input\n  expected \"}\"\n")
+unclosed.append("SelectCursor.cod:1:8: error\n  using \\\"./CursorAlias.cod\\\" Scan\n  unexpected \"./CursorAlias.cod\"\n  expected label \"usable module\"\n")
+unclosed.append("SelectCursor.cod:2:9: error\n  import \\\"./CursorAlias.cod\\\";\n  unexpected \"./CursorAlias.cod\"\n  expected label \"usable module\"\n")
+const ref incomplete = make String(unclosed)
+reports("open-default", "SelectCursor.cod", false, incomplete)
+reports("types", "SelectCursor.cod", true, "")
+
 storage("Cursors.cod",
     "\"\"\"Borrow the source in O while reading forward.\"\"\"\ndefault export view Cursor type C owner O const ref source:const C in O\nview Reverse owner O type C const ref source:const C in O\n")
 storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64 forall:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | Absent | Some val ref:UInt64 ref current:Cell const ref previous:const Cell | Done const:UInt64\n")

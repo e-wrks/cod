@@ -70,6 +70,9 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+mkdir -p "$work/open-default"
+cp "$work/types/Cursors.cod" "$work/types/SelectCursor.cod" "$work/open-default/"
+sed '$s/}$//' "$work/types/CursorAlias.cod" > "$work/open-default/CursorAlias.cod"
 sed 's/infix left 1400/infix left 1600/' "$work/types/Adjust.cod" > "$work/types/Higher.cod"
 # Keep the initialized output and body while the routine name can also
 # start a new declaration after a standalone publication.

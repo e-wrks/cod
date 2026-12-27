@@ -1,0 +1,2 @@
+using "./CursorAlias.cod" Scan
+import "./CursorAlias.cod";
