@@ -1830,6 +1830,18 @@ proc result_gaps() -> void {
         "position -> { line:UInt64 <field> ?:? byte_column:UInt64 }\n{\n1 -> line\n3 -> byte_column\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc exit_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ExitResult.cod:2:5: error\n      ;\n  unexpected \";\"\n  expected \"⊥\"\n")
+    messages.append("ExitResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ExitResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "export symbol @report:here UInt64 UInt64 -> ?\n;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc here_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2076,6 +2088,7 @@ export proc missing_signature_parts() -> void {
     parameter_names()
     callback_gaps()
     here_gaps()
+    exit_result()
     result_gaps()
     output_gap()
     receiver_gaps()

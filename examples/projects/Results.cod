@@ -706,7 +706,15 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         null -> { fields(out, text, routine) };
         ref ty:const TypeUse in N -> {
             assert routine.result.past == ty.past
-            target(out, text, ty)
+            if (routine.result.first == routine.result.past) {
+                case routine.symbol of {
+                    null -> { assert false };
+                    ref head:const SymbolHead in N -> { assert head.kind == (HereExit:SymbolKind) }
+                }
+                assert ty.type_name.first == ty.past && ty.type_name.past == ty.past
+                assert byte_at(text, ty.past) == 59 && ty.past + 1:ByteLength == routine.past
+                out.append("?")
+            } else { target(out, text, ty) }
         }
     }
     throws_clause(out, text, routine)

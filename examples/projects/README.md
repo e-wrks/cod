@@ -1947,6 +1947,19 @@ This positional subset accepts plain names. The leading
 named grammar. See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+## Keep the terminator after a missing bottom result
+
+[ExitResult.cod](types/ExitResult.cod) writes `->` at [44,46) before
+a comment. The free exit still requires `⊥`. The reader reports it
+missing at the semicolon and keeps the result and its type name at
+[57,57). The declaration ends at byte 58. The following routine
+retains the initializer gap and `return 42`.
+
+Both free spellings support this recovery. Even with empty parentheses,
+a declaration missing its bottom result cannot supply a cap inclusion.
+A missing terminator, a wrong result or a missing arrow still stops
+this path. See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
+
 ## Select an exit with a site
 
 [Sites.cod](writers/Sites.cod) declares `export here @reject(site:UInt64) -> ⊥`
