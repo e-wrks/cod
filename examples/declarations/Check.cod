@@ -129,10 +129,17 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 }
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
-                if (entry.mode == (MissingMember:FieldMode)) {
-                    assert entry.name.first == entry.first && entry.name.past == entry.first
-                    assert source[entry.first] == 44 || source[entry.first] == 125
-                    out.append("?")
+                if (entry.name.first == entry.name.past) {
+                    assert entry.first == entry.name.first
+                    if (entry.mode == (MissingMember:FieldMode)) {
+                        assert source[entry.first] == 44 || source[entry.first] == 125
+                        out.append("?")
+                    } else {
+                        assert entry.mode == (Plain:FieldMode)
+                        if (enumeration) { assert source[entry.first] == 61 }
+                        else { assert source[entry.first] == 58 }
+                        out.append("<name>")
+                    }
                 } else { append(out, source, entry.name.first, entry.name.past) }
                 case entry.code of {
                     null -> {};

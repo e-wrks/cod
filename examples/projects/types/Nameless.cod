@@ -1,0 +1,7 @@
+default { Status { Ready } }
+export enum Status:UInt8 {
+    """Lost spelling.""" = ,
+    """Work can start.""" Ready = 1,
+    = Ready,
+}
+data Flags { :UInt64, val:UInt64 }

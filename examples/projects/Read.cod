@@ -2069,8 +2069,23 @@ proc broken_status() -> void {
     compiler_routines(tree.root, 1, 0, 1, "later -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc nameless() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("Nameless.cod:3:26: error\n      \\\"\\\"\\\"Lost spelling.\\\"\\\"\\\" = ,\n  unexpected \"=\"\n  expected label \"identifier\"\n")
+    messages.append("Nameless.cod:3:28: error\n      \\\"\\\"\\\"Lost spelling.\\\"\\\"\\\" = ,\n  unexpected \",\"\n  expected label \"enum code or alias\"\n")
+    messages.append("Nameless.cod:5:5: error\n      = Ready,\n  unexpected \"=\"\n  expected label \"identifier\"\n")
+    messages.append("Nameless.cod:7:14: error\n  data Flags { :UInt64, val:UInt64 }\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "Nameless.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root,
+        "enum Status:UInt8 \"\"\"Lost spelling.\"\"\" <name>=? \"\"\"Work can start.\"\"\" Ready=1 <name>=alias Ready\nprivate data Flags <name>:UInt64 val:UInt64\ndefault Status { Ready }\n", 4)
+}
+
 export proc enum_sources() -> void {
     broken_status()
+    nameless()
     own region ordering:SyntaxTree <- new_tree(32)
     own region consumer:SyntaxTree <- new_tree(64)
     own region ascii:SyntaxTree <- new_tree(32)

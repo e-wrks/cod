@@ -1615,7 +1615,7 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
 }
 
 # The list is already committed. Leave the unexpected token for
-# its own role as the binding arrow, separator or close.
+# its own role as the marker, separator or close.
 func missing_name(expected:const String in T, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:const Lexeme in L)
     -> val ByteSpan ∀[const owner T, const owner I, owner P, const owner L] {
@@ -4037,8 +4037,12 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (list.form == (LexicalRecord:TypeForm) && mode == (Plain:FieldMode)) {
         reject(source, run, issue, token, Label:Expectation, "view component mode")
     }
-    val label <- if (missing) {
-        if (start != first) { missing_name("identifier", source, run, issue, token) }
+    # A written marker starts the rest of a real entry. A contextual
+    # field name such as ref is still at the cursor before its colon.
+    val unnamed <- token.kind == (Symbolic:TokenKind) &&
+        ((product && spells(source, token, ":")) || (!product && spells(source, token, "=")))
+    val label <- if (missing || unnamed) {
+        if (unnamed || start != first) { missing_name("identifier", source, run, issue, token) }
         else {
             if (product) { missing_name("field", source, run, issue, token) }
             else { missing_name("enum member", source, run, issue, token) }

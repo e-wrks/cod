@@ -123,8 +123,11 @@ production owns both delimiters, its draft and any missing node.
 * A [missing field or enum member](../examples/projects/README.md#read-the-ascii-member-table)
   has an empty name at the unexpected comma. After a doclet the
   insertion site can also be the close. The list reader still consumes
-  the delimiter. Formation skips `MissingMember` when collecting enum
-  names. An empty enum remains terminal and one trailing comma after a
+  the delimiter. A written `:` on an ordinary field or `=` on an enum
+  member keeps the type or code on a `Plain` member with a missing name.
+  A wholly absent item remains `MissingMember`. Formation skips both
+  empty spellings when collecting enum names. An empty enum remains
+  terminal and one trailing comma after a
   member adds no entry under CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 The [v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
