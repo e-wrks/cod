@@ -1235,7 +1235,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         out.append(" ")
     }
     if (item.kind == (Behavior:StatementKind)) {
-        assert expr.kind == (BehaveCall:ExpressionKind) && item.first == expr.first
+        assert item.first == expr.first
     }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
     if (item.kind == (Branch:StatementKind)) { out.append("if ") }

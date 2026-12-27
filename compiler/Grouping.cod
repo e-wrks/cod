@@ -292,12 +292,6 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                         grouping <- false
                     }
                 }
-                if (grouping && handler_call(step.kind) && !postfix_binds(chain, table, ranks.postfix)) {
-                    issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
-                        "explicit parentheses")
-                    run.register_diagnostic(issue)
-                    grouping <- false
-                }
                 # The operator can already require parentheses even
                 # when its right operand names an unavailable family.
                 case step.operand of {
@@ -309,9 +303,16 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                 if (grouping && step.kind != (Binary:ExpressionKind)) {
                     case step.suffix of {
                         null -> {
-                            step.below = chain.top
-                            chain.top = step
-                            chain.value = step.operand
+                            if (handler_call(step.kind) && !postfix_binds(chain, table, ranks.postfix)) {
+                                issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
+                                    "explicit parentheses")
+                                run.register_diagnostic(issue)
+                                grouping <- false
+                            } else {
+                                step.below = chain.top
+                                chain.top = step
+                                chain.value = step.operand
+                            }
                         };
                         ref suffix:const Arguments in N -> {
                             apply_postfix(chain, step, suffix, table, ranks.postfix)
