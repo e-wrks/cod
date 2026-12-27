@@ -1426,6 +1426,25 @@ exercises execution. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
 
+## Borrow the string cursor
+
+[Cursor.cod](writers/Cursor.cod) selects the installed
+[RuneIter](../../bundled/string/__modu__.cod). Its source is a readonly
+string in `O`. Its `advance` method updates the separate `offset` slot.
+In `view symbol @cursor:const RuneIter[O] ∀[const owner O]` the first
+`const` applies to the record. Removing it leaves the owner binder
+unchanged. [Results.cod](Results.cod) reads both sites separately.
+
+[CursorConflict.cod](writers/CursorConflict.cod) selects `@cursor` as
+`@current` by identity and then through `var`. Only the third request
+conflicts. It selects [a published cap member](writers/SelectedLine.cod)
+whose defining name is `Line.cod Writing::@line`. The reader keeps the
+free symbol's mode and target in the declaration tree. Formation compares
+the bindings without installing or checking a borrow.
+
+See CoD v0.8.8 [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Read a nullable limit
 
 [Limit.cod](writers/Limit.cod) declares

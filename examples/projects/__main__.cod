@@ -380,6 +380,10 @@ in_roots("writers", "Read.cod", "bundled", true, "")
 in_roots("writers", "Reverse.cod", "bundled", true, "")
 in_roots("writers", "WriterConflict.cod", "bundled", false,
     "WriterConflict.cod:2:33: error\n  symbol from \\\"./OtherWriter.cod\\\" @sout\n  conflicting symbol @sout from bundled/string/Output.cod @sout and OtherWriter.cod @sout\n")
+installed_client("writers", "Cursor.cod", 0, 0, 0,
+    "\nexport view symbol @cursor:const RuneIter[O] const owner O;\n")
+in_roots("writers", "CursorConflict.cod", "bundled", false,
+    "CursorConflict.cod:3:32: error\n  using \\\"./SelectedLine.cod\\\" var @current\n  conflicting name @current from Cursor.cod @cursor and Line.cod Writing::@line\n")
 installed_client("writers", "Limit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
 in_roots("writers", "LimitKind.cod", "bundled", false,
