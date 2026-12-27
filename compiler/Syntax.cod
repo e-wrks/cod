@@ -191,10 +191,13 @@ export data MethodGroup {
     arrow:ByteSpan, const ref body:const Block, closing:ByteSpan,
 }
 
+# A written colon follows the name only in symbol @name:proc(...).
+export data SymbolHead { keyword:ByteSpan, procedure:ByteSpan, ptr colon:const ByteSpan }
+
 export data Routine {
     ptr owned:const OwnedHead,
     # The symbol keyword marks a bodyless procedure family.
-    ptr symbol:const ByteSpan, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
+    ptr symbol:const SymbolHead, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
     # A missing parameter list is empty at the arrow. Written () has both delimiters.
     # A native or grouped constructor has no marker and an empty result at inputs.past.

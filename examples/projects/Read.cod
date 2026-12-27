@@ -841,8 +841,10 @@ export proc reuse_policy() -> void {
     own region original:SyntaxTree <- new_tree(32)
     own region adapter:SyntaxTree <- new_tree(64)
     own region conflict:SyntaxTree <- new_tree(32)
+    own region other:SyntaxTree <- new_tree(64)
     try {
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, original.root)
+        observe("writers", "OtherPolicy.cod", "bundled", true, "", other.root)
         observe("writers", "Offer.cod", "bundled", true, "", adapter.root)
         observe("writers", "OfferConflict.cod", "bundled", false,
             "OfferConflict.cod:2:5: error\n      ..\n  conflicting symbol @offer from OfferConflict.cod @offer and bundled/cod/lang/__modu__.cod @reuse\n",
@@ -853,6 +855,8 @@ export proc reuse_policy() -> void {
     check_declarations(original.root, "abstract Reuse\n")
     compiler_routines(original.root, 1, 0, 1,
         "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\n")
+    compiler_routines(other.root, 1, 0, 1,
+        "symbol @reuse:proc pool:Reuse in O item:T in O -> void T owner O\n;\n")
 }
 
 export proc operation_contracts(expected:const String in E) -> void ∀[const owner E] {

@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -35,21 +35,37 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
     return next.kind == (SymbolName:TokenKind)
 }
 
+enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType }
+
 # A selector named symbol can precede @x() or @x <- value.
-# Only the colon establishes the variable declaration.
-func variable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
+# The colon establishes a declaration. Only a following proc (
+# distinguishes a procedure from a type named proc.
+func symbol_start(source:const SourceBytes in I, token:const Lexeme in L)
+    -> SymbolStart ∀[const owner I, const owner L] {
     val bare <- spells(source, token, "symbol")
-    if (!bare && !spells(source, token, "val") && !spells(source, token, "ref")) return false
+    if (!bare && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!bare) {
-        if (!spells(source, next, "symbol")) return false
+        if (!spells(source, next, "symbol")) return NoSymbol:SymbolStart
         scan(source, next.past, source.size, next)
     }
-    if (next.kind != (SymbolName:TokenKind)) return false
+    if (next.kind != (SymbolName:TokenKind)) return NoSymbol:SymbolStart
     scan(source, next.past, source.size, next)
-    return spells(source, next, ":")
+    if (!spells(source, next, ":")) return NoSymbol:SymbolStart
+    if (bare) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "proc")) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "(")) return ProcedureType:SymbolStart
+        }
+    }
+    return VariableStart:SymbolStart
+}
+
+func symbol_definition(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return symbol_start(source, token) != (NoSymbol:SymbolStart)
 }
 
 enum ActionHead:UInt8 { NoAction, PlainAction, PlacedAction }
@@ -3438,7 +3454,7 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
     if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
-    if (variable_symbol(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
+    if (symbol_definition(source, token) || begins_binding(source, token) || symbol_statement(source, token, "effect")) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
     # declaration_start already checked the contextual cap head.
@@ -3700,7 +3716,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
             accessor_head(source, token) || declaration_after_as(source, token) ||
-            (spells(source, token, "symbol") && variable_symbol(source, token)))
+            (spells(source, token, "symbol") && symbol_definition(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
             (grouped && following_item(source, token, GroupName:SelectionBoundary))) {
@@ -3754,7 +3770,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (transfer_marker(source, next)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (spells(source, next, "::")) return false
-    if (variable_symbol(source, token) || begins_binding(source, token)) return true
+    if (symbol_definition(source, token) || begins_binding(source, token)) return true
     if (!following_item(source, token, AfterPath:SelectionBoundary)) return false
     if (const_method(source, next)) return spells(source, token, "export")
     # A following binding or using request cannot supply the name of
@@ -3762,7 +3778,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
         symbol_statement(source, next, "effect")) return false
-    if (variable_symbol(source, next)) return spells(source, token, "export")
+    if (symbol_definition(source, next)) return spells(source, token, "export")
     if (spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, AfterPath:SelectionBoundary)) return false
     }
@@ -4324,7 +4340,7 @@ func type_start(source:const SourceBytes in I, token:const Lexeme in L)
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) || spells(source, token, "default") ||
-        spells(source, token, "symbol") || spells(source, token, "ref") || variable_symbol(source, token) ||
+        spells(source, token, "symbol") || spells(source, token, "ref") || symbol_definition(source, token) ||
         spells(source, token, "using") || spells(source, token, "import") ||
         spells(source, token, "export") || spells(source, token, "infix") ||
         spells(source, token, "func") || spells(source, token, "proc")
@@ -4418,7 +4434,8 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (owned_rule(name_form(source, next))) return true
     if (spells(source, token, "proc")) {
         if (next.kind == (SymbolName:TokenKind)) return true
-        if (symbol_after(source, next, "symbol")) return false
+        # A colon after @name starts a separate symbol declaration.
+        if (symbol_after(source, next, "symbol")) return symbol_definition(source, next)
     }
     if (!declaration_start(source, next)) return false
     if (selection) return true
@@ -4906,7 +4923,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         const ref head = owned_head(cap_rule, source, run, issue, token) where [N -> N]
         rule = head
     }
-    val variable <- variable_symbol(source, token)
+    val start <- symbol_start(source, token)
+    val symbolic <- start != (NoSymbol:SymbolStart)
+    val typed <- start == (ProcedureType:SymbolStart)
     val dotted <- const_method(source, token)
     ptr qualifier:const ByteSpan in N = null
     if (dotted) {
@@ -4914,11 +4933,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = mode
         advance(source, run, token)
     }
-    val mark <- published && !forward && !owned && !variable && !dotted && standalone(source, token)
+    val mark <- published && !forward && !owned && !symbolic && !dotted && standalone(source, token)
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!owned && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
+            if (mark || (!owned && !typed && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -4935,7 +4954,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         export_name(unit, pending, first, source, run, issue, token)
         return
     }
-    if (forward || (!variable && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
+    if (forward || (!symbolic && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
         # Only the recovery arm for this invocation needs the extra open brace.
         val nested <- 0:UInt64
         with_recovery(
@@ -4968,7 +4987,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     const ref draft = new_draft(pending)
-    if (variable) {
+    if (start == (VariableStart:SymbolStart)) {
         val form <- ByType:SymbolForm
         ptr mode:const ByteSpan in N = null
         if (!spells(source, token, "symbol")) {
@@ -4999,17 +5018,17 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         run.state.published <- run.state.published + 1
         return
     }
-    val procedure <- cap_rule || spells(source, token, "proc")
+    val procedure <- typed || cap_rule || spells(source, token, "proc")
     if (!owned && !procedure && !spells(source, token, "func")) {
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
     }
-    advance(source, run, token)
-    val family <- procedure && !dotted && symbol_after(source, token, "symbol")
-    ptr symbol_mark:const ByteSpan in N = null
-    if (family) {
-        const ref keyword = make ByteSpan in N { first <- token.first; past <- token.past }
-        symbol_mark = keyword
-        advance(source, run, token)
+    val leading <- take(source, run, token)
+    val family <- typed || (procedure && !dotted && symbol_after(source, token, "symbol"))
+    ptr symbol_mark:const SymbolHead in N = null
+    if (family && !typed) {
+        val keyword <- take(source, run, token)
+        const ref head = make SymbolHead in N { keyword <- keyword; procedure <- leading; colon = null }
+        symbol_mark = head
     }
     val native <- !dotted && spells(source, token, "\"C\"")
     val linkage_start <- token.first
@@ -5043,6 +5062,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val accessor <- dotted && !procedure && token.kind == (SymbolName:TokenKind)
     val label <- if (family || accessor) { symbol_name(source, run, issue, token) }
         else { family_name(spelling_site, source, run, issue, token) }
+    if (typed) {
+        val site <- take(source, run, token)
+        const ref colon = make ByteSpan in N { first <- site.first; past <- site.past }
+        val keyword <- take(source, run, token)
+        const ref head = make SymbolHead in N { keyword <- leading; procedure <- keyword; colon = colon }
+        symbol_mark = head
+    }
     ptr accessor_mark:const ByteSpan in N = null
     val name_start <- label.first
     if (accessor) {
@@ -5215,7 +5241,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (spells(source, token, "ref")) return !variable_symbol(source, token)
+    if (spells(source, token, "ref")) return !symbol_definition(source, token)
     if (transfer_marker(source, next) || spells(source, next, ".") || spells(source, next, "[")) return true
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
