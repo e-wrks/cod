@@ -590,7 +590,7 @@ private def extendOperator (fn : Function) (sig : Signature)
   addBrandMethod site methods (a,b) sig
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
-    Build σ (Bodies × Publication × List SumShape) := do
+    Build σ (Bodies × Publication × Bindings × List SumShape) := do
   let mut types := selected.visible
   let mut publish : List Token := []
   let mut sums := []
@@ -1140,22 +1140,29 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       throw (ty.error "expected writer methods")
     let writer := Writer.mk ⟨← fresh next, symbol.text⟩ id members.methods
     bindings := (symbol.text, .writer writer) :: bindings
+  -- The body environment keeps private methods. Even a parent allowed
+  -- to name the record gets only marked families on the defining type.
+  -- A selected record already carries the available surface.
+  let accessible : Bindings := bindings.filterMap fun (key, fact) =>
+    match fact with
+    | .family _ => some (key, fact)
+    | .lexical roles shape methods =>
+      let members := if views.any (fun (n, _, _) => n.text == key) then
+          methods.filter fun (label, _) => publicMethods.contains (shape.link, label)
+        else methods
+      some (key, .lexical roles shape members)
+    | _ => none
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     if fact matches .handle .. then throw (name.error "seed needs private handles")
-    let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
+    let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text <|>
+      accessible.lookup name.text).getD fact
     let exposed := match exposed with
-      -- A mark names a family on this receiver, independently of the
-      -- mark on the type. Selected views already carry their public methods.
-      | .lexical roles shape methods =>
-        if views.any (fun (n, _, _) => n.text == name.text) then
-          .lexical roles shape (methods.filter fun (key, _) => publicMethods.contains (shape.link, key))
-        else exposed
       | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
       | _ => exposed
     exports := (name.text, exposed) :: exports
-  return (⟨bindings, definitions, templates.reverse, products.reverse⟩, ⟨exports, qualifiedOnly⟩, sums.reverse)
+  return (⟨bindings, definitions, templates.reverse, products.reverse⟩, ⟨exports, qualifiedOnly⟩, accessible, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with
@@ -1235,9 +1242,8 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         | some fact => pure fact
         | none => do
           unless t.isName do throw (t.error "no such exported name")
-          let some (.family heads) := privateScope.lookup t.text
-            | throw (t.error "no such exported name")
-          pure (.family heads)
+          let some fact := privateScope.lookup t.text | throw (t.error "no such exported name")
+          pure fact
       if fact matches .lexical .. then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
       else if item.rename.isSome && !(use matches .textStorage _) then
@@ -1284,7 +1290,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut work := #[]
   for lib in libraries do
     let (selected, forwarded) ← ofExcept (merge earlier lib.uses)
-    let (localBodies, published, shapes) ← collect next selected lib.declarations
+    let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
@@ -1296,7 +1302,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
       if let .writer writer := fact then
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
-    earlier := earlier.push (← ofExcept (publish published forwarded), localBodies.bindings)
+    earlier := earlier.push (← ofExcept (publish published forwarded), accessible)
   -- Keep the defining environments live while checking their consumers.
   let mut definitions := []
   for localBodies in work do
