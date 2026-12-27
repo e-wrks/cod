@@ -403,6 +403,12 @@ private def parameter : Parser (Token × ParamType) := do
     if ← accept "bool" then return (n, .observer inputs .boolean)
     expect "void"
     return (n, .observer inputs .void)
+  let fixed := (← peek).text == "const" && cursor.tokens[cursor.next+1]?.any (·.text == "ptr")
+  if fixed then discard pop
+  if fixed || ((← peek).text == "ptr" && cursor.tokens[cursor.next+1]?.any (·.isName)) then
+    discard pop
+    let p ← pointerPattern
+    return (p.name, .pointer p fixed)
   let byRef ← accept "ref"
   let n ← name
   expect ":"

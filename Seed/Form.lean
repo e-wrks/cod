@@ -134,6 +134,10 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
+  | .pointer p fixed =>
+    let ty ← resolveType (fun key => types.lookup key) p.ty p.arguments
+    let some target := ty.target? | throw (p.ty.error "expected a stored target")
+    return .pointer target (← owner p.owner) fixed p.writable
   | .lexical t roles writable =>
     return .lexical (← applyView types owners t roles) writable
   | .handle name role =>
@@ -247,7 +251,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     unless canAllocate do continue
     if o.text == "there" then throw (o.error "seed does not support forwarded lexical placement")
     let writable := params.any fun
-      | .borrow _ binder true | .wordSlot binder _ => binder == o.text
+      | .borrow _ binder true | .pointer _ binder _ true | .wordSlot binder _ => binder == o.text
       | .lexical shape true => hasViewTarget shape o.text true
       | _ => false
     let returns := match fn.single with
@@ -265,6 +269,12 @@ private def allocationInputs (fn : Function) (params : List Formal) :
           | _ => false
         return .component i j
       | _ => none
+    -- Prefer a required carrier. A nullable input must be supplied
+    -- with the owner controller even when it has no target.
+    let source := source.orElse fun _ => params.zipIdx.findSome? fun (p, i) => do
+      let .pointer _ binder .. := p | none
+      guard (binder == o.text)
+      return .reference i
     inputs := (o.text, source.getD .destination) :: inputs
   return inputs
 
