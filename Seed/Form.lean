@@ -31,6 +31,7 @@ private def withWorld (bindings : Bindings)
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
     | .type (.storedSum shape) _ => shape.link == id
+    | .lexical _ shape _ => shape.link == id
     | _ => false
   let typeName := fun id =>
     (record id <|> receiver (.brand id)).map fun i => rows[i].1
@@ -97,7 +98,7 @@ private def hasViewTarget (shape : LexicalRecord) (role : String) (writable := f
 
 private def applyView (types : Bindings) (owners : List Token) (t : Token) (args : List Token) :
     Except String LexicalRecord := do
-  let some (.lexical roles shape) := types.lookup t.text | throw (t.error "expected a view")
+  let some (.lexical roles shape _) := types.lookup t.text | throw (t.error "expected a view")
   if roles.length != args.length then throw (t.error "wrong number of view owners")
   for role in args do
     unless owners.any (·.text == role.text) do throw (role.error "undeclared view owner")
@@ -686,8 +687,6 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         publish := name :: publish
         continue
       | .function fn =>
-        if fn.receiver.isSome then
-          unless d.published || fn.name.text == "()" do throw (fn.name.error "seed expects a public method")
         functions := (fn, d.published) :: functions
         continue
       | .array name axis element =>
@@ -899,7 +898,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if fields.isEmpty then throw (name.error "empty lexical record")
     let components ← ofExcept (fields.mapM (viewComponent types roles))
     let shape : LexicalRecord := ⟨← fresh next, components⟩
-    types := (name.text, .lexical (roles.map (·.text)) shape) :: types
+    types := (name.text, .lexical (roles.map (·.text)) shape []) :: types
 
   let mut privateOperations := []
   let mut qualifiedOnly := []
@@ -1068,7 +1067,17 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         throw (fn.name.error "duplicate name")
       if publicHead then publish := fn.name :: publish
       bindings := (key, .owned sig) :: bindings
+    else if let (some receiver, .lexical shape _ :: _) := (fn.receiver, params) then
+      unless views.any (fun (name, _, _) => name.text == receiver.text) do
+        throw (receiver.error "seed expects a locally declared view receiver")
+      if publicHead then throw (fn.name.error "seed expects a private view method")
+      bindings ← ofExcept (bindings.mapM fun (key, fact) => do
+        if let .lexical roles other methods := fact then
+          if shape.link == other.link then
+            return (key, .lexical roles other (← addMethod fn.name fn.name.text sig methods))
+        return (key, fact))
     else if let some receiver := fn.receiver then
+      unless publicHead || fn.name.text == "()" do throw (fn.name.error "seed expects a public method")
       let ty ← ofExcept (layout types receiver)
       if fn.name.text.startsWith "@" then
         unless single matches some (.bits _) do throw (fn.name.error "expected a bits accessor result")
@@ -1136,6 +1145,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if fact matches .handle .. then throw (name.error "seed needs private handles")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text).getD fact
     let exposed := match exposed with
+      -- A mark on the local view does not publish its private methods.
+      -- A selected view already carries its public surface.
+      | .lexical roles shape _ =>
+        if views.any (fun (n, _, _) => n.text == name.text) then .lexical roles shape []
+        else exposed
       | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
       | _ => exposed
     exports := (name.text, exposed) :: exports
@@ -1148,7 +1162,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
-  | .lexical _ x, .lexical _ y => x.link == y.link
+  | .lexical _ x _, .lexical _ y _ => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .owned f, .owned g => f.link == g.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
@@ -1270,7 +1284,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     work := work.push localBodies
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
-      if let .lexical _ shape := fact then
+      if let .lexical _ shape _ := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
       if let .cap _ members := fact then
         for (_, slot) in members do

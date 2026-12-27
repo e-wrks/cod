@@ -112,9 +112,14 @@ the caller can supply the same actual owner twice. It also records
 where to find that owner's storage. A reference in a view needs both
 the formal and component positions. The [selector](../../Seed/Select.lean)
 uses the same component path for an allocation as for a loan. It can
-also select an operation such as `r.run.register_diagnostic` from the
-fixed target's type. These are calls on the targets. The example uses
-free functions for the reader operations themselves.
+also select `self.run.register_diagnostic` from the fixed target's type.
+
+`r.missing` borrows the writable record. Its call to `self.start()`
+borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
+[Lexical records, Passing and updating](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
+The seed keeps the named methods on the local view. A mark on a view
+alone leaves its private methods out of the public entry. Explicit
+publication of a view method remains outside this seed step.
 
 ## Follow the defining type
 

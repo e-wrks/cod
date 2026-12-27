@@ -945,6 +945,11 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
 private def method (view : View X) (env : Env) (base : Expr) (name : Token)
     (args : List Actual := []) : Build Signature := do
   let receiver := exprSite base
+  if let .atom t := base then
+    if let some (.lexical record) := env.lookup t.text then
+      let some row := view.record record.identity | throw (t.error "unknown view receiver")
+      let .lexical _ _ methods := view.read row | throw (t.error "expected a view receiver")
+      return ← selectMember view env name methods args
   let layout ← match base with
     | .atom t => bindingLayout env t
     | .field (.active cap sym) label => do

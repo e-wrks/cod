@@ -473,7 +473,7 @@ inductive Fact where
   | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
   | cap (contract : Capability) (members : List (String × CapSlot))
-  | lexical (roles : List String) (record : LexicalRecord)
+  | lexical (roles : List String) (record : LexicalRecord) (methods : Members)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
