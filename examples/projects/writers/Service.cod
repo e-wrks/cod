@@ -1,0 +1,5 @@
+using "./Clock.cod" Clock
+
+export cap Service extends Clock {
+    val @sequence:UInt64,
+}

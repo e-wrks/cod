@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, ValueMember, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -53,10 +53,12 @@ data ViewContract {
 }
 
 # Every member contributes to the ceiling. Only published names travel
-# in the public surface. The only other admitted contract is here () -> ⊥.
+# in the public surface. A val type spelling is interpreted in the
+# declaring cap's package and file, also retained on a short binding.
+# With neither variable contract the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
-    ptr view_type:const ViewContract, ptr next:Requirement,
+    ptr value_type:const SourceBytes, ptr view_type:const ViewContract, ptr next:Requirement,
 }
 
 # The admitted native constructor is private. Only this world's head
@@ -805,29 +807,38 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
-# A here symbol has no var or proc selector. A published view has
-# its ordinary var selector. The same kinds apply to standalone marks.
+# A here symbol has no var or proc selector. Both view and val use
+# var. The same kinds apply to standalone marks.
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
     val view_symbol <- false
+    val value_symbol <- false
     case item.contract of {
         null -> { assert false };
         ref member:const Requirement in D -> {
             case member.view_type of { null -> {}; _ -> { view_symbol <- true } }
+            case member.value_type of { null -> {}; _ -> { value_symbol <- true } }
         }
     }
-    if (view_symbol && kind == (Variable:SelectionKind)) return true;
+    val variable <- view_symbol || value_symbol
+    if (variable && kind == (Variable:SelectionKind)) return true;
     const ref out = make StringBuilder()
     if (publication) {
-        if (view_symbol) { out.append("expected a procedure symbol, found view symbol from ") }
-        else { out.append("expected a free symbol, found here () -> ⊥ from ") }
+        if (variable) { out.append("expected a procedure symbol, found ") }
+        else { out.append("expected a free symbol, found ") }
     } else {
-        if (view_symbol) { out.append("use var to select ") }
+        if (variable) { out.append("use var to select ") }
         else { out.append("use symbol from to select ") }
         append(out, item.spelling)
-        if (view_symbol) { out.append(", a view symbol from ") }
-        else { out.append(", a here () -> ⊥ symbol from ") }
+        out.append(", a ")
+    }
+    if (variable) {
+        if (value_symbol) { out.append("val symbol from ") }
+        else { out.append("view symbol from ") }
+    } else {
+        if (publication) { out.append("here () -> ⊥ from ") }
+        else { out.append("here () -> ⊥ symbol from ") }
     }
     identify(out, item)
     const ref message = make String(out)
@@ -2734,7 +2745,13 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
 func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
     -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
-        name = name; published <- member.published; view_type = null; next = null
+        name = name; published <- member.published; value_type = null; view_type = null; next = null
+    }
+    case member.value_type of {
+        null -> {};
+        ref name_type:const SourceBytes in O -> {
+            entry.value_type = copy(dest, name_type, 0:ByteOffset, name_type.size)
+        }
     }
     case member.view_type of {
         null -> {};
@@ -3002,7 +3019,13 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     }
     const ref name = copy(scope, source, first, past)
     const ref entry = make Requirement in N {
-        name = name; published <- member.published; view_type = null; next = head.members
+        name = name; published <- member.published; value_type = null; view_type = null; next = head.members
+    }
+    case member.value of {
+        null -> {};
+        ref value:const ValueMember in N -> {
+            entry.value_type = copy(scope, source, value.type_name.first, value.type_name.past)
+        }
     }
     case member.view_type of {
         null -> {};

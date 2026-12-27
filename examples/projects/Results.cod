@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, ValueMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1113,12 +1113,26 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                     null -> {
                         case member.callback of {
                             null -> {
-                                assert !member.published && member.first == member.past
-                                assert member.first == member.name.first && member.past == member.name.past
                                 case member.owners of { null -> {}; _ -> { assert false } }
-                                out.append("<member>")
+                                case member.value of {
+                                    null -> {
+                                        assert !member.published && member.first == member.past
+                                        assert member.first == member.name.first && member.past == member.name.past
+                                        out.append("<member>")
+                                    };
+                                    ref value:const ValueMember in N -> {
+                                        assert member.first <= value.keyword.first && value.keyword.past <= member.name.first
+                                        assert member.name.past < value.type_name.first && value.type_name.past == member.past
+                                        append_written(out, text, value.keyword.first, value.keyword.past)
+                                        out.append(" ")
+                                        cap_symbol(out, text, member, 58)
+                                        out.append(":")
+                                        append_written(out, text, value.type_name.first, value.type_name.past)
+                                    }
+                                }
                             };
                             ref cb:const HereInput in N -> {
+                                case member.value of { null -> {}; _ -> { assert false } }
                                 append_written(out, text, cb.keyword.first, cb.keyword.past)
                                 out.append(" ")
                                 cap_symbol(out, text, member, 40)
@@ -1136,6 +1150,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                         }
                     };
                     ref ty:const TypeUse in N -> {
+                        case member.value of { null -> {}; _ -> { assert false } }
                         out.append("view ")
                         cap_symbol(out, text, member, 58)
                         out.append(":")

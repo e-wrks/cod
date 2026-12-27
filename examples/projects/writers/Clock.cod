@@ -1,0 +1,1 @@
+export cap Clock { export val @now:UInt64 }

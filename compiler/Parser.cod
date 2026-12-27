@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, ValueMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -4775,10 +4775,12 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     val start <- token.first
     val end <- token.past
     val view_member <- spells(source, token, "view")
-    val here_member <- !missing && !view_member
-    if (view_member) { advance(source, run, token) }
+    val value_member <- spells(source, token, "val")
+    val variable <- value_member || view_member
+    val here_member <- !missing && !variable
+    if (variable) { advance(source, run, token) }
     if (here_member) { expect("here", source, run, issue, token) }
-    val unnamed <- (here_member && spells(source, token, "(")) || (view_member && spells(source, token, ":"))
+    val unnamed <- (here_member && spells(source, token, "(")) || (variable && spells(source, token, ":"))
     val label <- if (missing || unnamed) {
         if (missing) { missing_name("cap member", source, run, issue, token) }
         else { missing_name("symbol name", source, run, issue, token) }
@@ -4786,10 +4788,18 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        view_type = null; owners = null; callback = null; next = null
+        value = null; view_type = null; owners = null; callback = null; next = null
+    }
+    if (variable) { expect(":", source, run, issue, token) }
+    if (value_member) {
+        val ty <- type_name(source, run, issue, token)
+        const ref value = make ValueMember in N {
+            keyword <- make ByteSpan { first <- start; past <- end }; type_name <- ty
+        }
+        member.value = value
+        member.past <- ty.past
     }
     if (view_member) {
-        expect(":", source, run, issue, token)
         const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         member.view_type = ty
         member.past <- ty.past

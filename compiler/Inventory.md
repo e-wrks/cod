@@ -488,15 +488,18 @@ A repeated path to the same symbol preserves both publication and
 extension permission. The short entry carries the declaring key and
 a copy of its requirement. That copy needs neither the cap nor a link
 to the next member. A [client selecting only the symbol](../examples/projects/writers/ShortOnly.cod)
-can use `symbol from` for either admitted contract. A view also
-accepts `var`. A `here () -> ⊥` symbol accepts neither `var` nor `proc`.
+can use `symbol from` for any admitted contract. A view and a
+[`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap)
+also accept `var`. A `here () -> ⊥` symbol accepts neither `var` nor `proc`.
+For `val`, the type spelling travels with the declaring package, file
+and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
 The selector verb is retained separately from symbol access checks.
 A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)
-can publish a selected view under a local alias without publishing
+can publish a selected view or `val` under a local alias without publishing
 the cap. The mark preserves that spelling's existing permissions.
-A procedure mark on the view fails. Neither mark publishes a `here`
+A procedure mark on either variable fails. Neither mark publishes a `here`
 symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
