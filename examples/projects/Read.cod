@@ -1442,6 +1442,31 @@ func check_gap(doc:const Document in N, both:bool, second:ByteOffset) -> void �
     }
 }
 
+proc view_head_gaps() -> void {
+    own region heads:SyntaxTree <- new_tree(32)
+    own region caps:SyntaxTree <- new_tree(64)
+    const ref entries = make StringBuilder()
+    const ref members = make StringBuilder()
+    entries.append("GapHeads.cod:1:19: error\n  view Cell[owner L,,owner R] { val n:UInt64 }\n  unexpected \",\"\n  expected label \"declaration binder\"\n")
+    entries.append("GapHeads.cod:2:19: error\n  view Item[owner L,,C] { val n:C }\n  unexpected \",\"\n  expected label \"declaration binder\"\n")
+    entries.append("GapHeads.cod:4:19: error\n  proc Item[O,ref X,ptr].step() -> T { val a <- ; return 42 }\n  unexpected \"ptr\"\n  expected label \"type name\"\n")
+    entries.append("GapHeads.cod:4:47: error\n  proc Item[O,ref X,ptr].step() -> T { val a <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    members.append("GapCap.cod:1:19: error\n  view Cell[owner L,,owner R] { val n:UInt64 }\n  unexpected \",\"\n  expected label \"declaration binder\"\n")
+    members.append("GapCap.cod:4:22: error\n      export view @two:Cell[O,O,X] ∀[owner O],\n  unexpected \"Cell[O,O,X]\"\n  expected label \"local lexical record with only owner parameters and bound owner arguments\"\n")
+    members.append("GapCap.cod:8:20: error\n      val a <- Read::@one.n\n  no visible member Read::@one from GapCap.cod Read\n")
+    members.append("GapCap.cod:9:20: error\n      val b <- Read::@two.n\n  no visible member Read::@two from GapCap.cod Read\n")
+    const ref first = make String(entries)
+    const ref second = make String(members)
+    try {
+        observe("types", "GapHeads.cod", "bundled", false, first, heads.root)
+        observe("types", "GapCap.cod", "bundled", false, second, caps.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(heads.root, 2, 0, 2,
+        "(Cell[O,ref X,ptr]).step -> void\n{\n}\n(Item[O,ref X,ptr]).step -> T\n{\nval a ?\nreturn 42\n}\n")
+    compiler_routines(caps.root, 1, 0, 1,
+        "export cap Read\nexport view @one:Cell[O,X,O] owner O\nexport view @two:Cell[O,O,X] owner O\nexport here @cancel()->⊥\nuse -> void\n{\nval a Read::@one.n\nval b Read::@two.n\nbehave Read::@cancel()\n}\n")
+}
+
 proc cursor_roles() -> void {
     installed_client("types", "CursorRoles.cod", 2, 0, 2,
         "(Forward[String,val]).first -> void const owner val\n{\n}\n(Back[val,String]).second -> void const owner val\n{\n}\n")
@@ -1645,6 +1670,7 @@ export proc missing_signature_parts() -> void {
     symbol_gaps()
     misplaced_clause()
     parameter_types(two)
+    view_head_gaps()
     cursor_roles()
     receiver_arguments()
     nested_arguments()

@@ -1731,7 +1731,7 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:Byte
 
 # Count every binder except owner and const owner, in any order.
 # Narrower callable layouts inherit the placement owner. On a view
-# the only other admitted binder is a plain type parameter.
+# a type parameter or an empty position prevents an all-owner map.
 func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
     val count <- 0:UInt64
     ptr cursor:const Binder in N = first
@@ -2832,6 +2832,14 @@ func duplicate_role(member:const CapMember in N, source:const SourceBytes in I)
     return null in N
 }
 
+# Like role_index, return the owner count when there is no such role.
+func argument_owner(arg:const Argument in N, owners:OwnerIndex, member:const CapMember in N,
+    source:const SourceBytes in I) -> OwnerIndex ∀[const owner N, const owner I] {
+    case arg.mode of { null -> {}; _ -> { return owners } }
+    if (arg.value.kind != (Name:ExpressionKind)) return owners
+    return role_index(member, source, arg.value.first, arg.value.past)
+}
+
 func bind_roles(roles:Roles in N, owners:OwnerIndex, member:const CapMember in N, ty:const TypeUse in N,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
     ptr cursor:const Argument in N = ty.arguments
@@ -2839,9 +2847,7 @@ func bind_roles(roles:Roles in N, owners:OwnerIndex, member:const CapMember in N
         case cursor of {
             null -> { return false };
             ref arg:const Argument in N -> {
-                case arg.mode of { null -> {}; _ -> { return false } }
-                if (arg.value.kind != (Name:ExpressionKind)) return false
-                roles[i] <- role_index(member, source, arg.value.first, arg.value.past)
+                roles[i] <- argument_owner(arg, owners, member, source)
                 if (roles[i] == owners) return false
                 cursor = arg.next
             }
@@ -2851,36 +2857,67 @@ func bind_roles(roles:Roles in N, owners:OwnerIndex, member:const CapMember in N
     return false
 }
 
+enum ViewStatus:UInt8 { BoundView, IncompleteView, InvalidView }
+
+# A type parameter or an empty position rules out a role map. Report
+# only an independent failure, matching known positions without
+# inferring the arity of a damaged declaration.
+func non_owner_head(first:const Binder in N, ty:const TypeUse in N, owners:OwnerIndex,
+    member:const CapMember in N, source:const SourceBytes in I)
+    -> ViewStatus ∀[const owner N, const owner I] {
+    ptr cursor:const Binder in N = first
+    ptr args:const Argument in N = ty.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref slot:const Binder in N -> {
+                if (slot.kind == (TypeParameter:BinderKind)) return InvalidView:ViewStatus
+                case args of {
+                    null -> {};
+                    ref arg:const Argument in N -> {
+                        if (slot.kind != (MissingBinder:BinderKind) &&
+                            argument_owner(arg, owners, member, source) == owners) return InvalidView:ViewStatus
+                        args = arg.next
+                    }
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return IncompleteView:ViewStatus
+}
+
 func view_contract(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
     ty:const TypeUse in N, decl:const TypeDeclaration in N, source:const SourceBytes in I)
-    -> bool ∀[owner N, const owner I] {
+    -> ViewStatus ∀[owner N, const owner I] {
     val inputs <- 0:ParameterIndex
     val owners <- 0:OwnerIndex
+    case member.owners of { null -> {}; ref first:const Binder in N -> { owners <- role_count(first):OwnerIndex } }
     # A cap contract currently records one borrowed owner per argument.
     case decl.binders of {
         null -> {};
         ref first:const Binder in N -> {
-            if (member_slots(first) != 0) return false
+            if (member_slots(first) != 0) return non_owner_head(first, ty, owners, member, source)
             inputs <- role_count(first):ParameterIndex
         }
     }
-    case member.owners of { null -> {}; ref first:const Binder in N -> { owners <- role_count(first):OwnerIndex } }
     const ref roles = make Roles(inputs, 0:OwnerIndex) in N
-    if (!bind_roles(roles, owners, member, ty, source)) return false
+    if (!bind_roles(roles, owners, member, ty, source)) return InvalidView:ViewStatus
     const ref readonly = make Restrictions(owners, 0) in N
     record_roles(readonly, member)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
     const ref contract = make ViewContract in N { original = name; roles = roles; readonly = readonly }
     entry.view_type = contract
-    return true
+    return BoundView:ViewStatus
 }
 
 func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
     ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
-    -> bool ∀[owner N, const owner I] {
-    case ty.readonly of { null -> {}; _ -> { return false } }
-    case ty.owner_name of { null -> {}; _ -> { return false } }
-    case ty.function of { null -> {}; _ -> { return false } }
+    -> ViewStatus ∀[owner N, const owner I] {
+    case ty.readonly of { null -> {}; _ -> { return InvalidView:ViewStatus } }
+    case ty.owner_name of { null -> {}; _ -> { return InvalidView:ViewStatus } }
+    case ty.function of { null -> {}; _ -> { return InvalidView:ViewStatus } }
     ptr cursor:const TypeDeclaration in N = unit.types
     val more <- true
     while (more) {
@@ -2895,7 +2932,7 @@ func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMem
             }
         }
     }
-    return false
+    return InvalidView:ViewStatus
 }
 
 func member_named(head:const CapLayer in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
@@ -2945,7 +2982,9 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                     return
                 }
             }
-            if (!local_view(scope, entry, member, ty, unit, source)) {
+            val status <- local_view(scope, entry, member, ty, unit, source)
+            if (status != (BoundView:ViewStatus)) {
+                if (status == (IncompleteView:ViewStatus)) return;
                 # A missing role already has a finding at its own delimiter.
                 ptr args:const Argument in N = ty.arguments
                 val more <- true

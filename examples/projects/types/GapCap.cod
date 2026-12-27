@@ -1,0 +1,11 @@
+view Cell[owner L,,owner R] { val n:UInt64 }
+export cap Read {
+    export view @one:Cell[O,X,O] ∀[owner O],
+    export view @two:Cell[O,O,X] ∀[owner O],
+    export here @cancel() -> ⊥,
+}
+proc use() -> void {
+    val a <- Read::@one.n
+    val b <- Read::@two.n
+    behave Read::@cancel()
+}
