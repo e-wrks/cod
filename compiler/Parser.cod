@@ -4799,13 +4799,22 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     if (spells(source, token, "using")) {
         val start <- token.first
         advance(source, run, token)
-        const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
-            source, run, issue, token) where [N -> N]
-        const ref item = make CapMember in N {
-            doclet = null; first <- start; published <- false
+        val free <- token.kind == (SymbolName:TokenKind)
+        ptr qualification:const Qualification in N = null
+        val past <- token.past
+        val label <- make ByteSpan { first <- token.first; past <- token.past }
+        if (free) { advance(source, run, token) }
+        else {
+            const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
+                source, run, issue, token) where [N -> N]
+            qualification = use
             past <- if (use.suffix.first == use.suffix.past) { use.separator.past } else { use.suffix.past }
-            name <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
-            inclusion = use; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+            label <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
+        }
+        const ref item = make CapMember in N {
+            doclet = null; first <- start; published <- false; free_inclusion <- free
+            past <- past; name <- label
+            inclusion = qualification; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
         }
         append_cap_member(decl, item)
         return
@@ -4832,7 +4841,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        inclusion = null; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+        free_inclusion <- false; inclusion = null; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
     }
     if (variable) {
         member.past <- token.past

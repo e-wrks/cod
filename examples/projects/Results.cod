@@ -1083,6 +1083,15 @@ func input_items(out:StringBuilder in D, text:const String in S, extent:ByteSpan
 
 func cap_contract(out:StringBuilder in D, text:const String in S, member:const CapMember in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    if (member.free_inclusion) {
+        assert !member.published && member.first + 5:ByteLength <= member.name.first
+        assert member.name.first < member.name.past && member.name.past == member.past
+        case member.inclusion of { null -> {}; _ -> { assert false } }
+        append_written(out, text, member.first, member.first + 5:ByteLength)
+        out.append(" ")
+        append_written(out, text, member.name.first, member.name.past)
+        return
+    }
     case member.inclusion of {
         null -> {};
         ref use:const Qualification in N -> {

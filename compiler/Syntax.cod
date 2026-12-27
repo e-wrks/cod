@@ -324,8 +324,9 @@ export data ProcedureMember { keyword:ByteSpan, parentheses:ByteSpan, ptr inputs
 # A missing type or ⊥ leaves the member ending at the colon or arrow,
 # with an empty type or result at the delimiter. A whole missing member
 # has no extent or contract. Each keeps its doclet and adds no requirement.
+# A free inclusion has the whole @name with no qualification.
 export data CapMember {
-    first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
+    first:ByteOffset, past:ByteOffset, published:bool, free_inclusion:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr view_type:const TypeUse, ptr owners:Binder,
     ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr inclusion:const Qualification, ptr next:CapMember,
 }

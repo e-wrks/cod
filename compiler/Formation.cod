@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -59,9 +59,9 @@ data ProcedureInput {
 }
 data ProcedureContract { ptr first:ProcedureInput, ptr last:ProcedureInput }
 
-# Every member contributes to the ceiling. Only published names travel
-# in the public surface. A val type spelling is interpreted in the
-# declaring cap's package and file, also retained on a short binding.
+# Every requirement contributes to the ceiling. Only published names
+# travel in the public surface. A val type spelling belongs to the
+# defining package and file, also retained on a short binding.
 # Without a procedure or variable contract the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
@@ -124,7 +124,8 @@ data Binding {
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:CapLayer, ptr rule_cap:const DefinitionKey,
-    # A selected cap symbol refers to the requirement on this world's copy.
+    # A selected cap symbol refers to the requirement in this world.
+    # A free plain val declaration retains its own detached contract.
     ptr contract:const Requirement,
     kind:Head, nominal_form:NominalForm, ptr parents:Parent,
     const ref spelling:const SourceBytes,
@@ -390,7 +391,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
-    # A public short symbol can arrive without its cap. Copy only
+    # A public symbol can arrive alone. Copy only
     # that requirement, without linking its siblings into this world.
     case origin.contract of {
         null -> {};
@@ -1529,9 +1530,10 @@ func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Packa
     return item
 }
 
+# Only a fresh declaration can supply a new symbol contract.
 func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, kind:Head, published:bool, defaulted:bool, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> ptr Binding in N ∀[owner N, const owner I, owner P] {
     ptr prior:Binding in N = local_entry(scope, source, first, past)
     case prior of {
         null -> {};
@@ -1543,12 +1545,51 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
                 issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique declaration name")
                 run.register_diagnostic(issue)
             }
-            return
+            return null in N
         }
     }
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
     item.defaulted <- defaulted
     item.operator_name <- kind == (Family:Head) && named(source, first, past, "<-")
+    return item
+}
+
+# Only a successful plain val declaration needs a contract after
+# standalone publication marks have fixed the original visibility.
+data PendingValue {
+    const ref head:Binding, type_name:ByteSpan, ptr next:PendingValue,
+}
+
+func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
+    if (symbol.form != (ByValue:SymbolForm)) return false
+    case symbol.target.readonly of { null -> {}; _ -> { return false } }
+    # Applications, function signatures and owner suffixes all
+    # extend past the written head.
+    return symbol.target.past == symbol.target.type_name.past
+}
+
+func value_contract(scope:Bindings in N, value:PendingValue in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    const ref member = make Requirement in N {
+        name = value.head.original; published <- value.head.published
+        value_type = copy(scope, source, value.type_name.first, value.type_name.past)
+        procedure = null; view_type = null; next = null
+    }
+    value.head.contract = member
+}
+
+func value_contracts(scope:Bindings in N, pending:PendingUses in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    ptr cursor:PendingValue in N = pending.values
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref value:PendingValue in N -> {
+                value_contract(scope, value, source)
+                cursor = value.next
+            }
+        }
+    }
 }
 
 # Both owned heads and super-cap edges can name a later selection.
@@ -1762,10 +1803,10 @@ data SharedUse {
     ptr next:SharedUse,
 }
 data PendingInclusion {
-    const ref layer:CapLayer, const ref use:const Qualification, ptr next:PendingInclusion,
+    const ref layer:CapLayer, const ref entry:const CapMember, ptr next:PendingInclusion,
 }
 
-data PendingUses { ptr operations:SharedUse, ptr caps:PendingCap, ptr inclusions:PendingInclusion }
+data PendingUses { ptr operations:SharedUse, ptr caps:PendingCap, ptr inclusions:PendingInclusion, ptr values:PendingValue }
 
 # Keep one family per declaring head and original operation name.
 func collect_operation(scope:Bindings in N, pending:PendingUses in N, head:Binding in N, source:const SourceBytes in I,
@@ -3529,10 +3570,28 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     head.members = entry
 }
 
-func need_symbol(pending:PendingUses in N, layer:CapLayer in N, use:const Qualification in N)
+func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N,
+    package:Package, symbol:const VariableSymbol in N, defaulted:bool, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    ptr declared:Binding in N = declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
+        Variable:Head, symbol.published, defaulted, run, issue)
+    case declared of {
+        null -> {};
+        ref head:Binding in N -> {
+            if (plain_value(symbol)) {
+                const ref value = make PendingValue in N {
+                    head = head; type_name <- symbol.target.type_name; next = pending.values
+                }
+                pending.values = value
+            }
+        }
+    }
+}
+
+func need_symbol(pending:PendingUses in N, layer:CapLayer in N, entry:const CapMember in N)
     -> void ∀[owner N] {
     const ref needed = make PendingInclusion in N {
-        layer = layer; use = use; next = pending.inclusions
+        layer = layer; entry = entry; next = pending.inclusions
     }
     pending.inclusions = needed
 }
@@ -3570,10 +3629,11 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
             null -> { more <- false };
             ref member:const CapMember in N -> {
                 case member.inclusion of {
-                    null -> { requirement(scope, layer, member, unit, source, run, issue) };
-                    ref use:const Qualification in N -> {
-                        need_symbol(pending, layer, use)
-                    }
+                    null -> {
+                        if (member.free_inclusion) { need_symbol(pending, layer, member) }
+                        else { requirement(scope, layer, member, unit, source, run, issue) }
+                    };
+                    _ -> { need_symbol(pending, layer, member) }
                 }
                 cursor = member.next
             }
@@ -3581,13 +3641,21 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     }
 }
 
+# Only a free symbol's top-level key is the original @name itself.
+func free_symbol(key:const DefinitionKey in N, name:const SourceBytes in N)
+    -> bool ∀[const owner N] {
+    return same(key.original, name)
+}
+
 func symbol_origin(out:StringBuilder in O, key:const DefinitionKey in N, name:const SourceBytes in N)
     -> void ∀[owner O, const owner N] {
     append_filename(out, key.filename, key.package)
     out.append(" ")
     append(out, key.original)
-    out.append("::")
-    append(out, name)
+    if (!free_symbol(key, name)) {
+        out.append("::")
+        append(out, name)
+    }
 }
 
 func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:const DefinitionKey in N,
@@ -3659,8 +3727,10 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, owner P] {
-    const ref symbol = named_head(key.filename, key.package, name, member.name, CapSymbol:Head, request.published)
-    symbol.declaring = key.original
+    val free <- free_symbol(key, member.name)
+    val kind <- if (free) { Variable:Head } else { CapSymbol:Head }
+    const ref symbol = named_head(key.filename, key.package, name, member.name, kind, request.published)
+    if (!free) { symbol.declaring = key.original }
     symbol.contract = member
     symbol.extend <- request.extend
     if (publication_only(request)) {
@@ -3901,7 +3971,7 @@ func subset(root:CapLayer in N, key:const DefinitionKey in N) -> ref CapLayer in
     return part
 }
 
-# A local inclusion on this head or an ancestor can still change
+# A qualified inclusion on this head or an ancestor can still change
 # which members are visible. Refuse that case in either source order.
 func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[owner N] {
     ptr cursor:PendingInclusion in N = pending.inclusions
@@ -3909,7 +3979,8 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
         case cursor of {
             null -> { return false };
             ref item:PendingInclusion in N -> {
-                if (item.use.suffix.first < item.use.suffix.past && reaches_cap(base, item.layer.key)) return true
+                if (!item.entry.free_inclusion && item.entry.name.first < item.entry.name.past &&
+                    reaches_cap(base, item.layer.key)) return true
                 cursor = item.next
             }
         }
@@ -3917,12 +3988,44 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
     return false
 }
 
-func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
+func include_value(item:PendingInclusion in N, scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    val first <- item.entry.name.first
+    val past <- item.entry.name.past
+    ptr found:Binding in N = local_entry(scope, source, first, past)
+    case found of {
+        null -> {
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free val symbol")
+            run.register_diagnostic(issue)
+        };
+        ref head:Binding in N -> {
+            if (head.kind == (Variable:Head)) {
+                case head.contract of {
+                    null -> {};
+                    ref contract:const Requirement in N -> {
+                        if (same(head.original, head.spelling)) {
+                            const ref key = make DefinitionKey in N {
+                                package <- head.package; filename = head.filename; original = head.original
+                            }
+                            include_symbol(item.layer, key, contract)
+                        } else {
+                            type_denial("original free val spelling", head, source, first, past, run, issue)
+                        }
+                        return
+                    }
+                }
+            }
+            type_denial("plain free val symbol", head, source, first, past, run, issue)
+        }
+    }
+}
+
+func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const Qualification in N,
     scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    val first <- item.use.qualifier.first
-    val past <- item.use.qualifier.past
+    val first <- use.qualifier.first
+    val past <- use.qualifier.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> {
@@ -3934,7 +4037,7 @@ func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
                 null -> { type_denial("cap name", head, source, first, past, run, issue) };
                 ref base:CapLayer in N -> {
                     # Even an incomplete inclusion needs a cap as qualifier.
-                    if (item.use.suffix.first == item.use.suffix.past) { return }
+                    if (use.suffix.first == use.suffix.past) { return }
                     if (pending_target(pending, base)) {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation,
                             "cap without pending local inclusions")
@@ -3943,8 +4046,8 @@ func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
                     }
                     complete_ceiling(base)
                     qualify_member((key, member) => {
-                        include_symbol(item.layer, key, member)
-                    }, head, file, package, item.use, source, run, issue)
+                        include_symbol(layer, key, member)
+                    }, head, file, package, use, source, run, issue)
                 }
             }
         }
@@ -3956,11 +4059,29 @@ func resolve_inclusions(pending:PendingUses in N, scope:Bindings in N, file:cons
     -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:PendingInclusion in N = pending.inclusions
     val more <- true
+    # Free inclusions need only the completed free bindings. A local
+    # qualified inclusion may already need one of those contracts.
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref item:PendingInclusion in N -> {
-                resolve_inclusion(pending, item, scope, file, package, source, run, issue)
+                if (item.entry.free_inclusion) { include_value(item, scope, source, run, issue) }
+                cursor = item.next
+            }
+        }
+    }
+    cursor = pending.inclusions
+    more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:PendingInclusion in N -> {
+                case item.entry.inclusion of {
+                    null -> {};
+                    ref use:const Qualification in N -> {
+                        resolve_inclusion(pending, item.layer, use, scope, file, package, source, run, issue)
+                    }
+                }
                 cursor = item.next
             }
         }
@@ -4722,13 +4843,13 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 constructor_prefix(routine, source, run, issue)
                 return
             }
-            declare_name(scope, file, package, source, first, past, Family:Head, routine.published, routine.default_family, run, issue)
+            declare_name(scope, file, package, source, first, past, Family:Head, routine.published, routine.default_family, run, issue):void
         };
         ref head:const SymbolHead in N -> {
             val kind <- if (head.kind == (HereExit:SymbolKind)) { HereSymbol:Head } else { ProcedureSymbol:Head }
             val defaulted <- false
             case head.default_export of { null -> {}; _ -> { defaulted <- true } }
-            declare_name(scope, file, package, source, first, past, kind, routine.published, defaulted, run, issue)
+            declare_name(scope, file, package, source, first, past, kind, routine.published, defaulted, run, issue):void
         }
     }
 }
@@ -4770,7 +4891,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
     const ref file = text_bytes(path) where [N -> W]
-    const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null }
+    const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null; values = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true
     while (more) {
@@ -4841,8 +4962,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
             null -> { more <- false };
             ref symbol:const VariableSymbol in N -> {
                 case symbol.default_export of { null -> { defaulted <- false }; _ -> { defaulted <- true } }
-                declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
-                    Variable:Head, symbol.published, defaulted, run, issue)
+                declare_variable(scope, pending, file, package, symbol, defaulted, source, run, issue)
                 symbols = symbol.next
             }
         }
@@ -4874,7 +4994,6 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         }
     }
     resolve_caps(pending, scope, source, run, issue)
-    resolve_inclusions(pending, scope, file, package, source, run, issue)
     more <- true
     while (more) {
         case pending.operations of {
@@ -4960,6 +5079,10 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         }
     }
     mark_exports(unit, scope, source, run, issue)
+    # The declaring spelling now has its original visibility, including
+    # a standalone mark. Finish inclusions before publication or uses.
+    value_contracts(scope, pending, source)
+    resolve_inclusions(pending, scope, file, package, source, run, issue)
     complete_public_caps(pending)
     check_forwarded(scope, source, run, issue)
     publish_operations(scope)
