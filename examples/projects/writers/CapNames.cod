@@ -1,0 +1,9 @@
+view Session[owner O] { ref step:UInt64 in O }
+export cap Work {
+    export view :Session[O] ∀[owner O],
+    export here () -> ⊥,
+    view @active:Session[O] ∀[owner O],
+    export here @reject() -> ⊥,
+}
+default { Work { @reject } }
+proc later() -> void { val broken <- ; behave Work::@reject() }

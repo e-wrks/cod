@@ -1044,6 +1044,17 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
     }
 }
 
+func cap_symbol(out:StringBuilder in D, text:const String in S, member:const CapMember in N, marker:UInt8)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert member.first < member.name.first && member.name.past < member.past
+    if (member.name.first == member.name.past) {
+        assert byte_at(text, member.name.first) == marker
+        out.append("<name>")
+    } else {
+        append_written(out, text, member.name.first, member.name.past)
+    }
+}
+
 func capability(out:StringBuilder in D, text:const String in S, decl:const Cap in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case decl.doclet of {
@@ -1097,7 +1108,6 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                         out.append("\n")
                     }
                 }
-                if (member.name.first < member.name.past) { assert member.first < member.name.first }
                 if (member.published) { out.append("export ") }
                 case member.view_type of {
                     null -> {
@@ -1112,7 +1122,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                                 assert cb.result.past == member.past
                                 append_written(out, text, cb.keyword.first, cb.keyword.past)
                                 out.append(" ")
-                                append_written(out, text, member.name.first, member.name.past)
+                                cap_symbol(out, text, member, 40)
                                 out.append("()")
                                 append_written(out, text, cb.arrow.first, cb.arrow.past)
                                 append_written(out, text, cb.result.first, cb.result.past)
@@ -1121,7 +1131,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                     };
                     ref ty:const TypeUse in N -> {
                         out.append("view ")
-                        append_written(out, text, member.name.first, member.name.past)
+                        cap_symbol(out, text, member, 58)
                         out.append(":")
                         target(out, text, ty)
                         case member.owners of {
