@@ -87,7 +87,9 @@ production owns both delimiters, its draft and any missing node.
   label. Only the [named return](../examples/projects/README.md#keep-each-result-list-in-source-order)
   can retain an empty label at a comma or closing brace. An initial
   arrow there has a missing value. A wholly absent item at a comma
-  has neither marker nor label.
+  has neither marker nor label. Named return values and case guards
+  share `BeforeArrow`. A prefix or infix missing its operand there
+  leaves the exact `->` for the enclosing rule.
   For call gaps and forwarding, edit `call_argument`.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
