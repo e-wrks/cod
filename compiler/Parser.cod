@@ -37,11 +37,11 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
 
 enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType, HereType, LeadingHere }
 
-# After an alias named proc or here, symbol @name:... can start a
+# After an alias named func, proc or here, symbol @name:... can start a
 # separate declaration. Only the opening ( binds the leading kind.
 func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "proc") && !spells(source, token, "here")) return false
+    if (!spells(source, token, "proc") && !spells(source, token, "here") && !spells(source, token, "func")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "symbol")) return false
@@ -81,6 +81,7 @@ func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:boo
 # the opening ( to distinguish it from a type named proc or here.
 func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, published:bool)
     -> SymbolStart ∀[const owner I, const owner L] {
+    if (spells(source, token, "func") && callable_symbol(source, token)) return VariableStart:SymbolStart
     if (spells(source, token, "here") && callable_symbol(source, token)) return LeadingHere:SymbolStart
     val bare <- spells(source, token, "symbol")
     val record <- spells(source, token, "view")
@@ -5242,6 +5243,22 @@ proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:Pars
     }
 }
 
+proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (form != (ByFunction:SymbolForm)) {
+        expect(":", source, run, issue, token)
+        const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+        return ty
+    }
+    const ref target = plain_type_use(leading) where [N -> N]
+    const ref fn = function_type(ResultType:ClauseSite, source, run, issue, token) where [N -> N]
+    check_type_name(source, fn.output.first, fn.output.past, run, issue)
+    target.function = fn
+    target.past <- fn.output.past
+    return target
+}
+
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
@@ -5283,7 +5300,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     case doclet of {
         null -> {};
         _ -> {
-            val callable <- owned || typed || exit_symbol || spells(source, token, "proc") || spells(source, token, "func")
+            val callable <- owned || typed || exit_symbol || spells(source, token, "proc") ||
+                (start != (VariableStart:SymbolStart) && spells(source, token, "func"))
             if (mark || !(callable || declares_type || declares_knowhow || (initial && default_list))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
@@ -5360,6 +5378,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     const ref draft = new_draft(pending)
     if (start == (VariableStart:SymbolStart)) {
+        val leading <- make ByteSpan { first <- token.first; past <- token.past }
         val form <- ByType:SymbolForm
         ptr mode:const ByteSpan in N = null
         if (!spells(source, token, "symbol")) {
@@ -5367,14 +5386,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             if (spells(source, token, "ref")) { form <- ByReference:SymbolForm }
             if (spells(source, token, "ptr")) { form <- ByPointer:SymbolForm }
             if (spells(source, token, "view")) { form <- ByView:SymbolForm }
-            const ref written = make ByteSpan in N { first <- token.first; past <- token.past }
+            if (spells(source, token, "func")) { form <- ByFunction:SymbolForm }
+            const ref written = make ByteSpan in N { first <- leading.first; past <- leading.past }
             mode = written
             advance(source, run, token)
         }
         val keyword <- name(source, run, issue, token)
         val symbol <- symbol_name(source, run, issue, token)
-        expect(":", source, run, issue, token)
-        const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+        const ref target = variable_type(form, leading, source, run, issue, token) where [N -> N]
         if ((form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) ||
             form == (ByView:SymbolForm)) && quantifier(source, token)) {
             binder_clause(SymbolOwners:BinderSite, draft, source, run, issue, token)

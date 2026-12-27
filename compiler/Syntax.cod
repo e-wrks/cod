@@ -317,7 +317,9 @@ export data Cap {
     short:bool, ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
-export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView }
+export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction }
+# For a leading func, mode and target.type_name both locate the word
+# before symbol. The function input list follows the symbol name.
 export data VariableSymbol {
     first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
     ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,

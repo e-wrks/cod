@@ -1,0 +1,2 @@
+symbol from "./Score.cod" @score
+using "./OtherScore.cod" var @score
