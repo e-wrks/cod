@@ -3,6 +3,10 @@ using "./grammar" { identify, Head, signature, Place, describe }
 symbol from "std:io" @print
 view head := signature()
 assert head.read() == identify()
+view other := head.fork()
+assert other.read() == 42
+other.code <- 13
+assert other.read() == 13 && head.read() == 42
 assert describe(Formal:Place) == identify()
 assert describe(Field:Place) == 13
 behave @print(head.read())

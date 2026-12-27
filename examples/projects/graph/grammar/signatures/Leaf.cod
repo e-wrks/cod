@@ -19,3 +19,4 @@ func signature() -> Signature { return { identify() -> code } }
 
 const func Signature.raw() -> UInt64 { return self.code }
 export const func Signature.read() -> UInt64 { return self.raw() }
+export const func Signature.fork() -> Signature { return { self.code -> code } }

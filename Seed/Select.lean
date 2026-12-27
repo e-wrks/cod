@@ -769,14 +769,6 @@ private def storedAction (base : Loan) (label : Token) (f : Field) : Build Actio
   let id ← fresh fun i => .readAction i base f.offset
   return ⟨shape, base.owner, .temporary id⟩
 
-private def callableField? (env : Env) (receiver : Expr) (name : Token) : Build (Option Action) := do
-  let .atom t := receiver | return none
-  let some (.loan base) ← localBinding env t | return none
-  let .record row := base.layout | return none
-  let some f := row.fields.find? (·.name == name.text) | return none
-  unless f.kind matches .action _ do return none
-  return some (← storedAction base name f)
-
 private def actionSource (view : View X) (env : Env) (e : Expr) (shape : ActionType) : Build Action := do
   let action ← match e with
     | .atom name => do
@@ -806,6 +798,18 @@ private def invokeAction (t : Token) (action : Action) (args : List Expr)
     modify fun s => { s with demands := .dispatch link :: s.demands }
   let id ← fresh fun i => .runAction i action input
   return ⟨action.shape.result, .temporary id⟩
+
+private def fieldCall? (env : Env) (receiver : Expr) (name : Token) (args : List Actual)
+    (read : Expr → ValueType → Build Value) (placement : Option (Token × Token) := none) :
+    Build (Option Value) := do
+  let .atom t := receiver | return none
+  let some (.loan base) ← localBinding env t | return none
+  let .record row := base.layout | return none
+  let some f := row.fields.find? (·.name == name.text) | return none
+  unless f.kind matches .action _ do return none
+  if let some (_, role) := placement then throw (role.error "unexpected action placement")
+  let action ← storedAction base name f
+  return some (← invokeAction name action (← actionInputs name args) read)
 
 -- Only an ordinary input can borrow this storage. A result carrying
 -- its role would let the loan outlive the prepared call.
@@ -1503,8 +1507,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .invocation _ _ _ (some (_, role)) => throw (role.error "expected a reference context")
     | .invocation (some receiver) name args none => do
       let read := fun a k => value view env a (some k)
-      if let some action ← callableField? env receiver name then
-        invokeAction name action (← actionInputs name args) read
+      if let some result ← fieldCall? env receiver name args read then
+        pure result
       else
         let sig ← method view env receiver name args
         let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
@@ -1821,6 +1825,26 @@ private partial def constructRegion (view : View X) (env : Env) (site : Token) (
   if seen.length != roots.fields.length then throw (site.error "missing region root")
   emit (.returnRegion region root)
 
+-- Resolve a method in the old environment. Only its selected result
+-- distinguishes fresh lexical slots from an ordinary scalar snapshot.
+private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr) : Build Binding := do
+  let scalar := fun (v : Value) => do
+    unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
+    let id ← fresh fun i => .localVal i v
+    return Binding.bits ⟨v.kind, .temporary id⟩
+  if let .invocation receiver name args placement := e then
+    if let some base := receiver then
+      let read := fun a k => value view env a (some k)
+      if let some v ← fieldCall? env base name args read placement then return ← scalar v
+    let (sig, receipt) ← invokeResult view env e
+    match sig.single with
+    | some (.lexical shape) => return .lexical (← receivedView name shape receipt)
+    | some (.bits kind) =>
+      if let some (_, role) := placement then throw (role.error "expected a reference context")
+      return ← scalar ⟨kind, .temporary receipt.1⟩
+    | _ => throw (name.error "expected a single value or fresh view result")
+  scalar (← value view env e)
+
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option Single)
     (site : CommandSite := .unavailable) :
@@ -2009,10 +2033,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       env ← bindVal env n (← value view env e)
-    | .constant n e | .bindView n e =>
+    | .bindView n e => env ← bind env n (← viewSource view env n e)
+    | .constant n e =>
       let v ← value view env e
-      if cmd matches .bindView .. then
-        unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
       let id ← fresh fun i => .localVal i v
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
     | .makeWord n ty init =>

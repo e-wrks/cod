@@ -1661,7 +1661,11 @@ and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod). The
 project observer checks both requests and their shared spellings.
 The [entry](graph/__main__.cod) receives `Head` and a fresh record
 through the interface. It compares `head.read()` with an independent
-call to `identify()`. The spelling `Place` arrives through `Site` and
+call to `identify()`. The marked method `head.fork()` supplies a fresh
+`Head` with the same code. Setting the copy’s code to 13 leaves the
+original at 42, as required by CoD v0.8.8
+[Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#lexical-record-results).
+The spelling `Place` arrives through `Site` and
 directly from the leaf. Both denote the type of the input to `describe`.
 Passing `Formal:Place` returns 42 and `Field:Place` returns 13 without
 exposing the helper `detail`. The [native check](../positions/check.sh) expects
