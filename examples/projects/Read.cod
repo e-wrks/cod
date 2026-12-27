@@ -1457,6 +1457,16 @@ proc routine_after_alias() -> void {
     check_request(tree.root, 362:ByteLength, 6, "using ./ReadResult.cod Missing as func\n")
 }
 
+proc misplaced_clause() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Misplaced.cod", "installed", false,
+            "Misplaced.cod:1:32: error\n  export func identity(x:T) -> T where\n  unexpected \"where\"\n  expected \"forall\"\nMisplaced.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc parameter_lists() -> void {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -1529,6 +1539,7 @@ export proc missing_signature_parts() -> void {
     const ref two = make String(later)
     routine_after_alias()
     parameter_lists()
+    misplaced_clause()
     parameter_types(two)
     receiver_arguments()
     nested_arguments()

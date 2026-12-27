@@ -518,6 +518,10 @@ The reader applies [CoD v0.8.6 type names](https://github.com/e-wrks/cod-lang/bl
 
 The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a nonempty [comma-separated list](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists), including index arguments and static array elements. At equal rank an [infix groups before an adjacent prefix or postfix](https://github.com/e-wrks/cod-lang/pull/177). [`export data default {}`](https://github.com/e-wrks/cod-lang/pull/179) publishes the empty product. The [current entry sample](../examples/projects/README.md#entry-coverage) covers the seven static array sites in the unchanged inputs.
 
+An ordinary named routine with `->` can recover from [`where` introducing its binders](../examples/projects/README.md#read-declaration-binders-after-a-misplaced-where).
+The diagnostic retains the introducer site and the routine keeps the binders.
+Recovery on other heads and a misplaced quantifier at a call remain open.
+
 After a written call-clause arrow, a [missing label or later generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 can recover at a comma or closing bracket. The missing label stays with its arrow.
 An empty item between commas has no binding. A missing actual before an arrow
