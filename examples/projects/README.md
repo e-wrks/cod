@@ -2272,8 +2272,8 @@ A cap can also declare a zero-input `here` returning `⊥`, a
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to
 the ceiling even if the child publishes a different member of the same
-name. Inclusion, further signatures and production
-supply and invocation checks remain open.
+name. Further signatures and production supply and invocation checks
+remain open.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
 and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record).
@@ -2302,6 +2302,29 @@ both reports and the later initializer error. Both real parents remain
 available for the qualified calls. A single trailing comma is legal.
 An empty `extends {}` still lacks its required first item. See CoD v0.8.8
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
+## Include a qualified symbol in a cap
+
+[Monitor.cod](writers/Monitor.cod) uses the two caps from CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
+It selects the existing [Clock](writers/Clock.cod) and [Logging](writers/Logging.cod)
+and omits the free `using @requestId` entry in each cap. Service extends
+both parents. Monitor includes four individual symbols and has no
+super-cap. The [visitor](Results.cod) reads both declarations and
+each qualifier, separator and symbol from its own site.
+
+Within the file, Monitor can include Service's private `@sequence`
+and the local routine can read `Monitor::@sequence`. The symbol stays
+private. [PrivateSequence.cod](writers/PrivateSequence.cod) fails at
+that same qualified use outside the file. [Watch.cod](writers/Watch.cod)
+can use `Monitor::@abort`. It selects Logging's `@log` as `@write` by
+two paths. The import through Monitor grants the method on the same
+spelling previously selected with `using`. See [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
+The reader currently refuses an inclusion through a local target with
+pending inclusions of its own or on its ancestors. A completed imported
+target can supply an included member. Installation, satisfaction of
+requirements and execution remain separate.
 
 ## Follow a value symbol through a derived cap
 

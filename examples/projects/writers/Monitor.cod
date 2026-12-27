@@ -1,0 +1,16 @@
+using "./Clock.cod" Clock
+using "./Logging.cod" Logging
+
+export cap Service extends Clock, Logging {
+    val @sequence:UInt64,
+    export here @abort() -> ⊥,
+}
+
+export cap Monitor {
+    using Clock::@now,
+    using Logging::@log,
+    using Service::@sequence,
+    using Service::@abort,
+}
+
+func sequence() -> UInt64 { return Monitor::@sequence }

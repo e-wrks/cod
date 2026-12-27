@@ -1083,6 +1083,21 @@ func input_items(out:StringBuilder in D, text:const String in S, extent:ByteSpan
 
 func cap_contract(out:StringBuilder in D, text:const String in S, member:const CapMember in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    case member.inclusion of {
+        null -> {};
+        ref use:const Qualification in N -> {
+            assert !member.published && member.first + 5:ByteLength < use.qualifier.first
+            assert use.kind == (SymbolAccess:QualificationKind) && member.name.first == use.suffix.first
+            assert member.past == use.suffix.past && member.name.past == member.past
+            append_written(out, text, member.first, member.first + 5:ByteLength)
+            out.append(" ")
+            assert use.qualifier.past <= use.separator.first && use.separator.past <= use.suffix.first
+            append_written(out, text, use.qualifier.first, use.qualifier.past)
+            append_written(out, text, use.separator.first, use.separator.past)
+            append_written(out, text, use.suffix.first, use.suffix.past)
+            return
+        }
+    }
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
@@ -1898,12 +1913,17 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     val last_head <- past
     past <- 0:ByteOffset
     val annotated <- false
-    case rev.syntax.caps of {
-        null -> {};
-        ref decl:const Cap in N -> {
-            capability(out, text, decl)
-            past <- decl.past
-            case decl.next of { null -> {}; _ -> { assert false } }
+    ptr caps:const Cap in N = rev.syntax.caps
+    pending <- true
+    while (pending) {
+        case caps of {
+            null -> { pending <- false };
+            ref decl:const Cap in N -> {
+                assert past <= decl.first
+                capability(out, text, decl)
+                past <- decl.past
+                caps = decl.next
+            }
         }
     }
     case rev.syntax.symbols of {
