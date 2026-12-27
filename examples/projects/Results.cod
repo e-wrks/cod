@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, SymbolHead, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -427,18 +427,6 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             out.append("\n")
         }
     }
-    case routine.symbol of {
-        null -> {};
-        ref keyword:const ByteSpan in N -> {
-            assert routine.procedure && routine.first < keyword.first && keyword.past < routine.name.first
-            assert byte_at(text, routine.name.first) == 64 && byte_at(text, routine.past - 1:ByteLength) == 59
-            case routine.block of { null -> {}; _ -> { assert false } }
-            if (routine.published) { out.append("export ") }
-            out.append("proc ")
-            append_written(out, text, keyword.first, keyword.past)
-            out.append(" ")
-        }
-    }
     case routine.accessor of {
         null -> {};
         ref marker:const ByteSpan in N -> {
@@ -537,7 +525,36 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         assert routine.result_marker.past == routine.result_marker.first + 2:ByteLength
         assert byte_at(text, routine.result_marker.first) == 45 && byte_at(text, routine.result_marker.first + 1:ByteLength) == 62
     }
-    append_written(out, text, routine.name.first, routine.name.past)
+    case routine.symbol of {
+        null -> { append_written(out, text, routine.name.first, routine.name.past) };
+        ref head:const SymbolHead in N -> {
+            assert routine.procedure && byte_at(text, routine.name.first) == 64
+            assert byte_at(text, routine.past - 1:ByteLength) == 59
+            case routine.block of { null -> {}; _ -> { assert false } }
+            if (routine.published) { out.append("export ") }
+            case head.colon of {
+                null -> {
+                    assert routine.first <= head.procedure.first && head.procedure.past < head.keyword.first
+                    assert head.keyword.past <= routine.name.first
+                    append_written(out, text, head.procedure.first, head.procedure.past)
+                    out.append(" ")
+                    append_written(out, text, head.keyword.first, head.keyword.past)
+                    out.append(" ")
+                    append_written(out, text, routine.name.first, routine.name.past)
+                };
+                ref colon:const ByteSpan in N -> {
+                    assert routine.first <= head.keyword.first && head.keyword.past <= routine.name.first
+                    assert routine.name.past <= colon.first && colon.past <= head.procedure.first
+                    assert head.procedure.past <= routine.inputs.first
+                    append_written(out, text, head.keyword.first, head.keyword.past)
+                    out.append(" ")
+                    append_written(out, text, routine.name.first, routine.name.past)
+                    append_written(out, text, colon.first, colon.past)
+                    append_written(out, text, head.procedure.first, head.procedure.past)
+                }
+            }
+        }
+    }
     if (missing) { out.append(" (?)") }
     ptr input:const Parameter in N = routine.parameters
     val more <- true
