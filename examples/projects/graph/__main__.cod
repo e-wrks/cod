@@ -1,3 +1,6 @@
-using "./grammar" identify
+using "cod/operators" (==)
+using "./grammar" { identify, Head, signature }
 symbol from "std:io" @print
-behave @print(identify())
+view head := signature()
+assert head.read() == identify()
+behave @print(head.read())

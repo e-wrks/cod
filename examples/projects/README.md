@@ -1548,16 +1548,18 @@ Type checking, refinements and access checks remain open.
 
 ## Assemble a parent namespace
 
-The [grammar interface](graph/grammar/__modu__.cod) selects the same
-private routine through [the signatures interface](graph/grammar/signatures/__modu__.cod)
-and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod).
-The project observer checks both requests in order and their shared
-spelling. The [entry](graph/__main__.cod) reads through the interface.
-The [native check](../positions/check.sh) runs that same entry and
-expects 42. [Private.cod](graph/Private.cod) loads the interface first,
-then fails at its own direct request for the private name.
+The [grammar interface](graph/grammar/__modu__.cod) selects `identify`
+and the lexical record `Signature` through [the signatures interface](graph/grammar/signatures/__modu__.cod)
+and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod). The
+project observer checks both requests and their shared spellings.
+The [entry](graph/__main__.cod) receives `Head` and a fresh record
+through the interface. It compares `head.read()` with an independent
+call to `identify()`. The [native check](../positions/check.sh) expects
+42. Marking `read` keeps its helper `raw` private to the defining file.
+[Private.cod](graph/Private.cod) loads the interface first, then fails
+at its own direct request for the private name.
 
-For named ordinary families, [discovery](../../compiler/Discovery.cod)
+For named ordinary families and lexical records, [discovery](../../compiler/Discovery.cod)
 checks the written `./`, the actual selecting `__modu__.cod` and the
 resolved package and directory. A climb can leave that directory.
 [Formation](../../compiler/Formation.cod) checks the public spelling
@@ -1565,7 +1567,11 @@ first. Only a miss on an eligible named selection can use the separate
 copy of the child's private binding. This includes an alias selected
 privately by the child. The receiving verb determines extension permission.
 Omission, wildcards and direct `export from` still see only public entries.
-Private types, operators, methods and symbols are outside this step.
+Other private types, operators, methods and symbols are outside this step.
+The production reader checks the name and declaration key. It keeps a
+zero-role lexical record distinct from both an ordinary product and a
+view with owner arguments. The seed checks method calls on the selected
+type and leaves its private methods in the defining world.
 
 See [the two-route example](../../design/CompilerModules.md) and CoD
 v0.8.8 Modules, [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module)

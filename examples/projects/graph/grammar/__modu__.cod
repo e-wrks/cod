@@ -1,6 +1,8 @@
 """Expose one identity by its grammar spelling."""
 default {}
 
-using "./signatures" signature_id as identify
-using "./signatures/Leaf.cod" identify
+using "./signatures" { signature_id as identify, Item as Head, signature }
+using "./signatures/Leaf.cod" { identify, Signature as Head }
 export identify
+export Head
+export signature

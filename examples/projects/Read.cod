@@ -29,8 +29,8 @@ proc read(root:const String in R, entry:const String in T, doc:Document in N)
 proc changed() -> UInt64 throws IOException {
     own region grammar:SyntaxTree <- new_tree(32)
     read("examples/projects/graph", "grammar/__modu__.cod", grammar.root)
-    check_request(grammar.root, 164:ByteLength, 0,
-        "using ./signatures signature_id as identify\nusing ./signatures/Leaf.cod identify\n")
+    check_request(grammar.root, 245:ByteLength, 0,
+        "using ./signatures signature_id as identify Item as Head signature\nusing ./signatures/Leaf.cod identify Signature as Head\n")
     own region old:SyntaxTree <- new_tree(64)
     read("examples/projects/graph", "Main.cod", old.root)
     assert result(old.root) == 14

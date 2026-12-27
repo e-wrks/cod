@@ -1,5 +1,7 @@
 """Identify a signature."""
 default {}
 
-using "./Leaf.cod" identify as signature_id
+using "./Leaf.cod" { identify as signature_id, Signature as Item, signature }
 export signature_id
+export Item
+export signature
