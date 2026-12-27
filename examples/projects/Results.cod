@@ -1121,7 +1121,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                                         out.append("<member>")
                                     };
                                     ref value:const ValueMember in N -> {
-                                        assert member.first <= value.keyword.first && value.keyword.past < member.name.first
+                                        assert member.first <= value.keyword.first && value.keyword.past <= member.name.first
                                         assert member.name.past < value.type_name.first && value.type_name.past == member.past
                                         append_written(out, text, value.keyword.first, value.keyword.past)
                                         out.append(" ")
