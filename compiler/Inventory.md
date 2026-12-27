@@ -654,6 +654,9 @@ from the damaged list.
 [Free `here` symbols](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
 use either declaration order with named inputs or `()`, a written
 `-> ⊥` and a semicolon. The routine retains the input list and result.
+A [missing bottom result](../examples/projects/README.md#keep-the-terminator-after-a-missing-bottom-result)
+after the arrow leaves an empty type site at the semicolon. The
+declaration keeps its terminator and supplies no exit contract.
 A short binding carries the free symbol's kind and defining key.
 `symbol from` selects the identity. Neither `var` nor `proc` can select
 or mark it. In the type-oriented spelling a list of
