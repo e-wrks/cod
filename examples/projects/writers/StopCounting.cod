@@ -1,0 +1,4 @@
+symbol from "./Reject.cod" @reject
+using "./Counting.cod" Counting { @reject }
+
+proc stop() -> void { behave @reject() }

@@ -478,6 +478,12 @@ travel with the written type name. A selection through a cap can
 therefore merge with the free variable itself. Resolving the type and
 checking bits eligibility remain open.
 
+[Counting](../examples/projects/README.md#include-a-free-exit-in-a-cap)
+also includes a free `here` symbol with written `() -> ⊥`. The reader
+retains both declaration spellings. Only the empty-input contract can
+cross this inclusion path. Selecting it yields the same free exit as
+`symbol from`. No bottom-result source site crosses worlds.
+
 The reader refuses a target with pending local qualified inclusions on itself
 or an ancestor, even when the pending name differs. Resolving from a
 partial set could miss another visible origin. Imported targets have

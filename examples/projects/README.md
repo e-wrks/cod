@@ -2331,8 +2331,8 @@ read. The initializer error is independent.
 
 The reader currently refuses an inclusion through a local target with
 pending qualified inclusions of its own or on its ancestors. A completed
-imported target can supply an included member. Free inclusions cover
-the original name of a value symbol with a single type name.
+imported target can supply an included member. Free value inclusions cover
+the original name of a symbol with a single type name.
 For example, selecting `var @requestId as @id` and writing `using @id`
 inside the cap still gives a limitation at `@id`. A client can rename
 the symbol after inclusion. Type checking, installation, satisfaction
@@ -2345,6 +2345,24 @@ same free variable through Progress and directly. Interpreting Signal
 belongs to the defining file. The reader retains the name and origin
 without deciding bits eligibility. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
+## Include a free exit in a cap
+
+[Counting.cod](writers/Counting.cod) selects Ordinary from monad and
+`@reject` from [Reject.cod](writers/Reject.cod). The latter uses the
+[declaration](https://github.com/e-wrks/cod-seed/blob/34726dbf8e810cca4fa4061b77fb146054331e06/workloads/level-3/transfer-manifest/authoring/reject/Reject.cod#L7)
+selected by the Mapping example linked from CoD v0.8.8
+[Migration from v0.6.0](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#migration-from-v060).
+[StopCounting.cod](writers/StopCounting.cod) receives the free exit
+directly and through Counting. Neither var nor proc can select it.
+
+The written `() -> ⊥` permits a detached exit contract even with no
+input or value payload. A declaration with a parameter still has
+syntax and an identity but cannot yet supply this inclusion.
+Counting omits Mapping's separate `@ctx`. The examples observe the
+qualified and short calls. They do not check installation or inherited
+evidence. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
 ## Follow a value symbol through a derived cap
 
