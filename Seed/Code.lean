@@ -279,7 +279,7 @@ inductive HereInput where
 
 structure HereContract where
   inputs : List HereInput
-  result : HereResult
+  result : HereResult Layout String
 
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. A signature
@@ -333,13 +333,13 @@ def Formal.expectsHere : Formal → Option Bool
   | .bits .rune => some false
   | _ => none
 
-inductive Single where
+inductive Single (Role : Type) where
   | bottom
   | lexical (record : LexicalRecord)
-  | pointer (layout : Layout) (owner : String) (writable : Bool)
+  | pointer (layout : Layout) (owner : Role) (writable : Bool)
   | region (roots : RecordShape)
   | bits (kind : ValueType)
-  | borrow (layout : Layout) (owner : String) (writable : Bool)
+  | borrow (layout : Layout) (owner : Role) (writable : Bool)
 
 /-- Where the callee obtains the backing of one allocating owner role.
     Fixed view references carry their own owner, independently of the view. -/
@@ -355,7 +355,7 @@ structure Signature where
   link : Link
   params : List Formal
   fields : List (String × ValueType)
-  single : Option Single
+  single : Option (Single String)
   allocators : List (String × AllocationSource)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
@@ -690,6 +690,9 @@ inductive Argument where
   | bits (value : Value)
   | loan (ref : Loan)
 
+inductive HereReceipt where
+  | void | boolean (id : Nat) | borrow (id : Nat)
+
 inductive HereArgument where
   | boolean (value : Value)
   | word (value : Value)
@@ -802,9 +805,9 @@ inductive Step where
   | branch (condition : Value) (yes no : Array Step)
   | range (id : Nat) (start stop : Value) (body : Array Step)
   | loop (test : Array Step) (condition : Value) (body : Array Step)
-  /-- A Boolean call needs a fresh result slot even when discarded.
-      A checked departure bypasses every use of that slot. -/
-  | observe (source : Callback) (inputs : List HereArgument) (answer : Option Nat)
+  /-- A value call needs a fresh receipt even when discarded.
+      A departure bypasses every use of that slot. -/
+  | observe (source : Callback) (inputs : List HereArgument) (answer : HereReceipt)
   | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
       (handler : IOExit)
   | print (value : Value)
@@ -833,7 +836,7 @@ inductive Demand where
 
 structure HereBody where
   /-- Only a full body has its own return destination. -/
-  localReturn : Option HereResult
+  localReturn : Option (HereResult Layout Owner)
   inputs : List HereInput
   demands : List Demand
   steps : Array Step

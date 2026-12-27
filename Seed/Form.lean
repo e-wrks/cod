@@ -112,7 +112,7 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
     return (name, .fixed { target with owner := role.text })
   return { shape with components }
 
-private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String Single := do
+private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String (Single String) := do
   if t.text == "Rune" then return .bits .rune
   if t.text == "UInt8" then return .bits .byte
   if t.text == "UInt64" then return .bits .word
@@ -166,6 +166,13 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     | _ => throw (t.error "seed expects a UInt64, numeric brand, enum or flat product value parameter")
   | .observer inputs result =>
     unique (inputs.map (Sum.elim Prod.fst (·.name)))
+    let output ← match result with
+      | .void => pure HereResult.void
+      | .boolean => pure .boolean
+      | .borrow t role writable => do
+        let target ← layout types t
+        unless target.target?.isSome do throw (t.error "expected a stored callback target")
+        pure (.borrow target (← owner role) writable)
     return .observer ⟨(← inputs.mapM fun input => do
       match input with
       | .inl (_, ty) =>
@@ -174,7 +181,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
         let .brand id ← layout types ty | throw (ty.error "expected bool, UInt64 or a numeric brand on UInt64")
         return .word (some id)
       | .inr p =>
-        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), result⟩
+        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), output⟩
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w

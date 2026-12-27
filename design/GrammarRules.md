@@ -816,6 +816,14 @@ comma, closing bracket or enclosing boundary with its caller.
 A missing action result uses the same identifier expectation as
 a written owner clause without its name.
 
+The [retained request check](../examples/worlds/README.md#recover-a-selection-before-formation)
+uses a full producer with a named reference target. The seed checks the
+body with the owner supplied by the enclosing call. The [syntax
+visitor](../examples/projects/README.md#read-the-supplier-contract)
+also reads the producer's target, access and owner from the original
+source. Inferring a generic target solely from such a body remains
+separate.
+
 The module selection sketch still needs typed `choose` and
 `recover_committed`. Preserve the result type and destination owner
 through calls, forwarding, rejection and cleanup. A required reference

@@ -106,9 +106,10 @@ no delivery. The supplier owns the former in a void callable or a
 double-brace callback. A single-brace body passes the destination on
 to nested grouping callbacks. Each intervening invocation leaves
 through its ordinary cleanup path. A value-required supplier still
-rejects a bare return. This covers void `here` inputs. Value-returning
-callback contracts and general returns from nested full scopes remain
-separate.
+rejects a bare return. This example covers void `here` inputs.
+See also the Boolean observer below and the
+[required reference result](../worlds/README.md#recover-a-selection-before-formation).
+General returns from nested full scopes remain separate.
 
 ## Borrow the current token and diagnostic state
 

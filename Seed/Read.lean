@@ -410,6 +410,11 @@ private def parameter : Parser (Token × ParamType) := do
       expect ":"
       return Sum.inl (input, ← name)
     expect "->"
+    if ← accept "ref" then
+      let readonly ← accept "const"
+      let target ← typeName
+      expect "in"
+      return (n, .observer inputs (.borrow target (← name) (!readonly)))
     if ← accept "bool" then return (n, .observer inputs .boolean)
     expect "void"
     return (n, .observer inputs .void)

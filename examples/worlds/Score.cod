@@ -79,6 +79,18 @@ proc high(sources:Sources in D) -> void ∀[owner D] {
     supply(sources, "high/Math.cod", "using \"cod/operators\" (*)\ninfix left 1550 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
 }
 
+func check_tail(here selected() -> ref const Request in N, unit:const Unit in N) -> void ∀[const owner N] {
+    const ref last = selected()
+    assert last.path.first == 158:ByteOffset && last.path.past == 171:ByteOffset
+    case unit.last_selection of {
+        null -> { assert false };
+        ref tail:const Request in N -> {
+            assert tail.path.first == last.path.first && tail.path.past == last.path.past
+        }
+    }
+    case last.next of { null -> {}; _ -> { assert false } }
+}
+
 func retained(doc:const Document in N) -> void ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
@@ -88,16 +100,11 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
             case rev.syntax.selections of {
                 null -> { assert false };
                 ref first:const Request in N -> {
-                    assert first.path.first == 7:ByteOffset
+                    assert first.path.first == 7:ByteOffset && first.path.past == 20:ByteOffset
                     case first.next of {
                         null -> { assert false };
                         ref last:const Request in N -> {
-                            assert last.path.first == 158:ByteOffset
-                            case rev.syntax.last_selection of {
-                                null -> { assert false };
-                                ref tail:const Request in N -> { assert tail.path.first == last.path.first }
-                            }
-                            case last.next of { null -> {}; _ -> { assert false } }
+                            check_tail(() => {{ return last }}, rev.syntax)
                         }
                     }
                 }

@@ -178,9 +178,9 @@ structure Selection where
   mode : SelectionMode
   names : List Selector
 
-inductive HereResult where
+inductive HereResult (Ty Role : Type) where
   | void | boolean
-  deriving BEq
+  | borrow (target : Ty) (owner : Role) (writable : Bool)
 
 inductive ParamType where
   | pointer (target : Pattern) (fixed : Bool)
@@ -189,7 +189,7 @@ inductive ParamType where
   | action (input : Option Token) (result cap owner : Token)
   | number | byte | rune | predicate (input : Token)
   | named (ty : Token)
-  | observer (inputs : List ((Token × Token) ⊕ Pattern)) (result : HereResult)
+  | observer (inputs : List ((Token × Token) ⊕ Pattern)) (result : HereResult Token Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool) (args : List Token) (explicitRef : Bool)
 

@@ -70,6 +70,19 @@ unavailable at [262,265). All three findings survive in order. The tree
 reaches EOF with two requests and two routines. It fails `parsed_cleanly`
 and contributes no public definitions.
 
+After `recover_group` releases the parse run, `retained` traverses
+the first request at [7,20) to its successor. A full synchronous
+callback returns that successor to `check_tail` as a required readonly
+reference. Its other argument, the unit, supplies the same nonallocating
+owner N. The callback has no owner slot to fill when invoked. The
+observer requires [158,171), checks it against the independent tail
+link and checks for a null successor. The two abandoned paths at
+[33,45) and [89,102) would each fail that comparison.
+
+See CoD v0.8.8 Calls, [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access)
+and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses),
+and Storage, [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#owner-qualified-construction).
+
 The [reader](../../compiler/Parser.cod) gives each selection its own
 [pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state).
 Opening the group commits the item. The comma list requires a first
