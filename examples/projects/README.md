@@ -140,6 +140,17 @@ The [pcl overloads](../../bundled/pcl/README.md#read-a-separated-list)
 are available directly from `pcl/Parsing.cod`. The compiler's existing
 single-Rune lists still use the Rune overload.
 
+Before the first call, `begin_list` stores the span of `T` in two
+required fields of one `Spans` record in P. The first binding is fixed.
+The current one can be rebound to the span of `->` in the same owner.
+Both targets are readonly. The observer checks [0,1) and [15,17)
+after that change. The [seed](../../Seed/Select.lean) checks permission
+to change the binding separately from target access and nullability.
+A fixed pointer accepts initialization with null but forbids a later
+rebind. A rebindable reference still requires a non-null target.
+See CoD v0.8.8 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields).
+
 The seed checks the declared callback result on forwarding. A Boolean
 body in this subset needs double braces and a value on every normal
 path, even for an explicitly discarded call. A nested single-brace

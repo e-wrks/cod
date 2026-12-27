@@ -1430,6 +1430,19 @@ private def namedReceiver (c : Cursor) : Bool := Id.run do
   return c.tokens[i]?.any (·.text == ".") && c.tokens[i+1]?.any Token.isName &&
     c.tokens[i+2]?.any (·.text == "(")
 
+-- Before a colon, even ref, ptr and const are field names.
+private def storedField : Parser (Token × FieldMode) := do
+  let first ← name
+  if ← accept ":" then return (first, .bits)
+  let fixed := first.text == "const"
+  let marker ← if fixed then name else pure first
+  unless marker.text == "ref" || marker.text == "ptr" do
+    throw (marker.error "expected ref or ptr")
+  let label ← name
+  expect ":"
+  let readonly ← accept "const"
+  return (label, .edge { fixed, nullable := marker.text == "ptr", writable := !readonly })
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
   if let some head := functorHead? cursor.tokens cursor.next then
@@ -1566,11 +1579,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if ← accept "region" then
     let n ← name
     let roots ← commaList "{" "}" do
-      expect "ref"
-      let label ← name
-      expect ":"
-      let readonly ← accept "const"
-      return (label, FieldMode.edge false (!readonly), ← name)
+      let (label, mode) ← storedField
+      unless mode matches .edge { nullable := false, .. } do
+        throw (label.error "expected a reference root")
+      return (label, mode, ← name)
     return .region n roots
   if ← accept "array" then
     let n ← name
@@ -1640,17 +1652,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       if let some (label, .action input result cap owner) ← actionParameter? then
         unless role.any (·.text == owner.text) do throw (owner.error "expected the record owner")
         return (label, FieldMode.action input cap, result, [])
-      let reference ← if ← accept "const" then do
-          expect "ref"
-          pure true
-        else pure false
-      let pointer ← if reference then pure false else accept "ptr"
-      let label ← name
-      expect ":"
-      let mode ← if reference || pointer then do
-          let readonly ← accept "const"
-          pure (FieldMode.edge pointer (!readonly))
-        else pure FieldMode.bits
+      let (label, mode) ← storedField
       let ty ← name
       let args ← typeArguments
       if parameters.isEmpty && !args.isEmpty then throw (ty.error "unsupported applied field")

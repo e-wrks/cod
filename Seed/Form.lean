@@ -216,14 +216,14 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
           | .record shape => pure (.embedded shape)
           | .enumeration link _ => pure (.bits (.enumeration link))
           | _ => throw (ty.error "unsupported record field type")
-      | .edge nullable writable => do
+      | .edge access => do
         let target := direct ty
-        if let some head := heads.lookup target.text then pure (.edge ⟨head, []⟩ nullable writable none)
+        if let some head := heads.lookup target.text then pure (.edge ⟨head, []⟩ access none)
         else match ← layout types target with
-          | .array target shape => pure (.edge ⟨target, []⟩ nullable writable (some shape))
-          | .record target => pure (.edge target.target nullable writable none)
-          | .storedSum shape => pure (.edge ⟨shape.link, []⟩ nullable writable none)
-          | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
+          | .array target shape => pure (.edge ⟨target, []⟩ access (some shape))
+          | .record target => pure (.edge target.target access none)
+          | .storedSum shape => pure (.edge ⟨shape.link, []⟩ access none)
+          | .parameter id => pure (.edge ⟨id, []⟩ access none)
           | _ => throw (ty.error "expected a stored target")
     kinds := (label, kind) :: kinds
   placeFields id name kinds.reverse
@@ -799,13 +799,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       pure key
     let mut kinds := []
     for (label, mode, ty, args) in fields do
-      let .edge nullable writable := mode | throw (ty.error "expected a reference field")
+      let .edge access := mode | throw (ty.error "expected a reference field")
       let target ← if args.isEmpty then pure (Target.mk (← parameter ty) []) else do
         if (params.lookup ty.text).isSome then throw (ty.error "cannot apply a type parameter")
         let some (head, keys, ds) := schemaHeads.lookup ty.text | throw (ty.error "expected a generic record")
         let actuals ← ofExcept (completeArguments ty keys ds (← args.mapM parameter))
         pure (Target.mk head actuals)
-      kinds := (label, FieldKind.edge target nullable writable none) :: kinds
+      kinds := (label, FieldKind.edge target access none) :: kinds
     let row ← ofExcept (placeFields id name kinds.reverse)
     let shape := { row with arguments := params.map Prod.snd }
     types := (name.text, .schema shape defaults) :: types

@@ -104,7 +104,7 @@ mutual
     | action (shape : ActionType)
     | mapper (input result : ValueType)
     | bits (kind : Element)
-    | edge (target : Target) (nullable writable : Bool) (array : Option ArrayShape)
+    | edge (target : Target) (mode : EdgeMode) (array : Option ArrayShape)
     | embedded (shape : RecordShape)
     deriving Inhabited
 
@@ -131,9 +131,9 @@ def RecordShape.target (r : RecordShape) : Target := ⟨r.link, r.arguments⟩
 def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : RecordShape :=
   let subst := fun id => (bindings.lookup id).getD id
   let fields := r.fields.map fun field => match field.kind with
-    | .edge t nullable writable array =>
+    | .edge t mode array =>
       let actual : Target := ⟨subst t.head, t.arguments.map subst⟩
-      { field with kind := .edge actual nullable writable array }
+      { field with kind := .edge actual mode array }
     | _ => field
   { r with fields, arguments := r.arguments.map subst }
 

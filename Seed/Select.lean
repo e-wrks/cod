@@ -247,9 +247,9 @@ private def field (base : Loan) (name : Token) : Build Place := do
 
 private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let f ← member base name
-  let .edge target nullable writable _ := f.kind | throw (name.error "expected a stored reference")
+  let .edge target mode _ := f.kind | throw (name.error "expected a stored reference")
   let id ← fresh fun i => .readEdge i base f.offset
-  return ⟨target, base.owner, nullable, writable && base.writable, .temporary id⟩
+  return ⟨target, base.owner, mode.nullable, mode.writable && base.writable, .temporary id⟩
 
 private def arrayShape? : Layout → Option ArrayShape
   | .bytes => some ⟨none, .scalar .byte⟩
@@ -441,7 +441,7 @@ private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Lo
   let f ← member base label
   match f.kind with
   | .embedded shape => embedded base shape f.offset
-  | .edge target false _ kind =>
+  | .edge target { nullable := false, .. } kind =>
     let layout ← match kind with
       | some shape => pure (.array target.head shape)
       | none => do
@@ -1659,9 +1659,9 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
     unless source.owner.shares base.owner do throw (label.error "expected the same action owner")
     emit (.writeAction base f.offset (.action source))
     return
-  let .edge target nullable writable _ := f.kind | throw (label.error "expected a stored reference")
-  unless base.writable && (initializing || nullable) do throw (label.error "readonly binding")
-  let src ← linkSource view env e target base.owner nullable writable
+  let .edge target mode _ := f.kind | throw (label.error "expected a stored reference")
+  unless base.writable && (initializing || !mode.fixed) do throw (label.error "readonly binding")
+  let src ← linkSource view env e target base.owner mode.nullable mode.writable
   emit (.writeEdge base f.offset src)
 
 private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
@@ -1730,7 +1730,7 @@ private partial def constructRegion (view : View X) (env : Env) (site : Token) (
     if seen.contains init.label.text then throw (init.label.error "duplicate root")
     seen := init.label.text :: seen
     let f ← member root init.label
-    let .edge target false writable _ := f.kind | throw (init.label.error "expected a reference root")
+    let .edge target { nullable := false, writable, .. } _ := f.kind | throw (init.label.error "expected a reference root")
     let .type (.record shape) _ ← ofExcept (resolve view init.ty)
       | throw (init.ty.error "expected a record")
     unless target == shape.target do throw (init.ty.error "wrong root target")
