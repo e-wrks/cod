@@ -4958,19 +4958,34 @@ func each_parameter(here visit(ref input:const Parameter in N) -> void, inputs:c
     }
 }
 
+# Only a written declaration has a kind. Keep the original here
+# expectation when no other keyword matches.
+enum MemberKind:UInt8 { Value, View, Reference, Pointer, Function, Procedure, Exit }
+
+proc member_keyword(view r:Reader[I,P,L])
+    -> MemberKind ∀[const owner I, owner P, const owner L] {
+    if (r.at("val")) return Value:MemberKind
+    if (r.at("view")) return View:MemberKind
+    if (r.at("ref")) return Reference:MemberKind
+    if (r.at("ptr")) return Pointer:MemberKind
+    if (r.at("func")) return Function:MemberKind
+    if (r.at("proc")) return Procedure:MemberKind
+    require("here", r.source, r.run, r.issue, r.token)
+    return Exit:MemberKind
+}
+
 # Collection must report the unsupported shape even for an outline.
 # The single-brace return stops this check at the first such input.
-func check_cap_inputs(procedure:bool, parens:ByteSpan, inputs:const Parameters in N,
-    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+func check_cap_inputs(view r:Reader[I,P,L], kind:MemberKind, parens:ByteSpan, inputs:const Parameters in N)
+    -> void ∀[const owner N, const owner I, owner P, const owner L] {
     each_parameter(inputs) (input) => {
         if (unsupported_cap_input(input)) {
-            if (procedure) {
-                issue.expected_failure(source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap procedure inputs")
+            if (kind == (Procedure:MemberKind)) {
+                r.issue.expected_failure(r.source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap procedure inputs")
             } else {
-                issue.expected_failure(source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap exit inputs")
+                r.issue.expected_failure(r.source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap exit inputs")
             }
-            run.register_diagnostic(issue)
+            r.run.register_diagnostic(r.issue)
             return
         }
     }
@@ -4986,143 +5001,118 @@ func new_member(ptr doclet:const ByteSpan in N, first:ByteOffset, published:bool
     }
 }
 
+proc cap_inclusion(view r:Reader[I,P,L])
+    -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    val start <- r.take()
+    if (r.token.kind == (SymbolName:TokenKind)) {
+        const ref free = new_member(null, start.first, false, r.take()) where [N -> N]
+        free.free_inclusion <- true
+        return free
+    }
+    const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
+        r.source, r.run, r.issue, r.token) where [N -> N]
+    const ref member = new_member(null, start.first, false, use.suffix) where [N -> N]
+    member.inclusion = use
+    if (use.suffix.first == use.suffix.past) { member.past <- use.separator.past }
+    return member
+}
+
+proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref inputs = make Parameters in N { first = null; last = null }
+    val extent <- method_inputs(inputs, r.source, r.run, r.issue, r.token)
+    check_cap_inputs(r, kind, extent, inputs)
+    if (kind == (Procedure:MemberKind)) {
+        const ref signature = make ProcedureMember in N {
+            keyword <- keyword; parentheses <- extent; inputs = inputs.first; result = null
+        }
+        member.procedure = signature
+        member.past <- extent.past
+        if (r.at("->")) {
+            val arrow <- r.take()
+            val ty <- if (member_delimiter(r.source, r.token)) { r.missing("result type") }
+                else { type_name(r.source, r.run, r.issue, r.token) }
+            const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
+            signature.result = result
+            member.past <- if (ty.first == ty.past) { arrow.past } else { ty.past }
+        }
+        return
+    }
+    val arrow <- r.expect("->")
+    val result <- if (member_delimiter(r.source, r.token)) { r.missing_token("⊥") }
+        else { r.expect("⊥") }
+    const ref callback = make HereInput in N {
+        keyword <- keyword; parentheses <- extent; inputs = inputs.first
+        arrow <- arrow; result <- result
+    }
+    member.callback = callback
+    member.past <- if (result.first == result.past) { arrow.past } else { result.past }
+}
+
+proc function_member(view r:Reader[I,P,L], member:CapMember in N, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    require("(", r.source, r.run, r.issue, r.token)
+    const ref fn = function_type(BracedResult:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
+    const ref value = make FunctionMember in N { keyword <- keyword; signature = fn }
+    member.function = value
+    if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
+    else {
+        check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue)
+        member.past <- fn.output.past
+    }
+}
+
+proc target_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    member.past <- r.expect(":").past
+    if (kind == (Value:MemberKind)) {
+        val ty <- if (member_delimiter(r.source, r.token)) { r.missing("value type") }
+            else { type_name(r.source, r.run, r.issue, r.token) }
+        const ref value = make ValueMember in N { keyword <- keyword; type_name <- ty }
+        member.value = value
+        if (ty.first != ty.past) { member.past <- ty.past }
+        return
+    }
+    val borrowed <- kind != (View:MemberKind)
+    const ref ty = cap_target(r, borrowed) where [N -> N]
+    if (borrowed) {
+        const ref borrow = make BorrowMember in N {
+            keyword <- keyword; nullable <- kind == (Pointer:MemberKind); target = ty
+        }
+        member.borrowed = borrow
+    } else { member.view_type = ty }
+    if (ty.type_name.first == ty.type_name.past) { return }
+    member.past <- ty.past
+    if (quantifier(r.source, r.token)) {
+        r.advance()
+        val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
+        const ref roles = binder_list(site, r.source, r.run, r.issue, r.token) where [N -> N]
+        member.owners = roles.first
+        member.past <- roles.past
+    }
+}
+
 proc cap_member(view r:Reader[I,P,L])
     -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (r.at("using")) {
-        val start <- r.token.first
-        r.advance()
-        val free <- r.token.kind == (SymbolName:TokenKind)
-        ptr qualification:const Qualification in N = null
-        val past <- r.token.past
-        val label <- make ByteSpan { first <- r.token.first; past <- r.token.past }
-        if (free) { r.advance() }
-        else {
-            const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
-                r.source, r.run, r.issue, r.token) where [N -> N]
-            qualification = use
-            past <- if (use.suffix.first == use.suffix.past) { use.separator.past } else { use.suffix.past }
-            label <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
-        }
-        return make CapMember in N {
-            doclet = null; first <- start; published <- false; free_inclusion <- free
-            past <- past; name <- label
-            inclusion = qualification; value = null; borrowed = null; view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
-        }
-    }
+    if (r.at("using")) { return cap_inclusion(r) where [N -> N] }
     ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
     val first <- r.token.first
-    val missing <- member_delimiter(r.source, r.token)
-    val published <- r.at("export")
-    if (published) { r.advance() }
-    val start <- r.token.first
-    val end <- r.token.past
-    val view_member <- r.at("view")
-    val value_member <- r.at("val")
-    val nullable <- r.at("ptr")
-    val borrowed <- nullable || r.at("ref")
-    val variable <- value_member || view_member || borrowed
-    val procedure <- r.at("proc")
-    val function <- r.at("func")
-    val here_member <- !missing && !variable && !procedure && !function
-    if (variable || procedure || function) { r.advance() }
-    if (here_member) { expect("here", r.source, r.run, r.issue, r.token) }
-    val unnamed <- ((here_member || procedure || function) && r.at("(")) || (variable && r.at(":"))
-    val label <- if (missing || unnamed) {
-        if (missing) { r.missing("cap member") }
-        else { r.missing("symbol name") }
-    } else { r.symbol_name() }
+    if (member_delimiter(r.source, r.token)) {
+        return new_member(doclet, first, false, r.missing("cap member")) where [N -> N]
+    }
+    val published <- r.accept("export")
+    val kind <- member_keyword(r)
+    val keyword <- r.take()
+    val callable <- kind == (Procedure:MemberKind) || kind == (Exit:MemberKind)
+    val unnamed <- if (callable || kind == (Function:MemberKind)) { r.at("(") } else { r.at(":") }
+    val label <- if (unnamed) { r.missing("symbol name") } else { r.symbol_name() }
     const ref member = new_member(doclet, first, published, label) where [N -> N]
-    if (variable) {
-        member.past <- r.token.past
-        expect(":", r.source, r.run, r.issue, r.token)
+    if (callable) {
+        callable_member(r, member, kind, keyword)
+        return member
     }
-    if (value_member) {
-        val absent_type <- member_delimiter(r.source, r.token)
-        val ty <- if (absent_type) { r.missing("value type") }
-            else { type_name(r.source, r.run, r.issue, r.token) }
-        const ref value = make ValueMember in N {
-            keyword <- make ByteSpan { first <- start; past <- end }; type_name <- ty
-        }
-        member.value = value
-        if (!absent_type) { member.past <- ty.past }
-    }
-    if (view_member || borrowed) {
-        const ref ty = cap_target(r, borrowed) where [N -> N]
-        if (borrowed) {
-            const ref borrow = make BorrowMember in N {
-                keyword <- make ByteSpan { first <- start; past <- end }
-                nullable <- nullable; target = ty
-            }
-            member.borrowed = borrow
-        } else { member.view_type = ty }
-        if (ty.type_name.first != ty.type_name.past) {
-            member.past <- ty.past
-            if (quantifier(r.source, r.token)) {
-                r.advance()
-                val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
-                const ref roles = binder_list(site, r.source, r.run, r.issue, r.token) where [N -> N]
-                member.owners = roles.first
-                member.past <- roles.past
-            }
-        }
-    }
-    if (function) {
-        require("(", r.source, r.run, r.issue, r.token)
-        const ref fn = function_type(BracedResult:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
-        const ref value = make FunctionMember in N {
-            keyword <- make ByteSpan { first <- start; past <- end }; signature = fn
-        }
-        member.function = value
-        if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
-        else {
-            check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue)
-            member.past <- fn.output.past
-        }
-    }
-    if (procedure || here_member) {
-        const ref inputs = make Parameters in N { first = null; last = null }
-        val extent <- method_inputs(inputs, r.source, r.run, r.issue, r.token)
-        check_cap_inputs(procedure, extent, inputs, r.source, r.run, r.issue)
-        if (procedure) {
-            const ref signature = make ProcedureMember in N {
-                keyword <- make ByteSpan { first <- start; past <- end }
-                parentheses <- extent; inputs = inputs.first; result = null
-            }
-            member.procedure = signature
-            member.past <- extent.past
-            if (r.at("->")) {
-                val arrow <- r.take()
-                val missing_result <- member_delimiter(r.source, r.token)
-                val ty <- if (missing_result) { r.missing("result type") }
-                    else { type_name(r.source, r.run, r.issue, r.token) }
-                const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
-                signature.result = result
-                member.past <- if (missing_result) { arrow.past } else { ty.past }
-            }
-        } else {
-            val left <- r.token.first
-            val right <- r.token.past
-            expect("->", r.source, r.run, r.issue, r.token)
-            val result <- r.token.first
-            val past <- r.token.past
-            if (member_delimiter(r.source, r.token)) {
-                r.issue.expected_failure(r.source, result, r.token.byte_length, Token:Expectation, "⊥")
-                r.run.register_diagnostic(r.issue)
-                past <- result
-                member.past <- right
-            } else {
-                expect("⊥", r.source, r.run, r.issue, r.token)
-                member.past <- past
-            }
-            const ref callback = make HereInput in N {
-                keyword <- make ByteSpan { first <- start; past <- end }
-                parentheses <- extent; inputs = inputs.first
-                arrow <- make ByteSpan { first <- left; past <- right }
-                result <- make ByteSpan { first <- result; past <- past }
-            }
-            member.callback = callback
-        }
-    }
+    if (kind == (Function:MemberKind)) { function_member(r, member, keyword) }
+    else { target_member(r, member, kind, keyword) }
     return member
 }
 
