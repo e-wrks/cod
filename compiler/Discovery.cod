@@ -133,6 +133,8 @@ func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const
     }
     if (segment == past || (byte_distance(segment, past) == 1:ByteLength && source[segment] == 46) ||
         (byte_distance(segment, past) == 2:ByteLength && source[segment] == 46 && source[segment + 1:ByteLength] == 46)) return false
+    # A command entry can start a read but cannot supply a dependency.
+    if (named(source, segment, past, "__main__.cod")) return false
     if (!try_append_utf8_span(out, source, start, past)) return false
     if (!file_suffix(source, start, past)) { out.append("/__modu__.cod") }
     return true
