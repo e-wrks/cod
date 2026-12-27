@@ -34,7 +34,8 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
     if (fn.output.first == fn.output.past) {
-        assert byte_at(text, fn.output.first) == 44 || byte_at(text, fn.output.first) == 125
+        val marker <- byte_at(text, fn.output.first)
+        assert marker == 44 || marker == 125 || marker == 59
         out.append("?")
     } else { append_written(out, text, fn.output.first, fn.output.past) }
 }
@@ -2076,6 +2077,16 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     start <- symbol.keyword.first
                     case symbol.mode of { null -> {}; ref word:const ByteSpan in N -> { start <- word.first } }
                     assert mark.past < start
+                }
+            }
+            case symbol.target.function of {
+                null -> {};
+                ref fn:const FunctionType in N -> {
+                    if (fn.output.first == fn.output.past) {
+                        assert leading || symbol.form == (ByType:SymbolForm)
+                        assert fn.output.first == symbol.target.past && byte_at(text, fn.output.first) == 59
+                        assert fn.output.first + 1:ByteLength == symbol.past
+                    }
                 }
             }
             append_written(out, text, start, symbol.name.past)

@@ -1803,6 +1803,19 @@ proc receiver_gaps() -> void {
         "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc score_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    messages.append("ScoreResult.cod:2:5: error\n      ;\n  unexpected \";\"\n  expected label \"function result\"\n")
+    messages.append("ScoreResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "ScoreResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2122,6 +2135,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    score_result()
     receiver_gaps()
     mixed_receivers()
     receiver_types()

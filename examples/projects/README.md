@@ -1746,6 +1746,21 @@ requires a closing parenthesis right after the comma apart from
 trivia. A leading gap before another input, two commas and a missing
 close remain outside this path.
 
+## Keep the function result gap at the terminator
+
+[ScoreResult](writers/ScoreResult.cod) lacks an input at the comma
+and a result after the arrow. The arrow ends before the comment.
+The empty output points at the semicolon, which still ends the
+declaration. The next routine retains both the initializer error
+and `return 42`.
+
+The same result recovery applies to `symbol @score:func()->;`.
+In both spellings the incomplete declaration supplies no contract
+for inclusion. A word such as `in` in `func()->in;` still occupies
+the result site. This recovery requires the exact arrow followed
+by the semicolon apart from trivia. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

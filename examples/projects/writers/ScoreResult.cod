@@ -1,0 +1,3 @@
+export func symbol @score(,) -> # 界
+    ;
+func later() -> UInt64 { val broken <- ; return 42 }
