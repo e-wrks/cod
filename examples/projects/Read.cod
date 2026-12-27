@@ -1459,10 +1459,15 @@ proc routine_after_alias() -> void {
 
 proc misplaced_clause() -> void {
     own region tree:SyntaxTree <- new_tree(32)
+    own region calls:SyntaxTree <- new_tree(64)
     try {
+        observe("types", "QuantifiedCall.cod", "installed", false,
+            "QuantifiedCall.cod:2:18: error\n      visit(items) forall [Item] (item) => { observe(item) }\n  unexpected \"forall\"\n  expected \"where\"\nQuantifiedCall.cod:3:12: error\n      take() ∀[N, T -> ]\n  unexpected \"∀\"\n  expected \"where\"\nQuantifiedCall.cod:3:24: error\n      take() ∀[N, T -> ]\n  unexpected \"]\"\n  expected label \"identifier\"\nQuantifiedCall.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", calls.root)
         observe("types", "Misplaced.cod", "installed", false,
             "Misplaced.cod:1:32: error\n  export func identity(x:T) -> T where\n  unexpected \"where\"\n  expected \"forall\"\nMisplaced.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(calls.root, 2, 0, 2,
+        "apply -> void\n{\ncall visit(items) where [Item] (item)=> group { observe(item) }\ncall take() where [N,T->?]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(tree.root, 2, 0, 2,
         "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }

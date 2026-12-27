@@ -3006,6 +3006,24 @@ Likewise a positional construction and a bare `null` take a placement
 only when `in` is followed by an owner name. This leaves `in(1)` and
 `in[1] <- 42` available to the next statement.
 
+### Suggest where at a call
+
+In [QuantifiedCall.cod](types/QuantifiedCall.cod) the first call
+writes `forall [Item]` before a trailing callback. The second writes
+`∀[N, T -> ]`. The [reader](Read.cod) checks the original six-byte
+word and three-byte glyph in the findings. Each expects `where` under
+CoD v0.8.8 [generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+The missing label at the second close and the later initializer
+still have independent findings. The structural rendering uses
+`where` for both clauses and retains the callback and empty label.
+
+This recovery applies only at the first clause position on an
+invocation, with the same evidence as a written `where`. A declined
+`forall` can start an independent indexed call. In
+[Placements.cod](types/Placements.cod), `build() forall[i](placed)`
+keeps two calls. The first call has no generic arguments.
+An ordinary `forall(42) where [UInt64]` also keeps its callee.
+
 ### Recover a name after the call clause is certain
 
 In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
