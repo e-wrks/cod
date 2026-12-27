@@ -3484,6 +3484,30 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
     return false
 }
 
+# A lexical method needs the grant on its actual spelling, even when
+# another alias of the same procedure has extension permission.
+func symbol_body(scope:const Bindings in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val length <- byte_distance(first, past)
+    ptr found:const Binding in N = lookup(scope, source, first, past)
+    case found of {
+        null -> { issue.expected_failure(source, first, length, Label:Expectation, "declared procedure symbol") };
+        ref family:const Binding in N -> {
+            val procedure <- family.kind == (ProcedureSymbol:Head)
+            if (procedure && family.extend) return;
+            const ref out = make StringBuilder()
+            if (procedure) { out.append("permission to extend ") }
+            else { out.append("procedure symbol for ") }
+            append(out, family.spelling)
+            out.append(" from ")
+            identify(out, family)
+            const ref label = make String(out)
+            issue.expected_failure(source, first, length, Label:Expectation, label)
+        }
+    }
+    run.register_diagnostic(issue)
+}
+
 # A body can publish the selected family on its existing spelling.
 # Wait for all paths to that spelling before checking the grant.
 func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Package,
@@ -4010,6 +4034,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             return
         }
     }
+    if (routine.symbol_method) return;
     case routine.receiver of { null -> {}; _ -> { return } }
     case routine.symbol of {
         null -> {
@@ -4244,6 +4269,9 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
                 routine_demands(aliases, scope, routine, source, run, issue)
                 case routine.receiver of {
                     null -> {
+                        if (routine.symbol_method) {
+                            symbol_body(scope, source, routine.name.first, routine.name.past, run, issue)
+                        }
                         if (routine.operator_name) { operator_body(scope, file, package, routine, source, run, issue) }
                     };
                     ref receiver:const TypeUse in N -> {
