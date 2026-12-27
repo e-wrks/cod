@@ -30,7 +30,11 @@ export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParamete
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
 export data CallClause {
-    first:ByteOffset, past:ByteOffset, actual:ByteSpan, arrow:ByteSpan, label:ByteSpan,
+    first:ByteOffset, past:ByteOffset, ptr items:ClauseActual, ptr last:ClauseActual,
+}
+
+export data ClauseActual {
+    actual:ByteSpan, arrow:ByteSpan, label:ByteSpan, ptr next:ClauseActual,
 }
 
 export data Alternatives {

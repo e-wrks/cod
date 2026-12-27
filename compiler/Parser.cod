@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -1493,30 +1493,36 @@ func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const L
     return false
 }
 
+proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val actual <- name(source, run, issue, token)
+    require("->", source, run, issue, token)
+    val arrow <- take(source, run, token)
+    val label <- name(source, run, issue, token)
+    const ref item = make ClauseActual in N {
+        actual <- actual; arrow <- arrow; label <- label; next = null
+    }
+    case clause.last of {
+        null -> { clause.items = item };
+        ref previous:ClauseActual in N -> { previous.next = item }
+    }
+    clause.last = item
+}
+
 proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    expect("[", source, run, issue, token)
-    val actual <- name(source, run, issue, token)
-    val start <- token.first
-    val end <- token.past
-    expect("->", source, run, issue, token)
-    val label <- name(source, run, issue, token)
-    if (spells(source, token, ",")) { advance(source, run, token) }
-    val past <- token.past
-    expect("]", source, run, issue, token)
+    const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
+    val brackets <- square_list(source, run, issue, token) {{
+        clause_actual(clause, source, run, issue, token)
+    }}
     if (claim_clause(draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
-    const ref clause = make CallClause in N {
-        first <- first; past <- past
-        actual <- make ByteSpan { first <- actual.first; past <- actual.past }
-        arrow <- make ByteSpan { first <- start; past <- end }
-        label <- make ByteSpan { first <- label.first; past <- label.past }
-    }
+    clause.past <- brackets.past
     args.clause = clause
-    return past
+    return brackets.past
 }
 
 proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,

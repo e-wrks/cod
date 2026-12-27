@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, RegionOptions, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -311,6 +311,36 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
     if (literal.body.form == (Group:BlockForm)) { out.append(" group ") }
     else { assert literal.body.form == (FullScope:BlockForm) out.append(" full ") }
     append_written(out, text, literal.body.first, literal.body.past)
+}
+
+func show_clause(out:StringBuilder in D, text:const String in T, clause:const CallClause in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    out.append(" where [")
+    val previous <- clause.first
+    ptr cursor:const ClauseActual in N = clause.items
+    while (true) {
+        case cursor of {
+            null -> {
+                assert clause.first < previous
+                case clause.last of {
+                    null -> { assert false };
+                    ref last:const ClauseActual in N -> { assert last.label.past == previous }
+                }
+                out.append("]")
+                return
+            };
+            ref item:const ClauseActual in N -> {
+                assert previous < item.actual.first && item.actual.past <= item.arrow.first
+                assert item.arrow.past <= item.label.first && item.label.past < clause.past
+                if (clause.first < previous) { out.append(",") }
+                append_written(out, text, item.actual.first, item.actual.past)
+                append_written(out, text, item.arrow.first, item.arrow.past)
+                append_written(out, text, item.label.first, item.label.past)
+                previous <- item.label.past
+                cursor = item.next
+            }
+        }
+    }
 }
 
 func show_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N, final:bool)
@@ -764,13 +794,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         ref clause:const CallClause in N -> {
                             assert child.past <= clause.first && clause.past <= value.past
                             suffix <- clause.past
-                            assert clause.first <= clause.actual.first && clause.actual.past <= clause.arrow.first
-                            assert clause.arrow.past <= clause.label.first && clause.label.past <= clause.past
-                            out.append(" where [")
-                            append_written(out, text, clause.actual.first, clause.actual.past)
-                            append_written(out, text, clause.arrow.first, clause.arrow.past)
-                            append_written(out, text, clause.label.first, clause.label.past)
-                            out.append("]")
+                            show_clause(out, text, clause)
                         }
                     }
                     case value.literal of {
