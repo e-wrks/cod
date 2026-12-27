@@ -791,11 +791,21 @@ session, issue and token. Its allocating role P supports storing an
 expectation, its spelling and registered history in `r.missing`. I stays
 readonly. L grants no allocation but permits token updates. The
 [reader interface](../compiler/grammar/reader/__modu__.cod) assembles
-the private record and factory through [named parent selection](CompilerModules.md).
+the private record and both factories through [named parent selection](CompilerModules.md).
 The seed can borrow the record in synchronous callbacks, forward the
-element and receive a Boolean observation from the closer. The two cap
-lists use this path. [Reading](../examples/projects/Reading.cod) also
-checks the exact arrow and the longer operator.
+element and receive a Boolean observation from the closer. Both cap
+lists and the action input list use this path.
+[Reading](../examples/projects/Reading.cod) checks the exact arrow and
+the longer operator.
+
+`reader` performs the initial look inside the item and forwards the
+fresh result of `current_reader`. The action formal, field and operation
+result already have a current token, so they call `current_reader`
+directly. This preserves the token and pcl outcome on entry. Nested
+inputs and results borrow the same reader. The production pair remains
+in [Parser](../compiler/Parser.cod) with its type and summary readers.
+The list uses private free operations for the final pack check and
+append. The site-specific gap recovery above remains to be implemented.
 
 The module selection sketch still needs typed `choose` and
 `recover_committed`. Preserve the result type and destination owner

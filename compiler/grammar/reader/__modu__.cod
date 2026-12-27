@@ -1,6 +1,7 @@
-"""Assemble the lexical reader and its factory from the private implementation."""
+"""Assemble the lexical reader and its factories from the private implementation."""
 default {}
 
-using "./Reader.cod" { Reader, reader }
+using "./Reader.cod" { Reader, reader, current_reader }
 export Reader
 export reader
+export current_reader
