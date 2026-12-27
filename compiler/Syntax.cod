@@ -46,6 +46,8 @@ export data Operation {
 # Present even for written (). The root writes stay on the construction.
 export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const Argument }
 
+# On a supplied value, a written -> keeps its label. A missing label
+# is empty at the comma or close. An unlabeled value has neither site.
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.

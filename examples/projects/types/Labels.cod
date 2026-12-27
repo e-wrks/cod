@@ -1,0 +1,4 @@
+func test() -> T {
+    return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)
+}
+proc later() -> T { val x <- ; return 42 }

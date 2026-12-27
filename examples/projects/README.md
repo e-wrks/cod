@@ -2348,6 +2348,30 @@ assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
 also checks that an unclosed call cannot publish the routine.
 
+## Keep the supplied value and arrow
+
+In [Labels.cod](types/Labels.cod), the outer call and the inner construction
+both have missing labels.
+
+```cod
+return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)
+```
+
+Each arrow keeps its two bytes. Each missing label has zero width at the
+following comma or close. The identifier finding covers that delimiter.
+The last comma is a legal trailing comma and adds no argument.
+[Read.cod](Read.cod) checks all three findings in source order, then the
+later initializer error. It renders both routines after further reads.
+
+The construction reports its own gap immediately. The outer call waits for
+the suffix. In `f(x -> ,y) => body` the arrow is the first invalid callback
+binding. In `if(x -> ){a}else{b}` the reader expects one condition at the
+opening brace. Both keep any independent findings inside nested calls.
+
+This recovery requires a written value and arrow. A written `-> name` alone
+requests a [declared default](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults)
+and remains outside the reader's current subset.
+
 ## Preserve the installation marker
 
 [prepare.sh](prepare.sh) removes the payload from both the path
