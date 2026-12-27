@@ -303,7 +303,7 @@ export data TypeDeclaration {
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
-export data DefaultEntry { name:ByteSpan, ptr members:SelectedMember, ptr next:DefaultEntry }
+export data DefaultEntry { kind:SelectionKind, name:ByteSpan, ptr members:SelectedMember, ptr next:DefaultEntry }
 export data DefaultGroup {
     first:ByteOffset, past:ByteOffset, ptr entries:DefaultEntry, ptr last:DefaultEntry, ptr next:DefaultGroup,
 }

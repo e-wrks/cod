@@ -4245,3 +4245,38 @@ the request before a publication prefix. The reader does not yet
 support `default export` on these methods.
 
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
+## Select the writer hooks by default
+
+[Hooks.cod](writers/Hooks.cod) declares the defaults before publishing
+the two names. The module doclet ends before the group. The variable
+`@sout` comes from the installed string module and the procedure
+`@flush` is declared here. Both keep their original identities.
+
+[Flush.cod](writers/Flush.cod) imports the defaults and publishes the
+variable and the procedure family. The bare method needs the import
+grant. The following two requests have the same effect for this caller.
+
+```cod
+import "./Hooks.cod"
+```
+
+```cod
+import "./Hooks.cod" { var @sout, proc @flush }
+```
+
+With `using`, either list supplies both names and permits the local
+installation form. The lexical method lacks extension permission.
+[HookKinds.cod](writers/HookKinds.cod) selects each public name
+correctly and then requests each under the wrong kind. Both wrong
+selectors still fail at the symbol tokens.
+
+The reader uses a complete `var @name` or `proc @name` inside
+`default {` to distinguish the group from a member list on a head
+called `default`. A member named `var` or `proc` alone remains a name.
+An interrupted singleton alias before this group can still lose the
+group during recovery.
+
+See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).

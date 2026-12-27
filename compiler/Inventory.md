@@ -291,6 +291,13 @@ spelling only.
 See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+[Free symbol defaults](../examples/projects/README.md#select-the-writer-hooks-by-default)
+use `var @name` or `proc @name` on an existing public spelling. A
+successful kind check marks that spelling on the outgoing table.
+Nested member lists require an ordinary head. A bare symbol, an alias
+inside the default group and `default export` on a symbol declaration
+remain outside this subset.
+
 [`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
 marks the published type. The reader keeps the combined prefix span
 as it does on an enum. A [definition doclet](../examples/projects/README.md#locate-a-type-doclet)
