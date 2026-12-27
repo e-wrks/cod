@@ -177,6 +177,17 @@ is the name `and` at [76,79). In `f(x -> y) -> call` the call consumes
 the inner arrow and the return keeps the outer one. [Read](Read.cod)
 also checks the later initializer error and `return 42`.
 
+[ReceiverGaps](types/ReceiverGaps.cod) adds a comma to the
+[source_position reception](../../bundled/pcl/SourceStorage.cod#L37).
+The gap at byte 42 leaves both `<-` markers intact. Each written
+receiver omits its field label. In the `Pair` arm, two leading gaps
+precede `val x <- left`. That first written receiver establishes a
+labeled list. A third gap leaves `val y <- right` and the arm result
+`y` intact. [The observer](../syntax/Infix.cod) shows an empty
+position as `?` and a written positional discard as `_`.
+The reader reports the missing initializer in the later routine and keeps
+`return 42` in its body.
+
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 This step covers simple named field types, named return items and fresh

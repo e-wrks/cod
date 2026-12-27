@@ -166,7 +166,18 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                     }
                 }
                 case item.mode of {
-                    null -> { assert item.first == item.name.first && byte_at(text, item.first) == 95 };
+                    null -> {
+                        assert item.first == item.name.first && item.past == item.name.past
+                        case item.qualifier of { null -> {}; _ -> { assert false } }
+                        case item.marker of { null -> {}; _ -> { assert false } }
+                        case item.label of { null -> {}; _ -> { assert false } }
+                        if (item.first == item.past) {
+                            assert byte_at(text, item.first) == 44
+                            out.append("?")
+                        } else {
+                            assert item.past == item.first + 1:ByteLength && byte_at(text, item.first) == 95
+                        }
+                    };
                     ref word:const ByteSpan in N -> {
                         assert start <= word.first && word.past <= item.name.first
                         append_written(out, text, word.first, word.past)

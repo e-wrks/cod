@@ -2727,8 +2727,28 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
     return result
 }
 
-proc receiver(list:Receipt in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+enum ReceiverStyle:UInt8 { Undecided, Positional, Labeled }
+
+func append_receiver(list:Receipt in N, item:Receiver in N) -> void ∀[owner N] {
+    case list.last of {
+        null -> { list.items = item };
+        ref previous:Receiver in N -> { previous.next = item }
+    }
+    list.last = item
+}
+
+proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ReceiverStyle ∀[owner N, const owner I, owner P, const owner L] {
+    # An empty position cannot choose the style of the first real item.
+    if (spells(source, token, ",")) {
+        val at <- missing_name("receiver", source, run, issue, token)
+        const ref gap = make Receiver in N {
+            first <- at.first; past <- at.past; qualifier = null; mode = null
+            name <- at; marker = null; label = null; next = null
+        }
+        append_receiver(list, gap)
+        return style
+    }
     val first <- token.first
     val ignored <- spells(source, token, "_")
     val fixed <- spells(source, token, "const")
@@ -2747,14 +2767,11 @@ proc receiver(list:Receipt in N, source:const SourceBytes in I, run:ParseSession
     }
     val local <- name(source, run, issue, token)
     val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
-    case list.items of {
-        null -> {};
-        ref prior:Receiver in N -> {
-            case prior.marker of {
-                null -> { if (labeled) { reject(source, run, issue, token, Label:Expectation, "positional receiver") } };
-                _ -> { if (!labeled) { reject_span(source, run, issue, first, local.past, "labeled receiver") } }
-            }
-        }
+    if (style == (Positional:ReceiverStyle) && labeled) {
+        reject(source, run, issue, token, Label:Expectation, "positional receiver")
+    }
+    if (style == (Labeled:ReceiverStyle) && !labeled) {
+        reject_span(source, run, issue, first, local.past, "labeled receiver")
     }
     ptr marker:const ByteSpan in N = null
     ptr label:const ByteSpan in N = null
@@ -2777,11 +2794,8 @@ proc receiver(list:Receipt in N, source:const SourceBytes in I, run:ParseSession
         name <- make ByteSpan { first <- local.first; past <- local.past }
         marker = marker; label = label; next = null
     }
-    case list.last of {
-        null -> { list.items = item };
-        ref previous:Receiver in N -> { previous.next = item }
-    }
-    list.last = item
+    append_receiver(list, item)
+    return if (labeled) { Labeled:ReceiverStyle } else { Positional:ReceiverStyle }
 }
 
 proc receipt(source:const SourceBytes in I, run:ParseSession in P,
@@ -2793,8 +2807,9 @@ proc receipt(source:const SourceBytes in I, run:ParseSession in P,
         items = null; last = null
     }
     advance(source, run, token)
+    val style <- Undecided:ReceiverStyle
     comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
-        receiver(list, source, run, issue, token)
+        style <- receiver(style, list, source, run, issue, token)
     }}
     list.past <- token.past
     expect("}", source, run, issue, token)

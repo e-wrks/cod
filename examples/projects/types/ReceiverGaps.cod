@@ -1,0 +1,5 @@
+func position() -> T {
+    { val line <-, , val byte_column <- } := source_position(low, lines[low], offset)
+    return case item of { Pair { , , val x <- left, , val y <- right } -> y; _ -> line }
+}
+proc later() -> T { val x <- ; return 42 }
