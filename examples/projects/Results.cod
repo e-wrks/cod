@@ -287,7 +287,11 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     }
     assert end <= contract.arrow.first
     append_written(out, text, contract.arrow.first, contract.arrow.past)
-    append_written(out, text, contract.output.first, contract.output.past)
+    if (contract.output.first == contract.output.past) {
+        assert contract.output.first + 1:ByteLength == contract.signature.past && byte_at(text, contract.output.first) == 93
+        case contract.nested of { null -> {}; _ -> { assert false } }
+        out.append("?")
+    } else { append_written(out, text, contract.output.first, contract.output.past) }
     case contract.nested of {
         null -> {};
         ref inner:const ActionContract in N -> {
