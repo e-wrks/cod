@@ -1,0 +1,1 @@
+export cap Logging { export proc @log(message:String) }

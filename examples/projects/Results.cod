@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, ValueMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1063,6 +1063,109 @@ func cap_type_gap(out:StringBuilder in D, text:const String in S, member:const C
     out.append("?")
 }
 
+func input_items(out:StringBuilder in D, text:const String in S, extent:ByteSpan, first:const Parameter in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    ptr cursor:const Parameter in N = first
+    val past <- extent.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Parameter in N -> {
+                assert past < item.name.first && item.name.past < extent.past
+                parameter(out, text, item)
+                past <- item.name.past
+                cursor = item.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+}
+
+func cap_contract(out:StringBuilder in D, text:const String in S, member:const CapMember in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    case member.procedure of {
+        null -> {};
+        ref signature:const ProcedureMember in N -> {
+            case member.value of { null -> {}; _ -> { assert false } }
+            case member.callback of { null -> {}; _ -> { assert false } }
+            case member.view_type of { null -> {}; _ -> { assert false } }
+            case member.owners of { null -> {}; _ -> { assert false } }
+            assert member.first <= signature.keyword.first && signature.keyword.past <= member.name.first
+            assert member.name.past <= signature.parentheses.first && signature.parentheses.past == member.past
+            append_written(out, text, signature.keyword.first, signature.keyword.past)
+            out.append(" ")
+            cap_symbol(out, text, member, 40)
+            append_written(out, text, signature.parentheses.first, signature.parentheses.first + 1:ByteLength)
+            case signature.inputs of {
+                null -> {};
+                ref first:const Parameter in N -> { input_items(out, text, signature.parentheses, first) }
+            }
+            append_written(out, text, member.past - 1:ByteLength, member.past)
+            return
+        }
+    }
+    case member.view_type of {
+        null -> {
+            case member.callback of {
+                null -> {
+                    case member.owners of { null -> {}; _ -> { assert false } }
+                    case member.value of {
+                        null -> {
+                            assert !member.published && member.first == member.past
+                            assert member.first == member.name.first && member.past == member.name.past
+                            out.append("<member>")
+                        };
+                        ref value:const ValueMember in N -> {
+                            assert member.first <= value.keyword.first && value.keyword.past <= member.name.first
+                            append_written(out, text, value.keyword.first, value.keyword.past)
+                            out.append(" ")
+                            cap_symbol(out, text, member, 58)
+                            out.append(":")
+                            if (value.type_name.first == value.type_name.past) {
+                                cap_type_gap(out, text, member, value.type_name.first)
+                            } else {
+                                assert member.name.past < value.type_name.first && value.type_name.past == member.past
+                                append_written(out, text, value.type_name.first, value.type_name.past)
+                            }
+                        }
+                    }
+                };
+                ref cb:const HereInput in N -> {
+                    case member.value of { null -> {}; _ -> { assert false } }
+                    append_written(out, text, cb.keyword.first, cb.keyword.past)
+                    out.append(" ")
+                    cap_symbol(out, text, member, 40)
+                    out.append("()")
+                    append_written(out, text, cb.arrow.first, cb.arrow.past)
+                    if (cb.result.first == cb.result.past) {
+                        assert member.past == cb.arrow.past && member.past <= cb.result.first
+                        assert byte_at(text, cb.result.first) == 44 || byte_at(text, cb.result.first) == 125
+                        out.append("?")
+                    } else {
+                        assert cb.result.past == member.past
+                        append_written(out, text, cb.result.first, cb.result.past)
+                    }
+                }
+            }
+        };
+        ref ty:const TypeUse in N -> {
+            case member.value of { null -> {}; _ -> { assert false } }
+            out.append("view ")
+            cap_symbol(out, text, member, 58)
+            out.append(":")
+            if (ty.type_name.first == ty.type_name.past) {
+                assert ty.past == ty.type_name.past
+                cap_type_gap(out, text, member, ty.past)
+                case member.owners of { null -> {}; _ -> { assert false } }
+            } else { target(out, text, ty) }
+            case member.owners of {
+                null -> {};
+                ref start:const Binder in N -> { binders(out, text, start) }
+            }
+        }
+    }
+}
+
 func capability(out:StringBuilder in D, text:const String in S, decl:const Cap in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case decl.doclet of {
@@ -1117,66 +1220,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                     }
                 }
                 if (member.published) { out.append("export ") }
-                case member.view_type of {
-                    null -> {
-                        case member.callback of {
-                            null -> {
-                                case member.owners of { null -> {}; _ -> { assert false } }
-                                case member.value of {
-                                    null -> {
-                                        assert !member.published && member.first == member.past
-                                        assert member.first == member.name.first && member.past == member.name.past
-                                        out.append("<member>")
-                                    };
-                                    ref value:const ValueMember in N -> {
-                                        assert member.first <= value.keyword.first && value.keyword.past <= member.name.first
-                                        append_written(out, text, value.keyword.first, value.keyword.past)
-                                        out.append(" ")
-                                        cap_symbol(out, text, member, 58)
-                                        out.append(":")
-                                        if (value.type_name.first == value.type_name.past) {
-                                            cap_type_gap(out, text, member, value.type_name.first)
-                                        } else {
-                                            assert member.name.past < value.type_name.first && value.type_name.past == member.past
-                                            append_written(out, text, value.type_name.first, value.type_name.past)
-                                        }
-                                    }
-                                }
-                            };
-                            ref cb:const HereInput in N -> {
-                                case member.value of { null -> {}; _ -> { assert false } }
-                                append_written(out, text, cb.keyword.first, cb.keyword.past)
-                                out.append(" ")
-                                cap_symbol(out, text, member, 40)
-                                out.append("()")
-                                append_written(out, text, cb.arrow.first, cb.arrow.past)
-                                if (cb.result.first == cb.result.past) {
-                                    assert member.past == cb.arrow.past && member.past <= cb.result.first
-                                    assert byte_at(text, cb.result.first) == 44 || byte_at(text, cb.result.first) == 125
-                                    out.append("?")
-                                } else {
-                                    assert cb.result.past == member.past
-                                    append_written(out, text, cb.result.first, cb.result.past)
-                                }
-                            }
-                        }
-                    };
-                    ref ty:const TypeUse in N -> {
-                        case member.value of { null -> {}; _ -> { assert false } }
-                        out.append("view ")
-                        cap_symbol(out, text, member, 58)
-                        out.append(":")
-                        if (ty.type_name.first == ty.type_name.past) {
-                            assert ty.past == ty.type_name.past
-                            cap_type_gap(out, text, member, ty.past)
-                            case member.owners of { null -> {}; _ -> { assert false } }
-                        } else { target(out, text, ty) }
-                        case member.owners of {
-                            null -> {};
-                            ref start:const Binder in N -> { binders(out, text, start) }
-                        }
-                    }
-                }
+                cap_contract(out, text, member)
                 out.append("\n")
                 past <- member.past
                 cursor = member.next
@@ -1517,23 +1561,11 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
 func method_inputs(out:StringBuilder in D, text:const String in S, method:const LocalMethod in N)
     -> void ∀[owner D, const owner S, const owner N] {
     append_written(out, text, method.inputs.first, method.inputs.first + 1:ByteLength)
-    ptr cursor:const Parameter in N = method.parameters
-    val past <- method.inputs.first
-    while (true) {
-        case cursor of {
-            null -> {
-                append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
-                return
-            };
-            ref item:const Parameter in N -> {
-                assert past < item.name.first && item.name.past < method.inputs.past
-                parameter(out, text, item)
-                past <- item.name.past
-                cursor = item.next
-                case cursor of { null -> {}; _ -> { out.append(",") } }
-            }
-        }
+    case method.parameters of {
+        null -> {};
+        ref first:const Parameter in N -> { input_items(out, text, method.inputs, first) }
     }
+    append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
 }
 
 func installed_procedure(out:StringBuilder in D, text:const String in S, item:const Statement in N)

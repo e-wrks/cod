@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, ValueMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -3545,8 +3545,8 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
 }
 
-# Neither a constructor arm nor a local method here introduces
-# a binder clause. Check the written inputs once the list closes.
+# Constructor arms, local methods and cap procedure members here
+# have no binder clause. Check the written inputs once the list closes.
 proc method_inputs(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
@@ -4777,10 +4777,11 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     val view_member <- spells(source, token, "view")
     val value_member <- spells(source, token, "val")
     val variable <- value_member || view_member
-    val here_member <- !missing && !variable
-    if (variable) { advance(source, run, token) }
+    val procedure <- spells(source, token, "proc")
+    val here_member <- !missing && !variable && !procedure
+    if (variable || procedure) { advance(source, run, token) }
     if (here_member) { expect("here", source, run, issue, token) }
-    val unnamed <- (here_member && spells(source, token, "(")) || (variable && spells(source, token, ":"))
+    val unnamed <- ((here_member || procedure) && spells(source, token, "(")) || (variable && spells(source, token, ":"))
     val label <- if (missing || unnamed) {
         if (missing) { missing_name("cap member", source, run, issue, token) }
         else { missing_name("symbol name", source, run, issue, token) }
@@ -4788,7 +4789,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        value = null; view_type = null; owners = null; callback = null; next = null
+        value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
     }
     if (variable) {
         member.past <- token.past
@@ -4819,6 +4820,22 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
             member.owners = roles.first
             member.past <- roles.past
         }
+    }
+    if (procedure) {
+        require("(", source, run, issue, token)
+        const ref next = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, next)
+        if (!flat_inputs(source, next)) {
+            reject(source, run, issue, token, Label:Expectation, "plain named cap procedure inputs")
+        }
+        const ref inputs = make Parameters in N { first = null; last = null }
+        val extent <- method_inputs(inputs, source, run, issue, token)
+        const ref signature = make ProcedureMember in N {
+            keyword <- make ByteSpan { first <- start; past <- end }
+            parentheses <- extent; inputs = inputs.first
+        }
+        member.procedure = signature
+        member.past <- extent.past
     }
     if (here_member) {
         expect("(", source, run, issue, token)

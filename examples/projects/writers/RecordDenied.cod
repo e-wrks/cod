@@ -1,0 +1,4 @@
+using "./Write.cod" proc @write
+import "./Logging.cod" Logging { @log }
+
+proc @write(message:String) -> void {}

@@ -495,6 +495,14 @@ For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
+[A direct cap procedure](../examples/projects/README.md#extend-a-procedure-selected-from-a-cap)
+has a written input list and no written result in this subset.
+A selected short name retains the declaring cap and the ordered
+labels and plain type spellings, including a distinct procedure
+contract for `()`. It accepts a `proc` selector or publication mark.
+A lexical method needs extension permission on its actual spelling.
+Richer signatures, result semantics and matching remain open.
+
 The selector verb is retained separately from symbol access checks.
 A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)
 can publish a selected view or `val` under a local alias without publishing

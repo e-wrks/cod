@@ -1,0 +1,1 @@
+export cap Tracing { export proc @trace(offset:UInt64) }

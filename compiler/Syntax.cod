@@ -318,6 +318,7 @@ export data Qualification {
 }
 
 export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
+export data ProcedureMember { keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter }
 
 # An empty name at ( or : keeps the written member contract.
 # A missing type or ⊥ leaves the member ending at the colon or arrow,
@@ -326,7 +327,7 @@ export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr view_type:const TypeUse, ptr owners:Binder,
-    ptr callback:const HereInput, ptr next:CapMember,
+    ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr next:CapMember,
 }
 
 export data SuperCap { keyword:ByteSpan, name:ByteSpan }

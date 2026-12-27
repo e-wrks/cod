@@ -1,0 +1,3 @@
+import "./Write.cod" proc @write
+
+proc @write(message:String) -> void {}
