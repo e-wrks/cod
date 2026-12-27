@@ -1,0 +1,5 @@
+proc visit_both() -> void {
+    visit((,x) => { use(x) })
+    visit(items) where [Item] (x,,y) => { use(y) }
+}
+func later() -> UInt64 { val broken <- ; return 42 }

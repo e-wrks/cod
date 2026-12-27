@@ -2050,6 +2050,15 @@ A trailing supplier has no argument index.
 * [Parse](../runs/Parse.cod) supplies `finding` after `visit()`, then
   uses two distinct two-name headers in the call to `run_in`.
 
+[CallbackGaps](types/CallbackGaps.cod) has an inline header at [38,42)
+and a trailing one at [88,94) after `where [Item]`. The missing names
+occupy [39,39) and [91,91). The [visitor](../syntax/Infix.cod) checks
+the comma at each insertion, the remaining names, both arrows and
+both bodies. [Read](Read.cod) checks that both findings precede the
+later initializer error and that the final return survives. A single
+trailing comma still adds no binding. See CoD v0.8.8 Source
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 Only bare binding names are covered. The reader can distinguish
 `f()(x,)` from `f()(x,) => { use(x) }` without grouping the body or
 looking up a call signature. A grouped name or a nested call in the

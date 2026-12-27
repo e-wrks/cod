@@ -295,9 +295,12 @@ func supplier(out:StringBuilder in D, text:const String in T, literal:const Call
                 case names of {
                     null -> { pending <- false };
                     ref item:const CallbackParameter in N -> {
-                        assert previous < item.name.first && item.name.first < item.name.past && item.name.past < head.parameters.past
+                        assert previous < item.name.first && item.name.first <= item.name.past && item.name.past < head.parameters.past
                         if (head.parameters.first < previous) { out.append(",") }
-                        append_written(out, text, item.name.first, item.name.past)
+                        if (item.name.first == item.name.past) {
+                            assert byte_at(text, item.name.first) == 44
+                            out.append("<binding>")
+                        } else { append_written(out, text, item.name.first, item.name.past) }
                         previous <- item.name.past
                         names = item.next
                     }
