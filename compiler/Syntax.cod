@@ -118,8 +118,10 @@ export data FunctionType {
     inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
     ptr input:const ByteSpan, ptr exits:const ContractSet,
 }
+# On a free ref or ptr symbol, symbolic_owner distinguishes the
+# entire @name in owner_name from a lexical owner name.
 export data TypeUse {
-    operator_name:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
+    operator_name:bool, symbolic_owner:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
     ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
 }
 

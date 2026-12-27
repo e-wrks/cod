@@ -1,0 +1,3 @@
+using "./Limit.cod" var @limit as @lexical
+symbol from "./ArenaLimit.cod" @limit as @regional
+export proc @regional

@@ -52,9 +52,9 @@ func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 # After export, ptr or view can be a standalone mark before a new
-# declaration symbol @q:T. Only a written owner clause distinguishes
-# the borrowed form here. Start on the colon in local lookahead and
-# leave the list itself to the declaration reader.
+# declaration symbol @q:T. A region symbol after in or an owner
+# clause distinguishes the borrowed form. Leave the clause itself
+# to the declaration reader.
 func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:bool)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
@@ -68,6 +68,7 @@ func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:boo
     } else {
         if (!spells(source, next, "in")) return false
         scan(source, next.past, source.size, next)
+        if (next.kind == (SymbolName:TokenKind)) return true
         if (!identifier(source, next)) return false
     }
     scan(source, next.past, source.size, next)
@@ -384,7 +385,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
+enum TypeSite:UInt8 { PlainType, BorrowedSymbol, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -421,14 +422,15 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     if (symbolic) { require("[", source, run, issue, token) }
     const ref current = make TypeUse in N {
-        operator_name <- symbolic
+        operator_name <- symbolic; symbolic_owner <- false
         type_name <- make ByteSpan { first <- head.first; past <- head.past }
         past <- head.past; readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null
     }
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !spells(source, token, "[")) return current
-    val plain <- site == (PlainType:TypeSite) || site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
+    val plain <- site == (PlainType:TypeSite) || site == (BorrowedSymbol:TypeSite) ||
+        site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
         val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
@@ -457,7 +459,9 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     if (view_contract || site == (ShortReceiver:TypeSite) || !spells(source, token, "in")) return current
     advance(source, run, token)
-    val role <- name(source, run, issue, token)
+    current.symbolic_owner <- site == (BorrowedSymbol:TypeSite) && token.kind == (SymbolName:TokenKind)
+    val role <- if (current.symbolic_owner) { symbol_name(source, run, issue, token) }
+        else { name(source, run, issue, token) }
     const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
     current.owner_name = owner_name
     current.past <- role.past
@@ -1389,7 +1393,7 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
 
 func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     return make TypeUse in N {
-        operator_name <- false; type_name <- site; past <- site.past
+        operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
         brackets = null; arguments = null; readonly = null; owner_name = null; function = null
     }
 }
@@ -5248,7 +5252,9 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     if (form != (ByFunction:SymbolForm)) {
         expect(":", source, run, issue, token)
-        const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+        val borrowed <- form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm)
+        val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
+        const ref ty = named_type(site, source, run, issue, token) where [N -> N]
         return ty
     }
     const ref target = plain_type_use(leading) where [N -> N]
@@ -5261,6 +5267,7 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
 
 func symbol_owners(form:SymbolForm, target:const TypeUse in N)
     -> bool ∀[const owner N] {
+    if (target.symbolic_owner) return false
     if (form != (ByType:SymbolForm)) {
         return form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) || form == (ByView:SymbolForm)
     }

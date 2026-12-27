@@ -408,6 +408,14 @@ installed_client("writers", "Limit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
 in_roots("writers", "LimitKind.cod", "bundled", false,
     "LimitKind.cod:3:13: error\n  export proc @bound\n  unexpected \"@bound\"\n  expected label \"variable symbol publication for @bound from Limit.cod @limit\"\n")
+installed_client("writers", "Cell.cod", 0, 0, 0,
+    "\nexport ref symbol @cell:UInt64 in @arena;\n")
+installed_client("writers", "ArenaLimit.cod", 0, 0, 0,
+    "\nexport ptr symbol @limit:const UInt64 in @arena;\n")
+in_roots("writers", "ArenaKind.cod", "bundled", false,
+    "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
+in_roots("writers", "LimitConflict.cod", "bundled", false,
+    "LimitConflict.cod:2:42: error\n  symbol from \\\"./ArenaLimit.cod\\\" @limit as @bound\n  conflicting symbol @bound from Limit.cod @limit and ArenaLimit.cod @limit\n")
 installed_client("writers", "Score.cod", 0, 0, 0,
     "\nexport symbol @score:func()->UInt64;\n")
 in_roots("writers", "ScoreKind.cod", "bundled", false,

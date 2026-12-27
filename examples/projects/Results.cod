@@ -179,9 +179,10 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
         }
     }
     case ty.owner_name of {
-        null -> {};
+        null -> { assert !ty.symbolic_owner };
         ref role:const ByteSpan in N -> {
             assert ty.type_name.past <= role.first && role.past == ty.past
+            assert ty.symbolic_owner == (byte_at(text, role.first) == 64)
             out.append(" in ")
             append_written(out, text, role.first, role.past)
         }
@@ -1713,8 +1714,15 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 target(out, text, symbol.target)
             }
             case symbol.owners of {
-                null -> { assert leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm) };
+                null -> {
+                    if (symbol.target.symbolic_owner) {
+                        assert symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)
+                    } else {
+                        assert leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm)
+                    }
+                };
                 ref role:const Binder in N -> {
+                    assert !symbol.target.symbolic_owner
                     assert symbol.target.past < role.first && role.past < symbol.past
                     if (symbol.form == (ByType:SymbolForm)) {
                         case symbol.target.function of { null -> { assert false }; _ -> {} }

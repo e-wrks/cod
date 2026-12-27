@@ -1,0 +1,2 @@
+using "./Limit.cod" var @limit as @bound
+symbol from "./ArenaLimit.cod" @limit as @bound
