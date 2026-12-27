@@ -1,0 +1,3 @@
+using "./SelectedLine.cod" var @current
+symbol from "./SelectedLine.cod" @current
+using "./Line.cod" Writing { @line as @current }

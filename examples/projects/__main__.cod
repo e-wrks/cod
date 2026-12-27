@@ -433,6 +433,9 @@ in_roots("writers", "SelectedAll.cod", "bundled", true, "")
 in_roots("writers", "SameMembers.cod", "bundled", true, "")
 in_roots("writers", "MemberConflicts.cod", "bundled", false,
     "MemberConflicts.cod:2:54: error\n  export from \\\"./Choices.cod\\\" P as Intake { @reject as @stop }\n  conflicting name @stop from MemberConflicts.cod @stop and bundled/pcl/Parsing.cod Parsing::@reject\nMemberConflicts.cod:3:32: error\n  export from \\\"./Choices.cod\\\" Q {..}\n  conflicting name @cancel from MemberConflicts.cod @cancel and Requirements.cod Fallback::@cancel\n")
+in_roots("writers", "SameLine.cod", "bundled", true, "")
+in_roots("writers", "LineKind.cod", "bundled", false,
+    "LineKind.cod:2:13: error\n  export proc @current;\n  expected a procedure symbol, found view symbol from Line.cod Writing::@line\nLineKind.cod:3:28: error\n  using \\\"./SelectedLine.cod\\\" Writing\n  unexpected \"Writing\"\n  expected label \"published name\"\n")
 in_roots("writers", "PublishReject.cod", "bundled", false,
     "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
 in_roots("writers", "Private.cod", "bundled", false,

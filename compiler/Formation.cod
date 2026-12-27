@@ -805,7 +805,7 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
 }
 
 # A here symbol has no var or proc selector. A published view has
-# its ordinary var selector. Standalone publication remains separate.
+# its ordinary var selector. The same kinds apply to standalone marks.
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
@@ -816,10 +816,10 @@ func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bo
             case member.view_type of { null -> {}; _ -> { view_symbol <- true } }
         }
     }
-    if (!publication && view_symbol && kind == (Variable:SelectionKind)) return true;
+    if (view_symbol && kind == (Variable:SelectionKind)) return true;
     const ref out = make StringBuilder()
     if (publication) {
-        if (view_symbol) { out.append("unsupported publication of view symbol from ") }
+        if (view_symbol) { out.append("expected a procedure symbol, found view symbol from ") }
         else { out.append("expected a free symbol, found here () -> ⊥ from ") }
     } else {
         if (view_symbol) { out.append("use var to select ") }

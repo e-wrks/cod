@@ -1,0 +1,11 @@
+using "string" String
+using "string/Builder.cod" StringBuilder
+
+view Line[owner S, owner B] {
+    const ref text:const String in S,
+    const ref output:StringBuilder in B,
+}
+
+export cap Writing {
+    export view @line:Line[S, B] ∀[owner B, const owner S],
+}
