@@ -243,6 +243,9 @@ mixed("1900", "chosen(two) where [p2 -> P, n2 -> N, s2 -> S,]", "chosen(two) whe
 # Retain the second N for the matching diagnostic.
 mixed("1900", "chosen(two) where [n2 -> N, n2 -> N]", "chosen(two) where [n2->N,n2->N]")
 mixed("1900", "a ⊗ b(1) where [N -> W, S -> I] (x) => { f(x) }", "(a⊗b)(1) where [N->W,S->I] (x)=> group { f(x) }")
+mixed("1900", "forall(42) where [UInt64]", "forall(42) where [UInt64]")
+rejected_at("func f()->T { return id(42) forall [UInt64] }", 28:ByteOffset, 34:ByteOffset)
+rejected_at("func f()->T { return id(42) ∀ [UInt64] }", 28:ByteOffset, 31:ByteOffset)
 mixed("1900", "identity(42,) where [UInt64,]", "identity(42) where [UInt64]")
 mixed("1900", "chosen(two) where [n2, s2]", "chosen(two) where [n2,s2]")
 mixed("1900", "chosen(two) where [n2 -> N, s2]", "chosen(two) where [n2->N,s2]")

@@ -1497,7 +1497,8 @@ func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in 
 # Leave them to the statement reader once, at this exact byte.
 func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
-    if (!spells(source, token, "where")) return false
+    val written <- spells(source, token, "where")
+    if (!written && !quantifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
@@ -1506,7 +1507,8 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
         if (spells(source, next, "->")) return true
         if (spells(source, next, "]") && positional_clause(edge, source, next)) return true
     }
-    draft.indexed_where <- token.first
+    # A declined forall can still begin a complete indexed call.
+    if (written) { draft.indexed_where <- token.first }
     return false
 }
 
@@ -1542,13 +1544,17 @@ proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:Pa
 
 proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
+    if (!spells(source, token, "where")) {
+        issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "where")
+        run.register_diagnostic(issue)
+    }
     val first <- token.first
     advance(source, run, token)
     const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
     val brackets <- square_list(source, run, issue, token) {{
         clause_actual(clause, source, run, issue, token)
     }}
-    if (claim_clause(edge, draft, source, token)) {
+    if (spells(source, token, "where") && claim_clause(edge, draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
     clause.past <- brackets.past

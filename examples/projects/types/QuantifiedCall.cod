@@ -1,0 +1,5 @@
+export proc apply() -> void {
+    visit(items) forall [Item] (item) => { observe(item) }
+    take() ∀[N, T -> ]
+}
+proc later() -> T { val x <- ; return 42 }

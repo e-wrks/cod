@@ -520,7 +520,9 @@ The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a 
 
 An ordinary named routine with `->` can recover from [`where` introducing its binders](../examples/projects/README.md#read-declaration-binders-after-a-misplaced-where).
 The diagnostic retains the introducer site and the routine keeps the binders.
-Recovery on other heads and a misplaced quantifier at a call remain open.
+At the first clause position after a call the reader can [suggest `where` for a misplaced `forall` or `∀`](../examples/projects/README.md#suggest-where-at-a-call).
+These checks leave other declaration heads, repeated misplaced introducers
+and competing indexed suffixes outside their scope.
 
 After a written call-clause arrow, a [missing label or later generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 can recover at a comma or closing bracket. The missing label stays with its arrow.
