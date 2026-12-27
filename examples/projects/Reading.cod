@@ -28,8 +28,8 @@ proc check_insertion(width:UInt64) -> void {
     const ref lines = source_lines(source) where [here -> B]
     own region parsing:ParseRun <- fresh_run(width)
     const ref word = new_lexeme() where [here -> L]
-    view r := reader(source, parsing.session, parsing.issue, word)
     during(source, lines, parsing.session, parsing.issue) {{
+        view r := reader(source, parsing.session, parsing.issue, word)
         check_close(() => {{ return r.at("}") }}, false)
         check_close(() => {{ return r.at(",") }}, true)
         assert r.run.state.offset == 7:ByteOffset && r.run.state.registered == 0

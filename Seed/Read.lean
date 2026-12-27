@@ -464,7 +464,7 @@ private def placedRecord : Command → Bool
 private partial def restrictedStatement (callback : Bool) : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
   | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
-  | .finish .. | .deliver .. | .receiveRef .. => callback
+  | .finish .. | .deliver .. | .receiveRef .. | .receiveView .. => callback
   | cmd => callback && placedRecord cmd
 
 private def placementClause : Parser (Option (Token × Token)) := do

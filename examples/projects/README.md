@@ -117,14 +117,18 @@ with the current lexer and pcl. The comment and CRLF put the comma at
 byte 7. The token spans [7,8). The missing member spans [7,7), leaves
 the cursor at 7 and registers one finding covering the comma.
 
-The supplying procedure receives the reader before entering `during`.
-Inside `during`, `check_close` forwards a Boolean callback to `at_close`.
+The supplying procedure makes the scratch token before entering
+`during`. Its double-brace callback receives the reader from the
+factory. The record belongs to that callback. Inside it, `check_close`
+forwards a Boolean callback to `at_close`.
 The first observation tests `}` and the second tests `,`. Both use
 `r.at` to compare the complete current token. After the miss and hit,
 the cursor and token span are unchanged and the registration count
 is still zero.
 
-The second input exercises the [separated list](../../design/GrammarRules.md#reading-a-separated-list)
+For the second input the supplier receives the reader itself. The
+nested callbacks borrow that outer record to exercise the
+[separated list](../../design/GrammarRules.md#reading-a-separated-list)
 through [Reader.commas](reading/Reader.cod). The trailing body visits
 `T`, an insertion at [2,2) and the complete operator `->+` at [3,6).
 The final comma, comment and CRLF leave `->` at [15,17). The call
