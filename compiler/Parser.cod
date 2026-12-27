@@ -3861,7 +3861,9 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     # A semicolon after the path forces omission before the prefix.
     if (site != (AfterPath:SelectionBoundary)) {
         if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
-        if (spells(source, next, "data") || spells(source, next, "type")) {
+        # For region and handle, standalone already checks the full opening.
+        if (spells(source, next, "region") || spells(source, next, "handle")) return !standalone(source, next)
+        if (spells(source, next, "data") || spells(source, next, "type") || spells(source, next, "array")) {
             return followed_by_name(source, next) && !standalone(source, next)
         }
         val start <- symbol_start(source, next, true)

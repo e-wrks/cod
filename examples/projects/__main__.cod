@@ -51,6 +51,8 @@ reports("types", "Marks.cod", false,
 storage("bytes/Storage.cod", "brand ByteOffset:UInt64\nbrand ByteLength:UInt64\narray Bytes[ByteOffset]:UInt8\n")
 storage("Positions.cod", "type Position:ByteOffset\ndefault export type Cursor:Position\n")
 reports("types", "SelectPosition.cod", true, "")
+storage("SourceIndex.cod", "default export array SourceLines[UInt64]:ByteOffset\nprivate region IndexScratch\nhandle type IndexFile\n")
+reports("types", "SelectLines.cod", true, "")
 storage("os/file/Storage.cod", "type FileBytes:Bytes\n")
 storage("os/path/PathStorage.cod", "array PathBytes[UInt64]:UInt8\n")
 reports("types", "Reverse.cod", true, "")

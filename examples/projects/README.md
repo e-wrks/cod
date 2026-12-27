@@ -122,6 +122,13 @@ second path forwards `ByteOffset` directly under the same spelling.
 It introduces no local name. Replacing it with `ByteLength` conflicts
 at the alias even though the two brands share a representation.
 
+[SourceIndex.cod](types/SourceIndex.cod) marks the `SourceLines`
+array from [Byte positions in a revision](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+for default selection. [SelectLines.cod](types/SelectLines.cod)
+omits the selector and publishes that array. The `IndexFile` handle
+type requires an explicit selection, and the `IndexScratch` region
+schema stays private.
+
 See CoD v0.8.8 [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#values-and-member-types),
 [Nominal and opaque brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#nominal-and-opaque-brands),
 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities)

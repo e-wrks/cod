@@ -1,0 +1,5 @@
+using "bytes/Storage.cod" ByteOffset
+
+default export array SourceLines[UInt64]:ByteOffset
+region IndexScratch {}
+export handle type IndexFile;

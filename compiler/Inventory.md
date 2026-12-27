@@ -333,9 +333,12 @@ After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
 selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
 A closed group also ends an explicit selection. The same boundary
-applies before an owned callable, a symbol declaration, a named routine
-or a named `data` or `type` definition. This reader decision uses the written
-tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
+applies before an owned callable, a symbol declaration, a named
+routine and named `data` and `type` definitions. It also applies to
+[a named array, region schema or handle type](../examples/projects/types/SourceIndex.cod).
+Selecting a handle type leaves its native constructor local to the
+defining source. The reader decides where the prefix starts from the
+written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its
 caller. The parser requires `}` before linking a default group. An
