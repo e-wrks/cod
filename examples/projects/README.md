@@ -2448,6 +2448,14 @@ in `X as proc f() -> T` establishes a new declaration. After a singleton
 for the whole token `->`. It skips trivia without moving the session.
 A longer operator such as `->>` does not meet this test.
 
+After `X as proc`, the parenthesized call `(T).mark()` can follow
+the completed alias. The exact arrow in `proc (T).mark() -> void`
+instead starts a receiver declaration at `proc`. The same decision
+applies to `func` and a flat receiver such as `Box[I]`. It shares
+the [module statement](#read-a-command-entry-as-source) lookahead
+for the empty named method list. The result and body belong to the
+declaration even if either is damaged.
+
 The constructor header `func T(n:UInt64)` could end the alias at
 `func` and start a call with an annotated argument. Even `of()` could
 follow as another call. Only `of { (` establishes the start of an arm.
@@ -2458,8 +2466,8 @@ including any missing `=>`, to the constructor reader.
 The reader rejects an interrupted alias before linking the request.
 The [client](Read.cod) checks that only the first request survives.
 It reads both ordinary routines, including `g` with a missing list,
-the constructor with its transfer, and the final routine returning 42.
-The three alias findings, missing list and later initializer appear in
+the constructor with its transfer, the method on `T` and the final
+routine returning 42. The four alias findings, missing list and later initializer appear in
 source order. None of the abandoned requests needs a file lookup.
 
 This check is specific to a singleton alias. It does not decide bare
