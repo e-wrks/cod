@@ -78,6 +78,7 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     case ty.readonly of {
         null -> {};
         ref qualifier:const ByteSpan in N -> {
+            assert qualifier.past <= ty.type_name.first
             append_written(out, text, qualifier.first, qualifier.past)
             out.append(" ")
         }
@@ -126,7 +127,7 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     case ty.owner_name of {
         null -> {};
         ref role:const ByteSpan in N -> {
-            assert role.past == ty.past
+            assert ty.type_name.past <= role.first && role.past == ty.past
             out.append(" in ")
             append_written(out, text, role.first, role.past)
         }

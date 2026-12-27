@@ -1926,10 +1926,11 @@ at rank 1600. The selected `+` has rank 1500 in both worlds.
 separately. Its chains and qualified uses belong to the enclosing routine.
 The single braces give the expression no extra lexical scope.
 
-This reader accepts a definition-context default on an unmarked `name:T`
-in an ordinary named `func` or `proc`. It declines a default on a marked,
-qualified, applied or variadic formal, in a nested signature, or on a
-constructor. The `of` after a function header settles the constructor case.
+The reader accepts defaults on unmarked `name:T` and
+[`name:const T in O`](#keep-the-owner-on-a-readonly-default) in an ordinary
+named `func` or `proc`. It declines defaults on marked inputs, variadic
+formals, applications and function types, in nested signatures and on
+constructors. The `of` after a function header settles the constructor case.
 
 ## Locate a return in a caller default
 
@@ -1961,10 +1962,35 @@ inner brace pair, the `return` keyword and the optional semicolon.
 In either case `value` points directly to the expression.
 
 The current caller form requires a single explicit return with one
-expression on the same plain formals as above. Missing return keywords,
+expression on the same two forms of parameter. Missing return keywords,
 extra statements and incomplete closes stop this reader. Neither
 `return.x` nor `return::f()` starts a return statement. Binding names,
 choosing an overload and evaluating defaults remain separate.
+
+## Keep the owner on a readonly default
+
+[Reading.cod](types/Reading.cod) uses one owner `O` for both inputs
+to each function. The definition-context default names `first`. The
+caller-context one returns `other`. [TwoReadings.cod](types/TwoReadings.cod)
+selects `Reading as Sample` and writes the same owner `C` on its two inputs.
+It omits the second argument of `baseline` and requests `-> sample` on
+`selected`.
+
+[Read.cod](Read.cod) reads the provider and the client through the file
+API. [Results.cod](Results.cod) visits the readonly qualifier, target name
+and owner at their own byte sites before rendering the default. This
+checks syntax and grouping. Checking borrow authority or owner equality
+and evaluating the requested defaults remain separate.
+
+The [v0.8.8 report helper](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#source-locations-in-helpers)
+uses `site:const SourceLocation in static {{ return source_location() }}`.
+The reader retains the routine and reaches EOF. The actual
+[`cod/lang` entry](../../bundled/cod/lang/__modu__.cod) still lacks both
+`SourceLocation` and `source_location`. Selecting them gives two
+publication findings with either default or without one. The
+[released intrinsic](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/BuiltinModules.md#source-locations)
+returns `ref const SourceLocation in static`. These reads establish
+neither its defining identity nor which source location it delivers.
 
 ## Keep an empty default in the signature
 

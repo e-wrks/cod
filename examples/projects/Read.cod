@@ -1236,6 +1236,10 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
 }
 
 export proc default_arguments() -> void {
+    source_routines("Reading.cod", 2, 0, 2,
+        "baseline first:const Reading in O sample:const Reading in O{first} -> UInt64 const owner O\n{\nreturn sample.value\n}\nselected first:const Reading in O sample:const Reading in O{{return other}} -> UInt64 const owner O\n{\nreturn sample.value\n}\n")
+    source_routines("TwoReadings.cod", 1, 0, 1,
+        "total first:const Sample in C other:const Sample in C -> UInt64 const owner C\n{\nreturn (baseline(first)+selected(first,->sample))\n}\n")
     own region damaged:SyntaxTree <- new_tree(64)
     own region caller:SyntaxTree <- new_tree(32)
     own region lower:SyntaxTree <- new_tree(32)
