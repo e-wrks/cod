@@ -416,6 +416,8 @@ in_roots("writers", "ArenaKind.cod", "bundled", false,
     "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
 in_roots("writers", "LimitConflict.cod", "bundled", false,
     "LimitConflict.cod:2:42: error\n  symbol from \\\"./ArenaLimit.cod\\\" @limit as @bound\n  conflicting symbol @bound from Limit.cod @limit and ArenaLimit.cod @limit\n")
+installed_client("writers", "Quote.cod", 2, 0, 2,
+    "proc symbol @quote -> UInt64\n;\nread_quote -> UInt64\n{\nval direct @quote()\nval replayed perform @quote()\nval current behave @quote()\nreturn behave @quote()\n}\n")
 installed_client("writers", "Score.cod", 0, 0, 0,
     "\nexport symbol @score:func()->UInt64;\n")
 in_roots("writers", "ScoreKind.cod", "bundled", false,
@@ -611,7 +613,7 @@ source_routines("compiler/Vocabulary.cod", 4, 2, 3,
 const ref grouping = make StringBuilder()
 grouping.append("append\nappend_operator\nset_operand\nlast_operand\nappend_postfix\nreduce\nsign\npop\n")
 grouping.append("rank_of table:const InfixTable in G step:const Step in N -> RankOrdinal const owner G const owner N\n{\n")
-grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\napply_postfix\n")
+grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\nhandler_call\npostfix_binds\napply_postfix\n")
 grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
 grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
 grouping.append("val rank rank_of(table,step)\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")

@@ -13,7 +13,7 @@ using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
-using "examples/syntax/Infix.cod" { show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
+using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
 func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
     first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
@@ -1203,7 +1203,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     if (item.kind == (ExpressionStatement:StatementKind)) {
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
         else {
-            if (expr.kind == (Call:ExpressionKind)) { out.append("call ") }
+            if (call_kind(expr.kind)) { out.append("call ") }
             else {
                 if (expr.kind == (Binary:ExpressionKind)) {
                     case expr.operation of {
@@ -1234,7 +1234,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         append_written(out, text, item.first, item.first + 5:ByteLength)
         out.append(" ")
     }
-    if (item.kind == (Behavior:StatementKind)) { out.append("behave ") }
+    if (item.kind == (Behavior:StatementKind)) {
+        assert expr.kind == (BehaveCall:ExpressionKind) && item.first == expr.first
+    }
     if (item.kind == (Assertion:StatementKind)) { out.append("assert ") }
     if (item.kind == (Branch:StatementKind)) { out.append("if ") }
     if (item.kind == (Loop:StatementKind)) { out.append("while ") }
@@ -1325,7 +1327,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> {};
         ref list:const Receipt in N -> {
             assert item.kind == (Reception:StatementKind)
-            assert expr.kind == (Call:ExpressionKind) || expr.kind == (Name:ExpressionKind)
+            assert call_kind(expr.kind) || expr.kind == (Name:ExpressionKind)
             assert list.past <= list.marker.first && list.marker.past <= expr.first
             case list.outer of {
                 null -> {

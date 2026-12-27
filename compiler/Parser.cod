@@ -180,17 +180,22 @@ func name_form(source:const SourceBytes in I, token:const Lexeme in L)
     return FunctionRule:NameForm
 }
 
-func symbol_statement(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
-    -> bool ∀[const owner I, const owner L, const owner T] {
-    if (!spells(source, token, word)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
+func following_symbol(source:const SourceBytes in I, after:ByteOffset, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, after, source.size, next)
     if (identifier(source, next)) {
         scan(source, next.past, source.size, next)
         if (!spells(source, next, "::")) return false
         scan(source, next.past, source.size, next)
     }
-    if (next.kind != (SymbolName:TokenKind)) return false
+    return next.kind == (SymbolName:TokenKind)
+}
+
+func symbol_statement(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!spells(source, token, word)) return false
+    const ref next = new_lexeme() where [here -> L]
+    if (!following_symbol(source, token.past, next)) return false
     # A selector named effect can precede a call on the symbol.
     if (!spells(source, token, "effect")) return true
     scan(source, next.past, source.size, next)
@@ -2492,21 +2497,37 @@ func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
 
 func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     -> ExpressionKind ∀[const owner I, const owner L] {
-    if (spells(source, token, "-")) return Negative:ExpressionKind
-    if (spells(source, token, "+")) return Positive:ExpressionKind
-    if (spells(source, token, "!")) return Bang:ExpressionKind
+    if (token.kind == (Symbolic:TokenKind)) {
+        if (spells(source, token, "-")) return Negative:ExpressionKind
+        if (spells(source, token, "+")) return Positive:ExpressionKind
+        if (spells(source, token, "!")) return Bang:ExpressionKind
+        return Ungrouped:ExpressionKind
+    }
+    if (token.kind != (Word:TokenKind)) return Ungrouped:ExpressionKind
     if (spells(source, token, "not")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (!name_suffix(source, next)) return Not:ExpressionKind
     }
+    # The word alone is a contextual name. A complete symbol and
+    # opening parenthesis give the first call its invocation mode.
+    val replay <- spells(source, token, "perform")
+    if (replay || spells(source, token, "behave")) {
+        const ref next = new_lexeme() where [here -> L]
+        if (following_symbol(source, token.past, next)) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "(")) {
+                return if (replay) { PerformCall:ExpressionKind } else { BehaveCall:ExpressionKind }
+            }
+        }
+    }
     return Ungrouped:ExpressionKind
 }
 
-proc operand(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val kind <- prefix(source, token)
+    val kind <- start
     while (kind != (Ungrouped:ExpressionKind)) {
         append_operator(chain, kind, token.first, token.past)
         advance(source, run, token)
@@ -2547,7 +2568,7 @@ proc continuation(chain:Chain in N, range:bool, draft:Draft in N, source:const S
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past)
     }
-    operand(chain, draft, source, run, issue, token)
+    operand(prefix(source, token), chain, draft, source, run, issue, token)
 }
 
 func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2594,9 +2615,10 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     ptr initial:const Expression in N = null
-    if (prefix(source, token) == (Ungrouped:ExpressionKind)) {
+    # A Behavior statement has already recognized behave and its symbol.
+    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
+    if (start == (Ungrouped:ExpressionKind)) {
         const ref atom = primary(draft, source, run, issue, token)
-        if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
         if (!continues(source, token, edge)) return atom
         initial = atom
     }
@@ -2609,7 +2631,10 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     }
     draft.latest = chain
     case initial of {
-        null -> { operand(chain, draft, source, run, issue, token) };
+        null -> {
+            operand(start, chain, draft, source, run, issue, token)
+            if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
+        };
         _ -> {}
     }
     # Only the last written range in this chain could still be pending.
@@ -3600,7 +3625,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         expect(":=", source, run, issue, token)
         receivers = list
     }
-    if (kind == (Return:StatementKind) || kind == (Throw:StatementKind) || kind == (Behavior:StatementKind) || kind == (Assertion:StatementKind)) {
+    if (kind == (Return:StatementKind) || kind == (Throw:StatementKind) || kind == (Assertion:StatementKind)) {
         val end <- token.past
         advance(source, run, token)
         if (kind == (Return:StatementKind) && ends_statement(context, source, token)) {

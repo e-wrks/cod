@@ -1,0 +1,8 @@
+proc symbol @quote() -> UInt64;
+
+proc read_quote() -> UInt64 {
+    val direct <- @quote()
+    val replayed <- perform @quote()
+    val current <- behave @quote()
+    return behave @quote()
+}

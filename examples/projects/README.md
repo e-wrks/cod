@@ -1623,6 +1623,45 @@ installation and lifetime checking remain open. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
 
+## Keep the invocation mode on a symbol call
+
+[Quote.cod](writers/Quote.cod) binds three values and returns the
+fourth call. The first binding calls `@quote()` directly. The second
+uses `perform` and the third uses `behave`. The return uses `behave`
+again. The reader used to finish the binding or return at the verb
+and put the symbol call in a new statement. A semicolon still allows
+that split when the word names a value.
+
+[Infix.cod](../syntax/Infix.cod) reads the verb from the label of
+`PerformCall` or `BehaveCall`. The child is the original `SymbolRead`,
+including any qualification. The argument list, optional `where` clause
+and supplier belong to this first call. Further postfixes apply to its
+result. A standalone `behave` statement keeps its `Behavior` kind.
+[Results.cod](Results.cod) renders the verb once through the expression,
+including in [the compiler's own rejection path](../../compiler/TokenReader.cod).
+
+The reader commits a value call at the verb, a symbol (possibly
+qualified) and the opening parenthesis. Comments and line breaks
+leave that decision unchanged. After a file path, `perform` can still
+be a selector before an ordinary symbol call. A path before
+`behave @quote()` still takes the defaults. Either word can finish an
+alias. End a request with a semicolon to force a separate invocation.
+The existing standalone `behave` path admits a labeled call clause
+but still refuses a positional `where [T]` at statement end.
+
+At rank 1899, `a ⊗ perform @quote(x)` calls the symbol on the right.
+At 1900 or 1901, the infix would take the symbol away from the
+invocation. The reader requests parentheses at `perform`. Write
+`a ⊗ (perform @quote(x))` to keep the call together. A direct
+`a ⊗ @quote(x)` still groups as `(a ⊗ @quote)(x)` at those two ranks.
+
+See CoD v0.8.8 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#procedure-call-forms)
+and [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#user-defined-infix-fixity).
+The [saved and current rate example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#L463-L482)
+explains why a checker needs this distinction. This example covers
+reading and grouping. It leaves handler installation, selection and
+execution to later work.
+
 ## Read a function-valued variable symbol
 
 [Score.cod](writers/Score.cod) declares `export symbol @score:func() -> UInt64;`.
