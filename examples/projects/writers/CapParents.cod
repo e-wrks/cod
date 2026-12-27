@@ -1,0 +1,10 @@
+using "pcl" Parsing
+using "./Tracing.cod" Tracing
+
+export cap TextParser extends, Parsing,, Tracing, {}
+
+proc later() -> void {
+    val broken <- ;
+    perform TextParser::@trace(42)
+    behave TextParser::@reject()
+}

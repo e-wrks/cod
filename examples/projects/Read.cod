@@ -1872,6 +1872,19 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_parents() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapParents.cod:4:30: error\n  export cap TextParser extends, Parsing,, Tracing, {}\n  unexpected \",\"\n  expected label \"super-cap\"\n")
+    messages.append("CapParents.cod:4:40: error\n  export cap TextParser extends, Parsing,, Tracing, {}\n  unexpected \",\"\n  expected label \"super-cap\"\n")
+    messages.append("CapParents.cod:7:19: error\n      val broken <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapParents.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap TextParser extends <parent>, Parsing, <parent>, Tracing\nlater -> void\n{\nval broken ?\ncall perform TextParser::@trace(42)\nbehave TextParser::@reject()\n}\n")
+}
+
 proc cap_inputs() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2043,6 +2056,7 @@ export proc missing_signature_parts() -> void {
     cap_names()
     cap_results()
     cap_types()
+    cap_parents()
     cap_inputs()
     parameter_gaps()
     parameter_names()

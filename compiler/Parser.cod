@@ -4877,7 +4877,9 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
 
 proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val written <- name(source, run, issue, token)
+    val written <- if (spells(source, token, ",")) {
+        missing_name("super-cap", source, run, issue, token)
+    } else { name(source, run, issue, token) }
     const ref item = make CapParent in N { name <- written; next = null }
     case parent.last of {
         null -> { parent.first = item };
