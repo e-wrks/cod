@@ -1347,7 +1347,7 @@ export proc missing_operands() -> void {
         observe("types", "RequestGap.cod", "installed", false,
             "RequestGap.cod:2:1: error\n  , 3)\n  unexpected \",\"\n  expected label \"identifier\"\nRequestGap.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", request_gap.root)
         observe("types", "ClauseGaps.cod", "installed", false,
-            "ClauseGaps.cod:2:33: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"identifier\"\nClauseGaps.cod:2:35: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"generic argument\"\nClauseGaps.cod:2:56: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"identifier\"\nClauseGaps.cod:4:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", clauses.root)
+            "ClauseGaps.cod:2:33: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"identifier\"\nClauseGaps.cod:2:35: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"generic argument\"\nClauseGaps.cod:2:56: error\n      return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }\n  unexpected \",\"\n  expected label \"identifier\"\nClauseGaps.cod:5:31: error\n      f(-> S, t) where [N -> A, -> S,]\n  unexpected \"->\"\n  expected label \"generic argument\"\nClauseGaps.cod:6:38: error\n      return f(-> S, t) where [N -> A, -> , T]\n  unexpected \"->\"\n  expected label \"generic argument\"\nClauseGaps.cod:6:41: error\n      return f(-> S, t) where [N -> A, -> , T]\n  unexpected \",\"\n  expected label \"identifier\"\nClauseGaps.cod:8:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", clauses.root)
         observe("types", "Labels.cod", "installed", false,
             "Labels.cod:2:19: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \",\"\n  expected label \"identifier\"\nLabels.cod:2:47: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \")\"\n  expected label \"identifier\"\nLabels.cod:2:55: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \",\"\n  expected label \"identifier\"\nLabels.cod:4:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", labels.root)
         observe("types", "Construct.cod", "installed", false,
@@ -1373,8 +1373,8 @@ export proc missing_operands() -> void {
         "first -> T\n{\nreturn source[(at+<operand>),g(i),(token.first+<operand>)]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     executable_prefix(request_gap.root, "call adjust(5,->?,3)\n", 2, true)
     compiler_routines(request_gap.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
-    compiler_routines(clauses.root, 2, 0, 2,
-        "test -> T\n{\nreturn wrap(g() where [X->?,?,Y]) where [N,T->?] (x)=> group { observe(x) }\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(clauses.root, 3, 0, 3,
+        "test -> T\n{\nreturn wrap(g() where [X->?,?,Y]) where [N,T->?] (x)=> group { observe(x) }\n}\npair -> T\n{\ncall f(->S,t) where [N->A,?->S]\nreturn f(->S,t) where [N->A,?->?,T]\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(labels.root, 2, 0, 2,
         "test -> T\n{\nreturn f(x->?,make UUID(3->high,7->?),z->?)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(constructed.root, 2, 0, 2,

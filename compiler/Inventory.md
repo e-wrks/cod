@@ -524,10 +524,10 @@ At the first clause position after a call the reader can [suggest `where` for a 
 These checks leave other declaration heads, repeated misplaced introducers
 and competing indexed suffixes outside their scope.
 
-After a written call-clause arrow, a [missing label or later generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
-can recover at a comma or closing bracket. The missing label stays with its arrow.
-An empty item between commas has no binding. A missing actual before an arrow
-or damage before the clause is established can still stop the read.
+Once a call clause is established, a [missing generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+between commas has no binding. Before a written arrow the empty argument
+keeps its binding. A missing label stays with the arrow at a comma or close.
+An initial `[-> S]` gives no such commitment and can still stop the read.
 
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 

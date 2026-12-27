@@ -1,4 +1,8 @@
 export func test() -> T {
     return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }
 }
+proc pair() -> T {
+    f(-> S, t) where [N -> A, -> S,]
+    return f(-> S, t) where [N -> A, -> , T]
+}
 proc later() -> T { val x <- ; return 42 }

@@ -34,8 +34,10 @@ export data CallClause {
 }
 
 # After commitment a doubled comma leaves an empty actual at the
-# second comma without a binding. A written arrow always keeps its
-# binding, with an empty label at the comma or close if needed.
+# second comma without a binding. Before a written arrow, the missing
+# actual sits at the arrow and keeps its binding. Only an ordinary
+# argument list can request a default. A missing label is empty at
+# the comma or close.
 export data ClauseActual {
     actual:ByteSpan, ptr binding:const ClauseLabel, ptr next:ClauseActual,
 }

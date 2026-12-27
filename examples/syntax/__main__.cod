@@ -256,6 +256,7 @@ mixed("1900", "make Box { value <- id(x) where [T] }", "make Box{value<-id(x) wh
 rejected_at("func f()->T { return f() where [X -> A, Y B] }", 42:ByteOffset, 43:ByteOffset)
 rejected_at("func f()->T { return f() where [X] where [Y] }", 35:ByteOffset, 40:ByteOffset)
 rejected_at("func f()->T { return f() where [X -> A, Y -> ] }", 45:ByteOffset, 46:ByteOffset)
+rejected_at("func f()->T { return f(-> S, t) where [N -> A, -> S,] }", 47:ByteOffset, 49:ByteOffset)
 rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40:ByteOffset, 45:ByteOffset)
 rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOffset)
 

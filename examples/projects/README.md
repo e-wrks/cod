@@ -3040,10 +3040,24 @@ The one trailing comma ends the list after T's missing label.
 The clause reader reports the missing name without advancing. The next
 routine still reports the missing initializer and retains `return 42`.
 
+Compare the two arrows without a preceding value on the same invocation.
+
+```cod
+f(-> S, t) where [N -> A, -> S,]
+```
+
+The first ordinary argument [requests a default](../syntax/README.md#visit-the-operands-around-a-default-request).
+In the [generic clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
+the second item requires an actual. The finding covers both bytes of its
+arrow. The empty actual sits at the start of that arrow and keeps the
+binding to S. The visitor renders `f(->S,t) where [N->A,?->S]`.
+With `[N -> A, -> , T]` the next comma also needs an identifier finding
+for the missing label. T remains the last item.
+
 CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 require a finding for an empty item. Recovery here needs a committed
-clause. It leaves `where [N,,M]` and `where []` on the earlier
-undecided path. A missing actual before an arrow still stops the read.
+clause. It leaves `where [N,,M]`, `where []` and `where [-> S]` on the
+earlier undecided path.
 
 ## Separate nested construction from an indexed destination
 
