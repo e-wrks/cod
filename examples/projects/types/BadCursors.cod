@@ -1,0 +1,4 @@
+import "./Cursors.cod" { Cursor as Forward, Reverse as Back }
+proc Forward[ptr,val].first() -> void {}
+proc Back[,ptr].second() -> void {}
+proc Back[ref O,String].third() -> void {}

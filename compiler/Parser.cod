@@ -987,7 +987,7 @@ proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes
     }
 }
 
-enum BinderSite:UInt8 { OwnerList, SymbolOwners, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
+enum BinderSite:UInt8 { OwnerList, SymbolOwners, ViewHead, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
 
 enum ModeSite:UInt8 { ElementFamily, CallableFamily, RoutineModes }
@@ -1140,7 +1140,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             advance(source, run, token)
         }
     }
-    # In a routine, owner alone can name a type parameter. A symbol's
+    # In routines and views, owner alone can name a type parameter. A symbol's
     # owner clause commits to the prefix even without a following name.
     val committed <- (routine && (kind == (ConstOwner:BinderKind) || kind == (ModeParameter:BinderKind))) ||
         (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
@@ -1168,7 +1168,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         current.demand = actual
         current.past <- actual.past
     }
-    if (current.kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
+    if (site != (ViewHead:BinderSite) && current.kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
         const ref suffix = make ByteSpan in N { first <- token.first; past <- token.past }
         current.pack = suffix
         current.kind <- Pack:BinderKind
@@ -4147,7 +4147,7 @@ proc type_declaration(source:const SourceBytes in I,
     if (abstract) { decl.form <- Abstract:TypeForm }
     val family_parent <- false
     if ((lexical || product || abstract) && spells(source, token, "[")) {
-        val site <- if (lexical) { OwnerList:BinderSite } else { DataHead:BinderSite }
+        val site <- if (lexical) { ViewHead:BinderSite } else { DataHead:BinderSite }
         if (symbolic) { site <- SymbolicHead:BinderSite }
         if (named) { site <- AbstractHead:BinderSite }
         const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]

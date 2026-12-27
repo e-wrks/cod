@@ -1,0 +1,7 @@
+export view Cursor[C, owner O] {
+    const ref source:const C in O,
+}
+
+export view Reverse[owner O, C] {
+    const ref source:const C in O,
+}
