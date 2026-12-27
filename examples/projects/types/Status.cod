@@ -1,2 +1,6 @@
 default { Status { Error, Legacy } }
-export enum Status:Int8 { Error = -1, Legacy = Error, Ready, Done = 4, }
+export enum Status:Int8 {
+    """The operation failed.""" Error = -1,
+    """The old spelling for Error.""" Legacy = Error,
+    Ready, Done = 4,
+}
