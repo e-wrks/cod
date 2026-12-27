@@ -1,0 +1,5 @@
+proc follow() -> void {
+    { ref selected = node } := inspect()
+    { ref next =, val total <- count } := step(selected)
+    selected = next
+}

@@ -1607,6 +1607,15 @@ A final comma adds no item. See CoD v0.8.6 [Case heads and control](https://gith
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 and [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
 
+[ReferenceReceivers](types/ReferenceReceivers.cod) introduces
+`ref selected = node` and then receives `ref next =` beside
+`val total <- count`. Both references keep their mode and `=`.
+Only the first has an explicit source label. The final `selected = next`
+is a separate assignment. A declaration-leading `const` fixes the
+binding independently of access to the target. The reader records the
+written qualifier and leaves those checks to later stages.
+See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
+
 The entry privately selects seven ordinary families from the operator
 catalog. Removing them exposes 18 uses of `==`, ten of `+`, five of
 `-`, four of `<` and one each of `<=`, `>` and `>=`. The grammar

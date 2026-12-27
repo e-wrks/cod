@@ -190,6 +190,7 @@ reports("types", "compiler/BadSyntax.cod", false,
 
 routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
 routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
+routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\nselected=next\n}\n")
 reports("types", "ByteTypo.cod", false,
     "ByteTypo.cod:1:26: error\n  using \\\"std:text-storage\\\" utf8_bytes\n  unexpected \"utf8_bytes\"\n  expected label \"published name\"\n")
 reports("types", "ResourceTypo.cod", false,
