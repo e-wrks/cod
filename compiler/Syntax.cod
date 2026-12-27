@@ -191,12 +191,13 @@ export data MethodGroup {
     arrow:ByteSpan, const ref body:const Block, closing:ByteSpan,
 }
 
-# A written colon follows the name only in symbol @name:proc(...).
-export data SymbolHead { keyword:ByteSpan, procedure:ByteSpan, ptr colon:const ByteSpan }
+# The type-oriented form puts the kind keyword after the name and colon.
+export enum SymbolKind:UInt8 { ProcedureFamily, HereExit }
+export data SymbolHead { kind:SymbolKind, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
 
 export data Routine {
     ptr owned:const OwnedHead,
-    # The symbol keyword marks a bodyless procedure family.
+    # Bodyless symbols retain the written contract. Only proc sets procedure.
     ptr symbol:const SymbolHead, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
     ptr doclet:const ByteSpan, published:bool, procedure:bool, operator_name:bool, first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
     # A missing parameter list is empty at the arrow. Written () has both delimiters.

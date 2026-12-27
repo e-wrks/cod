@@ -1535,6 +1535,24 @@ byte column 5 names the local procedure and the original `@reuse`.
 Forwarding supplies no local binding. The forwarding file may choose
 its own [defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+## Distinguish a free exit from a cap member
+
+[Exits.cod](writers/Exits.cod) declares `here symbol @quitApp() -> ⊥;`
+and `symbol @reject:here (site:UInt64) -> ⊥;`. [Read.cod](Read.cod)
+checks both declarations with the original keyword order, the optional
+colon, the written input and the bottom result. Each `SymbolHead` records
+the `HereExit` kind. Neither routine sets the procedure flag.
+
+[ExitConflict.cod](writers/ExitConflict.cod) first selects the free
+`@reject` with `symbol from`. Selecting `Stops { @reject }` then reports
+two origins in the same file. The declaring cap distinguishes the member
+even when the spellings match. Formation uses the symbol kind and identity.
+The syntax tree retains the signature for later checking. This example
+does not install or invoke a handler.
+
+See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Read the installed reuse policy
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)

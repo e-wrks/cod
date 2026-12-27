@@ -1,0 +1,2 @@
+symbol from "./Exits.cod" @reject
+using "./Exits.cod" Stops { @reject }

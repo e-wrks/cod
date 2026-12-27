@@ -836,6 +836,14 @@ export proc index_sources(expected:const String in E, headers:const String in H,
     selected_routines(hashed.root, 21, request, hash_methods)
 }
 
+export proc exit_symbols() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Exits.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "export cap Stops\nexport here @reject()->⊥\nexport here symbol @quitApp -> ⊥\n;\nexport symbol @reject:here site:UInt64 -> ⊥\n;\n")
+}
+
 export proc reuse_policy() -> void {
     const ref sources = make Sources { first = null }
     own region original:SyntaxTree <- new_tree(32)
