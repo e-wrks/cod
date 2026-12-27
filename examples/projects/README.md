@@ -2753,6 +2753,13 @@ its closing parenthesis cannot introduce a callback. For a type named
 `region`, a positional first argument establishes ordinary construction.
 A leading gap leaves the choice between construction and options unresolved.
 
+The second routine reverses the [UUID](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module)
+labels. In `make UUID(7 and -> low, f(-> n) -> high)` the operand
+finding covers both bytes of the arrow before `low`. The constructor
+keeps that label and the next argument. Only the nested call requests
+a default. [Read.cod](Read.cod) checks the two damaged constructions
+and the later routine together.
+
 In `f(-,g(a + ),z)` both operators have an empty operand. The first
 insertion is at the outer comma and the second at the inner close.
 The outer call keeps three arguments. Its first still has the prefix

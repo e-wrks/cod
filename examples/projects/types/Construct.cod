@@ -1,2 +1,3 @@
 func build() -> T { return make UUID(3 -> high, , 7 -> low,) }
+func swap() -> T { return make UUID(7 and -> low, f(-> n) -> high) }
 proc later() -> T { val x <- ; return 42 }

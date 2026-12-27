@@ -2032,17 +2032,20 @@ func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "in") && followed_by_name(source, token)
 }
 
+enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput, ExceptionInput }
+
 # A constructor cannot turn into a callback header after the close.
 # Report its gaps immediately, leaving each comma to round_list.
-proc constructor_value(recover_gap:bool, draft:Draft in N, source:const SourceBytes in I,
+proc constructor_value(site:ConstructorSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (recover_gap && spells(source, token, ",")) {
+    if (site != (RegionInput:ConstructorSite) && spells(source, token, ",")) {
         const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
         return gap
     }
-    const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-    report_operand(value, 1:ByteLength, source, run, issue)
+    val edge <- if (site == (OrdinaryInput:ConstructorSite)) { SuppliedItem:Edge } else { CallItem:Edge }
+    const ref value = expression(draft, source, run, issue, token, edge)
+    report_operand(value, token.byte_length, source, run, issue)
     return value
 }
 
@@ -2079,9 +2082,10 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
         val extent <- if (acquire) { empty_parentheses(source, run, issue, token) } else {
             round_list(source, run, issue, token) {{
                 # A leading gap cannot decide between region options and ordinary inputs.
-                const ref value = constructor_value(!region_head || ordinary, draft, source, run, issue, token)
+                val site <- if (region_head && !ordinary) { RegionInput:ConstructorSite } else { OrdinaryInput:ConstructorSite }
+                const ref value = constructor_value(site, draft, source, run, issue, token)
                 # Only a label on the first value starts a region option list.
-                if (option_list || (region_head && !ordinary && spells(source, token, "->"))) {
+                if (option_list || (site == (RegionInput:ConstructorSite) && spells(source, token, "->"))) {
                     option_list <- true
                     val arrow <- delivery_arrow(source, run, issue, token)
                     labeled_argument(args, value, arrow, name(source, run, issue, token))
@@ -2665,7 +2669,7 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
         if (spells(source, token, "(")) {
             form <- PositionalException:ExpressionKind
             val extent <- round_list(source, run, issue, token) {{
-                const ref value = constructor_value(true, draft, source, run, issue, token)
+                const ref value = constructor_value(ExceptionInput:ConstructorSite, draft, source, run, issue, token)
                 argument(args, value)
             }}
             past <- extent.past
