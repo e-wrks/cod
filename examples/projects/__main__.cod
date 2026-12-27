@@ -49,6 +49,8 @@ reports("types", "Conflict.cod", false,
 reports("types", "Marks.cod", false,
     "Marks.cod:2:31: error\n  using \\\"./Brand.cod\\\" Cursor as Mark\n  conflicting type Mark from pcl/State.cod GrammarMark and Brand.cod Cursor\n")
 storage("bytes/Storage.cod", "brand ByteOffset:UInt64\nbrand ByteLength:UInt64\narray Bytes[ByteOffset]:UInt8\n")
+storage("Positions.cod", "type Position:ByteOffset\ndefault export type Cursor:Position\n")
+reports("types", "SelectPosition.cod", true, "")
 storage("os/file/Storage.cod", "type FileBytes:Bytes\n")
 storage("os/path/PathStorage.cod", "array PathBytes[UInt64]:UInt8\n")
 reports("types", "Reverse.cod", true, "")

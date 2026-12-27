@@ -114,8 +114,18 @@ both original filenames and names in the diagnostic. [An unresolved
 synonym](types/Unresolved.cod) has no identity to merge with an independent
 selection of the same spelling.
 
-See CoD v0.8.5 [values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#values-and-member-types)
-and [declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#declaration-identities).
+[Positions.cod](types/Positions.cod) publishes `Position` and `Cursor`
+for the same `ByteOffset`. Only `Cursor` has a default mark.
+[SelectPosition.cod](types/SelectPosition.cod) relies on that mark
+when it omits the selector and publishes the local `Cursor`. The
+second path forwards `ByteOffset` directly under the same spelling.
+It introduces no local name. Replacing it with `ByteLength` conflicts
+at the alias even though the two brands share a representation.
+
+See CoD v0.8.8 [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#values-and-member-types),
+[Nominal and opaque brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#nominal-and-opaque-brands),
+[Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 The [formation step](../../compiler/Formation.cod) uses the defining key
 within this project. The [vocabulary](../../compiler/Vocabulary.cod)
 receives only operator spellings, ranks and associativities.
