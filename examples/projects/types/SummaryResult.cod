@@ -1,0 +1,5 @@
+data Compose[owner O] {
+    inner:func(I)-> throwing X1 in O,
+    outer:func(A)->B throwing X2 in O,
+}
+func apply(f:func(I)-> throwing X1 | in O, x:I) -> B ∀[owner O] { return 42 }

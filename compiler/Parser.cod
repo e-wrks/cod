@@ -355,9 +355,14 @@ func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
 
 # The same word can be the output in "->in in O" or "->in throwing X".
 # Leave both written continuations to their own readers, even on damage.
-func function_owner(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+func function_suffix(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "in")) return false
+    if (!spells(source, token, "in")) {
+        if (site == (TypedSymbolResult:ClauseSite) || !spells(source, token, "throwing")) return false
+        const ref term = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, term)
+        return term_name(source, term) && !spells(source, term, "in") && !spells(source, term, "throwing")
+    }
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!identifier(source, next) || spells(source, next, "in")) return false
@@ -379,12 +384,12 @@ func function_owner(site:ClauseSite, source:const SourceBytes in I, token:const 
 func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (site == (FunctionParameter:ClauseSite)) {
-        return formal_delimiter(source, token) || function_owner(site, source, token)
+        return formal_delimiter(source, token) || function_suffix(site, source, token)
     }
-    if (site == (FunctionField:ClauseSite)) return function_owner(site, source, token)
+    if (site == (FunctionField:ClauseSite)) return function_suffix(site, source, token)
     if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
     if (site == (TypedSymbolResult:ClauseSite)) {
-        return spells(source, token, ";") || function_owner(site, source, token)
+        return spells(source, token, ";") || function_suffix(site, source, token)
     }
     return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
 }

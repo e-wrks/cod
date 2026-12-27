@@ -233,7 +233,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         out.append(")")
                         append(out, source, fn.arrow.first, fn.arrow.past)
                         if (fn.output.first == fn.output.past) {
-                            assert starts_with(source, fn.output.first, source.size, "in")
+                            case fn.exits of {
+                                null -> { assert starts_with(source, fn.output.first, source.size, "in") };
+                                ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
+                            }
                             out.append("?")
                         } else { append(out, source, fn.output.first, fn.output.past) }
                         case fn.exits of {
