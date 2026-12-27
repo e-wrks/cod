@@ -19,5 +19,12 @@ proc place() -> void {
     build() where [N] where[i,j].p <- first
     build(); where[i].p <- second;
     (build() where [N]).p <- third
+    ptr branch:Request in B = maybe(() => {{
+        return make Request in B {
+            path <- path; published <- false; extend <- false
+            first = null; last = null; next = null; shadow = null
+        }
+    }}, true) where [Request, B]
+    case branch of { null -> {}; _ -> {} }
     return f() where [X -> A, Z -> C](second) where [Y -> B, K -> D]
 }
