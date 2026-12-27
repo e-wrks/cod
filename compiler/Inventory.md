@@ -562,6 +562,13 @@ For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
+A [free reference or pointer](../examples/projects/README.md#include-a-borrowed-target-in-a-cap)
+can supply a cap with a borrowed target. This path requires a plain
+type name and one matching lexical owner binder. The original variable
+key, target spelling, nullability, target access and owner restriction
+survive selection. Applied targets, function signatures and
+`in @arena` still lack a borrowed contract for inclusion.
+
 A [function variable](../examples/projects/README.md#select-a-function-variable-through-a-cap)
 can supply a cap with a zero- or one-input function value. Its
 optional input and written output names travel with the original
@@ -612,15 +619,17 @@ separate binders. The receiving table records a variable and its key.
 Both `export ptr` and `export view` can be standalone marks before a
 bare symbol declaration. To recognize a declaration prefix, the reader
 looks past `symbol @name:` for an optional `const` and a plain name.
-A pointer then needs `in O` and a view needs a nonempty flat list of
-names in brackets, with an optional trailing comma. A following
+A pointer with a lexical owner then needs `in O` and a view needs
+a nonempty flat list of names in brackets with an optional trailing comma. A following
 `∀ [` or `forall [` commits to the prefix before reading the binders.
+A [region symbol](../examples/projects/README.md#read-the-region-symbol-on-a-borrowed-target)
+after `in` also identifies a pointer declaration on its own.
 Otherwise the split stays at the standalone mark. A singleton selector
 or alias named `ptr` or `view` before `symbol` also keeps its role.
 Use a request terminator or a closed group before a declaration there.
 
 These are reader limits. Applied pointer targets in the publication
-prefix, nested view arguments, region-symbol owners, grouped declarations,
+prefix, nested view arguments, grouped declarations,
 installation and checking access and owner relationships remain open.
 
 A lexical record with type positions or gaps carries the same kind
