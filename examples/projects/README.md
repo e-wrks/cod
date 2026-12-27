@@ -1719,10 +1719,11 @@ can precede either variable spelling, including its publication prefix.
 ## Select a function variable through a cap
 
 [Rating.cod](writers/Rating.cod) includes the function variable
-`@score`, the procedure family `@quote` and the exit `@reject`.
-It inherits `@now` from Clock. [Rated.cod](writers/Rated.cod)
-receives all four with `Rating {..}` and selects the three free
-symbols again. Each path reaches the original identity.
+`@score`, the functor variable `@adjust`, the procedure family
+`@quote` and the exit `@reject`. It inherits `@now` from Clock.
+[Rated.cod](writers/Rated.cod) receives all five with `Rating {..}`
+and selects the free symbols again. Each path reaches the original
+identity.
 
 [ScoreMethod.cod](writers/ScoreMethod.cod) imports `@score` as
 `@points`. The grant on that spelling cannot turn a variable into
@@ -1744,8 +1745,14 @@ written receiver owner. The existing unquantified form still reads.
 `@scale`. [AdjustKind.cod](writers/AdjustKind.cod) selects it as
 `@step` and selects the original through `symbol from` under the same
 name. The two paths agree. The procedure mark fails at `@step` and
-identifies `Adjust.cod @adjust`. Formation records the variable identity.
-Checking the receiver, its owner and installation remains open.
+identifies `Adjust.cod @adjust`.
+
+[Rated.cod](writers/Rated.cod) receives both `@adjust` and a second
+spelling `@step` through Rating. Selecting `@scale` as `@step` from
+AdjustRelay reaches the same variable. The copied contract records
+the declared receiver role O and its restriction. Installation would
+supply the receiver and the actual owner. The reader does not check
+either.
 See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
 ## Retain the path policy symbol
