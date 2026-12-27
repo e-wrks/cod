@@ -67,6 +67,9 @@ export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const
 # the next comma or close and may lie beyond the request after trivia.
 # On a supplied value, a written -> keeps its label. A missing label
 # is empty at the comma or close. An unlabeled value has neither site.
+# Under NamedReturn a whole missing item has MissingArgument at the
+# comma with neither edge. A missing value sits at the written arrow
+# and keeps both edges.
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
 # The local name and the optional written source label are separate.

@@ -83,7 +83,11 @@ production owns both delimiters, its draft and any missing node.
   optional label. Both `supplied` and a call’s [default request](../examples/syntax/README.md#visit-the-operands-around-a-default-request)
   keep the written arrow and use `argument_label` for the name or
   [an empty label at a comma or close](../examples/projects/README.md#keep-the-supplied-value-and-arrow).
-  Named returns and region options use `delivery` and require the label.
+  Named returns and region options use `delivery_arrow` and require the
+  label. Only the [named return](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  can retain an empty label at a comma or closing brace. An initial
+  arrow there has a missing value. A wholly absent item at a comma
+  has neither marker nor label.
   For call gaps and forwarding, edit `call_argument`.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap

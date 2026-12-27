@@ -160,6 +160,16 @@ checks all three findings before a later initializer error. The named
 return retains both values and labels. The final comma after
 `byte_column` adds no field.
 
+[ReturnGaps](types/ReturnGaps.cod) places two arrows in different
+roles. In `f(-> line)` the call requests a default. In the same return,
+`-> byte_column` lacks a value. That gap is empty at byte 90 and its
+finding covers [90,92). The next routine starts its return with a
+missing item at byte 152. It has no arrow or label. The following
+item keeps its arrow at [154,156) and has an empty label at byte 171
+after a comment. The reader keeps `3 -> y`, reports the later
+initializer and reaches `return 42`. Each written value still requires
+an arrow.
+
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 This step covers simple named field types, named return items and fresh
