@@ -840,11 +840,16 @@ export proc reuse_policy() -> void {
     const ref sources = make Sources { first = null }
     own region original:SyntaxTree <- new_tree(32)
     own region adapter:SyntaxTree <- new_tree(64)
+    own region conflict:SyntaxTree <- new_tree(32)
     try {
         supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, original.root)
         observe("writers", "Offer.cod", "bundled", true, "", adapter.root)
+        observe("writers", "OfferConflict.cod", "bundled", false,
+            "OfferConflict.cod:2:5: error\n      ..\n  conflicting symbol @offer from OfferConflict.cod @offer and bundled/cod/lang/__modu__.cod @reuse\n",
+            conflict.root)
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 58:ByteLength, 0, "export import cod/lang Reuse proc @reuse as @offer\n")
+    check_request(conflict.root, 90:ByteLength, 1, "export from ./Symbols.cod {..}\n")
     check_declarations(original.root, "abstract Reuse\n")
     compiler_routines(original.root, 1, 0, 1,
         "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\n")
