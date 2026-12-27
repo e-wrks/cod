@@ -34,6 +34,7 @@ private inductive Access where
 private def slot : Slot → Access
   | .localVal i _ | .scoped i _ => .direct s!"v{i}"
   | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
+  | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
   | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
   | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
   | .forwarded i _ => .receipt s!"p{i}"
@@ -235,6 +236,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         | .word _ => s!"\{ .word = {wordTarget t} }"
         | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
         | .boolean => s!"\{ .boolean = &{readSlot t} }"
+        | .rune => s!"\{ .rune = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
       let nested := if callbacks.isEmpty then "NULL" else
@@ -661,7 +663,7 @@ static inline void store_word(WordSlot slot, uint64_t value) {
     else write64(slot.relative, 0, value);
 }
 
-typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
+typedef union { WordSlot word; bool *boolean; uint32_t *rune; uint8_t *tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef struct Observer Observer;
