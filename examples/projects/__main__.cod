@@ -591,6 +591,10 @@ operation_contracts(
     "export Monad cap M\nexport proc >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport proc <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
 installed_client("types", "Compose.cod", 2, 0, 2,
     "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a>>=(b<|>k))\n}\n")
+installed_client("types", "SequenceUse.cod", 1, 0, 1, "chain -> T\n{\nreturn ((p⊗(q<|>r))⊗k)\n}\n")
+in_roots("types", "SequenceAgain.cod", "bundled", true, "")
+in_roots("types", "SequenceHead.cod", "bundled", false,
+    "SequenceHead.cod:1:24: error\n  using \\\"./Sequence.cod\\\" Monad\n  unexpected \"Monad\"\n  expected label \"published name\"\n")
 installed_client("types", "DefaultOperators.cod", 2, 0, 2,
     "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a⊞(b<|>k))\n}\n")
 installed_sites("examples/groups/Group.cod", 3373:ByteOffset,

@@ -396,12 +396,14 @@ member on the original offer. Another head can publish a different
 must disambiguate it. Two unrelated free families still conflict at
 publication, even with a third operation under that spelling.
 
-This production path covers explicit names, free operators and named
-knowhow groups from files, including aliases. See the
+This production path covers explicit names, operators and named
+knowhow groups from files, including aliases. A [standalone operation](../examples/projects/README.md#select-a-knowhow-operation-for-grouping)
+must identify one public family before renaming. Forwarding just the
+operation preserves its declaring identity without publishing the head.
+See the
 [private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
-Omitted selectors, wildcards, other nested selections, standalone
-operations declared under a knowhow, symbol selectors and `std:`
-resources on this path remain outside the subset.
+Omitted selectors, wildcards, other nested selections, symbol selectors
+and `std:` resources on this path remain outside the subset.
 The [seed example](../examples/worlds/README.md#execute-the-two-answers)
 uses explicit names in the selection header. It covers free routines and
 unary view operation heads. No local grant or vocabulary entry is added.

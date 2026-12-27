@@ -1,0 +1,4 @@
+using "./Sequence.cod" (⊗)
+using "monad" (<|>)
+
+func chain() -> T { return p ⊗ q <|> r ⊗ k }
