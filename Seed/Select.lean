@@ -383,24 +383,27 @@ private partial def localValue? (view : View X) (env : Env) (e : Expr)
     return some ⟨field.kind, .temporary id⟩
   | _ => return none
 
+private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Loan := do
+  let f ← member base label
+  match f.kind with
+  | .embedded shape => embedded base shape f.offset
+  | .edge target false _ kind =>
+    let layout ← match kind with
+      | some shape => pure (.array target.head shape)
+      | none => do
+        unless target.arguments.isEmpty do throw (label.error "unsupported applied record path")
+        nodeType view label target.head
+    let ref ← edge base label
+    return ⟨layout, ref.owner, ref.writable, ref.operand⟩
+  | _ => throw (label.error "expected an embedded record or required reference")
+
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   match e with
   | .atom n => loan env n
   | .field parent label =>
     if let some l ← component? view env parent label then return l
     let base ← container view env parent
-    let f ← member base label
-    match f.kind with
-    | .embedded shape => embedded base shape f.offset
-    | .edge target false _ kind =>
-      let layout ← match kind with
-        | some shape => pure (.array target.head shape)
-        | none => do
-          unless target.arguments.isEmpty do throw (label.error "unsupported applied record path")
-          nodeType view label target.head
-      let ref ← edge base label
-      return ⟨layout, ref.owner, ref.writable, ref.operand⟩
-    | _ => throw (label.error "expected an embedded record or required reference")
+    projectLoan view base label
   | _ => throw ((exprSite e).error "expected a record or array")
 
 private def object (view : View X) (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do
@@ -445,9 +448,37 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
     return ⟨.bytes, .image, false, .temporary id⟩
   | _ => throw ((exprSite e).error "expected a storage loan")
 
-private def constructor (view : View X) (t : Token) : Build (SumShape × Nat × Variant) := do
-  let .constructor shape tag ← ofExcept (resolve view t) | throw (t.error "expected a constructor")
-  return (shape, tag, shape.variants[tag]!)
+private def payloadType : PayloadTarget → Layout
+  | .record shape => .record shape
+  | .array id shape => .array id shape
+
+/-- Bind only inside the selected alternative. A fixed readonly payload
+    cannot supply a writable loan even when the subject is writable. -/
+private def bindPayload (env : Env) (subject : CaseSubject) (ctor : Token) (fact : Fact)
+    (bindings : List PayloadBinding) : Build (Nat × Nat × Env) := do
+  match subject, fact with
+  | .value v, .constructor shape tag =>
+    unless v.kind == .sum shape.link do throw (ctor.error "wrong sum type")
+    let variant := shape.variants[tag]!
+    let mut scope := env
+    for binding in bindings do
+      let .value dest label := binding | throw (ctor.error "expected a value binding")
+      let some field := variant.fields.findIdx? (·.1 == label.text)
+        | throw (label.error "unknown payload field")
+      let kind := variant.fields[field]!.2
+      let id ← fresh fun i => .payload i v tag field kind
+      scope ← bindSlot scope dest kind id
+    return (tag, shape.variants.length, scope)
+  | .stored base, .storedConstructor shape tag =>
+    unless base.layout.sameType (.storedSum shape) do throw (ctor.error "wrong sum type")
+    if bindings.isEmpty then return (tag, shape.variants.length, env)
+    let [.loan dest label] := bindings | throw (ctor.error "expected a fixed reference binding")
+    let some (name, target) := shape.variants[tag]!.2 | throw (label.error "empty alternative")
+    unless label.text == name do throw (label.error "unknown payload field")
+    let id ← fresh fun i => .readEdge i base StoredSum.payload
+    let loan := Loan.mk (payloadType target) base.owner false (.temporary id)
+    return (tag, shape.variants.length, ← bind env dest (.loan loan))
+  | _, _ => throw (ctor.error "expected a constructor of the subject type")
 
 private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType) : Build Predicate := do
   let .atom name := e | throw ((exprSite e).error "expected a function name")
@@ -1291,6 +1322,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           return (i, ← value view env arg (some field.kind))
         let id ← fresh fun i => .product i link parts
         return ← requireKind e ⟨.product link members, .temporary id⟩ expected
+      if fact matches .storedConstructor .. then throw (t.error "stored sum requires a reference")
       let .constructor shape tag := fact | throw (t.error "expected a constructor")
       let variant := shape.variants[tag]!
       let mut saved := []
@@ -1434,6 +1466,23 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected
 
+-- A wildcard can be the only arm. Choose from the subject, and keep the
+-- prepared base when a field turns out to be an accessor.
+private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build CaseSubject := do
+  match e with
+  | .atom n =>
+    if env.lookup n.text matches some (.loan _) | some (.outerLoan _) then
+      return .stored (← loan env n)
+  | .field parent label =>
+    if let some v ← localValue? view env e (fun arg => value view env arg) then return .value v
+    if let some l ← component? view env parent label then return .stored l
+    let base ← object view env parent (fun arg kind => value view env arg (some kind))
+    if (base.layout.field? label.text).any (fun f => f.kind matches .edge ..) then
+      return .stored (← projectLoan view base label)
+    return .value (← readField view base label none)
+  | _ => pure ()
+  return .value (← value view env e)
+
 private partial def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
     Build (Nat × Signature) := do
   let sig ← signature view env callee args.length
@@ -1545,8 +1594,21 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
 
 private partial def makeRecord (view : View X) (env : Env) (ty : Token) (args : List Token)
     (placement : Option Token) (fields : List (Token × Initializer)) : Build Loan := do
-  let .record shape ← localType view ty args | throw (ty.error "expected a record")
   let owner := (← placement.mapM placementOwner).getD .frame
+  if let some (.storedConstructor shape tag) := lookup view ty.text then
+    unless args.isEmpty do throw (ty.error "unexpected constructor arguments")
+    let fields ← initializers shape.variants[tag]!.2.toList Prod.fst ty fields
+    let storage ← backing ty owner
+    let id ← fresh fun i => .record i ty.site storage StoredSum.size
+    let base := Loan.mk (.storedSum shape) owner true (.temporary id)
+    for (label, (_, target), init) in fields do
+      let .bind arg := init | throw (label.error "expected a reference initializer")
+      let some link := (payloadType target).target? | throw (label.error "expected a stored target")
+      let src ← linkSource view env arg link owner false false
+      emit (.writeEdge base StoredSum.payload src)
+    emit (.store ⟨.byte, base, .field (.fixed 0)⟩ ⟨.byte, .literal tag.toUInt64⟩)
+    return base
+  let .record shape ← localType view ty args | throw (ty.error "expected a record")
   let target ← reserveRecord ty shape owner
   initializeRecord view env target ty shape fields
   return target
@@ -1926,8 +1988,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let (_, yes) ← nested (commands view scope present result)
       emit (.branch cond yes no)
     | .cases site subject arms =>
-      let v ← value view env subject
-      let .sum link := v.kind | throw (site.error "expected a sum value")
+      let input ← caseSubject view env subject
+      match input with
+      | .value v => unless v.kind matches .sum _ do throw (site.error "expected a sum value")
+      | .stored base => unless base.layout matches .storedSum _ do throw (site.error "expected a stored sum")
       let mut branches := []
       let mut count := 0
       let mut fallback := none
@@ -1938,28 +2002,21 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           let (_, steps) ← nested (commands view env body result)
           fallback := some steps
           continue
-        let (shape, tag, variant) ← constructor view ctor
-        unless shape.link == link do throw (ctor.error "wrong sum type")
-        if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
-        count := shape.variants.length
-        let ((condition, selected), setup) ← nested do
-          let mut scope := env
-          for (dest, label) in bindings do
-            let some field := variant.fields.findIdx? (·.1 == label.text)
-              | throw (label.error "unknown payload field")
-            let kind := variant.fields[field]!.2
-            let id ← fresh fun i => .payload i v tag field kind
-            scope ← bindSlot scope dest kind id
+        let fact ← ofExcept (resolve view ctor)
+        let ((tag, total, condition, selected), setup) ← nested do
+          let (tag, total, scope) ← bindPayload env input ctor fact bindings
+          if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
           let condition ← test.mapM fun e => value view scope e (some .boolean)
           let (_, selected) ← nested (commands view scope body result)
-          pure (condition, selected)
+          pure (tag, total, condition, selected)
+        count := total
         branches := (tag, setup, condition, selected) :: branches
       if fallback.isNone && (count == 0 || count != branches.length) then throw (site.error "seed requires exhaustive cases")
       let ready ← branches.reverse.mapM fun (tag, setup, condition, selected) => do
         let some test := condition | return (tag, setup ++ selected)
         let some other := fallback | throw (site.error "a guarded arm needs a wildcard")
         return (tag, setup.push (.branch test selected other))
-      emit (.cases v ready fallback)
+      emit (.cases input ready fallback)
     | .check site test => emit (.check site.site (← value view env test (some .boolean)))
     | .branch test yes no =>
       let cond ← value view env test (some .boolean)
@@ -2086,6 +2143,10 @@ private partial def completes (steps : Array Step) : Bool :=
   | some (.protect _ body handler) => completes body && completes handler
   | some (.invoke _ head _ _ _) => (head.single matches some .bottom)
   | some (.branch _ yes no) => completes yes && completes no
+  | some (.cases _ arms fallback) =>
+    -- Selection has established coverage. A guarded alternative already
+    -- contains its fallback on the false branch.
+    arms.all (fun (_, body) => completes body) && fallback.all completes
   | _ => false
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do

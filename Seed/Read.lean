@@ -337,6 +337,16 @@ private def binding (scope : Scope) : Parser (Token × Token) := do
   if (← peek).isName then return (localName, ← name)
   return (localName, localName)
 
+private def payloadBinding : Parser PayloadBinding := do
+  if ← accept "const" then
+    expect "ref"
+    let dest ← name
+    expect "="
+    let label ← if (← peek).isName then name else pure dest
+    return .loan dest label
+  let (dest, label) ← binding .ordinary
+  return .value dest label
+
 private def printSymbol : Parser Token := do
   expect "@"
   let t ← pop
@@ -852,7 +862,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let mut arms := []
     while !(← accept "}") do
       let ctor ← name
-      let fields ← if (← peek).text == "{" then commaList "{" "}" (binding .ordinary) else pure []
+      let fields ← if (← peek).text == "{" then commaList "{" "}" payloadBinding else pure []
       let test ← if ← accept "|" then pure (some (← expression ops)) else pure none
       expect "->"
       arms := (ctor, fields, test, ← block scope) :: arms
@@ -1540,9 +1550,17 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       repeat
         let ctor ← name
         let fields ← commaList "{" "}" do
+          let cursor ← get
+          if (← peek).text == "const" && cursor.tokens[cursor.next + 1]?.any (·.text == "ref") then
+            expect "const"
+            expect "ref"
+            let label ← name
+            expect ":"
+            expect "const"
+            return (label, SumField.loan (← name))
           let label ← name
           expect ":"
-          return (label, ← name)
+          return (label, SumField.value (← name))
         variants := (ctor, fields) :: variants
         unless ← accept "|" do break
       return .sum n variants.reverse

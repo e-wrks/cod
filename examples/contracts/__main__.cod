@@ -1,0 +1,12 @@
+using "./Member.cod" { Contract { EmptyExit }, read }
+symbol from "std:io" @print
+
+const ref exit = make EmptyExit {}
+case exit of { _ -> {} }
+case exit of {
+    EmptyExit -> {};
+    _ -> { assert false }
+}
+
+behave @print(read(32, 64))
+behave @print(read(64, 32))

@@ -8,6 +8,8 @@ generic instances and remaining dependency limits. The
 [CoD source-position code](compiler/SourcePosition.cod) indexes a UTF-8 revision
 and locates both endpoints of a selected span. It uses the [public pcl operations](bundled/pcl/README.md).
 A [bounded Rune probe](examples/runes/README.md) uses the same source type.
+The [contract client](examples/contracts/README.md) holds a readonly
+reference in a sum and checks the selected payload across region growth.
 The [production reader inventory](compiler/Inventory.md) records which
 syntax the compiler reads, how its own dependency edit is diagnosed and
 what remains live after a read.

@@ -30,6 +30,7 @@ private def withWorld (bindings : Bindings)
   let record := fun id => rows.findFinIdx? fun row =>
     match row.2 with
     | .type (.record shape) _ => shape.link == id && shape.arguments.isEmpty
+    | .type (.storedSum shape) _ => shape.link == id
     | _ => false
   let typeName := fun id =>
     (record id <|> receiver (.brand id)).map fun i => rows[i].1
@@ -120,6 +121,7 @@ private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except 
     unless byValue do throw (t.error "expected val for a record result")
     return .bits kind
   | .sum shape => return .bits (.sum shape.link)
+  | .storedSum _ => throw (t.error "stored sum requires a reference")
   | .brand id => return .bits (.brand id)
   | .enumeration id _ => return .bits (.enumeration id)
   | _ => throw (t.error "unsupported scalar result")
@@ -217,6 +219,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
         else match ← layout types target with
           | .array target shape => pure (.edge ⟨target, []⟩ nullable writable (some shape))
           | .record target => pure (.edge target.target nullable writable none)
+          | .storedSum shape => pure (.edge ⟨shape.link, []⟩ nullable writable none)
           | .parameter id => pure (.edge ⟨id, []⟩ nullable writable none)
           | _ => throw (ty.error "expected a stored target")
     kinds := (label, kind) :: kinds
@@ -587,6 +590,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut arrays := []
   let mut schemas := []
   let mut records := []
+  let mut storedSums := []
   let mut builders := []
   let mut conformances := []
   let mut writers := []
@@ -683,9 +687,15 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
       | .sum name variants => do
         ofExcept (unique (variants.map Prod.fst))
+        if variants.any (fun (_, fields) => fields.any (fun (_, field) => field matches .loan _)) then
+          if variants.length > 256 then throw (name.error "seed supports at most 256 stored alternatives")
+          if d.published then publish := name :: publish
+          storedSums := (name, ← fresh next, variants) :: storedSums
+          continue
         let choices ← ofExcept (variants.mapM fun (ctor, fields) => do
           unique (fields.map Prod.fst)
-          let payload ← fields.mapM fun (label, t) => do
+          let payload ← fields.mapM fun (label, field) => do
+            let .value t := field | throw (label.error "expected a value field")
             let kind ← match t.text with
               | "Rune" => pure ValueType.rune
               | "UInt64" => pure ValueType.word
@@ -795,6 +805,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- elements still need the completed layout, through either spelling.
   let heads := records.filterMap fun (name, id, _, region) =>
     if region then none else some (name.text, id)
+  let heads := (storedSums.map fun (name, id, _) => (name.text, id)) ++ heads
   let targets := synonyms.map fun (name, target) => (name.text, target)
   let direct := fun (ty : Token) => (targets.lookup ty.text).getD ty
   let elements := arrays.reverse.map fun (name, axis, element) => (name, direct axis, direct element)
@@ -816,6 +827,24 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     unless region do
       if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
+
+  -- A record can already link to the sum. Resolve the payloads only once
+  -- their records and arrays are available, including forward references.
+  for (name, id, variants) in storedSums.reverse do
+    let choices ← ofExcept (variants.mapM fun (ctor, fields) => do
+      if fields.isEmpty then return (ctor.text, none)
+      let [(label, .loan ty)] := fields
+        | throw (ctor.error "expected one readonly reference or an empty alternative")
+      let target ← match ← layout types (direct ty) with
+        | .array link shape => pure (PayloadTarget.array link shape)
+        | .record shape => pure (.record shape)
+        | _ => throw (ty.error "expected a record or array payload")
+      return (ctor.text, some (label.text, target)))
+    let shape := StoredSum.mk id choices
+    types ← ofExcept (addType types name (.storedSum shape))
+    for (ctor, _) in variants, tag in [:variants.length] do
+      if (types.lookup ctor.text).isSome then throw (ctor.error "duplicate constructor")
+      types := (ctor.text, .storedConstructor shape tag) :: types
 
   for (name, parent, fields) in builders do
     conformances := (name, parent) :: conformances
@@ -1119,6 +1148,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
+  | .storedConstructor a i, .storedConstructor b j => a.link == b.link && i == j
   | .ioException, .ioException => true
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
@@ -1186,10 +1216,17 @@ private def merge (earlier : Array Publication) (uses : List Use) :
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
       visible ← incorporate visible item.binding fact
       for member in item.members do
-        let .type (.sum shape) _ := fact | throw (t.error "expected a sum type")
-        let some tag := shape.variants.findIdx? (·.name == member.text)
-          | throw (member.error "unknown constructor")
-        visible ← incorporate visible member (.constructor shape tag)
+        let ctor ← match fact with
+          | .type (.sum shape) _ => do
+            let some tag := shape.variants.findIdx? (·.name == member.text)
+              | throw (member.error "unknown constructor")
+            pure (Fact.constructor shape tag)
+          | .type (.storedSum shape) _ => do
+            let some tag := shape.variants.findIdx? (·.1 == member.text)
+              | throw (member.error "unknown constructor")
+            pure (.storedConstructor shape tag)
+          | _ => throw (t.error "expected a sum type")
+        visible ← incorporate visible member ctor
   return (⟨visible, imports⟩, forwarded.reverse)
 
 private def publish (surface : Publication) (forwarded : List (Token × Fact)) :

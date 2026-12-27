@@ -1,0 +1,114 @@
+"""Exercise a completed member and the contract shared by two lists."""
+default {}
+
+using "pcl" SourceBytes
+using "bytes" ByteOffset
+using "cod/operators" (==)
+
+data Borrow { nullable:bool }
+data FunctionValue { const ref output:const SourceBytes }
+data ViewContract { readonly:bool }
+data Signature { procedure:bool }
+
+export data Contract =
+    Plain { const ref spelling:const SourceBytes }
+  | Borrowed { const ref target:const Borrow }
+  | Function { const ref value:const FunctionValue }
+  | Lexical { const ref view:const ViewContract }
+  | Calls { const ref signature:const Signature }
+  | EmptyExit {}
+
+data Requirement {
+    const ref name:const SourceBytes, published:bool,
+    const ref contract:const Contract, ptr next:Requirement,
+}
+
+data Table { ptr first:Requirement }
+region World { ref root:Table }
+
+func world(width:UInt64) -> own region :World {
+    return make region(width -> ptr_bits) { root = make Table { first = null } }
+}
+
+func classify(contract:const Contract in W) -> UInt64 ∀[const owner W] {
+    case contract of {
+        Plain { const ref text = spelling } -> { return text.size:UInt64 };
+        Borrowed { const ref loan = target } -> { assert loan.nullable; return 2 };
+        Function { const ref fn = value } -> {
+            assert fn.output[0:ByteOffset] == 9
+            return fn.output.size:UInt64
+        };
+        Lexical { const ref record = view } -> { assert record.readonly; return 4 };
+        Calls { const ref sig = signature } -> { assert sig.procedure; return 5 };
+        EmptyExit -> { return 6 }
+    }
+}
+
+func select(table:Table in W) -> ref Requirement in W ∀[owner W] {
+    const ref name = make SourceBytes(1:ByteOffset, 1) in W
+    const ref text = make SourceBytes(3:ByteOffset, 9) in W
+    const ref loan = make Borrow in W { nullable <- true }
+    const ref fn = make FunctionValue in W { output = text }
+    const ref view = make ViewContract in W { readonly <- true }
+    const ref sig = make Signature in W { procedure <- true }
+    const ref plain = make Plain in W { spelling = name }
+    const ref borrowed = make Borrowed in W { target = loan }
+    const ref function = make Function in W { value = fn }
+    const ref lexical = make Lexical in W { view = view }
+    const ref calls = make Calls in W { signature = sig }
+    const ref exit = make EmptyExit in W {}
+    assert classify(plain) == 1
+    assert classify(borrowed) == 2
+    assert classify(function) == 3
+    assert classify(lexical) == 4
+    assert classify(calls) == 5
+    assert classify(exit) == 6
+    const ref original = make Requirement in W {
+        name = name; published <- true; contract = function; next = null
+    }
+    return make Requirement in W {
+        name = original.name; published <- original.published; contract = original.contract; next = original
+    }
+}
+
+func copy(dest:Table in D, item:Requirement in W) -> void ∀[owner D, owner W] {
+    case item.contract of { _ -> {} }
+    case item.contract of {
+        Function { const ref fn = value } -> {
+            const ref more = make SourceBytes(4096:ByteOffset, 0) in W
+            assert more.size == 4096:ByteOffset
+            const ref text = make SourceBytes(fn.output.size, fn.output[0:ByteOffset]) in D
+            const ref copied = make FunctionValue in D { output = text }
+            const ref contract = make Function in D { value = copied }
+            const ref name = make SourceBytes(item.name.size, 1) in D
+            const ref entry = make Requirement in D {
+                name = name; published <- item.published; contract = contract; next = null
+            }
+            dest.first = entry
+        };
+        _ -> { assert false }
+    }
+}
+
+proc publish(dest:Table in D, width:UInt64) -> void ∀[owner D] {
+    own region provider:World <- world(width)
+    const ref item = select(provider.root)
+    copy(dest, item)
+}
+
+func result(table:const Table in W) -> UInt64 ∀[const owner W] {
+    case table.first of {
+        null -> { assert false };
+        ref member:const Requirement in W -> {
+            assert member.published
+            return classify(member.contract)
+        }
+    }
+    return 0
+}
+
+export proc read(width:UInt64, other:UInt64) -> UInt64 {
+    own region client:World <- world(width)
+    publish(client.root, other)
+    return result(client.root)
+}
