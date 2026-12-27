@@ -3013,11 +3013,12 @@ inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lan
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its eight direct compiler
+[compiler/Parser.cod](../../compiler/Parser.cod). Its nine direct compiler
 dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
 [Families](../../compiler/Families.cod), Syntax, Spelling, Grouping,
-[formation](../../compiler/formation/__modu__.cod) and
-[grammar](../../compiler/grammar/__modu__.cod). Parser and the
+[formation](../../compiler/formation/__modu__.cod),
+[grammar](../../compiler/grammar/__modu__.cod) and
+[the contextual probes](../../compiler/grammar/heads/__modu__.cod). Parser and the
 first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
@@ -3035,11 +3036,13 @@ Only TokenReader changes between damage and repair. Replacing the
 three references with `@active` cannot make this private name visible
 through either qualification. The dependency reports all three uses
 in source order. Parser reaches TokenReader directly, through Families
-and through grammar. The report contains the three private uses once,
-then the failed requests in Families and the reader implementation.
+and through both the reader and head probes. The report contains the
+three private uses once, then the failed requests in Families and
+the grammar files.
 The reader entry loses its selection and both publication marks lack a
-binding. The grammar entry cannot forward the names. Only the last
-three failed requests belong to the Parser revision. Restoring
+binding. The grammar entry cannot forward the names. The heads entry
+also loses its selection and its three names. Only the last four
+failed requests belong to the Parser revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
