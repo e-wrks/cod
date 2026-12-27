@@ -819,6 +819,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     # Only an item starting at a comma is wholly missing. Leave it
     # to round_list, after checking any preceding final pack.
     val missing <- token.kind == (Delimiter:TokenKind) && spells(source, token, ",")
+    val unnamed <- spells(source, token, ":")
     ptr demand:const ArgumentDemand in N = null
     if (spells(source, token, "∃") || spells(source, token, "[")) {
         const ref written = argument_demand(source, run, issue, token) where [N -> N]
@@ -852,8 +853,12 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     val maybe_here <- !initial && spells(source, token, "here")
     val action_input <- !initial && spells(source, token, "action") && followed_by_name(source, token)
     val marked <- !initial && parameter_mark(source, token)
-    val label <- if (missing) { missing_name("parameter", source, run, issue, token) }
+    val label <- if (missing) {
+        missing_name("parameter", source, run, issue, token)
+    } else {
+        if (unnamed) { missing_name("identifier", source, run, issue, token) }
         else { name(source, run, issue, token) }
+    }
     ptr reference:const ByteSpan in N = null
     if (marked && identifier(source, token)) {
         const ref mode = make ByteSpan in N { first <- label.first; past <- label.past }

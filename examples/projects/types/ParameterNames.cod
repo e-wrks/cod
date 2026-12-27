@@ -1,0 +1,4 @@
+func adjust(
+    :UInt64{2},
+    here step(:, x:UInt64) -> UInt64,
+    :) -> UInt64 { return 42 }

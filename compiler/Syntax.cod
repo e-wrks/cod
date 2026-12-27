@@ -142,7 +142,8 @@ export data CallerDefault { inner:ByteSpan, keyword:ByteSpan, ptr semicolon:cons
 export data FormalDefault { braces:ByteSpan, ptr caller:const CallerDefault, const ref value:const Expression }
 
 # A wholly absent parameter has an empty name at the comma and no
-# payload. A written name with an absent type still has a target.
+# payload. A colon commits to a typed position, even with an empty
+# name at the colon or an empty type name at the comma or close.
 export data Parameter {
     ptr place:const InitialPlace,
     ptr raw:const ByteSpan, ptr demand:const ArgumentDemand, ptr ellipsis:const ByteSpan,

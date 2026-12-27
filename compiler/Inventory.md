@@ -734,6 +734,9 @@ A missing opener before actual parameters remains terminal.
 Inside a written list a [missing parameter](../examples/projects/README.md#keep-a-missing-parameter-in-its-list)
 has an empty name at the comma and no type or callback. The reader
 checks a preceding final pack before admitting another position.
+A [leading colon](../examples/projects/README.md#keep-the-delimiter-after-a-missing-parameter-type)
+leaves a missing identifier there and still requires a type. Its target
+retains the type site even when that site is empty.
 
 [The four installed zip overloads](../examples/projects/README.md#read-all-four-zip-generators)
 retain a written `yields` group and flat applied routine bounds.

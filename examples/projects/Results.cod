@@ -295,12 +295,19 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
 func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
     -> void ∀[owner D, const owner S, const owner N] {
     if (item.name.first == item.name.past) {
-        assert byte_at(text, item.name.first) == 44
-        case item.target of { null -> {}; _ -> { assert false } }
         case item.callback of { null -> {}; _ -> { assert false } }
         case item.contract of { null -> {}; _ -> { assert false } }
-        out.append("<parameter>")
-        return
+        case item.target of {
+            null -> {
+                assert byte_at(text, item.name.first) == 44
+                out.append("<parameter>")
+                return
+            }
+            ref ty:const TypeUse in N -> {
+                assert byte_at(text, item.name.first) == 58 && item.name.past < ty.type_name.first
+                out.append("<name>")
+            }
+        }
     }
     case item.callback of {
         null -> {};
