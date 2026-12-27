@@ -212,6 +212,10 @@ proc type_defaults() -> void {
 # The Gate alias carries accept from the implementation, without a short binding.
 proc public_operation() -> void {
     const ref sources = make Sources { first = null }
+    supply(sources, "Ops.cod", "infix left 500 (>>=)\nexport knowhow H[T] { func (>>=)(x:const T in N,y:const T in N)->bool ∀[const owner N] }")
+    supply(sources, "Free.cod", "infix left 500 (>>=)\nexport func (>>=)(x:T,y:T)->T{return x}")
+    rejected(sources, "Private.cod", "using \"./Ops.cod\" H as M\nusing \"./Free.cod\" (>>=)\nM::(>>=)(p,q)",
+        54:ByteOffset, 57:ByteOffset, "no visible member M::(>>=) from Ops.cod H")
     supply(sources, "Base.cod", "export knowhow Admission[T] {\nfunc accept(k:const T in S) -> bool ∀[const owner S]\nfunc deny(k:const T in S) -> bool ∀[const owner S]\n}")
     supply(sources, "Offer.cod", "import \"./Base.cod\" Admission\nexport data Key { ready:bool }\nexport accept;\nexport knowhow Admission[Key] {\nfunc deny(k:const Key in S) -> bool ∀[const owner S] { return !Admission::accept(k) }\nfunc accept(k:const Key in S) -> bool ∀[const owner S] { return k.ready }\n}")
     supply(sources, "Gate.cod", "export from \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" { Admission as Gate, Key }")

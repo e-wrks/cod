@@ -1592,6 +1592,11 @@ export proc missing_signature_parts() -> void {
 proc operator_calls() -> void {
     reports("types", "OperatorErrors.cod", false,
         "OperatorErrors.cod:1:28: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊕\"\n  expected label \"explicit parentheses\"\nOperatorErrors.cod:1:33: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊙\"\n  expected label \"visible infix operator\"\nOperatorErrors.cod:6:27: error\n  proc later()->T {val z <- ; return 42}\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    own region qualified:SyntaxTree <- new_tree(64)
+    try { observe("types", "QualifiedOperator.cod", "bundled", true, "", qualified.root) }
+    catch (failure:const IOException) { assert false }
+    executable_prefix(qualified.root,
+        "call M::(>>=)(x,k)\ncall Alternative::(<|>)(p,q) where [T->A]\nM::(>>=)\nAlternative::(<|>)\n", 0, true)
     own region calls:SyntaxTree <- new_tree(32)
     try { observe("types", "OperatorCall.cod", "bundled", true, "", calls.root) }
     catch (failure:const IOException) { assert false }

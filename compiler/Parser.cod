@@ -90,6 +90,11 @@ func name_form(source:const SourceBytes in I, token:const Lexeme in L)
     if (qualified) {
         scan(source, next.past, source.size, next)
         if (next.kind == (SymbolName:TokenKind)) return SymbolUse:NameForm
+        if (spells(source, next, "(")) {
+            scan(source, next.past, source.size, next)
+            if (operator_call(source, next)) return CallHead:NameForm
+            return Neither:NameForm
+        }
         if (action_head(source, next) == (PlainAction:ActionHead)) return LocalAction:NameForm
         if (!identifier(source, next)) return Neither:NameForm
         val keyword <- spells(source, next, "functor")
@@ -2123,13 +2128,20 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
     val first <- token.first
     val past <- token.past
     expect("::", source, run, issue, token)
-    val suffix <- if (kind == (SymbolAccess:QualificationKind)) {
-        symbol_name(source, run, issue, token)
-    } else { name(source, run, issue, token) }
+    val operator <- kind == (NamedCall:QualificationKind) && spells(source, token, "(")
+    # Leave the close for primary to record the whole callee.
+    if (operator) { advance(source, run, token) }
+    val suffix <- if (operator) {
+        operator_span(source, run, issue, token)
+    } else {
+        if (kind == (SymbolAccess:QualificationKind)) { symbol_name(source, run, issue, token) }
+        else { name(source, run, issue, token) }
+    }
     const ref use = make Qualification in N {
         qualifier <- make ByteSpan { first <- qualifier.first; past <- qualifier.past }
         separator <- make ByteSpan { first <- first; past <- past }
-        suffix <- make ByteSpan { first <- suffix.first; past <- suffix.past }; kind <- kind
+        suffix <- make ByteSpan { first <- suffix.first; past <- suffix.past }
+        kind <- if (operator) { OperatorCall:QualificationKind } else { kind }
         next = null
     }
     case draft.last_use of {
@@ -2212,9 +2224,14 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         val symbol <- head == (SymbolUse:NameForm)
         val role <- if (symbol) { SymbolAccess:QualificationKind } else { NamedCall:QualificationKind }
         const ref use = qualify(role, draft, source, run, issue, token)
+        past <- use.suffix.past
+        if (use.kind == (OperatorCall:QualificationKind)) {
+            past <- token.past
+            expect(")", source, run, issue, token)
+        }
         const ref read = make Expression in N {
             kind <- if (symbol) { SymbolRead:ExpressionKind } else { QualifiedName:ExpressionKind }
-            first <- first; past <- use.suffix.past
+            first <- first; past <- past
             label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
             operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = use; literal = null
         }

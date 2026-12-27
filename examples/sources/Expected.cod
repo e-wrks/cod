@@ -71,7 +71,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data DefaultEntry name:ByteSpan ptr members:SelectedMember ptr next:DefaultEntry\n")
     expected.append("data DefaultGroup first:ByteOffset past:ByteOffset ptr entries:DefaultEntry ptr last:DefaultEntry ptr next:DefaultGroup\n")
     expected.append("data ExportName first:ByteOffset kind:SelectionKind name:ByteSpan ptr next:ExportName\n")
-    expected.append("enum QualificationKind:UInt8 SymbolAccess CapAssertion NamedCall\n")
+    expected.append("enum QualificationKind:UInt8 SymbolAccess CapAssertion NamedCall OperatorCall\n")
     expected.append("data Qualification qualifier:ByteSpan separator:ByteSpan suffix:ByteSpan kind:QualificationKind ptr next:Qualification\n")
     expected.append("data CapMember first:ByteOffset past:ByteOffset published:bool name:ByteSpan ptr view_type:const TypeUse ptr owners:Binder ptr callback:const HereInput ptr next:CapMember\n")
     expected.append("data SuperCap keyword:ByteSpan name:ByteSpan\n")

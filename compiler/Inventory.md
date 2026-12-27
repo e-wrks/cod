@@ -296,9 +296,16 @@ defining view stays private. Selecting the head alone binds no short
 name. See CoD v0.8.8
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations)
 and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#knowhow-operation-identity-and-calls).
-Type-qualified calls still fail at the qualifier and symbolic calls
-such as `Monad::(>>=)(x,k)` stop at `::`. Matching actuals and selecting
-evidence are separate checking work.
+
+In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)
+the `QualifiedName` ends just after the closing parenthesis of `(>>=)`.
+The `OperatorCall` qualification retains `M`, `::` and the inner `>>=`
+separately. Formation checks the operator on the head selected as M.
+No short binding or infix lookup is needed. A hidden operation still
+fails beside a public free homonym. See CoD v0.8.8
+[Operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#operation-families).
+Type-qualified calls still fail at the qualifier. Matching actuals,
+selecting evidence and reporting family UUIDs remain open.
 
 ## Borrow a lexical record through a knowhow constraint
 
@@ -545,8 +552,8 @@ includes the parentheses and its label covers the symbol. Grouping checks
 the written spelling in the completed infix vocabulary. The call still
 has [ordinary postfix rank](../examples/syntax/README.md#group-after-reading-the-declarations).
 This form requires an operand position and a following argument list,
-ignoring trivia. Isolated operator values, qualified symbols, fixed
-transfers and bracket-family calls remain outside it.
+ignoring trivia. The qualified form checks the head separately. Isolated
+operator values, fixed transfers and bracket-family calls remain open.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner

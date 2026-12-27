@@ -13,7 +13,7 @@ using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
     Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, VariableSymbol, SymbolForm, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, Argument, Expression, ExpressionKind, Receipt, RawMode,
 }
-using "examples/syntax/Infix.cod" { show, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
+using "examples/syntax/Infix.cod" { show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
@@ -1806,7 +1806,7 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                     null -> { more <- false };
                     ref use:const Qualification in N -> {
                         assert past <= use.qualifier.first
-                        append_written(out, text, use.qualifier.first, use.suffix.past)
+                        show_use(out, text, use)
                         out.append("\n")
                         past <- use.suffix.past
                         uses = use.next
