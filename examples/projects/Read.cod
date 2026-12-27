@@ -1872,6 +1872,20 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_inputs() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapInputs.cod:2:22: error\n      export proc @log(, : # incomplete\n  unexpected \",\"\n  expected label \"parameter\"\n")
+    messages.append("CapInputs.cod:2:24: error\n      export proc @log(, : # incomplete\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("CapInputs.cod:3:9: error\n          , message:String,),\n  unexpected \",\"\n  expected label \"parameter type\"\n")
+    messages.append("CapInputs.cod:7:49: error\n  proc later(text:String) -> void { val broken <- ; perform Logging::@log(text) }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapInputs.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap Logging\nexport proc @log(<parameter>,<name>:?,message:String)\nexport proc @log(message:String)\nlater text:String -> void\n{\nval broken ?\ncall perform Logging::@log(text)\n}\n")
+}
+
 proc cap_types() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2029,6 +2043,7 @@ export proc missing_signature_parts() -> void {
     cap_names()
     cap_results()
     cap_types()
+    cap_inputs()
     parameter_gaps()
     parameter_names()
     callback_gaps()
