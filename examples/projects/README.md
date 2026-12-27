@@ -3056,6 +3056,21 @@ An input name after a missing opening parenthesis can still stop the
 read. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
 
+## Keep a missing parameter in its list
+
+[ParameterGaps](types/ParameterGaps.cod) leaves a position between
+`a:UInt64` and `b:UInt64{2}` and another at the start of the nested
+`here accept` signature. Each missing parameter has a zero-width name
+at the comma. The [visitor](Results.cod) checks that the position has
+no type, callback or action contract. The list reader consumes the
+comma and continues. The single trailing comma after the default
+adds no position.
+
+[Read](Read.cod) checks the two parameter findings, the initializer
+finding in the next routine and the retained `return 42`. The project
+fails. A parameter after a final pack still stops the signature.
+See CoD v0.8.8 Source [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Keep the delimiter after a missing parameter type
 
 In `proc first(a:, here visit(ref x:, y:T, z:) -> void) -> T` each

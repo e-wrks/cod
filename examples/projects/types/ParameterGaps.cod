@@ -1,0 +1,3 @@
+func adjust(a:UInt64,, b:UInt64{2},) -> UInt64 { return b }
+proc relay(here accept(, item:UInt64) -> void) -> void {}
+func later() -> UInt64 { val broken <- ; return 42 }

@@ -1674,6 +1674,19 @@ proc misplaced_clause() -> void {
         "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc parameter_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("ParameterGaps.cod:1:22: error\n  func adjust(a:UInt64,, b:UInt64{2},) -> UInt64 { return b }\n  unexpected \",\"\n  expected label \"parameter\"\n")
+    messages.append("ParameterGaps.cod:2:24: error\n  proc relay(here accept(, item:UInt64) -> void) -> void {}\n  unexpected \",\"\n  expected label \"parameter\"\n")
+    messages.append("ParameterGaps.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ParameterGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 3, 0, 3,
+        "adjust a:UInt64 <parameter> b:UInt64{2} -> UInt64\n{\nreturn b\n}\nrelay here accept(<parameter>,item:UInt64)->void -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc parameter_lists() -> void {
     own region broken:SyntaxTree <- new_tree(64)
     own region fixed:SyntaxTree <- new_tree(32)
@@ -1762,6 +1775,7 @@ export proc missing_signature_parts() -> void {
     const ref two = make String(later)
     routine_after_alias()
     parameter_lists()
+    parameter_gaps()
     binder_gaps()
     symbol_gaps()
     misplaced_clause()
