@@ -3453,6 +3453,23 @@ ordinary meaning. [Read.cod](Read.cod) checks all four findings and
 the later initializer error, then observes the retained trees after
 three other reads. The damaged file cannot publish `adjust`.
 
+## Retain a nested action result gap
+
+[ActionResult](types/ActionResult.cod) uses the target and value
+parameters of [the binding operators](../../bundled/monad/__modu__.cod).
+The inner action has lost its output `I`. Its closing bracket
+locates the gap. The inner `throwing XI from FI in O`, the pack
+`R...`, the enclosing output `A` and its own summary still follow.
+The initializer in the next routine has its own error.
+
+The same reader handles stored actions and operation results.
+When an action returns another action, the outer `action` remains
+the written result word even when the nested result is missing.
+This recovery requires the exact arrow and closing bracket.
+It makes no decision about admissible capabilities or invocation.
+See CoD v0.8.8 [Capability contracts for actions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#capability-contracts-for-actions)
+and [Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#binding-one-argument).
+
 ## Read an action parameter with a local contract
 
 [Apply.cod](types/Apply.cod) is the `apply` procedure from

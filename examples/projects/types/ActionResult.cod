@@ -1,0 +1,3 @@
+proc apply(action target:[action[-> ] throwing XI from FI in O, R... -> A] throwing X from F in O,
+    action value:[-> I] throwing XI from FI in O) -> void ∀[I, R..., A, X, F, XI, FI, owner O] {}
+func later() -> UInt64 { val broken <- ; return 42 }

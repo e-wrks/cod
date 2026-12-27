@@ -837,7 +837,7 @@ proc action_contract(view r:Reader[I,P,L])
     }}
     val arrow <- r.expect("->")
     val possible_action <- r.at("action")
-    val output <- r.name()
+    val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
     ptr nested:const ActionContract in N = null
     if (possible_action && r.at("[")) {
         nested = action_contract(r) where [N -> N]

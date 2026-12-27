@@ -1901,6 +1901,18 @@ proc adjust_result() -> void {
         "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc action_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ActionResult.cod:1:37: error\n  proc apply(action target:[action[-> ] throwing XI from FI in O, R... -> A] throwing X from F in O,\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    messages.append("ActionResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ActionResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "apply action target:[action[->?] throwing XI from FI in O,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in O -> void I R... A X F XI FI owner O\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc summary_result() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2279,6 +2291,7 @@ export proc missing_signature_parts() -> void {
     input_gap()
     parameter_owners()
     field_owners()
+    action_result()
     summary_result()
     adjust_result()
     owner_result()
