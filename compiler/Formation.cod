@@ -34,10 +34,11 @@ data Parent {
     argument:ParentArgument, ptr next:Parent,
 }
 
-# The type positions of a product family survive selection.
+# Record the argument checks established by the declaring head.
 # Each world owns its copy, with no links to the declaring binders.
 type ParameterIndex =: UInt64
-array TypeSlots[ParameterIndex]:UInt8
+enum SlotRole:UInt8 { Unclassified, TypeSlot, ViewOwner }
+array TypeSlots[ParameterIndex]:SlotRole
 
 # Each view argument identifies a binder of the member. Reordering
 # arguments or repeating an owner changes this mapping.
@@ -382,7 +383,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     case origin.type_slots of {
         null -> {};
         ref slots:const TypeSlots in O -> {
-            const ref local = make TypeSlots(slots.size, 0) in W
+            const ref local = make TypeSlots(slots.size, Unclassified:SlotRole) in W
             for (i in 0:ParameterIndex .. slots.size) { local[i] <- slots[i] }
             item.type_slots = local
         }
@@ -1850,15 +1851,19 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
     run.register_diagnostic(issue)
 }
 
-func type_slots(first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
-    const ref slots = make TypeSlots(role_count(first):ParameterIndex, 0) in N
+func type_slots(form:TypeForm, first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
+    const ref slots = make TypeSlots(role_count(first):ParameterIndex, Unclassified:SlotRole) in N
     ptr cursor:const Binder in N = first
     for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
             null -> { assert false };
             ref role:const Binder in N -> {
                 if (role.kind == (ModeParameter:BinderKind) || role.kind == (TypeParameter:BinderKind)) {
-                    slots[i] <- 1
+                    slots[i] <- TypeSlot:SlotRole
+                }
+                if (form == (LexicalRecord:TypeForm) &&
+                    (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind))) {
+                    slots[i] <- ViewOwner:SlotRole
                 }
                 cursor = role.next
             }
@@ -1895,7 +1900,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                 null -> {};
                 ref first:const Binder in N -> {
                     parent.nominal_form <- ViewFamily:NominalForm
-                    if (member_slots(first) != 0) { parent.type_slots = type_slots(first) }
+                    if (member_slots(first) != 0) { parent.type_slots = type_slots(decl.form, first) }
                 }
             }
         }
@@ -1910,7 +1915,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
-                    parent.type_slots = type_slots(parameter)
+                    parent.type_slots = type_slots(decl.form, parameter)
                     case parameter.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
@@ -2350,31 +2355,25 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
 }
 
 # An explicit mode has already established a type position.
-func type_argument(arg:const Argument in N, source:const SourceBytes in I,
+func check_argument(role:SlotRole, arg:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     case arg.mode of {
         null -> {
-            if (arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
+            if (role == (TypeSlot:SlotRole) && arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
                 check_type_name(source, arg.value.first, arg.value.past, run, issue)
             }
         };
-        _ -> {}
-    }
-}
-
-func owner_argument(arg:const Argument in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    case arg.mode of {
-        null -> {};
         ref mode:const ByteSpan in N -> {
-            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "owner name")
-            run.register_diagnostic(issue)
+            if (role == (ViewOwner:SlotRole)) {
+                issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "owner name")
+                run.register_diagnostic(issue)
+            }
         }
     }
 }
 
 # Abstract families and views with only owners need no slot table.
-func family_arguments(owners:bool, first:const Argument in N, source:const SourceBytes in I,
+func family_arguments(role:SlotRole, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     val more <- true
@@ -2382,8 +2381,7 @@ func family_arguments(owners:bool, first:const Argument in N, source:const Sourc
         case cursor of {
             null -> { more <- false };
             ref arg:const Argument in N -> {
-                if (owners) { owner_argument(arg, source, run, issue) }
-                else { type_argument(arg, source, run, issue) }
+                check_argument(role, arg, source, run, issue)
                 cursor = arg.next
             }
         }
@@ -2399,7 +2397,7 @@ func abstract_arguments(left:ByteOffset, right:ByteOffset, first:const Argument 
         null -> {};
         ref item:const Binding in N -> {
             if (item.nominal_form == (AbstractFamily:NominalForm)) {
-                family_arguments(false, first, source, run, issue)
+                family_arguments(TypeSlot:SlotRole, first, source, run, issue)
             }
         }
     }
@@ -2421,19 +2419,16 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
     }
 }
 
-# A non-type slot on a view is an owner. Other families can have
-# further roles. Missing and extra arguments do not establish arity.
-func slot_types(form:NominalForm, slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
+# Check only established positions. Missing and extra arguments do not
+# establish arity.
+func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
             null -> { return };
             ref arg:const Argument in N -> {
-                if (slots[i] != 0) { type_argument(arg, source, run, issue) }
-                else {
-                    if (form == (ViewFamily:NominalForm)) { owner_argument(arg, source, run, issue) }
-                }
+                check_argument(slots[i], arg, source, run, issue)
                 cursor = arg.next
             }
         }
@@ -2446,11 +2441,14 @@ func known_application(item:const Binding in N, arg:const Argument in N, source:
     run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
     case item.type_slots of {
         null -> {
-            val owners <- item.nominal_form == (ViewFamily:NominalForm)
-            if (!owners && item.nominal_form != (AbstractFamily:NominalForm)) return false
-            family_arguments(owners, arg, source, run, issue)
+            if (item.nominal_form == (ViewFamily:NominalForm)) {
+                family_arguments(ViewOwner:SlotRole, arg, source, run, issue)
+            } else {
+                if (item.nominal_form != (AbstractFamily:NominalForm)) return false
+                family_arguments(TypeSlot:SlotRole, arg, source, run, issue)
+            }
         };
-        ref slots:const TypeSlots in N -> { slot_types(item.nominal_form, slots, arg, source, run, issue) }
+        ref slots:const TypeSlots in N -> { slot_types(slots, arg, source, run, issue) }
     }
     return true
 }

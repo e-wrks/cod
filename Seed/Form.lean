@@ -293,11 +293,12 @@ private def arrayElement (types : Bindings) (element : Token) : Except String Ar
   | _ =>
     match ← layout types element with
     | .brand id => return .scalar (.brand id)
+    | .enumeration id _ => return .scalar (.enumeration id)
     | .record shape =>
       unless shape.fields.all (fun f => f.kind matches .bits _) do
         throw (element.error "seed expects scalar fields in an inline row")
       return .record shape
-    | _ => throw (element.error "expected a numeric brand or record element")
+    | _ => throw (element.error "expected a numeric brand, enum or record element")
 
 private def addMethod (site : Token) (name : String) (sig : Signature)
     (methods : List (String × Signature)) : Except String (List (String × Signature)) := do
