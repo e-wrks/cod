@@ -2174,6 +2174,14 @@ through pcl under `@stop`. Both paths agree.
 instead. The diagnostic at `@stop` identifies the declaring cap and
 the `here` contract.
 
+[Retry.cod](writers/Retry.cod) marks the cap itself for default
+selection. [RetryOnly.cod](writers/RetryOnly.cod) uses the inherited
+`Retry::@reject` and the new `Retry::@cancel`. Its two publication
+attempts find neither bare name. They check the short bindings
+independently of reading the calls. See CoD v0.8.8
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
 [DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
 of the same cap. Its `default { P { @reject }, Q, R {..} }` selects
 the symbol through P and R. [Omitted.cod](writers/Omitted.cod)

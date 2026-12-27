@@ -1,0 +1,7 @@
+using "./Retry.cod"
+
+proc reject() -> void { behave Retry::@reject() }
+proc cancel() -> void { behave Retry::@cancel() }
+
+export proc @reject;
+export proc @cancel;

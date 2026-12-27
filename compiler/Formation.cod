@@ -3048,6 +3048,7 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
         }
     }
     const ref head = define_head(scope, file, package, source, decl.name.first, decl.name.past, Capability:Head, decl.published)
+    case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
     const ref key = make DefinitionKey in N {
         package <- package; filename = file; original = head.original
     }
