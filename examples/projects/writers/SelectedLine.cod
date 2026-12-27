@@ -1,0 +1,2 @@
+export var @current;
+using "./Line.cod" Writing { @line as @current }

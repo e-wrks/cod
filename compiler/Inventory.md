@@ -356,8 +356,11 @@ accepts `var`. A `here () -> ⊥` symbol accepts neither `var` nor `proc`.
 A module wildcard includes these public short entries.
 
 The selector verb is retained separately from symbol access checks.
-Standalone publication of selected cap symbols, installation and
-invocation checking remain open. See CoD v0.8.8
+A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)
+can publish a selected view under a local alias without publishing
+the cap. The mark preserves that spelling's existing permissions.
+A procedure mark on the view fails. Neither mark publishes a `here`
+symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors),
 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)

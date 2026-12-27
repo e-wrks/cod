@@ -1691,6 +1691,16 @@ through Parsing and Fallback. In
 `@stop` and `@cancel` are public. The findings at the alias and
 the dots each identify the two competing declarations.
 
+[Line.cod](writers/Line.cod) gives Writing a public view symbol.
+Its `Line[S, B]` keeps a readonly string in S and a writable builder
+in B. [SelectedLine.cod](writers/SelectedLine.cod) marks only
+`@current` for publication before selecting `@line` under that name.
+[SameLine.cod](writers/SameLine.cod) selects it through `var`,
+`symbol from` and the declaring cap. [LineKind.cod](writers/LineKind.cod)
+tries a procedure mark and then requests Writing from SelectedLine.
+The first finding identifies the view symbol. The second reports
+that the cap itself is absent from this public table.
+
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
 that original package and filename and the record's own name, so the
