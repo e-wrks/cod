@@ -1932,6 +1932,12 @@ can precede either variable spelling, including its publication prefix.
 and selects the free symbols again. Each path reaches the original
 identity.
 
+[ScoreOnly.cod](writers/ScoreOnly.cod) selects just the short variable
+through Rating. It publishes `@points` with `var`. This needs the copy
+of the function returning `UInt64` even though its input list is empty.
+If copying drops that alternative, no direct selection from Score can
+supply it here. See the [formed requirement](../../design/LeanSeed.md#represent-a-formed-requirement).
+
 [ScoreMethod.cod](writers/ScoreMethod.cod) imports `@score` as
 `@points`. The grant on that spelling cannot turn a variable into
 a procedure family. The rejected method identifies `Score.cod @score`.

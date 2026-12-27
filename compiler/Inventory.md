@@ -463,6 +463,14 @@ A later child can inherit the whole of C independently of an earlier
 inclusion. Its siblings then join the ceiling once. An inclusion alone
 introduces no parent edge.
 
+Each formed requirement has one [completed contract](../design/LeanSeed.md#represent-a-formed-requirement).
+Inclusions in the same world share it on distinct list entries.
+[Formation](Formation.cod) copies the active alternative and its
+references into the receiving world. A zero-input exit has its own
+alternative. A [function with no inputs](../examples/projects/README.md#select-a-function-variable-through-a-cap)
+still carries its output type. The syntax tree keeps partial members
+and their sites even when no requirement can be formed.
+
 At a comma or close after a written `using C::`, the member ends at
 `::` and the empty name points at the delimiter. The qualifier still
 needs to name a cap. The gap adds no requirement or dependency on
