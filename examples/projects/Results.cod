@@ -2085,8 +2085,16 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 ref fn:const FunctionType in N -> {
                     if (fn.output.first == fn.output.past) {
                         assert leading || symbol.form == (ByType:SymbolForm)
-                        assert fn.output.first == symbol.target.past && byte_at(text, fn.output.first) == 59
-                        assert fn.output.first + 1:ByteLength == symbol.past
+                        case symbol.target.owner_name of {
+                            null -> {
+                                assert fn.output.first == symbol.target.past && byte_at(text, fn.output.first) == 59
+                                assert fn.output.first + 1:ByteLength == symbol.past
+                            }
+                            ref owner:const ByteSpan in N -> {
+                                assert !leading && fn.output.first < owner.first && owner.past == symbol.target.past
+                                assert byte_at(text, fn.output.first) == 105 && byte_at(text, symbol.past - 1:ByteLength) == 59
+                            }
+                        }
                     }
                 }
             }

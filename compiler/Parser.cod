@@ -346,7 +346,7 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
     return target_word(source, next) || symbolic_head(source, next, false)
 }
 
-enum ClauseSite:UInt8 { ResultType, SymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
+enum ClauseSite:UInt8 { ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
 
 func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -360,7 +360,17 @@ func function_owner(site:ClauseSite, source:const SourceBytes in I, token:const 
     if (!spells(source, token, "in")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!identifier(source, next) || spells(source, next, "in") || spells(source, next, "throwing")) return false
+    if (!identifier(source, next) || spells(source, next, "in")) return false
+    if (site == (TypedSymbolResult:ClauseSite)) {
+        # A type-oriented symbol admits a receiver and no inner summary.
+        # Leave a written owner clause to the binder reader.
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, ";")) return true
+        if (!quantifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "[")
+    }
+    if (spells(source, next, "throwing")) return false
     scan(source, next.past, source.size, next)
     if (site == (FunctionParameter:ClauseSite)) return formal_delimiter(source, next)
     return member_delimiter(source, next)
@@ -373,6 +383,9 @@ func function_result_gap(site:ClauseSite, source:const SourceBytes in I, token:c
     }
     if (site == (FunctionField:ClauseSite)) return function_owner(site, source, token)
     if (site == (BracedResult:ClauseSite)) return member_delimiter(source, token)
+    if (site == (TypedSymbolResult:ClauseSite)) {
+        return spells(source, token, ";") || function_owner(site, source, token)
+    }
     return site == (SymbolResult:ClauseSite) && spells(source, token, ";")
 }
 
@@ -472,7 +485,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     if (maybe_func && spells(source, token, "(")) {
         val position <- ResultType:ClauseSite
         if (formal) { position <- FunctionParameter:ClauseSite }
-        if (site == (SymbolType:TypeSite)) { position <- SymbolResult:ClauseSite }
+        if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
         const ref fn = function_type(position, source, run, issue, token) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
