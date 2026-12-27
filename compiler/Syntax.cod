@@ -254,6 +254,8 @@ export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 
 # MissingMember records an empty field or enum position at a delimiter.
 # Its name is empty and a preceding doclet stays on this position.
+# An empty name at a written ':' or '=' keeps the ordinary member
+# with its field type or enum code.
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {

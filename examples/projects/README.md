@@ -1073,6 +1073,14 @@ group can still find `Ready`. The three findings cover the missing member,
 the missing name after the doclet and the later initializer. The revision
 retains `return 42` and cannot supply a client with a usable module.
 
+[Nameless.cod](types/Nameless.cod) has two enum entries without names.
+The first keeps the written `=` and has a second gap at the comma for
+the missing code. The other keeps the alias operand `Ready`. Each
+description stays with its own entry. In `Flags`, the first field keeps
+its `UInt64` type and the second has the contextual name `val`. The
+reader requires the complete marker and preserves longer operators
+such as `=-` and `:=` in the unexpected token.
+
 The [scanner](types/Scanner.cod) explicitly selects two names from
 the installed entry and another through [a renamed type](types/Characters.cod).
 Both paths lead to the same original enum. Formation checks named
