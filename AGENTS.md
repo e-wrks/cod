@@ -10,6 +10,8 @@ Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-co
 
 Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
 
+Start from the idiomatic production caller even when the current seed cannot translate it. When a workaround spreads or a new case requires maintaining the same distinction in several places, [revisit the missing operation](design/Bootstrap.md#what-the-seed-needs) before extending the workaround.
+
 Give each major reusable namespace a [`__modu__.cod` interface](design/Parsing.md#design-the-namespace-interface) for its clients. Keep implementation details in ordinary `.cod` files. Document their narrower interfaces with a module doclet and `default { ... }` when other modules select them. Check that a typical client can work through the namespace even when the implementation is split further.
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
@@ -55,6 +57,19 @@ For a single feature branch, use the checkout’s ignored `.lake/` and ordinary 
 
 Keep generated products out of Git. Each owner removes temporary outputs after their last consumer finishes. At handoff, identify the owner and cleanup point for anything still needed.
 
+## Choose verification for the change
+
+Verify the actual candidate. Identify the revision and what ran. Combine the following checks when several risks apply.
+
+| Change | Evidence |
+| --- | --- |
+| Local grammar, recovery or diagnostic change | Translate and run the affected real clients and focused regressions with a verified matching seed. |
+| Representation, ownership or formation across module worlds | Run the full frontend regression and check the affected layouts, lifetimes, failure and cleanup paths. |
+| Seed implementation, toolchain or build configuration | Establish the changed build with two independent clean builds and compare their results on the same candidate. |
+| Stage milestone or release | Run [full independent acceptance](examples/positions/check.sh) and the stage's end-to-end callers. |
+
+Reuse a verified seed only when its build inputs, configuration, recipe and toolchain match and its executable can be checked against the recorded result. Identify the evidence reused. On missing or inconsistent evidence, rebuild cleanly and verify before reuse. Prepare inputs from the candidate and rebuild its affected clients. An earlier result cannot establish the outcome of a changed caller. Report any remaining gap.
+
 ## Before handing off
 
 Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
@@ -65,4 +80,6 @@ For a documentation change, review the meaning of prose, examples, diagrams and 
 
 ## After merging a development PR
 
-Design sends proofing the PR number, merge commit, changed feature and relevant caller. The sole task is to [assess whether the change warrants a proof about the executable Lean seed](design/LeanProofs.md#assess-a-proof-opportunity). Leave fix verification, regression runs, coverage review and production acceptance to development and design. Proofing reports its assessment to design and stops until the next handoff. Do not poll, maintain a continuous proofing goal or seek unrelated work.
+Design [assesses proof opportunities](design/LeanProofs.md#assess-a-proof-opportunity) individually for changes to the executable Lean seed, new invariants, concrete defect counterexamples and changes in meaning across stages. Group other coverage and recovery work in the same syntax family for one assessment at the stage boundary. Escalate individual triggers as they arise. Reconcile the merged range before closing the stage.
+
+Design and development own fix verification, regression runs, coverage and acceptance. Proofing reports the requested assessment or finding, then stops. Do not poll, maintain a continuous proofing goal or seek unrelated work.

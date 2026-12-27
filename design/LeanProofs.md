@@ -12,15 +12,41 @@ illustrates how to review a claim. Check prior findings before reporting a new d
 
 ## Assess a proof opportunity
 
-After each [development merge](../AGENTS.md#after-merging-a-development-pr),
-design sends proofing the revision, changed feature and relevant caller.
+At [development review](../AGENTS.md#after-merging-a-development-pr),
+design identifies the proof questions raised by the work. Documentation
+and routine build maintenance alone need no handoff.
+
+- **Individual assessment.** Send each change to the executable seed, new
+  invariant, concrete defect counterexample or change in meaning across
+  stages. Escalate as soon as one appears, including during a series of
+  related edits. A change entirely in CoD can expose a seed obligation.
+- **Stage assessment.** Group the remaining coverage and recovery edits
+  for one syntax family. At its handoff, change of focus or completion,
+  check the merged range against the last assessment. Account for each
+  relevant change, identify any individual assessments already made and
+  send the outstanding questions together. If a trigger was missed,
+  separate it for individual review.
+
+Give proofing the revision or range, PRs, caller, expected outcome and
+the possible failure. Keep the assessed range, decision and any follow-up
+with the review evidence outside Git. A proof assessment is independent
+of the build checks and imposes no merge gate or quota during CoD¹.
+
+For example, the [field](https://github.com/e-wrks/cod/pull/468) and
+[formal](https://github.com/e-wrks/cod/pull/469) readers both retain an
+empty owner after a written `in`. The seed requires an owner there.
+One assessment can cover the common recovery question. If a missing
+owner and a missing binder compare equal and admit a borrowed contract,
+raise that counterexample separately. The question now concerns which
+contracts can reach a consumer. A theorem that the seed rejects an empty
+name would leave the reported mistake untouched.
+
 Ask which executable Lean seed definition establishes a fact the caller
 needs, what mistake a proof could expose and whether the benefit justifies
-the effort. A change in a CoD caller can reveal a new obligation in the
-seed even when the Lean source is unchanged.
+the effort.
 
-For example, [the nullable pointer input change](https://github.com/e-wrks/cod/pull/203)
-distinguishes `ptr child:T` from a parameter named `ptr` in `ptr:T`.
+In [the nullable pointer input change](https://github.com/e-wrks/cod/pull/203),
+the reader distinguishes `ptr child:T` from a parameter named `ptr` in `ptr:T`.
 The CoD parser [recognizes the marker](https://github.com/e-wrks/cod/blob/e8ac3a14bcb1a5d31ffd5048af7f1883d6ab70b0/compiler/Parser.cod#L583-L587)
 and [checks for a following name](https://github.com/e-wrks/cod/blob/e8ac3a14bcb1a5d31ffd5048af7f1883d6ab70b0/compiler/Parser.cod#L832-L840).
 Proving a separate Lean model of that lookahead would leave the actual
