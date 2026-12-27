@@ -1,0 +1,6 @@
+proc token(
+    plain:T in ,
+    here read(label:const String in ) -> void,
+    next:func(T)->in in ,
+    count:UInt64) -> void {}
+func later() -> UInt64 { val broken <- ; return 42 }

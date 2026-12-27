@@ -518,7 +518,10 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     advance(source, run, token)
     current.symbolic_owner <- site == (BorrowedSymbol:TypeSite) && token.kind == (SymbolName:TokenKind)
     val role <- if (current.symbolic_owner) { symbol_name(source, run, issue, token) }
-        else { name(source, run, issue, token) }
+        else {
+            if (formal && formal_delimiter(source, token)) { missing_name("identifier", source, run, issue, token) }
+            else { name(source, run, issue, token) }
+        }
     const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
     current.owner_name = owner_name
     current.past <- role.past

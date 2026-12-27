@@ -1839,6 +1839,22 @@ clause. See CoD v0.8.8
 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields)
 and [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
 
+## Keep an incomplete owner on a parameter
+
+[ParameterOwners](types/ParameterOwners.cod) keeps the owner link
+on `plain:T in ,`. The empty name and the end of the type use are
+both at the comma. This also keeps the damaged type outside the
+plain input subset used for free procedure contracts. In a nested
+callback the same omission before `)` leaves the close to the
+callback. Compare the `label:const String in T` argument to
+[token](../../bundled/pcl/Parsing.cod) under CoD v0.8.8
+[Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#rune-predicates-and-lexemes).
+
+A function input written `next:func(T)->in in ,` has a real result
+named `in` and an empty owner after the second `in`. With only the
+first word, the result remains and there is no owner link.
+This recovery is limited to formal parameters with a written `in`.
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

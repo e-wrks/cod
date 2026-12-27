@@ -1883,6 +1883,20 @@ proc field_owners() -> void {
         "private view RuneIter owner O const ref source:const String in ? val offset:UInt64 ptr pending:Node in ?\nprivate data Compose owner O inner:func(I)->A in ? outer:func(A)->B in O\n", 3)
 }
 
+proc parameter_owners() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ParameterOwners.cod:2:16: error\n      plain:T in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("ParameterOwners.cod:3:37: error\n      here read(label:const String in ) -> void,\n  unexpected \")\"\n  expected label \"identifier\"\n")
+    messages.append("ParameterOwners.cod:4:25: error\n      next:func(T)->in in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("ParameterOwners.cod:6:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ParameterOwners.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 5,
+        "token plain:T in ? here read(label:const String in ?)->void next:func(T)->in in ? count:UInt64 -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2202,6 +2216,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    parameter_owners()
     field_owners()
     summary_result()
     adjust_result()
