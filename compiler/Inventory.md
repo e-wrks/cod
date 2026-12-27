@@ -310,6 +310,14 @@ constructor or a recognized product operation has no such free family.
 The reader reports the unsupported prefix at `default`. Receivers,
 operators and native heads remain outside this prefix subset.
 
+On named `data` definitions the prefix marks the product or sum.
+A sum's constructor selections still need their own marks. A valid
+[narrower definition](../examples/projects/README.md#keep-the-element-modes-of-pure)
+can mark its local family. A repeated or invalid alternative leaves
+the earlier marks intact. A bodyless `data D <: A;` contributes to
+an existing type. The reader diagnoses the combined prefix there
+at `default`. Symbolic data heads remain outside this prefix subset.
+
 [`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
 marks the published type. The reader keeps the combined prefix span
 as it does on an enum. A [definition doclet](../examples/projects/README.md#locate-a-type-doclet)
@@ -318,9 +326,9 @@ After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
 selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
 A closed group also ends an explicit selection. The same boundary
-applies before an owned callable, a symbol declaration or a named routine.
-This reader decision
-uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
+applies before an owned callable, a symbol declaration, a named routine
+or a named `data` definition. This reader decision uses the written
+tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its
 caller. The parser requires `}` before linking a default group. An
