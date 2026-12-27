@@ -1690,7 +1690,9 @@ func resolve_caps(pending:PendingUses in N, scope:Bindings in N, source:const So
                     case parents of {
                         null -> { more <- false };
                         ref parent:const CapParent in N -> {
-                            resolve_cap(use.head, parent.name, scope, source, run, issue)
+                            if (parent.name.first < parent.name.past) {
+                                resolve_cap(use.head, parent.name, scope, source, run, issue)
+                            }
                             parents = parent.next
                         }
                     }

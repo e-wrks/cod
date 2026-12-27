@@ -2295,6 +2295,14 @@ before matching a method, supplying the environment or invoking a handler.
 See CoD v0.8.8 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#cap-declarations-and-parameters)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
+[CapParents.cod](writers/CapParents.cod) drops the first and third
+parents. Each missing name has zero width at the comma, including
+the comma immediately after `extends`. [The caller](Read.cod) checks
+both reports and the later initializer error. Both real parents remain
+available for the qualified calls. A single trailing comma is legal.
+An empty `extends {}` still lacks its required first item. See CoD v0.8.8
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Follow a value symbol through a derived cap
 
 [Clock.cod](writers/Clock.cod) declares `export val @now:UInt64`.

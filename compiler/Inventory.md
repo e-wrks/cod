@@ -426,7 +426,9 @@ remain open.
 
 [TextParser](../examples/projects/README.md#combine-parsing-and-tracing)
 extends two caps. The reader retains `extends` and every parent name
-in order. Formation resolves those names after selection. Two aliases
+in order. A [missing parent](../examples/projects/writers/CapParents.cod)
+leaves an empty name at the comma and supplies no edge. Formation
+resolves the written names after selection. Two aliases
 of one direct parent conflict at the second name. Distinct parents
 can share an ancestor. Formation keeps the immediate edges and visits
 each declaring key once per ceiling, including its private requirements.

@@ -1200,10 +1200,16 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                 case names of {
                     null -> { more <- false };
                     ref item:const CapParent in N -> {
-                        assert past < item.name.first && item.name.past < decl.past
-                        if (parent.keyword.past < past) { out.append(",") }
+                        assert past <= item.name.first && item.name.past < decl.past
                         out.append(" ")
-                        append_written(out, text, item.name.first, item.name.past)
+                        if (item.name.first == item.name.past) {
+                            assert byte_at(text, item.name.first) == 44
+                            out.append("<parent>")
+                        } else {
+                            assert past < item.name.first
+                            append_written(out, text, item.name.first, item.name.past)
+                        }
+                        case item.next of { null -> {}; _ -> { out.append(",") } }
                         past <- item.name.past
                         names = item.next
                     }
