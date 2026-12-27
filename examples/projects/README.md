@@ -1778,6 +1778,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 ## Read the project driver
 
+The [integrated comparison](../../compiler/Inventory.md#read-three-revisions-with-the-current-and-frozen-inputs) measures the original, damaged and repaired reads.
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
 46 files, including fourteen compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
@@ -2812,6 +2813,38 @@ stops before `by manager`. The [complete construction](#keep-the-manager-with-it
 is checked separately.
 See CoD v0.8.6 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
+
+## Distinguish read failures
+
+The [project reader](../../compiler/Project.cod) has three outcomes for
+a fresh tree and message builder. The [examples](Read.cod) inspect the
+result while both are live.
+
+| Outcome | What the caller can use |
+| --- | --- |
+| `true` | A complete entry and usable dependencies. Checking can begin. A project file shadowing an installed file can still produce a warning. |
+| `false` | Stop before checking. A damaged source may retain a complete or partial tree. A missing entry produces a message and leaves the document without a revision. |
+| `IOException` | The read departed through the checked handler. A directory at the dependency path stops the read even when a bundled fallback exists. |
+
+In [Pending.cod](prepare.sh), `First.cod` contains a missing initializer.
+The entry has its own initializer gap and then selects an operator.
+With the catalog available, the example checks the provider's finding,
+the failed request and the entry's initializer finding in order. The
+entry's own error count covers the last two. The messages also include
+the provider's error.
+
+The same entry under `unreadable` encounters a directory in the project
+slot for the catalog. At this revision the provider's message has
+already been rendered. Both entry findings are still pending and the
+entry has no retained revision. The observer checks the exception,
+absent revision and earlier message prefix. It leaves open how a
+future reader should deliver pending findings on interruption.
+
+The planned `cod` and `cfe` commands share this need. The current
+[Lean entry](../../Main.lean) runs the seed. These examples inspect
+messages in memory. [Command diagnostic delivery](../../design/Diagnostics.md#delivery)
+also requires handling failed writes and final flushes before launch
+or publication.
 
 ## Read a command entry as source
 

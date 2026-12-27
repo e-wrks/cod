@@ -2,7 +2,7 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength }
-using "cod/operators" { (==), (-) }
+using "cod/operators" { (==), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
@@ -91,7 +91,44 @@ proc supply(trace:StringBuilder in M) -> void throws IOException ∀[owner M] {
     guard(() => { unavailable() }, 2, trace)
 }
 
+func no_entry(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of { null -> {}; _ -> { assert false } }
+}
+
+proc pending_entry(provider:const String in S) -> void ∀[const owner S] {
+    const ref reports = make StringBuilder()
+    reports.append(provider)
+    reports.append("Pending.cod:1:8: error\n  using \\\"./First.cod\\\" early\n  unexpected \"./First.cod\"\n  expected label \"usable module\"\n")
+    reports.append("Pending.cod:2:16: error\n  val pending <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(reports)
+    own region finished:SyntaxTree <- new_tree(32)
+    try { observe("available", "Pending.cod", "installed", false, expected, finished.root) }
+    catch (failure:const IOException) { assert false }
+
+    # Only the earlier provider has finished rendering before the I/O failure.
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    try {
+        read_project("unreadable", "Pending.cod", "installed", tree.root, messages):void
+        assert false
+    } catch (failure:const IOException) {
+        no_entry(tree.root)
+        const ref actual = make String(messages)
+        assert utf8_size(provider) <= utf8_size(actual)
+        for (i in 0:UInt64 .. utf8_size(provider)) {
+            assert utf8_byte(actual, i) == utf8_byte(provider, i)
+        }
+    }
+    executable_prefix(finished.root, "val pending ?\n", 2, true)
+}
+
 export proc check_io() -> void {
+    own region missing:SyntaxTree <- new_tree(32)
+    try { observe("available", "Absent.cod", "installed", false, "Absent.cod: missing entry\n", missing.root) }
+    catch (failure:const IOException) { assert false }
+    no_entry(missing.root)
+    pending_entry("First.cod:1:42: error\n  export func early() -> UInt64 { val n <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+
     const ref trace = make StringBuilder()
     try { supply(trace) } catch (failure:const IOException) { trace.append(".") }
     const ref recorded = make String(trace)

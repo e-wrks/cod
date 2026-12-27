@@ -48,6 +48,16 @@ sed 's/return x/val a <- ; val b <- ; return x/' "$graph/low/Math.cod" > "$work/
 mkdir -p "$work/unreadable/cod/operators/__modu__.cod"
 cp "$graph/Standard.cod" "$work/unreadable/"
 
+# The same damaged entry and provider with and without the directory.
+mkdir -p "$work/available"
+echo 'export func early() -> UInt64 { val n <- ; return 42 }' > "$work/available/First.cod"
+cat > "$work/available/Pending.cod" <<'COD'
+using "./First.cod" early
+val pending <- ;
+using "cod/operators" (+)
+COD
+cp "$work/available/"*.cod "$work/unreadable/"
+
 mkdir -p "$work/shadow-tree/cod/operators"
 printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/shadow-tree/Standard.cod"
 cat > "$work/shadow-tree/cod/operators/__modu__.cod" <<'COD'

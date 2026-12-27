@@ -20,6 +20,11 @@ directly. See [CoD v0.8.6 Modules § Public selectors](https://github.com/e-wrks
 
 Both planned commands need this result. The [billing client](../examples/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../examples/rules/__main__.cod) exercises an ordinary call, five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
 
+The [project outcome examples](../examples/projects/README.md#distinguish-read-failures)
+separate permission to proceed to checking, a failed read and a checked
+I/O exception. Diagnostic delivery to a command's caller remains
+[separate](../design/Diagnostics.md#delivery).
+
 ## Who owns the result
 
 * The grammar is compiled CoD routines using [pcl](../bundled/pcl/__modu__.cod). There is no runtime grammar graph to build between reads. Each file has its own selection and operator tables. Reusing the grammar never reuses another file's bindings.
@@ -644,6 +649,44 @@ Project and installed identities still differ. See the separate
 and [UUID](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
 consumers. These results establish source reading and formation for
 these callers. Checking and execution remain separate.
+
+## Read three revisions with the current and frozen inputs
+
+On 27 December 2026 UTC the [f5d708c reader](https://github.com/e-wrks/cod/tree/f5d708c337a96c25cf6975c8d20e87268448b67e)
+read two sets of compiler sources. The reader, its compiled libraries
+and the caller stayed fixed. Only the source files being read changed.
+The table compares two workloads on one implementation.
+
+| Inputs | Read | Files | Source bytes | Collection ms | Project ms | Peak backing bytes | Live at return |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frozen | Original | 43 | 637,339 | 81.29 | 90.50 | 3,662,137 | 81,956 |
+| Frozen | Damaged | 43 | 637,417 | 79.81 | 89.01 | 3,783,645 | 208,460 |
+| Frozen | Repaired | 43 | 637,417 | 80.06 | 89.36 | 3,871,781 | 290,272 |
+| Current | Original | 46 | 678,654 | 83.24 | 94.96 | 3,805,457 | 82,588 |
+| Current | Damaged | 46 | 678,770 | 83.73 | 93.68 | 3,924,229 | 210,660 |
+| Current | Repaired | 46 | 678,770 | 82.43 | 91.99 | 4,017,301 | 293,104 |
+
+Use the preparation script and bundled root of each input revision.
+The [frozen inputs](https://github.com/e-wrks/cod/blob/bee88bc70b9a13a3e449d3b3c1b0f86845cfa685/examples/projects/prepare.sh)
+damage Parser. The [current inputs](https://github.com/e-wrks/cod/blob/f5d708c337a96c25cf6975c8d20e87268448b67e/examples/projects/prepare.sh)
+damage TokenReader. Pass `compiler/Project.cod` to `read_project` in
+`original-reader`, `damaged-reader` and `repaired-reader` order. Use fresh
+entry trees of widths 32, 64 and 32 respectively and a separate message
+builder per read. Keep all three results through the last read, then
+check complete revisions and success, failure, success. The
+[project example](../examples/projects/README.md#read-the-project-driver)
+also checks the ordered reports independently. A separate open trace
+found one successful open per source in each read.
+
+A disposable caller alternated four batches per workload on Linux
+x86-64, Ryzen 7 3700X, Lean 4.37.1 and GCC 14.2 at `-O1`. Times are
+median batch means in CPU milliseconds over ten triples per batch.
+`clock()` covered each project call including input, formation, grouping
+and rendering. Collection is the sum of the nested timings around
+`collect` across those files, already included in the project time.
+Backing tracks requested sizes at `realloc` and `free`, including earlier
+live results and excluding allocator overhead, stack and static data.
+It returned to zero after every triple.
 
 ## Integrated read at [ffa325d](https://github.com/e-wrks/cod/tree/ffa325d89c7a015dc3d901eede922c759862acf6)
 
