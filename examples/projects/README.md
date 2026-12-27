@@ -1873,6 +1873,14 @@ closing brace belongs to the routine. Inner throwing summaries, other
 arities, owner clauses on the field and callable delivery checks
 remain separate.
 
+In [OutputGap](types/OutputGap.cod), the arrow after `func(UInt64)`
+has no result name. The empty `FunctionType.output` is at the first
+comma after the comment. The next comma marks an absent result field.
+The tree retains `count:UInt64`, both named return items and the later
+routine with its own initializer error. A closing brace can also mark
+the missing function result. The structural result list owns both
+delimiters.
+
 The same file declares the plain `functor isEmpty`. In `empty`,
 `func test = isEmpty` initializes a local function holder directly.
 The `FunctionBinding` has a name and an initializer. The next statement

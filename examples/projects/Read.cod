@@ -1789,6 +1789,19 @@ proc receiver_gaps() -> void {
         "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc output_gap() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("OutputGap.cod:3:5: error\n      ,, count:UInt64\n  unexpected \",\"\n  expected label \"function result\"\n")
+    messages.append("OutputGap.cod:3:6: error\n      ,, count:UInt64\n  unexpected \",\"\n  expected label \"result field\"\n")
+    messages.append("OutputGap.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "OutputGap.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 3,
+        "carry test:func(UInt64)->bool -> { callback:func(UInt64)->? <field> count:UInt64 }\n{\ntest -> callback\n1 -> count\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc result_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1951,6 +1964,7 @@ export proc missing_signature_parts() -> void {
     callback_gaps()
     here_gaps()
     result_gaps()
+    output_gap()
     receiver_gaps()
     mixed_receivers()
     receiver_types()
