@@ -92,6 +92,30 @@ gives 10. Its original tree still gives 14.
   supplier passes it through three intervening calls with local handlers.
   All three deferred appends run before the supplier's caller catches it.
 
+## Borrow the current token and diagnostic state
+
+[Reading](Reading.cod) exercises the [grammar caller](../../design/GrammarRules.md#enter-the-grammar-once)
+with the current lexer and pcl. The comment and CRLF put the comma at
+byte 7. The token spans [7,8). The missing member spans [7,7), leaves
+the cursor at 7 and registers one finding covering the comma.
+
+In `missing`, the writable reader has fixed references to the mutable
+session and issue in P. They support allocation in P for the spelling
+and registered history. In `retain`, the reader is readonly. The declared
+reference result independently supports allocation in P. Both calls
+need authority from the actual parse owner. The revision I remains
+readonly and L permits token updates without allocation. See CoD v0.8.8
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#owner-qualified-construction).
+
+[Seed formation](../../Seed/Form.lean) checks each declared role before
+the caller can supply the same actual owner twice. It also records
+where to find that owner's storage. A reference in a view needs both
+the formal and component positions. The [selector](../../Seed/Select.lean)
+uses the same component path for an allocation as for a loan. It can
+also select an operation such as `r.run.register_diagnostic` from the
+fixed target's type. These are calls on the targets. The example uses
+free functions for the reader operations themselves.
+
 ## Follow the defining type
 
 The same [preparation](prepare.sh) copies four unmodified sources to their

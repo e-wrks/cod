@@ -874,7 +874,7 @@ private partial def invokeWith (view : View X) (env : Env) (read : Expr → Valu
   let mut destination := none
   for (binder, input) in sig.allocators do
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
-    if input.isNone then
+    if input == .destination then
       let some (site, _) := placement | throw (callee.error "expected an explicit result owner")
       destination := some (← backing site actual)
     else requireAllocator callee actual
@@ -949,6 +949,9 @@ private def method (view : View X) (env : Env) (base : Expr) (name : Token)
     | .atom t => bindingLayout env t
     | .field (.active cap sym) label => do
       let (_, part, _, _) ← activeComponent view cap sym label
+      pure part.layout
+    | .field parent@(.atom _) label => do
+      let some part ← component? view env parent label | throw (receiver.error "unsupported receiver")
       pure part.layout
     | _ => throw (receiver.error "unsupported receiver")
   if layout matches .contract _ then
@@ -2166,12 +2169,13 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | some (.bits .word) => pure .word
       | _ => throw (fn.name.error "unsupported native result")
     return ⟨sig, [], #[.native fn.name.text bytes result], [], #[], none⟩
-  let allocators := sig.allocators.map fun (role, i) =>
-    let source := match i with
-      | none => Backing.destination
-      | some index => .borrowed (if sig.params[index]? matches some (.wordSlot ..) then
-          .wordOwner index else .parameter index)
-    (role, source)
+  let allocators := sig.allocators.map fun (role, source) =>
+    let backing := match source with
+      | .destination => Backing.destination
+      | .reference i => .borrowed (.parameter i)
+      | .wordSlot i => .borrowed (.wordOwner i)
+      | .component i j => .borrowed (.viewField (.formal i) j)
+    (role, backing)
   let outward := match sig.single with
     | some (.bits .boolean) => some ValueType.boolean
     | some (.bits .word) => some .word
