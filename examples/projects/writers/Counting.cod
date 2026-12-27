@@ -1,0 +1,6 @@
+using "monad" Ordinary
+symbol from "./Reject.cod" @reject
+
+export cap Counting extends Ordinary { using @reject }
+
+proc fail() -> void { behave Counting::@reject() }
