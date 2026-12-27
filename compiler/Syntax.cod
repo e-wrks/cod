@@ -4,7 +4,7 @@ default {}
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, DefaultRequest, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard }
+export enum ExpressionKind:UInt8 { Name, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -124,6 +124,7 @@ export data CallerDefault { inner:ByteSpan, keyword:ByteSpan, ptr semicolon:cons
 
 # Without a caller edge the default uses the definition context.
 # Both forms keep the outer extent and the actual expression separately.
+# MissingDefault marks where the required expression would begin.
 export data FormalDefault { braces:ByteSpan, ptr caller:const CallerDefault, const ref value:const Expression }
 
 export data Parameter {

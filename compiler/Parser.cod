@@ -845,6 +845,16 @@ func plain_formal(input:const Parameter in N) -> bool ∀[const owner N] {
     }
 }
 
+proc default_expression(edge:Edge, label:const String in S, draft:Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[const owner S, owner N, const owner I, owner P, const owner L] {
+    if (operand_boundary(edge, source, token)) {
+        const ref gap = missing_expression(MissingDefault:ExpressionKind, label, source, run, issue, token) where [N -> N]
+        return gap
+    }
+    return expression(draft, source, run, issue, token, edge)
+}
+
 proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -857,7 +867,7 @@ proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceB
         input.default_value = caller_default(first, draft, source, run, issue, token)
         return
     }
-    const ref value = expression(draft, source, run, issue, token, Free:Edge)
+    const ref value = default_expression(DefaultExpression:Edge, "default expression", draft, source, run, issue, token)
     val past <- token.past
     expect("}", source, run, issue, token)
     const ref written = make FormalDefault in N {
@@ -877,7 +887,7 @@ proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes
         reject(source, run, issue, token, Label:Expectation, "explicit return statement")
     }
     val keyword <- take(source, run, token)
-    const ref value = expression(draft, source, run, issue, token, BracedItem:Edge)
+    const ref value = default_expression(BracedItem:Edge, "return value", draft, source, run, issue, token)
     ptr separator:const ByteSpan in N = null
     if (spells(source, token, ";")) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -2358,6 +2368,7 @@ func ends_statement(site:StatementSite, source:const SourceBytes in I, token:con
 
 func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
+    if (edge == (DefaultExpression:Edge)) return spells(source, token, "}")
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }

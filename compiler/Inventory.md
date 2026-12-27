@@ -67,7 +67,10 @@ production owns both delimiters, its draft and any missing node.
   constructor inputs. Ordinary named routines read `parameter` and any
   [definition-context](../examples/projects/README.md#group-a-default-in-the-declaring-world)
   or [caller-context](../examples/projects/README.md#locate-a-return-in-a-caller-default)
-  default in one element callback. Other signatures, including knowhow operations,
+  default in one element callback. [An empty default](../examples/projects/README.md#keep-an-empty-default-in-the-signature)
+  leaves a `MissingDefault` at the closing brace or a caller's return
+  separator. A written operator takes `MissingOperand` there.
+  Other signatures, including knowhow operations,
   constructor arms and nested `here` inputs, use `parameter_list` with the
   strict `parameter` rule. Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
