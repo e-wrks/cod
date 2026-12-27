@@ -55,6 +55,10 @@ func begin_list(view r:const Cursor[I,P,L]) -> ref Spans in P
     return make Spans in P { first = first; current = first }
 }
 
+func remember_gap(spans:Spans in P, gap:ByteSpan) -> void ∀[owner P] {
+    spans.current = make ByteSpan in P { first <- gap.first; past <- gap.past }
+}
+
 export proc check_reader(width:UInt64) -> void {
     check_insertion(width)
     const ref source = text_bytes("T,,->+, # 界\r\n->") where [here -> W]
@@ -71,6 +75,7 @@ export proc check_reader(width:UInt64) -> void {
                 if (r.at(",")) {
                     val gap <- r.missing("input")
                     assert gap.first == 2:ByteOffset && gap.past == gap.first
+                    remember_gap(spans, gap)
                 } else {
                     if (count == 0) { r.expect("T") }
                     else {
@@ -81,6 +86,7 @@ export proc check_reader(width:UInt64) -> void {
                 count <- count + 1
             }}
             assert trailing && count == 3
+            assert spans.current.first == 2:ByteOffset && spans.current.past == 2:ByteOffset
             spans.current = r.retain()
             assert spans.first.first == 0:ByteOffset && spans.first.past == 1:ByteOffset
             assert spans.current.first == 15:ByteOffset && spans.current.past == 17:ByteOffset
