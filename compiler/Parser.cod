@@ -1683,6 +1683,20 @@ func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "in") && followed_by_name(source, token)
 }
 
+# A constructor cannot turn into a callback header after the close.
+# Report its gaps immediately, leaving each comma to round_list.
+proc constructor_value(recover_gap:bool, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (recover_gap && spells(source, token, ",")) {
+        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
+        return gap
+    }
+    const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
+    report_operand(value, source, run, issue)
+    return value
+}
+
 proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1715,8 +1729,8 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
         val ordinary <- false
         val extent <- if (acquire) { empty_parentheses(source, run, issue, token) } else {
             round_list(source, run, issue, token) {{
-                const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-                report_operand(value, source, run, issue)
+                # A leading gap cannot decide between region options and ordinary inputs.
+                const ref value = constructor_value(!region_head || ordinary, draft, source, run, issue, token)
                 # Only a label on the first value starts a region option list.
                 if (option_list || (region_head && !ordinary && spells(source, token, "->"))) {
                     option_list <- true
@@ -2209,21 +2223,6 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (OwnedRegion:StatementKind) || kind == (OwnedHandle:StatementKind) || kind == (ActionBinding:StatementKind)
 }
 
-# The exception constructor owns each gap immediately. Unlike an
-# ordinary call it cannot become a callback header after the close.
-proc exception_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, ",")) {
-        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
-        argument(args, gap)
-        return
-    }
-    const ref value = expression(draft, source, run, issue, token, CallItem:Edge)
-    report_operand(value, source, run, issue)
-    argument(args, value)
-}
-
 enum StatementSite:UInt8 { ModulePrefix, GroupItem, TailStatement, CodeItem }
 
 # A direct CodeBlock item ends at the adjacent quote and brace. Ordinary
@@ -2264,7 +2263,8 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
         if (spells(source, token, "(")) {
             form <- PositionalException:ExpressionKind
             val extent <- round_list(source, run, issue, token) {{
-                exception_argument(args, draft, source, run, issue, token)
+                const ref value = constructor_value(true, draft, source, run, issue, token)
+                argument(args, value)
             }}
             past <- extent.past
         } else {

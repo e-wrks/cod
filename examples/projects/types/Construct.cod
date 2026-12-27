@@ -1,0 +1,2 @@
+func build() -> T { return make UUID(3 -> high, , 7 -> low,) }
+proc later() -> T { val x <- ; return 42 }
