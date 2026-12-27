@@ -2321,6 +2321,12 @@ can use `Monitor::@abort`. It selects Logging's `@log` as `@write` by
 two paths. The import through Monitor grants the method on the same
 spelling previously selected with `using`. See [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
+[CapIncludes.cod](writers/CapIncludes.cod) leaves two names out, one
+before a comma and one before the close. Each entry ends at its written
+`::`. Its empty name and the finding point past the comment to the
+delimiter. The two complete entries still supply the later call and
+read. The initializer error is independent.
+
 The reader currently refuses an inclusion through a local target with
 pending inclusions of its own or on its ancestors. A completed imported
 target can supply an included member. Installation, satisfaction of

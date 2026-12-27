@@ -463,6 +463,11 @@ A later child can inherit the whole of C independently of an earlier
 inclusion. Its siblings then join the ceiling once. An inclusion alone
 introduces no parent edge.
 
+At a comma or close after a written `using C::`, the member ends at
+`::` and the empty name points at the delimiter. The qualifier still
+needs to name a cap. The gap adds no requirement or dependency on
+another inclusion.
+
 The reader refuses a target with local pending inclusions on itself
 or an ancestor, even when the pending name differs. Resolving from a
 partial set could miss another visible origin. Imported targets have

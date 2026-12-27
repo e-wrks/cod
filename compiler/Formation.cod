@@ -3909,7 +3909,7 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
         case cursor of {
             null -> { return false };
             ref item:PendingInclusion in N -> {
-                if (reaches_cap(base, item.layer.key)) return true
+                if (item.use.suffix.first < item.use.suffix.past && reaches_cap(base, item.layer.key)) return true
                 cursor = item.next
             }
         }
@@ -3933,6 +3933,8 @@ func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
             case head.ceiling of {
                 null -> { type_denial("cap name", head, source, first, past, run, issue) };
                 ref base:CapLayer in N -> {
+                    # Even an incomplete inclusion needs a cap as qualifier.
+                    if (item.use.suffix.first == item.use.suffix.past) { return }
                     if (pending_target(pending, base)) {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation,
                             "cap without pending local inclusions")
