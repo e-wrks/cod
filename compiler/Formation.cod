@@ -867,6 +867,37 @@ func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
 
 # A here symbol has no var or proc selector. Both view and val use
 # var. The same kinds apply to standalone marks.
+func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[owner O, const owner D] {
+    out.append("here (")
+    ptr cursor:const SymbolInput in D = null
+    case item.contract of {
+        null -> { assert false };
+        ref member:const Requirement in D -> {
+            case member.signature of {
+                null -> {};
+                ref signature:const SymbolSignature in D -> {
+                    assert signature.kind == (HereExit:SymbolKind)
+                    cursor = signature.first
+                }
+            }
+        }
+    }
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref input:const SymbolInput in D -> {
+                append(out, input.label)
+                out.append(":")
+                append(out, input.type_name)
+                cursor = input.next
+                case cursor of { null -> {}; _ -> { out.append(", ") } }
+            }
+        }
+    }
+    out.append(") -> ⊥")
+}
+
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
@@ -906,8 +937,9 @@ func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bo
             if (value_symbol) { out.append("val symbol from ") }
             else { out.append("view symbol from ") }
         } else {
-            if (publication) { out.append("here () -> ⊥ from ") }
-            else { out.append("here () -> ⊥ symbol from ") }
+            describe_exit(out, item)
+            if (publication) { out.append(" from ") }
+            else { out.append(" symbol from ") }
         }
     }
     identify(out, item)
@@ -3749,7 +3781,13 @@ func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     }
     case member.callback of {
         null -> {};
-        ref callback:const HereInput in N -> { return callback.result.first < callback.result.past }
+        ref callback:const HereInput in N -> {
+            if (callback.result.first == callback.result.past) return false
+            case callback.inputs of {
+                null -> { return true };
+                ref first:const Parameter in N -> { return complete_inputs(first) }
+            }
+        }
     }
     case member.value of {
         null -> {};
@@ -3790,6 +3828,19 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                 ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
             }
             entry.signature = contract
+        }
+    }
+    case member.callback of {
+        null -> {};
+        ref callback:const HereInput in N -> {
+            case callback.inputs of {
+                null -> {};
+                ref start:const Parameter in N -> {
+                    const ref contract = new_signature(HereExit:SymbolKind) where [N -> W]
+                    record_inputs(scope, contract, start, source)
+                    entry.signature = contract
+                }
+            }
         }
     }
     case member.value of {

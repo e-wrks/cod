@@ -352,27 +352,15 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     case item.callback of {
         null -> {};
         ref callback:const HereInput in N -> {
-            assert callback.keyword.past <= item.name.first && item.name.past <= callback.arrow.first
+            assert callback.keyword.past <= item.name.first
             append_written(out, text, callback.keyword.first, callback.keyword.past)
             out.append(" ")
             if (item.name.first == item.name.past) {
                 assert byte_at(text, item.name.first) == 40
                 out.append("<name>")
             } else { append_written(out, text, item.name.first, item.name.past) }
-            out.append("(")
-            ptr cursor:const Parameter in N = callback.inputs
-            val more <- true
-            while (more) {
-                case cursor of {
-                    null -> { more <- false };
-                    ref inner:const Parameter in N -> {
-                        parameter(out, text, inner)
-                        cursor = inner.next
-                        case cursor of { null -> {}; _ -> { out.append(",") } }
-                    }
-                }
-            }
-            out.append(")")
+            assert item.name.past <= callback.parentheses.first
+            callback_inputs(out, text, callback)
             append_written(out, text, callback.arrow.first, callback.arrow.past)
             assert callback.arrow.past <= callback.result.first
             if (callback.result.first == callback.result.past) {
@@ -1081,6 +1069,19 @@ func input_items(out:StringBuilder in D, text:const String in S, extent:ByteSpan
     }
 }
 
+func callback_inputs(out:StringBuilder in D, text:const String in S, callback:const HereInput in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    val extent <- callback.parentheses
+    assert extent.past <= callback.arrow.first
+    assert byte_at(text, extent.first) == 40 && byte_at(text, extent.past - 1:ByteLength) == 41
+    out.append("(")
+    case callback.inputs of {
+        null -> {};
+        ref first:const Parameter in N -> { input_items(out, text, extent, first) }
+    }
+    out.append(")")
+}
+
 func cap_contract(out:StringBuilder in D, text:const String in S, member:const CapMember in N)
     -> void ∀[owner D, const owner S, const owner N] {
     if (member.free_inclusion) {
@@ -1167,7 +1168,8 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     append_written(out, text, cb.keyword.first, cb.keyword.past)
                     out.append(" ")
                     cap_symbol(out, text, member, 40)
-                    out.append("()")
+                    assert member.name.past <= cb.parentheses.first
+                    callback_inputs(out, text, cb)
                     append_written(out, text, cb.arrow.first, cb.arrow.past)
                     if (cb.result.first == cb.result.past) {
                         assert member.past == cb.arrow.past && member.past <= cb.result.first

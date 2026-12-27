@@ -1923,6 +1923,24 @@ does not install or invoke a handler.
 See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Select an exit with a site
+
+[Sites.cod](writers/Sites.cod) declares `export here @reject(site:UInt64) -> ⊥`
+directly in Sites. This introduces a fresh member. [Failures.cod](writers/Failures.cod)
+forwards it as `@fail` without installing anything.
+[FailKind.cod](writers/FailKind.cod) tries to select `proc @fail`.
+The diagnostic gives the original `Sites::@reject`, spells out the
+`site:UInt64` input and points to `symbol from` for selection.
+
+A complete direct exit retains its own keyword, parentheses, inputs,
+arrow and bottom result. The reader checks plain named inputs on the
+same path as [direct procedures](#extend-a-procedure-selected-from-a-cap).
+A missing input or result leaves no usable contract. Ordinary `here`
+formals keep their own input grammar and result.
+
+See CoD v0.8.8 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
+
 ## Read the installed reuse policy
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)
@@ -2321,7 +2339,7 @@ count on a miss and formation rejects it before copying the contract.
 `Roles[ParameterIndex]:OwnerIndex` keeps that distinction on both sides
 of the copy. See CoD v0.8.8 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands).
 
-A cap can also declare a zero-input `here` returning `⊥`, a
+A cap can also declare a [`here` exit](#select-an-exit-with-a-site) returning `⊥`, a
 `val` with a plain type name or a [procedure](#extend-a-procedure-selected-from-a-cap).
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to

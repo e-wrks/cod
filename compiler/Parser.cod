@@ -921,7 +921,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         label <- if (unnamed_here) { missing_name("identifier", source, run, issue, token) }
             else { name(source, run, issue, token) }
         const ref inputs = make Parameters in N { first = null; last = null }
-        parameter_list(inputs, source, run, issue, token):void
+        val extent <- parameter_list(inputs, source, run, issue, token)
         val first <- token.first
         val past <- token.past
         expect("->", source, run, issue, token)
@@ -930,7 +930,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
         } else { name(source, run, issue, token) }
         const ref signature = make HereInput in N {
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
-            inputs = inputs.first
+            parentheses <- extent; inputs = inputs.first
             arrow <- make ByteSpan { first <- first; past <- past }
             result <- make ByteSpan { first <- result.first; past <- result.past }
         }
@@ -3559,7 +3559,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
 }
 
-# Constructor arms, local methods and cap procedure members here
+# Constructor arms, local methods and callable cap members here
 # have no binder clause. Check the written inputs once the list closes.
 proc method_inputs(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -4140,13 +4140,13 @@ func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "]")
 }
 
-enum FlatListSite:UInt8 { TentativeHeader, CapProcedure }
+enum FlatListSite:UInt8 { TentativeHeader, CapCallable }
 
 # A tentative method or constructor can still be a call. Only a
-# committed cap procedure leaves gaps to the ordinary formal reader.
+# committed cap member leaves gaps to the ordinary formal reader.
 func flat_inputs(site:FlatListSite, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    val committed <- site == (CapProcedure:FlatListSite)
+    val committed <- site == (CapCallable:FlatListSite)
     while (!spells(source, next, ")")) {
         if (!committed || !spells(source, next, ",")) {
             if (!committed || !spells(source, next, ":")) {
@@ -4873,45 +4873,46 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
             member.past <- roles.past
         }
     }
-    if (procedure) {
+    if (procedure || here_member) {
         require("(", source, run, issue, token)
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
-        if (!flat_inputs(CapProcedure:FlatListSite, source, next)) {
-            reject(source, run, issue, token, Label:Expectation, "plain named cap procedure inputs")
+        if (!flat_inputs(CapCallable:FlatListSite, source, next)) {
+            if (procedure) { reject(source, run, issue, token, Label:Expectation, "plain named cap procedure inputs") }
+            reject(source, run, issue, token, Label:Expectation, "plain named cap exit inputs")
         }
         const ref inputs = make Parameters in N { first = null; last = null }
         val extent <- method_inputs(inputs, source, run, issue, token)
-        const ref signature = make ProcedureMember in N {
-            keyword <- make ByteSpan { first <- start; past <- end }
-            parentheses <- extent; inputs = inputs.first
-        }
-        member.procedure = signature
-        member.past <- extent.past
-    }
-    if (here_member) {
-        expect("(", source, run, issue, token)
-        expect(")", source, run, issue, token)
-        val left <- token.first
-        val right <- token.past
-        expect("->", source, run, issue, token)
-        val result <- token.first
-        val past <- token.past
-        if (member_delimiter(source, token)) {
-            issue.expected_failure(source, result, token.byte_length, Token:Expectation, "⊥")
-            run.register_diagnostic(issue)
-            past <- result
-            member.past <- right
+        if (procedure) {
+            const ref signature = make ProcedureMember in N {
+                keyword <- make ByteSpan { first <- start; past <- end }
+                parentheses <- extent; inputs = inputs.first
+            }
+            member.procedure = signature
+            member.past <- extent.past
         } else {
-            expect("⊥", source, run, issue, token)
-            member.past <- past
+            val left <- token.first
+            val right <- token.past
+            expect("->", source, run, issue, token)
+            val result <- token.first
+            val past <- token.past
+            if (member_delimiter(source, token)) {
+                issue.expected_failure(source, result, token.byte_length, Token:Expectation, "⊥")
+                run.register_diagnostic(issue)
+                past <- result
+                member.past <- right
+            } else {
+                expect("⊥", source, run, issue, token)
+                member.past <- past
+            }
+            const ref callback = make HereInput in N {
+                keyword <- make ByteSpan { first <- start; past <- end }
+                parentheses <- extent; inputs = inputs.first
+                arrow <- make ByteSpan { first <- left; past <- right }
+                result <- make ByteSpan { first <- result; past <- past }
+            }
+            member.callback = callback
         }
-        const ref callback = make HereInput in N {
-            keyword <- make ByteSpan { first <- start; past <- end }; inputs = null
-            arrow <- make ByteSpan { first <- left; past <- right }
-            result <- make ByteSpan { first <- result; past <- past }
-        }
-        member.callback = callback
     }
     append_cap_member(decl, member)
 }
