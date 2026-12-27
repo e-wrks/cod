@@ -1055,14 +1055,19 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     }
 }
 
-func binding_type(out:StringBuilder in D, text:const String in S, named:const ByteSpan in N, ty:const TypeUse in N, view_binding:bool)
+func binding_type(out:StringBuilder in D, text:const String in S, named:const ByteSpan in N, ty:const TypeUse in N, kind:StatementKind)
     -> void ∀[owner D, const owner S, const owner N] {
     assert named.past <= ty.type_name.first
     out.append(":")
     if (ty.type_name.first == ty.type_name.past) {
         assert ty.past == ty.type_name.first && named.past < ty.past
-        if (view_binding) { assert byte_at(text, ty.past) == 58 && byte_at(text, ty.past + 1:ByteLength) == 61 }
-        else { assert byte_at(text, ty.past) == 61 }
+        if (kind == (ViewBinding:StatementKind)) {
+            assert byte_at(text, ty.past) == 58 && byte_at(text, ty.past + 1:ByteLength) == 61
+        } else {
+            if (kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)) {
+                assert byte_at(text, ty.past) == 60 && byte_at(text, ty.past + 1:ByteLength) == 45
+            } else { assert byte_at(text, ty.past) == 61 }
+        }
         out.append("?")
     } else { target(out, text, ty) }
 }
@@ -1092,7 +1097,7 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                             null -> { case arm.raw of { null -> { assert false }; _ -> {} } };
                             ref ty:const TypeUse in N -> {
                                 assert ty.past <= arm.arrow.first
-                                binding_type(out, text, name, ty, false)
+                                binding_type(out, text, name, ty, item.kind)
                             }
                         }
                     }
@@ -1246,9 +1251,10 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 null -> { assert !typed };
                 ref ty:const TypeUse in N -> {
                     assert typed || item.kind == (ViewBinding:StatementKind) ||
+                        item.kind == (ValueBinding:StatementKind) || item.kind == (FixedValue:StatementKind) ||
                         item.kind == (ReferenceBinding:StatementKind) || item.kind == (FixedReference:StatementKind)
                     assert ty.past <= expr.first
-                    binding_type(out, text, variable, ty, item.kind == (ViewBinding:StatementKind))
+                    binding_type(out, text, variable, ty, item.kind)
                 }
             }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
