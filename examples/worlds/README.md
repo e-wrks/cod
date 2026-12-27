@@ -182,6 +182,16 @@ as `(⊗)`. The selection `H { (⊗) as (⊕) }` must report both origins
 at the original `⊗`. The alias takes effect only after a unique
 family has been found.
 
+All forwards `H {..}` from Mix, including both public families spelled
+`⊗`. Head can still select H alone and write `H::(⊗)(x,y)`. Expanded
+selects `H {..}` from All and the two short names conflict at [21,23).
+
+Third adds a public free `(⊗)` beside the same wildcard publication.
+This conflicts with the catalog's free equality family under its
+alias. The observer expects both free origins and the two dots at
+[38,40) after the comment. Looking up the dots as a name would miss
+the collision.
+
 ## Publish one operation through a head
 
 In [Score](Score.cod), Base publishes `Admission` with two private
