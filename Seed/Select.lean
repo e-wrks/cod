@@ -649,6 +649,7 @@ private def forwardHere (name : Token) (source : Callback) (actual : List HereIn
   if actual.length != expected.length then throw (name.error "wrong here input count")
   for input in expected, received in actual do
     match input, received with
+    | .boolean, .boolean => pure ()
     | .word a, .word b =>
       unless a == b do throw (name.error "incompatible forwarded here input")
     | .loan ty binder writable, .loan arg role access =>
@@ -1804,6 +1805,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           for actual in args, input in inputs do
             let .expression e := actual | throw (callee.error "expected a here input")
             let arg ← match input with
+              | .boolean => do pure (HereArgument.boolean (← read e .boolean))
               | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
               | .loan layout binder writable => do
                 let l ← reference view env read e layout
@@ -2066,13 +2068,13 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | _ => (key, Binding.unsupportedCapture)
   let mut scope := []
   for name in names, input in inputs, i in [:names.length] do
-    if let .word brand := input then
-      scope ← bind scope name (.bits ⟨.wordOf brand, .parameter i⟩)
-      continue
-    let .loan layout binder writable := input | throw (name.error "expected a loan")
-    let some owner := owners.lookup binder | throw (name.error "unbound here owner")
-    let l : Loan := ⟨layout, owner, writable, .parameter i⟩
-    scope ← bind scope name (.loan l)
+    let binding ← match input with
+      | .boolean => pure (Binding.bits ⟨.boolean, .parameter i⟩)
+      | .word brand => pure (.bits ⟨.wordOf brand, .parameter i⟩)
+      | .loan layout binder writable => do
+        let some owner := owners.lookup binder | throw (name.error "unbound here owner")
+        pure (.loan ⟨layout, owner, writable, .parameter i⟩)
+    scope ← bind scope name binding
   -- A double-braced body has a local return destination. In this slice it
   -- completes by falling through and cannot supply an outward value.
   let outward := if body matches [.scope ..] then none else ctx.outward

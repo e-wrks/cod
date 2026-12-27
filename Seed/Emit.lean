@@ -506,6 +506,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .observe cb inputs =>
         let f := callback cb
         let cells := inputs.map fun
+          | .boolean v => s!"\{ .boolean = {scalar v} }"
           | .word v => s!"\{ .word = {scalar v} }"
           | .loan l => s!"\{ .loan = {operand l.operand} }"
         let args := if cells.isEmpty then "NULL" else
@@ -587,6 +588,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
+      | .boolean => s!"bool p{j} = inputs[{j}].boolean;\n(void)p{j};\n"
       | .word _ => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
     s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active) \{\n" ++
@@ -644,7 +646,7 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 }
 
 typedef union { WordSlot word; bool *boolean; uint8_t *tag; } Slot;
-typedef union { uint64_t word; Ref loan; } HereInput;
+typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef struct Observer Observer;
 struct Observer {
