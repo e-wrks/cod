@@ -2,8 +2,9 @@
 default {}
 
 using "pcl" SourceBytes
-using "./../../Lexer.cod" { Lexeme, scan, spells }
+using "./../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
+using "cod/operators" (==)
 
 # A field qualifier needs another word. A colon ends the label and a
 # comma or closing brace ends the type, including names like ref and const.
@@ -25,4 +26,15 @@ func owner_clause_start(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return spells(source, next, "[")
+}
+
+# A bare forall can name a role or term. Before [ it starts the binders.
+func term_name(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return identifier(source, token) && !owner_clause_start(source, token)
+}
+
+func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, ")"))
 }

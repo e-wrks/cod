@@ -1,7 +1,9 @@
-"""Recognize name followers and the start of a quantifier clause."""
+"""Recognize contextual names, quantifier starts and formal delimiters."""
 default {}
 
-using "./Heads.cod" { followed_by_name, quantifier, owner_clause_start }
+using "./Heads.cod" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter }
 export followed_by_name
 export quantifier
 export owner_clause_start
+export term_name
+export formal_delimiter
