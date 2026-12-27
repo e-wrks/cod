@@ -327,7 +327,7 @@ export data ProcedureMember { keyword:ByteSpan, parentheses:ByteSpan, ptr inputs
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr view_type:const TypeUse, ptr owners:Binder,
-    ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr next:CapMember,
+    ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr inclusion:const Qualification, ptr next:CapMember,
 }
 
 export data CapParent { name:ByteSpan, ptr next:CapParent }

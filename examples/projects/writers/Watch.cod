@@ -1,0 +1,5 @@
+using "./Logging.cod" Logging { @log as @write }
+import "./Monitor.cod" Monitor { @log as @write }
+
+proc @write(message:String) -> void {}
+proc abort() -> void { behave Monitor::@abort() }

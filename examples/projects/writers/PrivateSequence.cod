@@ -1,0 +1,3 @@
+using "./Monitor.cod" Monitor
+
+func sequence() -> UInt64 { return Monitor::@sequence }

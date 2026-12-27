@@ -452,8 +452,22 @@ still use linear key searches.
 See CoD v0.8.8 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#cap-declarations-and-parameters)
 and [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
 The seed's [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
-remain limited to a single chain. Production evidence selection and
-`using` inclusions remain open.
+remain limited to a single chain. Production evidence selection remains open.
+
+[Monitor](../examples/projects/README.md#include-a-qualified-symbol-in-a-cap)
+includes individual symbols with `using C::@s`. Each retains its
+declaring key, contract and visibility. Formation collects full
+ancestor layers first and combines subsets from the remaining keys
+into a separate part of the walk. Copying preserves that boundary.
+A later child can inherit the whole of C independently of an earlier
+inclusion. Its siblings then join the ceiling once. An inclusion alone
+introduces no parent edge.
+
+The reader refuses a target with local pending inclusions on itself
+or an ancestor, even when the pending name differs. Resolving from a
+partial set could miss another visible origin. Imported targets have
+completed sets. Free `using @s` entries remain open. See CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
 
 In a file `using` or `import`, [`Parsing as P { @reject }`](../examples/projects/README.md#keep-the-current-parse-session-private)
 selects a cap and a public symbol. Each `SymbolMember` retains the

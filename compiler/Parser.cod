@@ -2310,8 +2310,8 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     return literal
 }
 
-proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref const Qualification in N
+proc qualified_name(kind:QualificationKind, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref Qualification in N
     ∀[owner N, const owner I, owner P, const owner L] {
     val qualifier <- name(source, run, issue, token)
     val first <- token.first
@@ -2333,6 +2333,13 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
         kind <- if (operator) { OperatorCall:QualificationKind } else { kind }
         next = null
     }
+    return use
+}
+
+proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> ref const Qualification in N
+    ∀[owner N, const owner I, owner P, const owner L] {
+    const ref use = qualified_name(kind, source, run, issue, token) where [N -> N]
     case draft.last_use of {
         null -> { draft.uses = use };
         ref prior:Qualification in N -> { prior.next = use }
@@ -4772,8 +4779,28 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     return spells(source, next, "{") || spells(source, next, ",")
 }
 
+func append_cap_member(decl:Cap in N, member:CapMember in N) -> void ∀[const owner N] {
+    case decl.last of {
+        null -> { decl.members = member };
+        ref prior:CapMember in N -> { prior.next = member }
+    }
+    decl.last = member
+}
+
 proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, "using")) {
+        val start <- token.first
+        advance(source, run, token)
+        const ref use = qualified_name(SymbolAccess:QualificationKind, source, run, issue, token) where [N -> N]
+        const ref item = make CapMember in N {
+            doclet = null; first <- start; past <- use.suffix.past; published <- false
+            name <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
+            inclusion = use; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+        }
+        append_cap_member(decl, item)
+        return
+    }
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
     val missing <- member_delimiter(source, token)
@@ -4796,7 +4823,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
+        inclusion = null; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
     }
     if (variable) {
         member.past <- token.past
@@ -4868,11 +4895,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
         }
         member.callback = callback
     }
-    case decl.last of {
-        null -> { decl.members = member };
-        ref prior:CapMember in N -> { prior.next = member }
-    }
-    decl.last = member
+    append_cap_member(decl, member)
 }
 
 proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSession in P,
