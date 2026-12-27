@@ -1,0 +1,1 @@
+export symbol @score:func() -> UInt64;

@@ -17,10 +17,17 @@ using "examples/syntax/Infix.cod" { show, show_use, show_arm_prefix, show_arm_su
 
 func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
     first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
-    assert first <= fn.input.first && fn.input.past <= fn.arrow.first
+    assert first <= fn.inputs.first && fn.inputs.past <= fn.arrow.first
     assert fn.arrow.past <= fn.output.first && fn.output.past <= past
+    assert byte_at(text, fn.inputs.first) == 40 && byte_at(text, fn.inputs.past - 1:ByteLength) == 41
     out.append("(")
-    append_written(out, text, fn.input.first, fn.input.past)
+    case fn.input of {
+        null -> {};
+        ref ty:const ByteSpan in N -> {
+            assert fn.inputs.first < ty.first && ty.first < ty.past && ty.past < fn.inputs.past
+            append_written(out, text, ty.first, ty.past)
+        }
+    }
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
     if (fn.output.first == fn.output.past) {
