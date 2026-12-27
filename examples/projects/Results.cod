@@ -1716,8 +1716,13 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 null -> { assert leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm) };
                 ref role:const Binder in N -> {
                     assert symbol.target.past < role.first && role.past < symbol.past
-                    if (symbol.form == (ByView:SymbolForm)) { binders(out, text, role) }
-                    else {
+                    if (symbol.form == (ByType:SymbolForm)) {
+                        case symbol.target.function of { null -> { assert false }; _ -> {} }
+                        case symbol.target.owner_name of { null -> { assert false }; _ -> {} }
+                    }
+                    if (symbol.form == (ByView:SymbolForm) || symbol.form == (ByType:SymbolForm)) {
+                        binders(out, text, role)
+                    } else {
                         assert role.kind == (Owner:BinderKind)
                         out.append(" ")
                         append_written(out, text, role.first, role.past)
