@@ -1613,6 +1613,18 @@ proc nested_arguments() -> void {
     compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc standalone_default() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("StandaloneDefault.cod:3:1: error\n  default\n  unexpected \"default\"\n  expected label \"default export on a definition\"\n")
+    messages.append("StandaloneDefault.cod:5:35: error\n  func later() -> UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "StandaloneDefault.cod", "installed", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root, "data X\ndefault X\n", 2)
+    results(tree.root, "export [view]\nview -> UInt64\n{\nreturn 1\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc routine_after_alias() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1959,6 +1971,7 @@ export proc missing_signature_parts() -> void {
     later.append("Main.cod:2:35: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     later.append("Main.cod:2:46: error\n  proc later() -> UInt64 { val a <- ; val b <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref two = make String(later)
+    standalone_default()
     routine_after_alias()
     parameter_lists()
     parameter_gaps()
