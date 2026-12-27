@@ -19,6 +19,8 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
 | Parser architecture and pcl usability | [Composition](Parsing.md#compose-production-rules), [module boundaries](Parsing.md#separate-the-compiler-modules) and [acceptance](Parsing.md#accept-an-architecture-change) | Can an author add a binding form without duplicating the selection rule or losing recovery? |
+| Designing a rule and its dependencies | [Cap members, action signatures and module selections](GrammarRules.md) | Who consumes the closer, recovers a gap or publishes a request? |
+| Splitting a large CoD implementation | [Compiler modules](CompilerModules.md) | Can a parent publish a private child definition through two routes without leaking it to a sibling? |
 | Authoring a cap rule | [Committed inputs](Parsing.md#read-committed-inputs-once) and [borrowed state](Parsing.md#borrow-the-state-a-grammar-rule-needs) | Can an author remove the second scan and still diagnose a real unsupported input? |
 | Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. A failed [diagnostic flush](Diagnostics.md#delivery) gives exit status 74. |
 

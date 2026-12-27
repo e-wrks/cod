@@ -7,6 +7,10 @@ ownership on failed reads, the measured dependency edit and command integration 
 
 ## Use the compiler to improve pcl
 
+Start with [three proposed rules](GrammarRules.md) and derive the
+library and seed operations from the CoD an author should write.
+Check each capability through its caller.
+
 Use the production lexer and parser shared by `cod` and `cfe` to develop
 and demonstrate **industrial reliability and excellent authoring ergonomics
 in pcl**. Exercise the library under real edits, failures and load. A grammar
@@ -258,16 +262,18 @@ and types needed for the workflow from their defining modules. A change to
 file discovery or binding resolution should leave the reader's selections
 alone. Keep mutable drafts and the request machinery out of that interface.
 
-Give each major reusable namespace this single place to find its public
-operations. Ordinary `.cod` files usually serve the implementation. A
-grammar rule can depend directly on a token reader, and a specialist
-observer can select syntax records from their defining file. Use a
-[module doclet and default group](https://github.com/e-wrks/cod-lang/blob/main/docs/IdiomaticsGuideline.md#publication-and-module-documentation)
-to tell those callers what the file offers by default. Each module
-chooses its own exports and defaults. For example, a new combinator in a
-published pcl child reaches users of `"pcl"` only when the
-[namespace entry](../bundled/pcl/__modu__.cod) publishes it.
-[CoD v0.8.6 module selection](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-a-module)
+Use [a directory tree of narrow interfaces](CompilerModules.md) when
+separating responsibilities. Assemble each namespace in its own
+`__modu__.cod`. Select private descendants by name through explicit
+relative paths. Keep ordinary implementation files private. Share
+an operation through a lower namespace when several rules need it.
+Describe each interface with a
+[module doclet and default group](https://github.com/e-wrks/cod-lang/blob/main/docs/IdiomaticsGuideline.md#publication-and-module-documentation).
+Preserve established direct clients such as specialist observers of
+syntax records and published pcl children. A new combinator reaches
+users of `"pcl"` when the [namespace entry](../bundled/pcl/__modu__.cod)
+publishes it.
+[CoD v0.8.8 public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 
 Review the boundary with a client that selects its compiler names only
 through the namespace. A helper import elsewhere in a large example can
