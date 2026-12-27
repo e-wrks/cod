@@ -7,7 +7,8 @@ using "std:os-storage" raise_lookup_io as fail_io
 using "./Entropy.cod" { Octets, host_random_bytes }
 using "containers/interfaces" Hashable
 using "string" { DisplayRenderable, emit }
-import "cod/operators/Vocabulary.cod" Eq
+import "cod/operators/Vocabulary.cod" Eq { (==) }
+using "cod/operators" { (+), (-), (*), (/), (%), (<), (<=), (>=) }
 
 export data UUID { high:UInt64, low:UInt64 }
 

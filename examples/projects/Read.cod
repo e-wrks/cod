@@ -1661,13 +1661,22 @@ export proc ordering_source() -> void {
 
 export proc constructor_source() -> void {
     own region tree:SyntaxTree <- new_tree(32)
+    own region client:SyntaxTree <- new_tree(64)
     try {
-        observe("types", "Constructor.cod", "bundled", true, "", tree.root)
+        observe(".", "bundled/uuid/__modu__.cod", "bundled", true, "", tree.root)
+        observe("types", "RequestId.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
     check_declarations(tree.root,
-        "private conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata UUID high:UInt64 low:UInt64\n")
-    compiler_routines(tree.root, 1, 0, 1,
-        "UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
+        "data UUID high:UInt64 low:UInt64\nprivate conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata InvalidUUIDException<:Exception byte_offset:UInt64\ndefault UUID\ndefault InvalidUUIDException\ndefault parse_uuid\ndefault uuid4\ndefault Eq { (==) }\n")
+    const ref expected = make StringBuilder()
+    expected.append("export Eq UUID\nexport func == a:const UUID in L b:const UUID in R -> bool const owner L const owner R\n{\nreturn ((a.high==b.high)&&(a.low==b.low))\n}\n")
+    expected.append("UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
+    expected.append("const (UUID).hash -> UInt64\nemit_digit\nconst (UUID).emitStr -> void\nfail at:UInt64 -> ⊥ throws InvalidUUIDException\ndigit\n")
+    expected.append("parse_uuid text:const String in S -> val UUID throws InvalidUUIDException const owner S\nword\nuuid4 -> val UUID throws IOException\n")
+    const ref routines = make String(expected)
+    compiler_routines(tree.root, 9, 0, 0, routines)
+    compiler_routines(client.root, 2, 1, 2,
+        "check_request_id -> bool throws IOException\nsame_id -> bool\n{\nreturn (make UUID(7->low,3->high)==make UUID(3,7))\n}\n")
 }
 
 export proc equality_source() -> void {
