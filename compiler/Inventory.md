@@ -87,6 +87,10 @@ production owns both delimiters, its draft and any missing node.
   records `ref` as its mode and any leading `const` separately.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
+  A colon after the local value name can have an empty
+  [receiver type](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  at `<-`, a comma or the closing brace. Without the colon the type
+  edge is absent.
   A receiver with a marker stays labeled when the source label is absent.
   [Mixed lists](../examples/projects/README.md#keep-each-result-list-in-source-order)
   fail at each complete item that disagrees with the first written style.

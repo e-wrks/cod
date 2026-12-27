@@ -195,6 +195,18 @@ position as `?` and a written positional discard as `_`.
 The reader reports the missing initializer in the later routine and keeps
 `return 42` in its body.
 
+[ReceiverTypes](types/ReceiverTypes.cod) repeats
+`visit() { val n: <- count }`. The first block supplies a callback
+with a missing binding type. The second has `:= inspect()` after the
+brace, so the call ends at `)` and the receiver lacks its type.
+Both findings cover the two bytes of `<-` on their respective lines.
+
+In the `Pair` arm, the positional receiver `val b:` occupies
+`[149,155)` through the colon. Its missing type has an empty span at
+byte 170, the comma after the comment. The reader reports the style
+mismatch on the written receiver and the missing type at the comma.
+The next item keeps its label and the arm still returns `c`.
+
 In [MixedReceivers](types/MixedReceivers.cod), `val x` establishes
 positional reception. The reader reports the markers on `ref y = node`
 and `val k <-`, keeping `val z` between them. In the `Pair` arm,
