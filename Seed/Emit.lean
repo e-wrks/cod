@@ -685,16 +685,19 @@ private def productType (shape : Link × List ProductField) : String :=
 
 -- Keep ordinary captures one word wide. Neither a direct-only result nor
 -- the largest presented product sets the size of any other receipt.
-private def deliveryTypes (products : List Link) (records : List LexicalRecord) : String :=
+private def deliveryTypes (products deliveries : List Link) (records : List LexicalRecord) : String :=
   -- Borrow the automatic slots at their actual access. The fixed
   -- fields inside still hold owner-relative references.
   let views := records.map fun record =>
     let key := record.link
     s!"struct view{key.index} *{viewMember key true}; const struct view{key.index} *{viewMember key false}; "
-  let fields := products.map fun p => s!"product{p.index} *p{p.index}; "
-  "typedef union { uint64_t word; " ++ String.join (fields.map ("const " ++ ·)) ++ String.join views ++ "} Saved;\n" ++
+  -- A saved product can come from an ordinary formal or constant.
+  -- Only action products need the outward delivery slot.
+  let field := fun (p : Link) => s!"product{p.index} *p{p.index}; "
+  let saved := products.map fun p => "const " ++ field p
+  "typedef union { uint64_t word; " ++ String.join saved ++ String.join views ++ "} Saved;\n" ++
   "typedef struct { enum { NO_RESULT, VOID_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
-  "    union { bool *flag; uint64_t *word; " ++ String.join fields ++ "}; } Delivery;\n"
+  "    union { bool *flag; uint64_t *word; " ++ String.join (deliveries.map field) ++ "}; } Delivery;\n"
 
 private def specialize (entry : ActionEntry) : Specialization :=
   match entry.result, entry.product with
@@ -749,7 +752,8 @@ def program (p : Program) : String :=
     targets.filterMap fun (target, shape) =>
       if target != fn.signature.link then none else
       (specialize shape).map fun result => (some result, fn)
-  let types := String.join (p.products.map productType) ++ deliveryTypes products p.records
+  let types := String.join (p.products.map productType) ++
+    deliveryTypes (p.products.map Prod.fst) products p.records
   runtime types ++ bindingType p.writers p.slots ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
