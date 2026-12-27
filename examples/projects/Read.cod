@@ -897,7 +897,7 @@ export proc grouping_source(expected:const String in E) -> void ∀[const owner 
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
     const ref fits = make BodyRange { first <- 11; past <- 12; next = null }
     const ref rank = make BodyRange { first <- 8; past <- 9; next = fits }
-    selected_routines(tree.root, 13, rank, expected)
+    selected_routines(tree.root, 15, rank, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -945,11 +945,11 @@ func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
 }
 
 func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
-    failures.append("compiler/Families.cod:11:8: error\n  using \\\"./TokenReader.cod\\\" { name, take, expect, reject, advance }\n")
+    failures.append("compiler/Families.cod:11:8: error\n  using \\\"./TokenReader.cod\\\" { name, new_lexeme, take, expect, reject, advance }\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:12:8: error\n  using \\\"./TokenReader.cod\\\" {\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span }\n")
+    failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span, operator_call }\n")
     failures.append("  unexpected \"./Families.cod\"\n  expected label \"usable module\"\n")
 }
 
@@ -1589,7 +1589,16 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc operator_calls() -> void {
+    own region calls:SyntaxTree <- new_tree(32)
+    try { observe("types", "OperatorCall.cod", "bundled", true, "", calls.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(calls.root, 2, 0, 2,
+        "right -> T\n{\nreturn (p<|>q() where [T])\n}\nboth -> T\n{\nreturn (<|>)(p,q) where [T]\n}\n")
+}
+
 export proc monad_source() -> void {
+    operator_calls()
     own region tree:SyntaxTree <- new_tree(64)
     try { observe("bundled", "monad/__modu__.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }

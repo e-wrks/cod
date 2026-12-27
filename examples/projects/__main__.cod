@@ -533,7 +533,7 @@ grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\napply_po
 grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
 grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
 grouping.append("val rank rank_of(table,step)\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
-grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\ngroup_chain\n")
+grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\noperator_row\nvisible_operand\ngroup_chain\n")
 const ref grouping_text = make String(grouping)
 grouping_source(grouping_text)
 const ref working = make StringBuilder()

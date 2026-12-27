@@ -7,8 +7,8 @@ default {}
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "pcl" { ByteSpan, ParseSession, Diagnostic, Expectation, SourceBytes }
-using "./Lexer.cod" { Lexeme, TokenKind, spells }
-using "./TokenReader.cod" { name, take, expect, reject, advance }
+using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./TokenReader.cod" { name, new_lexeme, take, expect, reject, advance }
 
 # Match the entire spelling. Fixed grammatical markers have no user
 # infix family, even when a longer spelling sharing the prefix does.
@@ -41,6 +41,18 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
             spells(source, token, "<-:%")
     }
     return false
+}
+
+# The opening parenthesis in operand position is already consumed.
+# Leave a prefix such as ! to ordinary grouping and its operand check.
+export func operator_call(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
 }
 
 export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,

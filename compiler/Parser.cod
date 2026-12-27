@@ -13,7 +13,7 @@ using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
     reserved, identifier, name, symbol_name,
 }
-using "./Families.cod" { NameSite, family_name, operator_span }
+using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -2169,6 +2169,17 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
             return node
         }
         advance(source, run, token)
+        if (operator_call(source, token)) {
+            val spelling <- operator_span(source, run, issue, token)
+            const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
+            past <- token.past
+            expect(")", source, run, issue, token)
+            return make Expression in N {
+                kind <- OperatorName:ExpressionKind; first <- first; past <- past; label = label
+                placement = null; manager = null; access = null; child = null; arguments = null; clause = null
+                operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            }
+        }
         const ref inner = expression(draft, source, run, issue, token, Parenthesized:Edge)
         if (spells(source, token, ",")) {
             reject_span(source, run, issue, inner.first, inner.past, "callback binding name")

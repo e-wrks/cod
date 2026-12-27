@@ -1,0 +1,7 @@
+using "monad" (<|>)
+
+func right() -> T { return p <|> q() where [T] }
+func both() -> T {
+    return ( # 界
+        <|> )(p, q) where [T]
+}

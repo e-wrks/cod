@@ -216,6 +216,32 @@ func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:co
         table.rows[step.row].associativity == (Rightward:Associativity)
 }
 
+func operator_row(first:ByteOffset, past:ByteOffset, table:const InfixTable in G,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> UInt64 ∀[const owner G, const owner I, owner P] {
+    val row <- table.infix_at(source, first, past)
+    if (row == table.count) {
+        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "visible infix operator")
+        run.register_diagnostic(issue)
+    }
+    return row
+}
+
+# An explicit operator callee uses the visible spelling but contributes
+# no rank. Its call is an ordinary postfix.
+func visible_operand(value:const Expression in N, table:const InfixTable in G,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[const owner N, const owner G, const owner I, owner P] {
+    if (value.kind != (OperatorName:ExpressionKind)) return true
+    case value.label of {
+        null -> { assert false };
+        ref word:const ByteSpan in N -> {
+            return operator_row(word.first, word.past, table, source, run, issue) != table.count
+        }
+    }
+    return true
+}
+
 export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
@@ -223,19 +249,26 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
     # Every spelling has an independent lookup. Once the chain cannot
     # group, leave its result Ungrouped and only check later spellings.
     val grouping <- true
+    case chain.value of {
+        null -> {};
+        ref initial:const Expression in N -> {
+            grouping <- visible_operand(initial, table, source, run, issue)
+        }
+    }
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref step:Step in N -> {
-                if (step.kind == (Binary:ExpressionKind)) {
-                    step.row <- table.infix_at(source, step.first, step.past)
-                    if (step.row == table.count) {
-                        issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
-                            "visible infix operator")
-                        run.register_diagnostic(issue)
-                        grouping <- false
+                case step.operand of {
+                    null -> {};
+                    ref atom:const Expression in N -> {
+                        if (!visible_operand(atom, table, source, run, issue)) { grouping <- false }
                     }
+                }
+                if (step.kind == (Binary:ExpressionKind)) {
+                    step.row <- operator_row(step.first, step.past, table, source, run, issue)
+                    if (step.row == table.count) { grouping <- false }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
                         issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
                             "explicit parentheses")
