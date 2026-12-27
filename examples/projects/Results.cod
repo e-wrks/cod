@@ -1119,13 +1119,19 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                                 out.append("<member>")
                             };
                             ref cb:const HereInput in N -> {
-                                assert cb.result.past == member.past
                                 append_written(out, text, cb.keyword.first, cb.keyword.past)
                                 out.append(" ")
                                 cap_symbol(out, text, member, 40)
                                 out.append("()")
                                 append_written(out, text, cb.arrow.first, cb.arrow.past)
-                                append_written(out, text, cb.result.first, cb.result.past)
+                                if (cb.result.first == cb.result.past) {
+                                    assert member.past == cb.arrow.past && member.past <= cb.result.first
+                                    assert byte_at(text, cb.result.first) == 44 || byte_at(text, cb.result.first) == 125
+                                    out.append("?")
+                                } else {
+                                    assert cb.result.past == member.past
+                                    append_written(out, text, cb.result.first, cb.result.past)
+                                }
                             }
                         }
                     };
