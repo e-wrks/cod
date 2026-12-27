@@ -333,7 +333,8 @@ export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, 
 # For a leading func, mode and target.type_name both locate the word
 # before symbol. The function input list follows the symbol name.
 export data VariableSymbol {
-    first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm, ptr default_export:const ByteSpan,
+    first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
+    ptr doclet:const ByteSpan, ptr default_export:const ByteSpan,
     ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }
