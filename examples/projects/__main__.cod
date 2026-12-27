@@ -380,6 +380,10 @@ in_roots("writers", "Read.cod", "bundled", true, "")
 in_roots("writers", "Reverse.cod", "bundled", true, "")
 in_roots("writers", "WriterConflict.cod", "bundled", false,
     "WriterConflict.cod:2:33: error\n  symbol from \\\"./OtherWriter.cod\\\" @sout\n  conflicting symbol @sout from bundled/string/Output.cod @sout and OtherWriter.cod @sout\n")
+installed_client("writers", "Limit.cod", 0, 0, 0,
+    "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
+in_roots("writers", "LimitKind.cod", "bundled", false,
+    "LimitKind.cod:3:13: error\n  export proc @bound\n  unexpected \"@bound\"\n  expected label \"variable symbol publication for @bound from Limit.cod @limit\"\n")
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
 installed_client("writers", "output/Relay.cod", 4, 1, 2,
