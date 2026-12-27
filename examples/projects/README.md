@@ -1761,6 +1761,22 @@ the result site. This recovery requires the exact arrow followed
 by the semicolon apart from trivia. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
+## Keep the function result gap in a parameter list
+
+The [pcl predicates](../../bundled/pcl/Parsing.cod) take the form
+`head:func(Rune) -> bool, tail:func(Rune) -> bool`. Removing the first
+`bool` leaves the comma between two parameters. The empty output
+points there and the parameter list consumes the comma. See CoD v0.8.8
+[Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
+[FormalResult](types/FormalResult.cod) has a second comma, which
+locates a missing parameter. Inside `here step` the closing parenthesis
+locates another missing function result. The callback keeps its own
+arrow and `void` result, and the next input remains `count:UInt64`.
+A written output can still refer to a later view binder as in
+[ResultNames](types/ResultNames.cod).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

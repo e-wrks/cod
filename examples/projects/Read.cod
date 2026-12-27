@@ -1816,6 +1816,21 @@ proc score_result() -> void {
         "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc formal_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("FormalResult.cod:2:21: error\n      f:func(UInt64)->,,\n  unexpected \",\"\n  expected label \"function result\"\n")
+    messages.append("FormalResult.cod:2:22: error\n      f:func(UInt64)->,,\n  unexpected \",\"\n  expected label \"parameter\"\n")
+    messages.append("FormalResult.cod:3:22: error\n      here step(g:func(,)->) -> void,\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    messages.append("FormalResult.cod:3:26: error\n      here step(g:func(,)->) -> void,\n  unexpected \")\"\n  expected label \"function result\"\n")
+    messages.append("FormalResult.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "FormalResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 4,
+        "apply f:func(UInt64)->? <parameter> here step(g:func(?)->?)->void count:UInt64 -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2135,6 +2150,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    formal_result()
     score_result()
     receiver_gaps()
     mixed_receivers()
