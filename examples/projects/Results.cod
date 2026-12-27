@@ -1504,6 +1504,14 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             null -> { pending <- false };
             ref head:const Knowhow in N -> {
                 assert past <= head.first && head.first < head.name.first
+                case head.doclet of {
+                    null -> {};
+                    ref doc:const ByteSpan in N -> {
+                        assert !head.implementation && past <= doc.first && doc.past <= head.first
+                        append_written(out, text, doc.first, doc.past)
+                        out.append("\n")
+                    }
+                }
                 requirements(out, text, head)
                 past <- head.past
                 heads = head.next

@@ -4844,7 +4844,7 @@ proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes i
 
 proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    -> ref Knowhow in N ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
     val opening <- token.first
@@ -4873,7 +4873,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     const ref head = make Knowhow in N {
         first <- first; past <- token.first; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        default_export = mark; implementation <- !cap_parameter; cap_mode = mode
+        doclet = null; default_export = mark; implementation <- !cap_parameter; cap_mode = mode
         brackets <- make ByteSpan { first <- opening; past <- params.past }
         arguments = params; application = pattern; relation = relation; operations = null; last = null; next = null
     }
@@ -4908,6 +4908,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     pending.last_head = head
     run.state.published <- run.state.published + 1
     advance(source, run, token)
+    return head
 }
 
 proc owned_head(procedure:bool, first:ByteOffset, default_past:ByteOffset, source:const SourceBytes in I,
@@ -4995,12 +4996,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val mark <- published && !forward && !owned && !symbolic && !dotted && standalone(source, token)
     val declares_type <- type_start(source, token)
+    val declares_knowhow <- spells(source, token, "knowhow")
     val default_list <- !published && spells(source, token, "default")
     case doclet of {
         null -> {};
         _ -> {
             val callable <- owned || typed || exit_symbol || spells(source, token, "proc") || spells(source, token, "func")
-            if (mark || !(callable || declares_type || (initial && default_list))) {
+            if (mark || !(callable || declares_type || declares_knowhow || (initial && default_list))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -5033,8 +5035,20 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         return
     }
-    if (spells(source, token, "knowhow")) {
-        knowhow_head(unit, pending, source, run, issue, token, first, published, default_past)
+    if (declares_knowhow) {
+        const ref head = knowhow_head(unit, pending, source, run, issue, token, first, published, default_past)
+        # A plain head needs its operations to distinguish a requirement
+        # from an implementation of an existing knowhow.
+        case doclet of {
+            null -> {};
+            ref description:const ByteSpan in N -> {
+                if (head.implementation) {
+                    issue.expected_failure(source, head.name.first, head.name.byte_length,
+                        Label:Expectation, "documented knowhow requirement")
+                    run.register_diagnostic(issue)
+                } else { head.doclet = description }
+            }
+        }
         return
     }
     if (declaration_head(source, token, "cap")) {

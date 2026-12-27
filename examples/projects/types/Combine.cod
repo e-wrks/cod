@@ -1,4 +1,6 @@
 infix left 1500 (<+>)
+"""Combine two values of the same type."""
 export knowhow Combine[T] {
+    """Return the combined word."""
     export proc (<+>)(a:const T in L, b:const T in R) -> UInt64 ∀[const owner L, const owner R]
 }
