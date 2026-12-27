@@ -4,4 +4,7 @@ import "./AbsentFile.cod" X as
 proc f() -> T { return 1 }
 using "./AbsentFile.cod" Y as
 func g -> T { return 2 }
+data T { s:UInt64 }
+using "./AbsentFile.cod" Z as
+func T(n:UInt64) of { (x:UInt64) => { s <- x } }
 proc later() -> T { val x <- ; return 42 }

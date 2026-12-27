@@ -2388,14 +2388,22 @@ in `X as proc f() -> T` establishes a new declaration. After a singleton
 for the whole token `->`. It skips trivia without moving the session.
 A longer operator such as `->>` does not meet this test.
 
-The reader rejects the interrupted alias before linking the request.
+The constructor header `func T(n:UInt64)` could end the alias at
+`func` and start a call with an annotated argument. Even `of()` could
+follow as another call. Only `of { (` establishes the start of an arm.
+For this decision the reader looks once through an empty list or flat
+`name:type` pairs with an optional trailing comma. It leaves the arm,
+including any missing `=>`, to the constructor reader.
+
+The reader rejects an interrupted alias before linking the request.
 The [client](Read.cod) checks that only the first request survives.
-Both routines remain in the tree, including `g` with a missing list.
-The two alias findings, the missing list and the later initializer appear
-in order. Neither abandoned request needs a file lookup.
+It reads both ordinary routines, including `g` with a missing list,
+the constructor with its transfer, and the final routine returning 42.
+The three alias findings, missing list and later initializer appear in
+source order. None of the abandoned requests needs a file lookup.
 
 This check is specific to a singleton alias. It does not decide bare
-selectors or scan through a nonempty list. See CoD v0.8.8
+selectors or look through nested parameter types. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
 

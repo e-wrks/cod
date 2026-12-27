@@ -3304,9 +3304,26 @@ func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "]")
 }
 
+# At the first input, look only through name:type pairs. A flat
+# constructor header also reads as a call with annotated arguments.
+func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    while (!spells(source, next, ")")) {
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ":")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ",")) return spells(source, next, ")")
+        scan(source, next.past, source.size, next)
+    }
+    return true
+}
+
 # After "as func", f() can still be a call following a complete alias.
-# Only the result arrow establishes this ordinary routine head. Leave a
-# missing list at that arrow for the routine reader to diagnose.
+# Require the result arrow or the start of a constructor arm. Leave
+# a missing list at the arrow for the routine reader to diagnose.
 func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val mark <- spells(source, token, "export")
@@ -3319,12 +3336,18 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     }
     if (mark || !identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    if (spells(source, next, "(")) {
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ")")) return false
-        scan(source, next.past, source.size, next)
-    }
-    return spells(source, next, "->")
+    if (!spells(source, next, "(")) return spells(source, next, "->")
+    scan(source, next.past, source.size, next)
+    val empty <- spells(source, next, ")")
+    val function <- spells(source, token, "func")
+    if (!empty && (!function || !flat_inputs(source, next))) return false
+    scan(source, next.past, source.size, next)
+    if (empty && spells(source, next, "->")) return true
+    if (!function || !spells(source, next, "of")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
 }
 
 proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
