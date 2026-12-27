@@ -154,6 +154,16 @@ a missing spelling or incompatible tie without resetting any input cursor.
 The controls cover a rightward tie, a nonassociative conflict, a direction
 conflict, explicit grouping and an unavailable whole `⊗+` in `甲⊗+乙`.
 An attempted infix declaration for the fixed transfer `<-:+` fails.
+
+The [explicit operator caller](../projects/README.md#keep-each-clause-on-its-call)
+uses the operator's visible spelling. In `a ⊗ (⊗)(p,q) where [T]`
+only the first ⊗ contributes an infix rank. At 1899 the right operand
+is the call. At 1900 and 1901 the call applies to `a ⊗ (⊗)`.
+Both readings keep the clause on the call. Visibility is checked
+on each written operand before reduction, even if a previous lookup
+failed. In `(!)(q)` the fixed prefix still needs an operand. In
+`f(+)(x)` the first parentheses enclose an ordinary argument list.
+See CoD v0.8.8 [user-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#user-defined-infix-fixity).
 The longer `<-:++` remains an ordinary spelling.
 
 The inclusive bound in [walk_suffix](../../bundled/os/path/__modu__.cod)

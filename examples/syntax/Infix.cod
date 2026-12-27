@@ -491,6 +491,19 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         }
         return
     }
+    if (kind == (OperatorName:ExpressionKind)) {
+        assert byte_at(text, value.first) == 40 && byte_at(text, value.past - 1:ByteLength) == 41
+        case value.label of {
+            null -> { assert false };
+            ref symbol:const ByteSpan in N -> {
+                assert value.first < symbol.first && symbol.first < symbol.past && symbol.past < value.past
+                out.append("(")
+                append_written(out, text, symbol.first, symbol.past)
+                out.append(")")
+            }
+        }
+        return
+    }
     if (kind == (SymbolRead:ExpressionKind) || kind == (QualifiedName:ExpressionKind)) {
         case value.qualification of {
             null -> { assert kind == (SymbolRead:ExpressionKind) && byte_at(text, value.first) == 64 };

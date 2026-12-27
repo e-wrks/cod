@@ -1,0 +1,6 @@
+func f()->T{return p ⊗ q ⊕ (⊙)(x)}
+infix left 1450 (⊗)
+func (⊗)(a:T,b:T)->T{return a}
+infix right 1450 (⊕)
+func (⊕)(a:T,b:T)->T{return a}
+proc later()->T {val z <- ; return 42}

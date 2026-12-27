@@ -2958,7 +2958,7 @@ The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
 selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [observer](Results.cod) compares the four and thirteen routine names
+The [observer](Results.cod) compares the four and fifteen routine names
 in source order. It reads the multiplication, addition and grouped
 subtraction in `below`. In `rank_of` it checks the indexed rank read and
 the conversion to `RankOrdinal`. In `fits` it checks the call to `rank_of`,
@@ -2990,6 +2990,20 @@ The reader also admits the applied product receivers used by Rules.
 Method selection at a use site remains separate.
 
 ## Keep each clause on its call
+
+[OperatorCall.cod](types/OperatorCall.cod) selects `(<|>)` from the
+[installed monad entry](../../bundled/monad/__modu__.cod). In
+`p <|> q() where [T]` the clause belongs to the call to q. In
+`(<|>)(p, q) where [T]` it belongs to the call to the operator.
+The [visitor](../syntax/Infix.cod) checks the outer parentheses and
+renders the inner symbol alone between them, omitting the comment.
+Choosing a method and matching T to a binder require signature checking.
+
+In [OperatorErrors.cod](types/OperatorErrors.cod) the two operators in
+`p ⊗ q ⊕ (⊙)(x)` have equal rank and opposite directions. The reader must
+report the need for parentheses at `⊕` even though the callee `⊙` is
+unavailable. Expect both findings and the later missing initializer, in
+that order.
 
 The formation code calls `text_bytes` and `bindings` with labeled
 actuals. The [placement input](types/Placements.cod) passes several names
