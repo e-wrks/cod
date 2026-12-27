@@ -7,7 +7,8 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./formation" { complete_inputs, plain_signature }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -3827,70 +3828,6 @@ func record_inputs(scope:Bindings in N, contract:SymbolSignature in N, first:con
                 cursor = input.next
             }
         }
-    }
-}
-
-# A direct member has already passed the flat grammar. Free
-# declarations admit more than the detached contract can retain.
-func plain_target(ty:const TypeUse in N) -> bool ∀[const owner N] {
-    case ty.readonly of { null -> {}; _ -> { return false } }
-    # An application, owner suffix or function signature extends the name.
-    return !ty.operator_name && ty.type_name.first < ty.type_name.past && ty.past == ty.type_name.past
-}
-
-func complete_inputs(first:const Parameter in N, positional:bool) -> bool ∀[const owner N] {
-    ptr cursor:const Parameter in N = first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref input:const Parameter in N -> {
-                if (positional) {
-                    if (!positional_input(input)) return false
-                } else {
-                    if (input.name.first == input.name.past) return false
-                }
-                case input.place of { null -> {}; _ -> { return false } }
-                case input.mode of { null -> {}; _ -> { return false } }
-                case input.raw of { null -> {}; _ -> { return false } }
-                case input.ellipsis of { null -> {}; _ -> { return false } }
-                # Here and action inputs have no named type target.
-                case input.target of {
-                    null -> { return false };
-                    ref ty:const TypeUse in N -> {
-                        if (!plain_target(ty)) return false
-                    }
-                }
-                cursor = input.next
-            }
-        }
-    }
-    return true
-}
-
-func plain_signature(routine:const Routine in N, head:const SymbolHead in N, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
-    case routine.binders of { null -> {}; _ -> { return false } }
-    case routine.failure of { null -> {}; _ -> { return false } }
-    case routine.exits of { null -> {}; _ -> { return false } }
-    case routine.incoming of { null -> {}; _ -> { return false } }
-    if (head.kind == (HereExit:SymbolKind)) {
-        if (routine.inputs.first == routine.inputs.past ||
-            !named(source, routine.result.first, routine.result.past, "⊥")) return false
-    } else {
-        case routine.result_type of {
-            null -> { return false };
-            ref ty:const TypeUse in N -> {
-                # Raw and mode prefixes start the result before its type.
-                if (!plain_target(ty) || ty.type_name.first != routine.result.first) return false
-                if (named(source, routine.result.first, routine.result.past, "⊥")) return false
-            }
-        }
-    }
-    # A recovered input gap is still a parameter position.
-    case routine.parameters of {
-        null -> { return true };
-        ref first:const Parameter in N -> { return complete_inputs(first, head.positional) }
     }
 }
 

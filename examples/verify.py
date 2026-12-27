@@ -35,7 +35,7 @@ def prepare(clients):
     if "roots" in clients:
         roots = set(Path("examples").rglob("__main__.cod"))
         roots.update(Path("examples").glob("*/*.cod"))
-        roots.update(Path("compiler").glob("*.cod"))
+        roots.update(Path("compiler").rglob("*.cod"))
         print("direct project reads", len(roots))
         with Path("__main__.cod").open("w") as f:
             print('using "./examples/projects/Read.cod" in_roots', file=f)

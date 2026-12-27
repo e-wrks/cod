@@ -1461,6 +1461,23 @@ even when the client introduces another synonym.
 General parent resolution, binder uniqueness, arity, subtyping, method
 coverage and dispatch remain open.
 
+## Check the written contract before copying it
+
+The [formation entry](../../compiler/formation/__modu__.cod) selects
+`complete_inputs` and `plain_signature` through [contracts](../../compiler/formation/contracts/__modu__.cod).
+Only that inner entry selects the private definitions from
+[Inputs.cod](../../compiler/formation/contracts/Inputs.cod).
+The cap member check needs the input test. The free symbol check also
+needs the written result and clauses. Both use the original syntax and
+spelling while the declaring revision is live. Neither needs the
+destination bindings or a copy of the parameters.
+
+The prepared `PrivateInputs.cod` selects both through formation, then
+tries to select `plain_target` at each interface and `complete_inputs`
+directly from the implementation. All three bypasses fail under CoD
+v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+The spelling `plain_target` stays internal even to clients of contracts.
+
 ## Follow a binding through lookup
 
 [Preparation](prepare.sh) copies [Formation](../../compiler/Formation.cod),
@@ -3003,7 +3020,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 The [integrated comparison](../../compiler/Inventory.md#read-three-revisions-with-the-current-and-frozen-inputs) measures the original, damaged and repaired reads.
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-46 files, including fourteen compiler files. Reading [Read.cod](Read.cod) as a project also
+49 files, including seventeen compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that

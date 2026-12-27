@@ -712,6 +712,8 @@ lookup.append("const ref row operator_row(true,scope,name,digits,direction)\n}\n
 lookup.append("form here from_file(ref dest:Bindings in N,ref file:const SourceBytes in N,ref request:Request in N)->void path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner T owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
 fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text)
+in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
+    "PrivateInputs.cod:2:40: error\n  using \\\"./compiler/formation/contracts\\\" plain_target\n  unexpected \"plain_target\"\n  expected label \"published name\"\nPrivateInputs.cod:3:30: error\n  using \\\"./compiler/formation\\\" plain_target\n  unexpected \"plain_target\"\n  expected label \"published name\"\nPrivateInputs.cod:4:51: error\n  using \\\"./compiler/formation/contracts/Inputs.cod\\\" complete_inputs\n  unexpected \"complete_inputs\"\n  expected label \"published name\"\n")
 
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
