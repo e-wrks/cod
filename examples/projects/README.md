@@ -2549,6 +2549,14 @@ and [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec
 
 ## Select an owned callable by default
 
+[Punctuation.cod](writers/Punctuation.cod) starts with a doclet and
+`default::functor question`. The later request selects `Parsing` as
+both `default` and `export`. [Read](Read.cod) checks that the module has
+no doclet, each private rule has its own doclet and cap spelling, and
+`"""?"""` remains runtime text in the first call. An initial doclet
+before `default {}` documents the module under CoD v0.8.8
+[Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+
 [OwnedDefaults.cod](writers/OwnedDefaults.cod) marks `keep` and
 `readBang` with `default export`. [Results](Results.cod) reads the
 prefix from each head, then checks the separate `P::` on the procedure.
@@ -3615,4 +3623,4 @@ discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
-supported on routines and knowhow operations.
+supported on routines, [named types](#locate-a-type-doclet) and knowhow operations.
