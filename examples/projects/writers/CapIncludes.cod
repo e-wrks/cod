@@ -1,0 +1,16 @@
+using "./Clock.cod" Clock
+using "./Logging.cod" Logging
+
+export cap Monitor {
+    using Clock:: # missing time
+    ,
+    using Logging::@log,
+    using Clock::@now,
+    using Logging:: # missing log
+}
+
+proc later(text:String) -> UInt64 {
+    val broken <- ;
+    perform Monitor::@log(text)
+    return Monitor::@now
+}

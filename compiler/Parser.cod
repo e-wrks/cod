@@ -2310,7 +2310,10 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     return literal
 }
 
-proc qualified_name(kind:QualificationKind, source:const SourceBytes in I, run:ParseSession in P,
+enum QualificationSite:UInt8 { OrdinaryUse, CapInclusion }
+
+proc qualified_name(site:QualificationSite, kind:QualificationKind,
+    source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref Qualification in N
     ∀[owner N, const owner I, owner P, const owner L] {
     val qualifier <- name(source, run, issue, token)
@@ -2323,8 +2326,12 @@ proc qualified_name(kind:QualificationKind, source:const SourceBytes in I, run:P
     val suffix <- if (operator) {
         operator_span(source, run, issue, token)
     } else {
-        if (kind == (SymbolAccess:QualificationKind)) { symbol_name(source, run, issue, token) }
-        else { name(source, run, issue, token) }
+        if (site == (CapInclusion:QualificationSite) && member_delimiter(source, token)) {
+            missing_name("symbol name", source, run, issue, token)
+        } else {
+            if (kind == (SymbolAccess:QualificationKind)) { symbol_name(source, run, issue, token) }
+            else { name(source, run, issue, token) }
+        }
     }
     const ref use = make Qualification in N {
         qualifier <- make ByteSpan { first <- qualifier.first; past <- qualifier.past }
@@ -2339,7 +2346,7 @@ proc qualified_name(kind:QualificationKind, source:const SourceBytes in I, run:P
 proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref const Qualification in N
     ∀[owner N, const owner I, owner P, const owner L] {
-    const ref use = qualified_name(kind, source, run, issue, token) where [N -> N]
+    const ref use = qualified_name(OrdinaryUse:QualificationSite, kind, source, run, issue, token) where [N -> N]
     case draft.last_use of {
         null -> { draft.uses = use };
         ref prior:Qualification in N -> { prior.next = use }
@@ -4792,9 +4799,11 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     if (spells(source, token, "using")) {
         val start <- token.first
         advance(source, run, token)
-        const ref use = qualified_name(SymbolAccess:QualificationKind, source, run, issue, token) where [N -> N]
+        const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
+            source, run, issue, token) where [N -> N]
         const ref item = make CapMember in N {
-            doclet = null; first <- start; past <- use.suffix.past; published <- false
+            doclet = null; first <- start; published <- false
+            past <- if (use.suffix.first == use.suffix.past) { use.separator.past } else { use.suffix.past }
             name <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
             inclusion = use; value = null; view_type = null; owners = null; procedure = null; callback = null; next = null
         }

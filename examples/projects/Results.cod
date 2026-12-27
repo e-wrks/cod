@@ -1088,13 +1088,21 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
         ref use:const Qualification in N -> {
             assert !member.published && member.first + 5:ByteLength < use.qualifier.first
             assert use.kind == (SymbolAccess:QualificationKind) && member.name.first == use.suffix.first
-            assert member.past == use.suffix.past && member.name.past == member.past
+            assert member.name.past == use.suffix.past
             append_written(out, text, member.first, member.first + 5:ByteLength)
             out.append(" ")
             assert use.qualifier.past <= use.separator.first && use.separator.past <= use.suffix.first
             append_written(out, text, use.qualifier.first, use.qualifier.past)
             append_written(out, text, use.separator.first, use.separator.past)
-            append_written(out, text, use.suffix.first, use.suffix.past)
+            if (use.suffix.first == use.suffix.past) {
+                assert member.past == use.separator.past
+                val at <- use.suffix.first
+                assert byte_at(text, at) == 44 || byte_at(text, at) == 125
+                out.append("<name>")
+            } else {
+                assert member.past == use.suffix.past
+                append_written(out, text, use.suffix.first, use.suffix.past)
+            }
             return
         }
     }
