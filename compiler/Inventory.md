@@ -177,11 +177,15 @@ from a request for a short name. A free homonym or a different local
 selection cannot supply the missing public entry.
 
 `using`, `import` and `export import` accept explicit operation names
-and parenthesized operators. The head can be renamed. Individual member
-aliases, knowhow wildcards, publication-only member lists and abstract
-method selectors remain open. The ordinary merge keeps the operator's
-original identity, rank and grant on the selected spelling. An ordinary
-named overload declared beside an imported family can still conflict
+and parenthesized operators. Each operation can take its own
+[alias](../examples/projects/README.md#select-a-knowhow-operation-for-grouping).
+The reader retains the original name and, if written, the `as` marker
+and alias. Resolve the source operation before merging its local spelling.
+The verb sets permissions on the selected spelling. An operator retains
+its original rank. A head alias keeps the original operation names.
+Member aliases in defaults, knowhow wildcards, publication-only member
+lists and abstract method selectors remain outside this path.
+An ordinary named overload beside an imported family can still conflict
 with the earlier local name collection, as with a flat import.
 See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
 

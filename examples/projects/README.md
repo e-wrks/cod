@@ -446,9 +446,9 @@ left open](types/ReadOpen.cod), the separator at 1:50 ends the failed
 request. The next selection independently reports the missing
 constructor at 2:24. A following path also distinguishes a new
 `using` request from a constructor named `using` before a comma or
-closing brace. This stage supports
-named sum alternatives and enum members. Wildcards, member aliases, general member
-selection and checking a constructor use remain open.
+closing brace. The reader also handles [wildcards](#select-all-members-of-ordering)
+for these lists. Renaming sum or enum members and checking a constructor
+use remain open.
 
 ## Read the installed Maybe family
 
@@ -2047,6 +2047,14 @@ bodyless requirements. The [observer](Results.cod) reads the retained
 heads, publication marks, action inputs and results. For bind it
 checks the private parameter in `∃[arg P, A -> P]`, both view binders
 and the written exit union `X | Y`. The owner remains a separate binder.
+
+[MemberAliases.cod](types/MemberAliases.cod) renames two operations in
+the same request. The [request visitor](../declarations/Check.cod)
+reads each `as` and its alias from separate spans across the comment.
+The expression visitor checks `M::(>>=)(x,k) ⊗ (y ⊙ z)` because
+`⊗` keeps rank 500 and `⊙` keeps rank 600. The operation on M still
+has its original name. See also [two operations named cross_cmp](../worlds/README.md#select-distinct-aliases-for-two-operations)
+and CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
 
 [Overload.cod](types/Overload.cod) imports the operation declared by
 [Combine.cod](types/Combine.cod). That spelling grants a standalone
