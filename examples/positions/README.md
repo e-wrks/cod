@@ -35,9 +35,15 @@ are removed on exit.
 - Replace `line_index + 1` with `10 - line_index`. The UInt64 operand supplies the
   [type of the bare numeral](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
   The two line values become 10 and 9 in that order.
-- Select the function under an alias in a file with a CRLF before the selection and
-  `位置` in the module path. The seed cannot translate this selection yet. It must
-  fail at `as` on line 2, byte column 47, without delivering any C.
+- Select the function through two namespace interfaces. The [check](check.sh)
+  gives `helper/Marks.cod` a private binding `locate` and a private function
+  `offset`. The outer interface selects `position` through `./helper` and
+  `locate as position` through `./helper/Marks.cod`. Both resolve to the
+  original family. The caller still prints 1, 5, 2 and 8. Direct logical
+  selection of `locate` must fail even after that file has been loaded.
+- Omit the name after `as` in a file with a CRLF before the selection and
+  `位置` in the module path. The seed must fail at `}` on line 2, byte
+  column 50, without delivering any C.
 - Selecting `ByteOffset` through `pcl` yields the same positions. Passing
   `13:ByteLength` in its place fails before C generation.
 - With an offset before the line start, the second call fails the ordering
@@ -61,6 +67,14 @@ arithmetic and comparison families. Each [reader](../../Seed/Read.lean) resumes 
 selection header with that file's vocabulary. See CoD v0.8.5
 [operator grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and [loose declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#stable-uuid-derivation).
+
+The interface example follows CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
+and [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
+For named ordinary routine families the seed searches published names
+first. A parent `__modu__.cod` using a direct relative `./` path can
+then select a private binding, even across nested namespaces. A direct
+`export from` uses only published names. The seed still requires explicit
+selectors and rejects paths containing a `..` segment.
 
 [Formation](../../Seed/Form.lean) establishes type layouts and signatures before
 checking bodies. The entry receives selected public facts and invocation-local

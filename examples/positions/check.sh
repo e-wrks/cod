@@ -660,12 +660,48 @@ sed 's|./Storage.cod|./Mark??=v2.cod|' bundled/bytes/__modu__.cod > "$work/bundl
 check_distance 'Mark??=v2.cod'
 cp bundled/bytes/__modu__.cod "$work/bundled/bytes/__modu__.cod"
 
-# The second line contains two three-byte characters before the unsupported alias.
-cp compiler/SourcePosition.cod "$work/compiler/位置.cod"
-printf '# renamed selection\r\nusing "compiler/位置.cod" { source_position as locate }\r\n' > "$work/$entry"
+# Reach the same routine through a child interface and a private binding.
+mkdir -p "$work/locations/helper"
+cat > "$work/locations/helper/Marks.cod" <<'END'
+using "pcl/SourceStorage.cod" source_position as locate
+func offset() -> UInt64 { return 13 }
+END
+cat > "$work/locations/helper/__modu__.cod" <<'END'
+using "./Marks.cod" { locate as position, offset }
+export position
+export offset
+END
+cat > "$work/locations/__modu__.cod" <<'END'
+using "./helper" position
+import "./helper/Marks.cod" { locate as position, offset }
+export position
+export offset
+END
+sed 's|"compiler/SourcePosition.cod" { source_position }|"locations" { position, offset }|
+     s/source_position(/position(/g
+     s/13:ByteOffset/offset():ByteOffset/' "$entry" > "$work/$entry"
+printf '1\n5\n2\n8\n' > "$work/expected"
+run_case assembled
+
+# Loading the file via its parent cannot publish its private spelling.
+printf 'using "locations" position\nusing "locations/helper/Marks.cod" locate\n' > "$work/$entry"
 expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
-printf "%s\n" "$entry:2:47: seed does not yet support selection aliases, found 'as'" > "$work/expected"
+grep -Fq "no such exported name, found 'locate'" "$work/actual"
+
+# A written member list cannot disappear into a simple routine selection.
+printf 'using "./helper/Marks.cod" offset {} as size\nexport size\n' > "$work/locations/__modu__.cod"
+printf 'using "locations" size\nsymbol from "std:io" @print\nbehave @print(size())\n' > "$work/$entry"
+expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "expected a nonempty member selection, found '{'" "$work/actual"
+
+# The second line contains two three-byte characters before the missing alias.
+cp compiler/SourcePosition.cod "$work/compiler/位置.cod"
+printf '# renamed selection\r\nusing "compiler/位置.cod" { source_position as }\r\n' > "$work/$entry"
+expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf "%s\n" "$entry:2:50: expected an ASCII name, found '}'" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 
 # /dev/full can fail at a write or at the final flush of buffered output.

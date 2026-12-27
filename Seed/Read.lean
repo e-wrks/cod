@@ -2,11 +2,7 @@ import Seed.Syntax
 
 namespace Seed
 
-private def wordStart (c : Char) : Bool := c.isAlpha || c == '_'
 private def wordPart (c : Char) : Bool := wordStart c || c.isDigit
-
-private def Token.isName (t : Token) : Bool :=
-  t.text.front?.any wordStart
 
 private def symbolic (c : Char) : Bool := "!$%&*+-/:<=>\\|".contains c
 
@@ -185,7 +181,7 @@ private def decodeText (t : Token) : Parser String := do
 private def operatorName : Parser Token := do
   expect "("
   let t ← pop
-  if t.text.startsWith "." then throw (t.error "expected a symbolic operator")
+  if t.isName || t.text.startsWith "." then throw (t.error "expected a symbolic operator")
   expect ")"
   return t
 
@@ -266,17 +262,21 @@ private def header : Parser (Vocabulary × List Selection) := do
     let item : Parser Selector := do
       if mode == .exportFrom then
         let n ← name
-        if ["{", "as", "@"].contains (← peek).text then
+        let rename ← if ← accept "as" then pure (some (← name)) else pure none
+        if ["{", "@"].contains (← peek).text then
           throw ((← peek).error "seed expects a simple name in export from")
-        return { name := n }
+        return { name := n, rename }
       if ← accept "var" then return { name := ← symbolName }
       let t ← if (← peek).text == "(" then operatorName else name
-      if p.text != "std:text-storage" && (← peek).text == "as" then
-        throw ((← peek).error "seed does not yet support selection aliases")
-      let members ← if (← peek).text == "{" then commaList "{" "}" name else pure []
-      if p.text == "cod/operators" && !members.isEmpty then
-        throw (t.error "unsupported operator member selection")
+      if (!t.isName || p.text == "cod/operators") && (← peek).text == "as" then
+        throw ((← peek).error "seed does not yet support operator aliases")
       let rename ← if ← accept "as" then pure (some (← name)) else pure none
+      let brace ← peek
+      if brace.text != "{" then return { name := t, rename }
+      let members ← commaList "{" "}" name
+      if members.isEmpty then throw (brace.error "expected a nonempty member selection")
+      if p.text == "cod/operators" then throw (t.error "unsupported operator member selection")
+      if (← peek).text == "as" then throw ((← peek).error "expected the alias before the member list")
       return ⟨t, members, rename⟩
     let names ← if (← peek).text == "{" then commaList "{" "}" item else do
       if !(← peek).isName && (← peek).text != "(" then
