@@ -1,0 +1,5 @@
+func view() -> UInt64 { return 1 }
+export data X {}
+default
+export view default { X }
+func later() -> UInt64 { val x <- ; return 42 }

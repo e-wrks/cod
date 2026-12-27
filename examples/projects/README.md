@@ -3342,6 +3342,14 @@ The rendering also checks the named reception `view it:Scan[String,O]`.
 Checking the returned record and its loans remains separate.
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+[StandaloneDefault.cod](types/StandaloneDefault.cod) marks a
+function named `view` for publication with `export view`, followed by the separate
+group `default { X }`. Neither item is a definition. The reader reports
+the extra `default` before `export` and retains the export at its own
+keyword. The same distinction applies to `export enum default { X }`.
+A definition such as `default export view default {}` can carry the
+prefix directly.
+
 [SelectCursor.cod](types/SelectCursor.cod) requests the same provider
 twice, once by name and once by omission. [Preparation](prepare.sh)
 removes the last `}` from a copy of `default { Scan }` in CursorAlias.

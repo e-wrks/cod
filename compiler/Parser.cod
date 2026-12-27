@@ -5453,6 +5453,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         advance(source, run, token)
         default_past <- token.past
     }
+    val export_first <- token.first
     val intro <- name_form(source, token)
     val published <- !owned_rule(intro) && spells(source, token, "export")
     val forward <- published && public_selection(source, token)
@@ -5506,7 +5507,13 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         return
     }
     if (mark) {
-        export_name(unit, pending, first, source, run, issue, token)
+        # In export view default { X }, the group is a separate item.
+        # A preceding default would have no definition to mark.
+        if (default_past != first) {
+            issue.expected_failure(source, first, 7:ByteLength, Label:Expectation, "default export on a definition")
+            run.register_diagnostic(issue)
+        }
+        export_name(unit, pending, export_first, source, run, issue, token)
         return
     }
     if (forward || (!symbolic && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
