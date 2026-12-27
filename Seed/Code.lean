@@ -276,10 +276,11 @@ inductive HereInput where
   | word (brand : Option Link)
 
 /-- The bindings of these view components are fixed. Access applies to
-    the selected target, independently of that binding. -/
-structure ViewTarget where
+    the selected target, independently of that binding. A signature
+    names the role. A borrowed component has the actual owner. -/
+structure ViewTarget (α : Type) where
   layout : Layout
-  owner : String
+  owner : α
   writable : Bool
 
 /-- Only a reference selects a target in a borrowed owner. Bits live
@@ -290,7 +291,7 @@ inductive ViewPart (α : Type) where
 
 structure LexicalRecord where
   link : Link
-  components : List (String × ViewPart ViewTarget)
+  components : List (String × ViewPart (ViewTarget String))
 
 /-- The selected operation without any visibility or implementation facts. -/
 structure ViewContract where
@@ -521,6 +522,7 @@ def resolveType (find : String → Option Fact) (name : Token) (args : List Toke
 inductive ViewPlace where
   | received (call : Nat)
   | formal (index : Nat)
+  | captured (index : Nat) (record : Link) (writable : Bool)
   deriving BEq
 
 inductive Operand where
@@ -648,6 +650,12 @@ inductive ViewArgument where
   | selected (place : ViewPlace) (target : Link)
   | forwarded (formal : Nat)
 
+/-- An immutable value or a synchronous borrow of an automatic record.
+    A capture never contains an address into regional storage. -/
+inductive Saved where
+  | bits (value : Value)
+  | lexical (place : ViewPlace) (record : Link) (writable : Bool)
+
 inductive Argument where
   /-- One readonly accessor invocation on an already received flat product.
       This temporary has no independently usable owner or loan. -/
@@ -658,7 +666,7 @@ inductive Argument where
   | action (value : Action)
   | forward (source : Callback)
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
-      (loans : List Loan) (callbacks : List Callback) (values : List Value) (actions : List Action)
+      (loans : List Loan) (callbacks : List Callback) (values : List Saved) (actions : List Action)
       (allocators : List Backing) (target : ReturnTarget)
   | slot (kind : ValueType) (target : Slot)
   | predicate (target : Predicate)

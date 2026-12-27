@@ -3,21 +3,30 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" (==)
-using "pcl" { ParseSession, ParseRun, Diagnostic, fresh_run }
+using "pcl" { ParseSession, ParseRun, Diagnostic, fresh_run, during }
+using "pcl/Parsing.cod" item
 using "compiler/Spelling.cod" text_bytes
+using "compiler/SourcePosition.cod" source_lines
 using "compiler/TokenReader.cod" new_lexeme
 using "./reading" { Reader as Cursor, reader }
 
-export func check_reader(width:UInt64) -> void {
-    const ref source = text_bytes("# 界\r\n,") where [here -> W]
-    own region parsing:ParseRun <- fresh_run(width)
-    const ref word = new_lexeme() where [here -> L]
-    view r := reader(source, parsing.session, parsing.issue, word)
+proc declarations(view r:Cursor[I,P,L]) -> void ∀[const owner I, owner P, const owner L] {
     const ref saved = r.retain()
     val gap <- r.missing("cap member")
     assert saved.first == gap.first && saved.past == 8:ByteOffset
     assert gap.first == 7:ByteOffset && gap.past == gap.first
-    assert parsing.session.state.offset == gap.first
+}
+
+export proc check_reader(width:UInt64) -> void {
+    const ref source = text_bytes("# 界\r\n,") where [here -> W]
+    const ref lines = source_lines(source) where [here -> B]
+    own region parsing:ParseRun <- fresh_run(width)
+    const ref word = new_lexeme() where [here -> L]
+    view r := reader(source, parsing.session, parsing.issue, word)
+    during(source, lines, parsing.session, parsing.issue) {{
+        item() {{ declarations(r) }}
+    }}
+    assert parsing.session.state.offset == 7:ByteOffset
     assert parsing.session.state.registered == 1
-    assert parsing.issue.offset == gap.first && parsing.issue.unexpected_past == 8:ByteOffset
+    assert parsing.issue.offset == 7:ByteOffset && parsing.issue.unexpected_past == 8:ByteOffset
 }
