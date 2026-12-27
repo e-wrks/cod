@@ -93,12 +93,6 @@ mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revision
 cp examples/revisions/Compare.cod "$work/types/examples/revisions/"
 cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/types/compiler/"
 cp -R compiler/formation "$work/types/compiler/"
-cat > "$work/types/PrivateInputs.cod" <<'END'
-using "./compiler/formation" { complete_inputs, plain_signature }
-using "./compiler/formation/contracts" plain_target
-using "./compiler/formation" plain_target
-using "./compiler/formation/contracts/Inputs.cod" complete_inputs
-END
 sed 's/SourceBytes, Associativity }/SourceBytes, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
 sed 's/0:ByteOffset \.\. source.size/0:ByteOffset .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
@@ -168,6 +162,12 @@ for project in original-reader damaged-reader repaired-reader; do
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp -R compiler/formation "$work/$project/compiler/"
 done
+cat > "$work/original-reader/PrivateInputs.cod" <<'END'
+using "./compiler/formation" { complete_inputs, plain_signature }
+using "./compiler/formation/contracts" plain_target
+using "./compiler/formation" plain_target
+using "./compiler/formation/contracts/Inputs.cod" complete_inputs
+END
 cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/"
 # Each edited module has its own Grammar. Parser still qualifies the
 # parent directly and calls its local child rule before a member list.
