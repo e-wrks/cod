@@ -868,16 +868,20 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     ptr ty:const TypeUse in N = null
     ptr callback:const HereInput in N = null
     ptr contract:const ActionContract in N = null
-    val here_input <- maybe_here && identifier(source, token)
+    val unnamed_here <- maybe_here && spells(source, token, "(")
+    val here_input <- unnamed_here || (maybe_here && identifier(source, token))
     if (here_input) {
         val keyword <- label
-        label <- name(source, run, issue, token)
+        label <- if (unnamed_here) { missing_name("identifier", source, run, issue, token) }
+            else { name(source, run, issue, token) }
         const ref inputs = make Parameters in N { first = null; last = null }
         parameter_list(inputs, source, run, issue, token):void
         val first <- token.first
         val past <- token.past
         expect("->", source, run, issue, token)
-        val result <- name(source, run, issue, token)
+        val result <- if (spells(source, token, ",") || spells(source, token, ")")) {
+            missing_name("callback result", source, run, issue, token)
+        } else { name(source, run, issue, token) }
         const ref signature = make HereInput in N {
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             inputs = inputs.first

@@ -74,8 +74,10 @@ production owns both delimiters, its draft and any missing node.
   leaves a `MissingDefault` at the closing brace or a caller's return
   separator. A written operator takes `MissingOperand` there.
   Other signatures, including knowhow operations,
-  constructor arms and nested `here` inputs, use `parameter_list` with the
-  strict `parameter` rule. Accessors and handle acquisition
+  constructor arms and nested `here` inputs, use `parameter_list` without
+  defaults. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
+  can retain an empty name at `(` and an empty result at a comma or close
+  after a written arrow. Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
 * Calls and ordinary parenthesized constructions share `supplied` for the
   optional label. Both `supplied` and a call’s [default request](../examples/syntax/README.md#visit-the-operands-around-a-default-request)

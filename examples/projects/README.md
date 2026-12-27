@@ -1393,7 +1393,17 @@ parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
-See CoD v0.8.5 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access).
+[HereGaps](types/HereGaps.cod) drops the name and result from a
+formal like `here trivia() -> void` in
+[parenthesized_expression](../../bundled/pcl/Expressions.cod#L212).
+The name has an empty span at `(` and the result has one at the comma.
+The visitor follows the next callback's signature and the final
+callback's two inputs. Its missing result is at the outer `)`.
+[Read](Read.cod) checks those three findings before a later initializer
+error and the retained return of `42`. A missing arrow still stops the
+signature.
+
+See CoD v0.8.8 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
 This covers named callback inputs with simple named results. Nonlocal
 control and contract checking are separate work.
 
