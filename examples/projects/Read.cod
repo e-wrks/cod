@@ -1522,6 +1522,17 @@ proc owned_defaults() -> void {
         "const (keep).test -> bool\n{\nreturn keep(true)\n}\nconst (readBang).enabled -> bool\n{\nreturn true\n}\n")
 }
 
+proc contribution_doclet() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Contribution.cod", "installed", false,
+            "Contribution.cod:8:24: error\n  data Buffer <: Sequence;\n  unexpected \";\"\n  expected label \"documented type definition\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    module_doclet(tree.root, "\"\"\"Read a sequence.\"\"\"")
+    retained_declarations(tree.root,
+        "private abstract Sequence\nprivate data Buffer\nprivate conformance Buffer<:Sequence\n\"\"\"The initial state.\"\"\"\nprivate view default val ready:bool\n", 1)
+}
+
 proc default_cursor() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
@@ -1739,6 +1750,7 @@ export proc missing_signature_parts() -> void {
     unnamed_owner()
     view_head_gaps()
     owned_defaults()
+    contribution_doclet()
     default_cursor()
     cursor_roles()
     receiver_arguments()

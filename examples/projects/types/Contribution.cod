@@ -1,0 +1,11 @@
+"""Read a sequence."""
+default {}
+
+type Sequence;
+data Buffer {}
+
+"""A buffer can supply a sequence."""
+data Buffer <: Sequence;
+
+"""The initial state."""
+view default { val ready:bool }

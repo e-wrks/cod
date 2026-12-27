@@ -1,3 +1,4 @@
+"""Borrow the source in O while reading forward."""
 default export view Cursor[C, owner O] {
     const ref source:const C in O,
 }
