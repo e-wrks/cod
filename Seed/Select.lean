@@ -1328,15 +1328,16 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
   pure (Value.mk (family.resultFor a.kind) (.temporary id))
 
 -- The result of a statement call is known only after selection. In
--- particular a bottom call has no normal continuation.
+-- particular a bottom call has no normal continuation. Later steps
+-- were checked too, but cannot make that sequence fall through.
 private partial def completes (steps : Array Step) : Bool :=
-  match steps.back? with
-  | some (.exit ..) | some (.deliver ..) | some (.returnView ..) | some (.returnRegion ..)
-  | some (.deliverPointer ..) | some (.deliverRef ..) => true
-  | some (.protect _ body handler) => completes body && completes handler
-  | some (.invoke _ head _ _ _) => (head.single matches some .bottom)
-  | some (.branch _ yes no) => completes yes && completes no
-  | some (.cases _ arms fallback) =>
+  steps.any fun
+  | .exit .. | .deliver .. | .returnView .. | .returnRegion ..
+  | .deliverPointer .. | .deliverRef .. => true
+  | .protect _ body handler => completes body && completes handler
+  | .invoke _ head _ _ _ => (head.single matches some .bottom)
+  | .branch _ yes no => completes yes && completes no
+  | .cases _ arms fallback =>
     -- Selection has established coverage. A guarded alternative already
     -- contains its fallback on the false branch.
     arms.all (fun (_, body) => completes body) && fallback.all completes
