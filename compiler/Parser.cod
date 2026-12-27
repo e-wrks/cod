@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -146,16 +146,16 @@ func another(close:const String in T, source:const SourceBytes in I, run:ParseSe
     return !spells(source, token, close)
 }
 
-enum NameRun:UInt8 { BareNames, FlatTypes, NestedTypes }
+enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes }
 
 # Look to the first distinction in a run of comma-separated names.
-# On true, after is the token following the last item. A type list
-# may have its closing bracket immediately after a final comma.
+# On true, after is the token following the last item. A call clause
+# or type list may have its closing bracket immediately after a final comma.
 # On false, word holds the token in a name position, possibly a closer.
 func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
-    val modes <- form != (BareNames:NameRun)
     val nested <- form == (NestedTypes:NameRun)
+    val modes <- nested || form == (FlatTypes:NameRun)
     scan(source, start, source.size, word)
     val closing <- nested
     while (!spells(source, word, "]")) {
@@ -176,7 +176,7 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
             }
             if (!spells(source, after, ",")) return true
             scan(source, after.past, source.size, word)
-            closing <- modes
+            closing <- form != (BareNames:NameRun)
         }
     }
     if (!closing) return false
@@ -1476,18 +1476,35 @@ proc conditional(first:ByteOffset, chain:Chain in N, args:const Arguments in N, 
     }
 }
 
+# Inside an expression list the next statement cannot start here.
+# In an ordinary group a dot or call can extend an indexed destination.
+# In a value block even a bare index can supply the final expression.
+func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (edge == (CallItem:Edge) || edge == (BracketItem:Edge) || edge == (Parenthesized:Edge)) return true
+    if (edge != (GroupValue:Edge) && edge != (GroupSource:Edge) && edge != (GroupDestination:Edge)) return false
+    scan(source, next.past, source.size, next)
+    if (ends_statement(GroupItem:StatementSite, source, next)) return true
+    if (spells(source, next, "where")) {
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "[")
+    }
+    if (spells(source, next, "{")) return !starts_receipt(source, next)
+    return literal_head(source, next, false)
+}
+
 # The bracket contents may instead start an indexed destination.
 # Leave them to the statement reader once, at this exact byte.
-func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
+func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
     if (!spells(source, token, "where")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
-    scan(source, next.past, source.size, next)
-    if (identifier(source, next)) {
-        scan(source, next.past, source.size, next)
+    const ref word = new_lexeme() where [here -> L]
+    if (name_run(ClauseNames:NameRun, source, next.past, word, next)) {
         if (spells(source, next, "->")) return true
+        if (spells(source, next, "]") && positional_clause(edge, source, next)) return true
     }
     draft.indexed_where <- token.first
     return false
@@ -1496,12 +1513,14 @@ func claim_clause(draft:Draft in N, source:const SourceBytes in I, token:const L
 proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val actual <- name(source, run, issue, token)
-    require("->", source, run, issue, token)
-    val arrow <- take(source, run, token)
-    val label <- name(source, run, issue, token)
-    const ref item = make ClauseActual in N {
-        actual <- actual; arrow <- arrow; label <- label; next = null
+    ptr binding:const ClauseLabel in N = null
+    if (spells(source, token, "->")) {
+        val arrow <- take(source, run, token)
+        val label <- name(source, run, issue, token)
+        const ref written = make ClauseLabel in N { arrow <- arrow; label <- label }
+        binding = written
     }
+    const ref item = make ClauseActual in N { actual <- actual; binding = binding; next = null }
     case clause.last of {
         null -> { clause.items = item };
         ref previous:ClauseActual in N -> { previous.next = item }
@@ -1509,7 +1528,7 @@ proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:Pa
     clause.last = item
 }
 
-proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
+proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
@@ -1517,7 +1536,7 @@ proc call_clause(draft:Draft in N, args:Arguments in N, source:const SourceBytes
     val brackets <- square_list(source, run, issue, token) {{
         clause_actual(clause, source, run, issue, token)
     }}
-    if (claim_clause(draft, source, token)) {
+    if (claim_clause(edge, draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
     clause.past <- brackets.past
@@ -1749,7 +1768,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
                 }
             }
         }
-        if (claim_clause(draft, source, token)) { past <- call_clause(draft, args, source, run, issue, token) }
+        if (claim_clause(chain.edge, draft, source, token)) {
+            past <- call_clause(chain.edge, draft, args, source, run, issue, token)
+        }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list instead starts a new statement.
         if (spells(source, token, "{") && !starts_receipt(source, token)) {
@@ -2346,10 +2367,11 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             chain.following = word
         }
     }
-    # The closing delimiter matters only during collection. Group all
-    # transfer sources against the same rank.
-    if (edge == (ModuleSource:Edge) || edge == (CodeSource:Edge)) { chain.edge <- Source:Edge }
-    if (edge == (CodeItem:Edge)) { chain.edge <- BracedItem:Edge }
+    # Delimiters and the possibility of a value tail matter only during
+    # collection. Restore the transfer edges before classifying a standalone call.
+    if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
+    if (edge == (ModuleSource:Edge) || edge == (CodeSource:Edge) || edge == (GroupSource:Edge)) { chain.edge <- Source:Edge }
+    if (edge == (CodeItem:Edge) || edge == (GroupValue:Edge)) { chain.edge <- BracedItem:Edge }
     if (edge == (TailItem:Edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
@@ -2387,13 +2409,14 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
-    if (edge == (BracedItem:Edge) || edge == (Source:Edge)) {
+    if (edge == (BracedItem:Edge) || edge == (Source:Edge) || edge == (GroupValue:Edge) || edge == (GroupSource:Edge)) {
         return ends_statement(GroupItem:StatementSite, source, token)
     }
     return (edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge)) && spells(source, token, ";")
 }
 
 func payload_edge(site:StatementSite, write:bool) -> Edge {
+    if (site == (GroupItem:StatementSite)) return if (write) { GroupSource:Edge } else { GroupValue:Edge }
     if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
     if (site == (ModulePrefix:StatementSite)) return if (write) { ModuleSource:Edge } else { ModuleItem:Edge }
     return if (write) { Source:Edge } else { BracedItem:Edge }
@@ -3178,6 +3201,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- if (tail) { TailItem:Edge } else { Destination:Edge }
+        if (context == (GroupItem:StatementSite)) { site <- GroupDestination:Edge }
         const ref dest = expression(draft, source, run, issue, token, site)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && tail && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {

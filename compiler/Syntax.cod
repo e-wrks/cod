@@ -34,7 +34,11 @@ export data CallClause {
 }
 
 export data ClauseActual {
-    actual:ByteSpan, arrow:ByteSpan, label:ByteSpan, ptr next:ClauseActual,
+    actual:ByteSpan, ptr binding:const ClauseLabel, ptr next:ClauseActual,
+}
+
+export data ClauseLabel {
+    arrow:ByteSpan, label:ByteSpan,
 }
 
 export data Alternatives {

@@ -2945,8 +2945,9 @@ The formation code calls `text_bytes` and `bindings` with labeled
 actuals. The [placement input](types/Placements.cod) passes several names
 to an inner invocation and to successive calls. Each invocation keeps
 one `CallClause` from `where` through the closing bracket. Walk `items`
-and each `ClauseActual.next` to read the actual, arrow and label sites
-in source order. Grouping carries the clause with its call suffix,
+and each `ClauseActual.next` in source order. Each item retains the
+actual name. A written binding keeps both arrow and label in one
+`ClauseLabel`. Grouping carries the clause with its call suffix,
 before any trailing callback.
 
 The [syntax observer](../syntax/__main__.cod) keeps both occurrences in
@@ -2955,17 +2956,38 @@ needs the signature at matching. See CoD v0.8.8
 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
 and the [action examples](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ActionReceiverConstraints.md).
 
-The reader accepts a nonempty list of explicitly labeled names with
-an optional trailing comma. A second clause on the same call is an
-error. A following call to `where` or
-write to `where[i]` remains a separate statement. After an invocation,
-`where [N] (input)` would supply a positional argument to that invocation.
-This subset reports it at `where`. An explicit semicolon before `where`
-allows the independent indexed call. Likewise a positional
-construction and a bare `null` take a placement only when `in` is
-followed by an owner name. This leaves `in(1)` and `in[1] <- 42`
-available to the next statement. General argument lists, omitted
-labels and binder checks remain open.
+The reader accepts a nonempty list of names with optional labels and
+one optional trailing comma. An arrow after a run of names establishes
+the clause. For a purely positional list, a surrounding argument,
+bracket item or parenthesized expression leaves no room for a new
+statement. In an ordinary group the reader also accepts the list at
+`;` or `}`, before a trailing supplier or before another `where [`.
+This includes braced field writes such as
+`make Box { value <- id(x) where [T] }`. Each invocation gets one
+clause. The reader checks the second keyword independently because
+it can still start a separate indexed write.
+
+Compare the following sites in [Placements.cod](types/Placements.cod).
+
+* `build() where [N] where[i,j].p <- first` retains the first clause
+  and a separate write through the two indices.
+* `build(); where[i].p <- second` explicitly ends the call.
+* `(build() where [N]).p <- third` takes the field of the invocation.
+
+Line breaks have the same effect as spaces under CoD v0.8.8
+[delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).
+The earlier split at `build() where[i].p <- second` remains a reader
+limitation. The same tokens could supply a positional argument and
+select a field of the result. The reader still diagnoses
+`build() where [N](input)` at `where`. An explicit semicolon permits
+an independent indexed call. In a value block, `build(); where[i]`
+can end with an indexed value. The reader leaves that bare positional
+suffix without the separator outside this expansion. Compound actuals
+and checking the signature remain open.
+
+Likewise a positional construction and a bare `null` take a placement
+only when `in` is followed by an owner name. This leaves `in(1)` and
+`in[1] <- 42` available to the next statement.
 
 ## Separate nested construction from an indexed destination
 

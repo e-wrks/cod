@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, RegionOptions, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, CaseGuard, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -317,6 +317,7 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
     -> void ∀[owner D, const owner T, const owner N] {
     out.append(" where [")
     val previous <- clause.first
+    val final_name <- clause.first
     ptr cursor:const ClauseActual in N = clause.items
     while (true) {
         case cursor of {
@@ -324,19 +325,26 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
                 assert clause.first < previous
                 case clause.last of {
                     null -> { assert false };
-                    ref last:const ClauseActual in N -> { assert last.label.past == previous }
+                    ref last:const ClauseActual in N -> { assert last.actual.past == final_name }
                 }
                 out.append("]")
                 return
             };
             ref item:const ClauseActual in N -> {
-                assert previous < item.actual.first && item.actual.past <= item.arrow.first
-                assert item.arrow.past <= item.label.first && item.label.past < clause.past
+                assert previous < item.actual.first && item.actual.past < clause.past
                 if (clause.first < previous) { out.append(",") }
                 append_written(out, text, item.actual.first, item.actual.past)
-                append_written(out, text, item.arrow.first, item.arrow.past)
-                append_written(out, text, item.label.first, item.label.past)
-                previous <- item.label.past
+                final_name <- item.actual.past
+                case item.binding of {
+                    null -> { previous <- final_name };
+                    ref binding:const ClauseLabel in N -> {
+                        assert final_name <= binding.arrow.first
+                        assert binding.arrow.past <= binding.label.first && binding.label.past < clause.past
+                        append_written(out, text, binding.arrow.first, binding.arrow.past)
+                        append_written(out, text, binding.label.first, binding.label.past)
+                        previous <- binding.label.past
+                    }
+                }
                 cursor = item.next
             }
         }

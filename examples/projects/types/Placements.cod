@@ -12,5 +12,8 @@ proc place() -> void {
     where(placed)
     where[i] <- first
     build(); where[i](placed)
+    build() where [N] where[i,j].p <- first
+    build(); where[i].p <- second;
+    (build() where [N]).p <- third
     return f() where [X -> A, Z -> C](second) where [Y -> B, K -> D]
 }
