@@ -641,7 +641,7 @@ The combined client reads the full installed namespace. In either
 request order it opens 19 files including itself, each once. Selecting
 just the vector path opens six. Reading `bundled/containers/__modu__.cod`
 as a project entry gives its relative dependencies project identities.
-That read first reports `imported plain product` on
+That read first reports `local or imported plain product` on
 [`String`](../../bundled/containers/interfaces/__modu__.cod#L13).
 
 ## Keep the quoted bounds guards
@@ -1752,9 +1752,10 @@ alias carries the combined view. The source world stays unchanged. Parent
 keys include the original package, filename, name and any supported
 argument. An import grant stays on the spelling that received it.
 
-This case covers an imported plain product and a plain abstract parent.
-Ordering multiple inherited parents, identifying methods and checking
-the implementation remain open. See CoD v0.8.6
+Here the product is imported. Its [defining file](#keep-constructor-labels-separate-from-arm-names)
+can also contribute a plain abstract parent. Ordering multiple inherited
+parents, identifying methods and checking the implementation remain
+open. See CoD v0.8.6
 [Standard path diagnostic](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Paths.md#standard-path-diagnostic),
 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#named-library-capabilities)
 and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#a-type-in-the-receiving-module-world).
@@ -2002,6 +2003,15 @@ and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/
 
 [Preparation](prepare.sh) takes the unedited product and grouped
 constructor from [UUID](../../bundled/uuid/__modu__.cod#L12).
+The excerpt also selects both abstract parents as written. It puts
+`data UUID <: Hashable;` and `data UUID <: DisplayRenderable;` before
+the product to exercise forward references. Both contributions belong
+to the local product. Its definition supplies the authority, and
+`using` suffices for each parent. The [client](Read.cod) checks both
+relations and the product independently of the routine rendering.
+See CoD v0.8.8 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#named-library-capabilities)
+and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#a-type-in-the-receiving-module-world).
+
 In `func UUID(high:UInt64, low:UInt64) of`, the public argument
 labels are `high` and `low`. The arm binds `hi` and `lo`. The two
 transfers write the fields from those local names.

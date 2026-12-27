@@ -1664,6 +1664,8 @@ export proc constructor_source() -> void {
     try {
         observe("types", "Constructor.cod", "bundled", true, "", tree.root)
     } catch (failure:const IOException) { assert false }
+    check_declarations(tree.root,
+        "private conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata UUID high:UInt64 low:UInt64\n")
     compiler_routines(tree.root, 1, 0, 1,
         "UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
 }
