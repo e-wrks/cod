@@ -1062,6 +1062,11 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     throw (fn.error "seed expects an accessor without inputs or binders")
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" || (inHead && (← peek).text == "}") then
+    -- The bodyless renderer signature has no self input. Only the plain
+    -- readonly form can use it without losing receiver access or arguments.
+    if let some (ty, args, readonly) := short then
+      unless readonly && args.isEmpty && kind == .procedure && fn.text != "()" && params.isEmpty do
+        throw (ty.error "seed expects a plain const proc renderer requirement")
     return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none, demands⟩
   let mut owners := owners
   if let some (ty, args, readonly) := short then
