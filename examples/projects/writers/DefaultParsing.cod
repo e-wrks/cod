@@ -1,0 +1,3 @@
+default { P { @reject }, Q }
+export from "./Grammar.cod" Grammar as P
+export from "pcl" Parsing as Q

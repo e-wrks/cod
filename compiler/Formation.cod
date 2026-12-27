@@ -77,10 +77,17 @@ data DefinitionKey {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
 
+# A default belongs to one outgoing cap spelling. A marked requirement
+# can come from an inherited layer, whose ceiling remains readonly.
+data SymbolDefault {
+    const ref origin:const DefinitionKey, const ref member:const Requirement,
+    ptr next:SymbolDefault,
+}
+
 # Keep the declaring key even for a cap with no direct requirements.
 # Visibility belongs to this contribution, never to the derived name.
 data CapLayer {
-    const ref key:const DefinitionKey, ptr members:Requirement, ptr parent:const CapLayer,
+    const ref key:const DefinitionKey, ptr members:Requirement, ptr parent:const CapLayer, ptr defaults:SymbolDefault,
 }
 
 # The only left slot of a diagonal reduction belongs to this binding.
@@ -1079,7 +1086,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                                 }, entries, item, parent, first, source, run, issue)
                             } else {
                                 if (item.kind == (Capability:Head)) {
-                                    select_symbols(scope, source, request, item, parent, first, run, issue)
+                                    receive_symbols(scope, source, request, item, parent, first, run, issue)
                                 } else { check_members(false, parent, first, source, run, issue) }
                             }
                         }
@@ -1099,14 +1106,57 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
     run.register_diagnostic(issue)
 }
 
+func take_symbols(layer:const CapLayer in D, scope:Bindings in N, parent:const Binding in N, source:const SourceBytes in I,
+    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    ptr cursor:const SymbolDefault in D = layer.defaults
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref choice:const SymbolDefault in D -> {
+                receive_symbol((key, member) => {
+                    bind_symbol(scope, key, member, member.name, source, request.path, request.extend, run, issue)
+                }, parent, choice.origin, choice.member)
+                cursor = choice.next
+            }
+        }
+    }
+}
+
 # A named member list selects its parent once. Only the publishing
 # file's own marks can put these names in an omitted selection.
 func take_defaults(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, owner N, const owner I, owner P] {
     if (!item.defaulted) return false
+    case item.ceiling of {
+        null -> {};
+        ref layer:const CapLayer in D -> {
+            if (request.published) {
+                case layer.defaults of {
+                    null -> {};
+                    _ -> {
+                        issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
+                            Label:Expectation, "cap symbol selection on using or import")
+                        run.register_diagnostic(issue)
+                        return true
+                    }
+                }
+            }
+        }
+    }
     ptr target:Binding in N = merge(scope, source, request.path.first, request.path.past,
         item.spelling, 0:ByteOffset, item.spelling.size, request.published, request.extend, item, run, issue)
+    case item.ceiling of {
+        null -> {};
+        ref layer:const CapLayer in D -> {
+            case target of {
+                null -> {};
+                ref parent:Binding in N -> { take_symbols(layer, scope, parent, source, request, run, issue) }
+            }
+            return true
+        }
+    }
     ptr cursor:const NestedName in D = item.nested_names
     ptr chosen:NestedName in N = null
     val more <- true
@@ -2433,8 +2483,43 @@ func default_operation(entries:Bindings in D, family:const Binding in D) -> void
     }
 }
 
+func mark_symbol(layer:CapLayer in D, origin:const DefinitionKey in D, member:const Requirement in D)
+    -> void ∀[owner D] {
+    ptr cursor:const SymbolDefault in D = layer.defaults
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref prior:const SymbolDefault in D -> {
+                if (same_key(origin, prior.origin) && same(member.name, prior.member.name)) return;
+                cursor = prior.next
+            }
+        }
+    }
+    const ref choice = make SymbolDefault in D { origin = origin; member = member; next = layer.defaults }
+    layer.defaults = choice
+}
+
+func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner N, const owner I, owner P] {
+    parent.defaulted <- true
+    case entry.members of {
+        null -> {};
+        ref first:const SelectedMember in N -> {
+            case parent.ceiling of {
+                null -> { assert false };
+                ref layer:CapLayer in D -> {
+                    select_symbols((selector, origin, member) => {
+                        mark_symbol(layer, origin, member)
+                    }, parent, first, false, source, run, issue)
+                }
+            }
+        }
+    }
+}
+
 func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner N, const owner I, owner P] {
     ptr found:Binding in D = local_entry(entries, source, entry.name.first, entry.name.past)
     case found of {
         null -> {
@@ -2444,6 +2529,10 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
         };
         ref parent:Binding in D -> {
             if (!unambiguous(parent, source, entry.name.first, entry.name.past, run, issue)) return;
+            if (parent.kind == (Capability:Head)) {
+                default_cap(parent, entry, source, run, issue)
+                return
+            }
             val eligible <- parent.enumeration
             case parent.nested_names of {
                 null -> {};
@@ -2477,7 +2566,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
 }
 
 func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner N, const owner I, owner P] {
     ptr groups:const DefaultGroup in N = unit.defaults
     ptr cursor:const DefaultEntry in N = null
     val more <- true
@@ -2555,7 +2644,7 @@ func copy_member(dest:Bindings in W, target:CapLayer in W, member:const Requirem
 func copy_layer(dest:Bindings in W, origin:const CapLayer in O)
     -> ref CapLayer in W ∀[owner W, const owner O] {
     const ref target = make CapLayer in W {
-        key = copy_key(dest, origin.key); members = null; parent = null
+        key = copy_key(dest, origin.key); members = null; parent = null; defaults = null
     }
     ptr cursor:const Requirement in O = origin.members
     val more <- true
@@ -2806,7 +2895,7 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     const ref key = make DefinitionKey in N {
         package <- package; filename = file; original = head.original
     }
-    const ref layer = make CapLayer in N { key = key; members = null; parent = null }
+    const ref layer = make CapLayer in N { key = key; members = null; parent = null; defaults = null }
     head.ceiling = layer
     case decl.parent of {
         null -> {};
@@ -2854,12 +2943,15 @@ func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:cons
 
 # Resolve the named member on the offering layers before installing a
 # short name. A private homonym contributes to the ceiling only.
-func public_member(head:const Binding in D, source:const SourceBytes in I, site:ByteSpan,
+func public_member(here accept(ref selector:const SelectedMember in N,
+    ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
+    head:const Binding in D, source:const SourceBytes in I, site:const SelectedMember in N,
     spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset,
-    run:ParseSession in P, issue:Diagnostic in P) -> ptr const DefinitionKey in D
-    ∀[const owner D, const owner I, const owner S, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void
+    ∀[const owner D, const owner I, const owner S, const owner N, owner P] {
     ptr cursor:const CapLayer in D = head.ceiling
     ptr selected:const DefinitionKey in D = null
+    ptr chosen:const Requirement in D = null
     ptr found:const Requirement in D = null
     val more <- true
     while (more) {
@@ -2872,10 +2964,10 @@ func public_member(head:const Binding in D, source:const SourceBytes in I, site:
                     ref member:const Requirement in D -> {
                         if (member.published) {
                             case selected of {
-                                null -> { selected = layer.key };
+                                null -> { selected = layer.key; chosen = member };
                                 ref prior:const DefinitionKey in D -> {
-                                    member_conflict(head, prior, layer.key, member.name, site, source, run, issue)
-                                    return null in D
+                                    member_conflict(head, prior, layer.key, member.name, site.name, source, run, issue)
+                                    return
                                 }
                             }
                         }
@@ -2886,10 +2978,14 @@ func public_member(head:const Binding in D, source:const SourceBytes in I, site:
         }
     }
     case selected of {
-        null -> { missing_nested(head, source, site.first, site.past, run, issue) };
-        _ -> {}
+        null -> { missing_nested(head, source, site.name.first, site.name.past, run, issue) };
+        ref origin:const DefinitionKey in D -> {
+            case chosen of {
+                null -> { assert false };
+                ref member:const Requirement in D -> { accept(site, origin, member) }
+            }
+        }
     }
-    return selected
 }
 
 func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const Requirement in W,
@@ -2914,10 +3010,9 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
 
 # Only the receiving world's copy can supply the contract edge. Start at
 # the declaring layer even if a nearer private declaration has this name.
-func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const DefinitionKey in D,
-    source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
-    spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner D, const owner I, const owner S, const owner N, owner P] {
+func receive_symbol(here bind(ref key:const DefinitionKey in W, ref member:const Requirement in W) -> void,
+    parent:const Binding in W, origin:const DefinitionKey in D, offered:const Requirement in D)
+    -> void ∀[const owner W, const owner D] {
     ptr cursor:const CapLayer in W = parent.ceiling
     ptr found:const Requirement in W = null
     while (true) {
@@ -2925,40 +3020,18 @@ func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const
             null -> { assert false; return };
             ref layer:const CapLayer in W -> {
                 if (same_key(layer.key, origin)) {
-                    found = member_named(layer, spelling, first, past)
+                    found = member_named(layer, offered.name, 0:ByteOffset, offered.name.size)
                     case found of {
                         null -> { assert false };
                         ref member:const Requirement in W -> {
                             assert member.published
-                            case selector.alias of {
-                                null -> {
-                                    bind_symbol(scope, layer.key, member, member.name, source, selector.name, extend, run, issue)
-                                };
-                                ref alias:const MemberAlias in N -> {
-                                    bind_symbol(scope, layer.key, member, copy(scope, source, alias.name.first, alias.name.past),
-                                        source, alias.name, extend, run, issue)
-                                }
-                            }
+                            bind(layer.key, member)
                         }
                     }
                     return
                 }
                 cursor = layer.parent
             }
-        }
-    }
-}
-
-func select_symbol(scope:Bindings in W, source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
-    head:const Binding in D, parent:const Binding in W,
-    spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset,
-    run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner D, const owner S, const owner N, owner P] {
-    ptr selected:const DefinitionKey in D = public_member(head, source, selector.name, spelling, first, past, run, issue)
-    case selected of {
-        null -> {};
-        ref key:const DefinitionKey in D -> {
-            receive_symbol(scope, parent, key, source, selector, extend, spelling, first, past, run, issue)
         }
     }
 }
@@ -2986,9 +3059,11 @@ func earlier_public(head:const Binding in D, stop:const CapLayer in D, name:cons
     return false
 }
 
-func all_symbols(scope:Bindings in W, source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
-    head:const Binding in D, parent:const Binding in W, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner D, const owner N, owner P] {
+func all_symbols(here accept(ref selector:const SelectedMember in N,
+    ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
+    head:const Binding in D, selector:const SelectedMember in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner I, const owner D, const owner N, owner P] {
     ptr cursor:const CapLayer in D = head.ceiling
     ptr names:const Requirement in D = null
     val more <- true
@@ -3003,7 +3078,7 @@ func all_symbols(scope:Bindings in W, source:const SourceBytes in I, selector:co
                         null -> { more <- false };
                         ref member:const Requirement in D -> {
                             if (member.published && !earlier_public(head, layer, member.name)) {
-                                select_symbol(scope, source, selector, extend, head, parent,
+                                public_member(accept, head, source, selector,
                                     member.name, 0:ByteOffset, member.name.size, run, issue)
                             }
                             names = member.next
@@ -3016,12 +3091,13 @@ func all_symbols(scope:Bindings in W, source:const SourceBytes in I, selector:co
     }
 }
 
-func select_symbols(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
-    head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
-    run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
-    if (!request.published && first.kind == (AllMembers:MemberSelection)) {
-        all_symbols(scope, source, first, request.extend, head, parent, run, issue)
+func select_symbols(here accept(ref selector:const SelectedMember in N,
+    ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
+    head:const Binding in D, first:const SelectedMember in N, reexport:bool,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner I, const owner D, const owner N, owner P] {
+    if (!reexport && first.kind == (AllMembers:MemberSelection)) {
+        all_symbols(accept, head, first, source, run, issue)
         return
     }
     ptr cursor:const SelectedMember in N = first
@@ -3029,18 +3105,43 @@ func select_symbols(scope:Bindings in W, source:const SourceBytes in I, request:
         case cursor of {
             null -> { return };
             ref member:const SelectedMember in N -> {
-                if (request.published || member.kind != (SymbolMember:MemberSelection)) {
+                if (reexport) {
                     issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
                         Label:Expectation, "cap symbol selection on using or import")
                     run.register_diagnostic(issue)
                 } else {
-                    select_symbol(scope, source, member, request.extend, head, parent,
-                        source, member.name.first, member.name.past, run, issue)
+                    if (member.kind == (SymbolMember:MemberSelection)) {
+                        public_member(accept, head, source, member,
+                            source, member.name.first, member.name.past, run, issue)
+                    } else {
+                        issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
+                            Label:Expectation, "cap symbol name")
+                        run.register_diagnostic(issue)
+                    }
                 }
                 cursor = member.next
             }
         }
     }
+}
+
+func receive_symbols(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+    head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    select_symbols((selector, origin, offered) => {
+        receive_symbol((key, member) => {
+            case selector.alias of {
+                null -> {
+                    bind_symbol(scope, key, member, member.name, source, selector.name, request.extend, run, issue)
+                };
+                ref alias:const MemberAlias in N -> {
+                    bind_symbol(scope, key, member, copy(scope, source, alias.name.first, alias.name.past),
+                        source, alias.name, request.extend, run, issue)
+                }
+            }
+        }, parent, origin, offered)
+    }, head, first, request.published, source, run, issue)
 }
 
 func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, package:Package,
