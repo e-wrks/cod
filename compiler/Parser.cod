@@ -1625,7 +1625,9 @@ func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in 
         scan(source, next.past, source.size, next)
         return spells(source, next, "[")
     }
-    if (spells(source, next, "{")) return !starts_receipt(source, next)
+    # A brace cannot extend an indexed destination. The call suffix
+    # distinguishes its trailing supplier from a new receiving statement.
+    if (spells(source, next, "{")) return true
     return literal_head(source, next, false)
 }
 

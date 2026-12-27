@@ -14,6 +14,8 @@ proc place() -> void {
     build(); where[i](placed)
     val forall <- table
     build() forall[i](placed)
+    build() where [N]
+    { val total:UInt64 <- count } := inspect()
     build() where [N] where[i,j].p <- first
     build(); where[i].p <- second;
     (build() where [N]).p <- third
