@@ -422,6 +422,9 @@ installed_client("writers", "scoring/Add.cod", 1, 0, 1,
     "proc @score x:UInt64 -> UInt64\n{\nreturn x\n}\n")
 in_roots("writers", "scoring/Denied.cod", "bundled", false,
     "scoring/Denied.cod:4:6: error\n  proc @points(x:UInt64) -> UInt64 { return x }\n  unexpected \"@points\"\n  expected label \"permission to extend @points from scoring/Base.cod @score\"\n")
+installed_client("writers", "scoring/Points.cod", 1, 0, 1,
+    "\"\"\"Score a single value.\"\"\"\nexport proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
+in_roots("writers", "scoring/Same.cod", "bundled", true, "")
 installed_client("writers", "Log.cod", 2, 0, 2,
     "proc symbol @log report:UInt64 -> void\n;\nsend report:UInt64 -> void\n{{\neffect proc @log\ncall perform @log(report)\n}}\n")
 installed_client("writers", "Quote.cod", 2, 0, 2,

@@ -1,0 +1,2 @@
+using "./Points.cod" proc @points
+using "./Base.cod" proc @score as @points

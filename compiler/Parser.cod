@@ -5432,7 +5432,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         qualifier = mode
         advance(source, run, token)
     }
-    val mark <- published && !forward && !owned && !symbolic && !dotted && standalone(source, token)
+    # The arrow distinguishes a method prefix from standalone export proc @name.
+    val symbol_method <- !owned && !dotted && symbol_method_head(source, token)
+    val mark <- published && !forward && !owned && !symbolic && !dotted && !symbol_method && standalone(source, token)
     val declares_type <- type_start(source, token)
     val declares_knowhow <- spells(source, token, "knowhow")
     val default_list <- !published && spells(source, token, "default")
@@ -5551,7 +5553,6 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         run.state.published <- run.state.published + 1
         return
     }
-    val symbol_method <- !published && !owned && !dotted && symbol_method_head(source, token)
     val procedure <- start == (ProcedureType:SymbolStart) || cap_rule || spells(source, token, "proc")
     if (!owned && !procedure && !exit_symbol && !spells(source, token, "func")) {
         reject(source, run, issue, token, Label:Expectation, "routine declaration")
