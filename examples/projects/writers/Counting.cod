@@ -1,6 +1,17 @@
+using "pcl" { ByteSpan, Diagnostic, ParseSession, SourceBytes, SourceLines }
 using "monad" Ordinary
 symbol from "./Reject.cod" @reject
 
-export cap Counting extends Ordinary { using @reject }
+view Input[owner S, owner P] {
+    const ref source:const SourceBytes in S,
+    const ref lines:const SourceLines in S,
+    const ref run:ParseSession in P,
+    const ref issue:Diagnostic in P,
+    const ref result:ByteSpan in P,
+    val reads:UInt64,
+}
+view symbol @ctx:Input[S,P] forall[const owner S, owner P];
+
+export cap Counting extends Ordinary { using @ctx, using @reject }
 
 proc fail() -> void { behave Counting::@reject() }

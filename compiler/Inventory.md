@@ -484,6 +484,15 @@ retains both declaration spellings. Only the empty-input contract can
 cross this inclusion path. Selecting it yields the same free exit as
 `symbol from`. No bottom-result source site crosses worlds.
 
+A free view such as [`@ctx`](../examples/projects/README.md#keep-the-borrowed-input-private)
+can supply a local lexical record with owner parameters alone.
+Direct and included views share the same argument-to-binder map
+and per-binder restrictions. A missing or duplicate binder prevents
+a free contract even when every actual names a different intact binder.
+The free declaration can still be read independently. An inclusion
+requires the contract. Imported record heads and readonly record
+paths remain outside this formation step.
+
 The reader refuses a target with pending local qualified inclusions on itself
 or an ancestor, even when the pending name differs. Resolving from a
 partial set could miss another visible origin. Imported targets have

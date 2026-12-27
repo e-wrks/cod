@@ -1554,10 +1554,11 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     return item
 }
 
-# Keep the written type or bottom result only until the original
-# visibility is known. A here contract needs no result text afterward.
+# Wait for the original visibility and all local record heads. Only
+# variables need their written contract here. A zero-input exit has
+# already established its result.
 data PendingSymbol {
-    const ref head:Binding, written:ByteSpan, ptr next:PendingSymbol,
+    const ref head:Binding, ptr variable:const VariableSymbol, ptr next:PendingSymbol,
 }
 
 func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
@@ -1570,26 +1571,39 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
     return symbol.target.past == symbol.target.type_name.past
 }
 
-func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N, source:const SourceBytes in I)
+func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
+    unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
     const ref member = make Requirement in N {
         name = symbol.head.original; published <- symbol.head.published
         value_type = null; procedure = null; view_type = null; next = null
     }
-    if (symbol.head.kind == (Variable:Head)) {
-        member.value_type = copy(scope, source, symbol.written.first, symbol.written.past)
-    } else { assert symbol.head.kind == (HereSymbol:Head) }
+    case symbol.variable of {
+        null -> { assert symbol.head.kind == (HereSymbol:Head) };
+        ref variable:const VariableSymbol in N -> {
+            if (variable.form == (ByView:SymbolForm)) {
+                const ref bound = make OwnerRoles in N { first = variable.owners; size <- 0:OwnerIndex }
+                ptr invalid:const Binder in N = invalid_role(bound, source)
+                case invalid of { null -> {}; _ -> { return } }
+                if (local_view(scope, member, bound, variable.target, unit, source) != (BoundView:ViewStatus)) return
+            } else {
+                val written <- variable.target.type_name
+                member.value_type = copy(scope, source, written.first, written.past)
+            }
+        }
+    }
     symbol.head.contract = member
 }
 
-func symbol_contracts(scope:Bindings in N, pending:PendingUses in N, source:const SourceBytes in I)
+func symbol_contracts(scope:Bindings in N, pending:PendingUses in N,
+    unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
     ptr cursor:PendingSymbol in N = pending.symbols
     while (true) {
         case cursor of {
             null -> { return };
             ref symbol:PendingSymbol in N -> {
-                symbol_contract(scope, symbol, source)
+                symbol_contract(scope, symbol, unit, source)
                 cursor = symbol.next
             }
         }
@@ -3273,9 +3287,14 @@ func role_count(first:const Binder in N) -> UInt64 ∀[const owner N] {
     return count
 }
 
-func record_roles(readonly:Restrictions in W, member:const CapMember in N)
+# Both direct and free views can have no owner binders. Only a
+# complete, unique list supplies the size for a contract. A free
+# declaration can retain a gap even after its last used binder.
+data OwnerRoles { ptr first:const Binder, size:OwnerIndex }
+
+func record_roles(readonly:Restrictions in W, bound:const OwnerRoles in N)
     -> void ∀[const owner W, const owner N] {
-    ptr cursor:const Binder in N = member.owners
+    ptr cursor:const Binder in N = bound.first
     for (i in 0:OwnerIndex .. readonly.size) {
         case cursor of {
             null -> { assert false };
@@ -3289,9 +3308,9 @@ func record_roles(readonly:Restrictions in W, member:const CapMember in N)
 
 # A miss reaches the binder count. Compare each declaration's first
 # occurrence with its own position before resolving any argument.
-func role_index(member:const CapMember in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+func role_index(bound:const OwnerRoles in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> OwnerIndex ∀[const owner N, const owner I] {
-    ptr cursor:const Binder in N = member.owners
+    ptr cursor:const Binder in N = bound.first
     val index <- 0:OwnerIndex
     val more <- true
     while (more) {
@@ -3307,41 +3326,43 @@ func role_index(member:const CapMember in N, source:const SourceBytes in I, firs
     return index
 }
 
-func duplicate_role(member:const CapMember in N, source:const SourceBytes in I)
+func invalid_role(bound:OwnerRoles in N, source:const SourceBytes in I)
     -> ptr const Binder in N ∀[const owner N, const owner I] {
-    ptr cursor:const Binder in N = member.owners
+    ptr cursor:const Binder in N = bound.first
     val index <- 0:OwnerIndex
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref role:const Binder in N -> {
-                if (role_index(member, source, role.name.first, role.name.past) != index) return role
+                if (role.name.first == role.name.past) return role
+                if (role_index(bound, source, role.name.first, role.name.past) != index) return role
                 index <- index + 1:OwnerIndex
                 cursor = role.next
             }
         }
     }
+    bound.size <- index
     return null in N
 }
 
 # Like role_index, return the owner count when there is no such role.
-func argument_owner(arg:const Argument in N, owners:OwnerIndex, member:const CapMember in N,
+func argument_owner(arg:const Argument in N, bound:const OwnerRoles in N,
     source:const SourceBytes in I) -> OwnerIndex ∀[const owner N, const owner I] {
-    case arg.mode of { null -> {}; _ -> { return owners } }
-    if (arg.value.kind != (Name:ExpressionKind)) return owners
-    return role_index(member, source, arg.value.first, arg.value.past)
+    case arg.mode of { null -> {}; _ -> { return bound.size } }
+    if (arg.value.kind != (Name:ExpressionKind)) return bound.size
+    return role_index(bound, source, arg.value.first, arg.value.past)
 }
 
-func bind_roles(roles:Roles in N, owners:OwnerIndex, member:const CapMember in N, ty:const TypeUse in N,
+func bind_roles(roles:Roles in N, bound:const OwnerRoles in N, ty:const TypeUse in N,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
     ptr cursor:const Argument in N = ty.arguments
     for (i in 0:ParameterIndex .. roles.size) {
         case cursor of {
             null -> { return false };
             ref arg:const Argument in N -> {
-                roles[i] <- argument_owner(arg, owners, member, source)
-                if (roles[i] == owners) return false
+                roles[i] <- argument_owner(arg, bound, source)
+                if (roles[i] == bound.size) return false
                 cursor = arg.next
             }
         }
@@ -3355,8 +3376,8 @@ enum ViewStatus:UInt8 { BoundView, IncompleteView, InvalidView }
 # Only report independent failures on a head without a role map.
 # An unnamed owner still establishes an owner position. A missing
 # binder establishes no role. Neither establishes arity.
-func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N, owners:OwnerIndex,
-    member:const CapMember in N, source:const SourceBytes in I)
+func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
+    bound:const OwnerRoles in N, source:const SourceBytes in I)
     -> ViewStatus ∀[const owner N, const owner I] {
     ptr cursor:const Binder in N = first
     ptr args:const Argument in N = ty.arguments
@@ -3370,7 +3391,7 @@ func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N, owners:
                     null -> {};
                     ref arg:const Argument in N -> {
                         if (slot.kind != (MissingBinder:BinderKind) &&
-                            argument_owner(arg, owners, member, source) == owners) return InvalidView:ViewStatus
+                            argument_owner(arg, bound, source) == bound.size) return InvalidView:ViewStatus
                         args = arg.next
                     }
                 }
@@ -3381,31 +3402,29 @@ func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N, owners:
     return IncompleteView:ViewStatus
 }
 
-func view_contract(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
+func view_contract(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRoles in N,
     ty:const TypeUse in N, decl:const TypeDeclaration in N, source:const SourceBytes in I)
     -> ViewStatus ∀[owner N, const owner I] {
     val inputs <- 0:ParameterIndex
-    val owners <- 0:OwnerIndex
-    case member.owners of { null -> {}; ref first:const Binder in N -> { owners <- role_count(first):OwnerIndex } }
     # A cap contract currently records one borrowed owner per argument.
     case decl.binders of {
         null -> {};
         ref first:const Binder in N -> {
-            if (member_slots(first) != 0) return check_unmapped_view(first, ty, owners, member, source)
+            if (member_slots(first) != 0) return check_unmapped_view(first, ty, bound, source)
             inputs <- role_count(first):ParameterIndex
         }
     }
     const ref roles = make Roles(inputs, 0:OwnerIndex) in N
-    if (!bind_roles(roles, owners, member, ty, source)) return InvalidView:ViewStatus
-    const ref readonly = make Restrictions(owners, 0) in N
-    record_roles(readonly, member)
+    if (!bind_roles(roles, bound, ty, source)) return InvalidView:ViewStatus
+    const ref readonly = make Restrictions(bound.size, 0) in N
+    record_roles(readonly, bound)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
     const ref contract = make ViewContract in N { original = name; roles = roles; readonly = readonly }
     entry.view_type = contract
     return BoundView:ViewStatus
 }
 
-func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMember in N,
+func local_view(scope:Bindings in N, entry:Requirement in N, bound:const OwnerRoles in N,
     ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
     -> ViewStatus ∀[owner N, const owner I] {
     case ty.readonly of { null -> {}; _ -> { return InvalidView:ViewStatus } }
@@ -3419,7 +3438,7 @@ func local_view(scope:Bindings in N, entry:Requirement in N, member:const CapMem
             ref decl:const TypeDeclaration in N -> {
                 if (decl.form == (LexicalRecord:TypeForm) &&
                     same_word(source, ty.type_name.first, ty.type_name.past, decl.name.first, decl.name.past)) {
-                    return view_contract(scope, entry, member, ty, decl, source)
+                    return view_contract(scope, entry, bound, ty, decl, source)
                 }
                 cursor = decl.next
             }
@@ -3539,7 +3558,8 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     case member.view_type of {
         null -> {};
         ref ty:const TypeUse in N -> {
-            ptr duplicate:const Binder in N = duplicate_role(member, source)
+            const ref bound = make OwnerRoles in N { first = member.owners; size <- 0:OwnerIndex }
+            ptr duplicate:const Binder in N = invalid_role(bound, source)
             case duplicate of {
                 null -> {};
                 ref role:const Binder in N -> {
@@ -3549,7 +3569,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                     return
                 }
             }
-            val status <- local_view(scope, entry, member, ty, unit, source)
+            val status <- local_view(scope, entry, bound, ty, unit, source)
             if (status != (BoundView:ViewStatus)) {
                 if (status == (IncompleteView:ViewStatus)) return;
                 # A missing role already has a finding at its own delimiter.
@@ -3574,12 +3594,13 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     head.members = entry
 }
 
-func need_contract(pending:PendingUses in N, head:Binding in N, written:ByteSpan)
-    -> void ∀[owner N] {
+func need_contract(pending:PendingUses in N, head:Binding in N)
+    -> ref PendingSymbol in N ∀[owner N] {
     const ref needed = make PendingSymbol in N {
-        head = head; written <- written; next = pending.symbols
+        head = head; variable = null; next = pending.symbols
     }
     pending.symbols = needed
+    return needed
 }
 
 # A recovered input gap is still a parameter position.
@@ -3597,8 +3618,9 @@ func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const 
     case declared of {
         null -> {};
         ref head:Binding in N -> {
-            if (plain_value(symbol)) {
-                need_contract(pending, head, symbol.target.type_name)
+            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm)) {
+                const ref needed = need_contract(pending, head)
+                needed.variable = symbol
             }
         }
     }
@@ -3746,11 +3768,9 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     val free <- free_symbol(key, member.name)
     val kind <- CapSymbol:Head
     if (free) {
-        # A present free contract here is a value or a zero-input exit.
-        case member.value_type of {
-            null -> { kind <- HereSymbol:Head };
-            _ -> { kind <- Variable:Head }
-        }
+        kind <- HereSymbol:Head
+        case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
+        case member.view_type of { null -> {}; _ -> { kind <- Variable:Head } }
     }
     const ref symbol = named_head(key.filename, key.package, name, member.name, kind, request.published)
     if (!free) { symbol.declaring = key.original }
@@ -4038,7 +4058,7 @@ func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const 
                     }
                 }
             }
-            type_denial("plain free value or zero-input here symbol", head, source, first, past, run, issue)
+            type_denial("free plain value, local owner-only view or zero-input here symbol", head, source, first, past, run, issue)
         }
     }
 }
@@ -4878,7 +4898,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 null -> {};
                 ref symbol:Binding in N -> {
                     if (kind == (HereSymbol:Head) && empty_exit(routine, source)) {
-                        need_contract(pending, symbol, routine.result)
+                        need_contract(pending, symbol):void
                     }
                 }
             }
@@ -5113,7 +5133,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
     mark_exports(unit, scope, source, run, issue)
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.
-    symbol_contracts(scope, pending, source)
+    symbol_contracts(scope, pending, unit, source)
     resolve_inclusions(pending, scope, file, package, source, run, issue)
     complete_public_caps(pending)
     check_forwarded(scope, source, run, issue)

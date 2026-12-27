@@ -511,7 +511,9 @@ installed_client("writers", "Trace.cod", 2, 0, 2,
 installed_client("writers", "Reject.cod", 1, 0, 1,
     "export here symbol @reject -> ⊥\n;\n")
 installed_client("writers", "Counting.cod", 1, 0, 1,
-    "export cap Counting extends Ordinary\nusing @reject\nfail -> void\n{\nbehave Counting::@reject()\n}\n")
+    "export cap Counting extends Ordinary\nusing @ctx\nusing @reject\n\nview symbol @ctx:Input[S,P] const owner S owner P;\nfail -> void\n{\nbehave Counting::@reject()\n}\n")
+in_roots("writers", "PrivateInput.cod", "bundled", false,
+    "PrivateInput.cod:1:35: error\n  using \\\"./Counting.cod\\\" Counting { @ctx }\n  expected a public symbol of Counting from Counting.cod Counting\n")
 installed_client("writers", "StopCounting.cod", 1, 0, 1,
     "stop -> void\n{\nbehave @reject()\n}\n")
 installed_client("writers", "Monitor.cod", 1, 0, 1,

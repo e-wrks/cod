@@ -2359,10 +2359,24 @@ directly and through Counting. Neither var nor proc can select it.
 The written `() -> ⊥` permits a detached exit contract even with no
 input or value payload. A declaration with a parameter still has
 syntax and an identity but cannot yet supply this inclusion.
-Counting omits Mapping's separate `@ctx`. The examples observe the
-qualified and short calls. They do not check installation or inherited
-evidence. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
+The examples observe the qualified and short calls. They do not check
+installation or inherited evidence. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
+## Keep the borrowed input private
+
+[Counting.cod](writers/Counting.cod) also takes the
+[Input declaration](https://github.com/e-wrks/cod-seed/blob/34726dbf8e810cca4fa4061b77fb146054331e06/workloads/level-2/callback-transfers/Mapping.cod#L9-L25)
+from Mapping. Its free `@ctx` supplies the record to the cap. The first
+two fields borrow from S and the next three from P. The symbol binds S
+as a const owner and P as an owner. Those restrictions follow the
+symbol's binders even if the record arguments come in another order.
+
+A client receives the private requirement in Counting's ceiling.
+[PrivateInput.cod](writers/PrivateInput.cod) cannot select it as a
+short name. StopCounting can still select the public exit. This reads
+the contracts without installing the view or checking access. See CoD
+v0.8.8 [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record).
 
 ## Follow a value symbol through a derived cap
 
