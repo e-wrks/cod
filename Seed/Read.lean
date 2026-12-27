@@ -579,7 +579,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     if ← accept "." then
       let label ← name
       if (← peek).text == "(" then
-        lhs := .method lhs label (← commaList "(" ")" (expression ops 0))
+        lhs := .method lhs label (← arguments ops (block ops))
       else lhs := .field lhs label
       continue
     if ← accept ":" then
@@ -923,7 +923,10 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       cursor.tokens[cursor.next+3]?.any (·.text == "(") then
     let receiver ← name
     expect "."
-    return .invoke (some (.atom receiver)) (← name) (← arguments ops block)
+    let method ← name
+    let args ← arguments ops block true
+    if ← accept ":" then expect "void"
+    return .invoke (some (.atom receiver)) method args
   let grouped ← accept "("
   let dest ← expression ops
   if ← accept "=" then
@@ -953,7 +956,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       return .store dest (.binary op family dest rhs)
   if grouped then expect ")"
   if let .call n args := dest then return .invoke none n (args.map .expression)
-  if let .method receiver method args := dest then return .invoke (some receiver) method (args.map .expression)
+  if let .method receiver method args := dest then
+    if grouped && (← accept ":") then expect "void"
+    return .invoke (some receiver) method args
+  if let .cast ty (.method receiver method args) := dest then
+    if ty.text == "void" then return .invoke (some receiver) method args
   expect "<-"
   return .store dest (← expression ops)
 

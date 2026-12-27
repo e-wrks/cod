@@ -59,7 +59,7 @@ inductive Expr where
   | spread (token : Token)
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
-  | method (receiver : Expr) (name : Token) (args : List Expr)
+  | method (receiver : Expr) (name : Token) (args : List Actual)
   | callbackCall (callee : Token) (args : List Actual)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
