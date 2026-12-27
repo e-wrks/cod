@@ -1577,14 +1577,15 @@ proc cursor_roles() -> void {
     messages.append("BadCursors.cod:3:11: error\n  proc Back[,ptr].second() -> void {}\n  unexpected \",\"\n  expected label \"application argument\"\n")
     messages.append("BadCursors.cod:3:12: error\n  proc Back[,ptr].second() -> void {}\n  unexpected \"ptr\"\n  expected label \"type name\"\n")
     messages.append("BadCursors.cod:4:11: error\n  proc Back[ref O,String].third() -> void {}\n  unexpected \"ref\"\n  expected label \"owner name\"\n")
+    messages.append("BadCursors.cod:5:6: error\n  proc Forward.fourth() -> void {}\n  unexpected \"Forward\"\n  expected label \"view owner arguments for Forward from Cursors.cod Cursor\"\n")
     const ref expected = make String(messages)
     try {
         observe("types", "BadCursors.cod", "bundled", false, expected, broken.root)
         observe("types", "CursorCap.cod", "bundled", false,
             "CursorCap.cod:6:25: error\n      export view @cursor:Cursor[O,O] ∀[owner O],\n  unexpected \"Cursor[O,O]\"\n  expected label \"local lexical record with only owner parameters and bound owner arguments\"\n", cap_case.root)
     } catch (failure:const IOException) { assert false }
-    compiler_routines(broken.root, 3, 0, 3,
-        "(Forward[ptr,val]).first -> void\n{\n}\n(Back[<argument>,ptr]).second -> void\n{\n}\n(Back[ref O,String]).third -> void\n{\n}\n")
+    compiler_routines(broken.root, 4, 0, 4,
+        "(Forward[ptr,val]).first -> void\n{\n}\n(Back[<argument>,ptr]).second -> void\n{\n}\n(Back[ref O,String]).third -> void\n{\n}\n(Forward).fourth -> void\n{\n}\n")
 }
 
 proc receiver_arguments() -> void {

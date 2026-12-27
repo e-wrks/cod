@@ -899,6 +899,15 @@ declaration establishes a type slot. Change extension permission on a
 renamed receiver in Formation, where the grant on that spelling is known.
 Spelling has no access to bindings.
 
+After the grant check, a dotted receiver that omits the entire
+application of a view with a known owner position gets a finding at
+the [receiver spelling](../examples/projects/types/BadCursors.cod).
+A written `const owner` establishes a role even with a missing name.
+A missing binder alone establishes none. In `[owner]` the word names
+a type parameter. Empty brackets keep their own syntax finding.
+This checks omission only. General arity and owner resolution remain
+open under CoD v0.8.8 [Storage § Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
+
 For a bodyless `data D <: A;`, `product_target` first checks the actual
 spelling of D. A plain product can receive the contribution in its
 [defining file](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)

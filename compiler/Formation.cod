@@ -3001,6 +3001,21 @@ func known_application(item:const Binding in N, arg:const Argument in N, source:
     return true
 }
 
+# A view family without a slot table has only owner roles. In a mixed
+# or damaged head a written owner still establishes its position.
+func requires_view_owner(item:const Binding in N) -> bool ∀[const owner N] {
+    if (item.nominal_form != (ViewFamily:NominalForm)) return false;
+    case item.type_slots of {
+        null -> { return true };
+        ref slots:const TypeSlots in N -> {
+            for (i in 0:ParameterIndex .. slots.size) {
+                if (slots[i] == (ViewOwner:SlotRole)) return true;
+            }
+        }
+    }
+    return false
+}
+
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
 func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
@@ -3014,7 +3029,14 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
         ref item:const Binding in N -> {
             if (item.kind == (Nominal:Head) && item.extend) {
                 case receiver.arguments of {
-                    null -> { return };
+                    null -> {
+                        # Empty brackets already report the absent argument.
+                        case receiver.brackets of { null -> {}; _ -> { return } }
+                        if (requires_view_owner(item)) {
+                            type_denial("view owner arguments", item, source, first, past, run, issue)
+                        }
+                        return
+                    };
                     ref arg:const Argument in N -> {
                         if (known_application(item, arg, source, run, issue)) return;
                     }
