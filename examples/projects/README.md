@@ -2112,7 +2112,7 @@ braces with an immediate invocation first in a group remain unsupported.
 
 ## Keep the current parse session private
 
-The [project observer](__main__.cod) reads all 31 routines of
+The [project observer](__main__.cod) reads the routines of
 [Parsing.cod](../../bundled/pcl/Parsing.cod) from the same `streams`
 layout. It checks the private `view @active`, public `here @reject`,
 the `var cuts -> Parsing::@active.run.cuts` alias and the qualified read
@@ -2187,6 +2187,14 @@ attempts find neither bare name. They check the short bindings
 independently of reading the calls. See CoD v0.8.8
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
+[CapGaps.cod](writers/CapGaps.cod) has two missing members between
+`@quit` and `@cancel`. Only the second gap has a doclet. Each gap
+has an empty name at its comma and contributes no requirement. Both
+real members remain available to the local default group. The reader
+also reports the later initializer error and keeps the qualified
+call. The damaged source cannot supply a public table to a client.
+See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 [DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
 of the same cap. Its `default { P { @reject }, Q, R {..} }` selects

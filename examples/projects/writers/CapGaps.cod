@@ -1,0 +1,8 @@
+export cap Stop {
+    export here @quit() -> ⊥,,
+    """No declaration.""",
+    """Cancel this request."""
+    export here @cancel() -> ⊥,
+}
+default { Stop { @quit, @cancel } }
+proc later() -> void { val broken <- ; behave Stop::@cancel() }

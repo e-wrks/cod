@@ -1088,7 +1088,7 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
         case cursor of {
             null -> { more <- false };
             ref member:const CapMember in N -> {
-                assert past < member.first && member.first < member.name.first && member.past < decl.past
+                assert past < member.first && member.past < decl.past
                 case member.doclet of {
                     null -> {};
                     ref doc:const ByteSpan in N -> {
@@ -1097,11 +1097,17 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
                         out.append("\n")
                     }
                 }
+                if (member.name.first < member.name.past) { assert member.first < member.name.first }
                 if (member.published) { out.append("export ") }
                 case member.view_type of {
                     null -> {
                         case member.callback of {
-                            null -> { assert false };
+                            null -> {
+                                assert !member.published && member.first == member.past
+                                assert member.first == member.name.first && member.past == member.name.past
+                                case member.owners of { null -> {}; _ -> { assert false } }
+                                out.append("<member>")
+                            };
                             ref cb:const HereInput in N -> {
                                 assert cb.result.past == member.past
                                 append_written(out, text, cb.keyword.first, cb.keyword.past)
