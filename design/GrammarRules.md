@@ -119,6 +119,23 @@ single unlinked syntax node. Its location starts after any description,
 at `export` when present. `using` introduces neither a declaration nor
 a new publication mark.
 
+In [Parser](../compiler/Parser.cod) the private rule operation is
+`append_cap_member(decl, cap_member(r) where [N -> N])`. The grammar
+maintains both ends of the list until the cap is ready to link.
+The `decl.append` spelling below illustrates the operation. Defining
+an OO method in Parser would require an [import of Cap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+Defining a public method on [Cap](../compiler/Syntax.cod) itself would
+expose list construction to syntax clients.
+
+[Named dotted calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#named-dotted-calls)
+also allow a free family. In the absence of an applicable OO member,
+a private `append` in Parser could supply the second tier. An applicable
+one there would precede a public free `append` in the defining module
+of Cap. The language calls for a default warning when a dotted call
+can reach a free family. The explicit rule name keeps this operation
+independent of other families called `append`. The seed currently
+requires a selected method for this dotted call.
+
 ```cod
 proc members(view r:Reader[I,P,L], decl:Cap in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
@@ -685,9 +702,10 @@ proc Reader[I,P,L].commas(here element() -> void,
 }
 ```
 
-Add a `separated` overload with synchronous `here at_close() -> bool`
-and the existing after-separator action. Keep the Rune overload for
-single-rune clients. The closer may refresh private scratch. It cannot
+[Parsing](../bundled/pcl/Parsing.cod) supplies the `separated` overload
+with synchronous `here at_close() -> bool` and the after-separator action.
+The Rune overload delegates to it for single-rune clients. The closer
+may refresh private scratch. It cannot
 consume input, change grammar state or emit a finding. A checked
 departure still propagates. The grammar owns the exact token and the
 location of its eventual consumption. pcl owns the following loop.
@@ -768,25 +786,34 @@ It would also need to agree with the private `Parsing::@active` during
 nested sessions. Keep `during` for pcl and keep tokenization with CoD.
 A name probe can still take only the source and a lexeme.
 
-| Needed by the examples | Work to demonstrate on the real caller |
-| --- | --- |
-| `r.missing` | Pass a view with allocating P. A diagnostic needs storage for an expectation, spelling and registered history. Changing P to `const owner` loses that authority. Keep I readonly and L nonallocating with writable token contents. |
-| `Reader.commas` | Select a view receiver method, borrow the view in synchronous callbacks, forward the element and return a real boolean from the closer. Neither the lexical record nor callback may escape. |
-| `choose` and `recover_committed` | Preserve the result type and destination owner across direct calls, forwarding, rejection and cleanup, including a required reference becoming optional only at the recovery boundary. Never capture the producing region past its lifetime. |
-| Private rule files | Complete [named parent selections](CompilerModules.md) in both readers before depending on those boundaries. |
+[Reader](../compiler/grammar/reader/Reader.cod) now borrows the source,
+session, issue and token. Its allocating role P supports storing an
+expectation, its spelling and registered history in `r.missing`. I stays
+readonly. L grants no allocation but permits token updates. The
+[reader interface](../compiler/grammar/reader/__modu__.cod) assembles
+the private record and factory through [named parent selection](CompilerModules.md).
+The seed can borrow the record in synchronous callbacks, forward the
+element and receive a Boolean observation from the closer. The two cap
+lists use this path. [Reading](../examples/projects/Reading.cod) also
+checks the exact arrow and the longer operator.
+
+The module selection sketch still needs typed `choose` and
+`recover_committed`. Preserve the result type and destination owner
+through calls, forwarding, rejection and cleanup. A required reference
+can become optional at the recovery boundary. A callback may not escape
+the lifetime of the producing region.
 
 **Evidence boundary.** With [16f2d38](https://github.com/e-wrks/cod/tree/16f2d38f6b0353ffc0e69dba40c7bf547239d72c)
 the production project reader accepted the combined rule bodies with
 the standard operator selections. The damaged Logging example gave
 five findings in source order at the first comma, the colon, the
-next comma, the missing bottom and the later initializer. This checks
-the reader on these source texts. It does not establish name binding,
-type checking or execution of the proposed operations.
+next comma, the missing bottom and the later initializer. That run checked
+only the reader on those source texts.
 
-The lexical-record experiment reached the nonallocating owner restriction
-in [Form](../Seed/Form.lean). The ordinary `here` reader in
-[Read](../Seed/Read.lean) requires `void` and the capture path in
-[Select](../Seed/Select.lean) can reject an outer lexical record.
+At that revision the lexical-record experiment reached the
+nonallocating owner restriction in [Form](../Seed/Form.lean). The ordinary `here` reader in
+[Read](../Seed/Read.lean) required `void` and the capture path in
+[Select](../Seed/Select.lean) could reject an outer lexical record.
 Exercise each operation independently, then run the combined grammar.
 Extend the seed and production readers for the settled features these
 callers need. Keep any unsupported syntax explicit until that stage

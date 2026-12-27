@@ -215,7 +215,8 @@ borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
-`at`, `retain`, `missing`, `advance`, `take`, `expect` and `commas`. Only its
+`at`, `retain`, `missing`, `advance`, `take`, `expect`, `name`, `symbol_name`
+and `commas`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and factory directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) and the

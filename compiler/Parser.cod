@@ -4930,17 +4930,16 @@ func append_cap_member(decl:Cap in N, member:CapMember in N) -> void ∀[const o
     decl.last = member
 }
 
-proc cap_target(borrowed:bool, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
+proc cap_target(view r:Reader[I,P,L], borrowed:bool)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (member_delimiter(source, token)) {
-        val hole <- if (borrowed) { missing_name("borrowed type", source, run, issue, token) }
-            else { missing_name("view type", source, run, issue, token) }
+    if (member_delimiter(r.source, r.token)) {
+        val hole <- if (borrowed) { r.missing("borrowed type") }
+            else { r.missing("view type") }
         const ref blank = plain_type_use(hole) where [N -> N]
         return blank
     }
     val site <- if (borrowed) { CapBorrow:TypeSite } else { PlainType:TypeSite }
-    const ref ty = named_type(site, source, run, issue, token) where [N -> N]
+    const ref ty = named_type(site, r.source, r.run, r.issue, r.token) where [N -> N]
     return ty
 }
 
@@ -4977,19 +4976,19 @@ func check_cap_inputs(procedure:bool, parens:ByteSpan, inputs:const Parameters i
     }
 }
 
-proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, "using")) {
-        val start <- token.first
-        advance(source, run, token)
-        val free <- token.kind == (SymbolName:TokenKind)
+proc cap_member(view r:Reader[I,P,L])
+    -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.at("using")) {
+        val start <- r.token.first
+        r.advance()
+        val free <- r.token.kind == (SymbolName:TokenKind)
         ptr qualification:const Qualification in N = null
-        val past <- token.past
-        val label <- make ByteSpan { first <- token.first; past <- token.past }
-        if (free) { advance(source, run, token) }
+        val past <- r.token.past
+        val label <- make ByteSpan { first <- r.token.first; past <- r.token.past }
+        if (free) { r.advance() }
         else {
             const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
-                source, run, issue, token) where [N -> N]
+                r.source, r.run, r.issue, r.token) where [N -> N]
             qualification = use
             past <- if (use.suffix.first == use.suffix.past) { use.separator.past } else { use.suffix.past }
             label <- make ByteSpan { first <- use.suffix.first; past <- use.suffix.past }
@@ -5000,41 +4999,41 @@ proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
             inclusion = qualification; value = null; borrowed = null; view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
         }
     }
-    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
-    val first <- token.first
-    val missing <- member_delimiter(source, token)
-    val published <- spells(source, token, "export")
-    if (published) { advance(source, run, token) }
-    val start <- token.first
-    val end <- token.past
-    val view_member <- spells(source, token, "view")
-    val value_member <- spells(source, token, "val")
-    val nullable <- spells(source, token, "ptr")
-    val borrowed <- nullable || spells(source, token, "ref")
+    ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+    val first <- r.token.first
+    val missing <- member_delimiter(r.source, r.token)
+    val published <- r.at("export")
+    if (published) { r.advance() }
+    val start <- r.token.first
+    val end <- r.token.past
+    val view_member <- r.at("view")
+    val value_member <- r.at("val")
+    val nullable <- r.at("ptr")
+    val borrowed <- nullable || r.at("ref")
     val variable <- value_member || view_member || borrowed
-    val procedure <- spells(source, token, "proc")
-    val function <- spells(source, token, "func")
+    val procedure <- r.at("proc")
+    val function <- r.at("func")
     val here_member <- !missing && !variable && !procedure && !function
-    if (variable || procedure || function) { advance(source, run, token) }
-    if (here_member) { expect("here", source, run, issue, token) }
-    val unnamed <- ((here_member || procedure || function) && spells(source, token, "(")) || (variable && spells(source, token, ":"))
+    if (variable || procedure || function) { r.advance() }
+    if (here_member) { expect("here", r.source, r.run, r.issue, r.token) }
+    val unnamed <- ((here_member || procedure || function) && r.at("(")) || (variable && r.at(":"))
     val label <- if (missing || unnamed) {
-        if (missing) { missing_name("cap member", source, run, issue, token) }
-        else { missing_name("symbol name", source, run, issue, token) }
-    } else { symbol_name(source, run, issue, token) }
+        if (missing) { r.missing("cap member") }
+        else { r.missing("symbol name") }
+    } else { r.symbol_name() }
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         free_inclusion <- false; inclusion = null; value = null; borrowed = null; view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
     }
     if (variable) {
-        member.past <- token.past
-        expect(":", source, run, issue, token)
+        member.past <- r.token.past
+        expect(":", r.source, r.run, r.issue, r.token)
     }
     if (value_member) {
-        val absent_type <- member_delimiter(source, token)
-        val ty <- if (absent_type) { missing_name("value type", source, run, issue, token) }
-            else { type_name(source, run, issue, token) }
+        val absent_type <- member_delimiter(r.source, r.token)
+        val ty <- if (absent_type) { r.missing("value type") }
+            else { type_name(r.source, r.run, r.issue, r.token) }
         const ref value = make ValueMember in N {
             keyword <- make ByteSpan { first <- start; past <- end }; type_name <- ty
         }
@@ -5042,7 +5041,7 @@ proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
         if (!absent_type) { member.past <- ty.past }
     }
     if (view_member || borrowed) {
-        const ref ty = cap_target(borrowed, source, run, issue, token) where [N -> N]
+        const ref ty = cap_target(r, borrowed) where [N -> N]
         if (borrowed) {
             const ref borrow = make BorrowMember in N {
                 keyword <- make ByteSpan { first <- start; past <- end }
@@ -5052,32 +5051,32 @@ proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
         } else { member.view_type = ty }
         if (ty.type_name.first != ty.type_name.past) {
             member.past <- ty.past
-            if (quantifier(source, token)) {
-                advance(source, run, token)
+            if (quantifier(r.source, r.token)) {
+                r.advance()
                 val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
-                const ref roles = binder_list(site, source, run, issue, token) where [N -> N]
+                const ref roles = binder_list(site, r.source, r.run, r.issue, r.token) where [N -> N]
                 member.owners = roles.first
                 member.past <- roles.past
             }
         }
     }
     if (function) {
-        require("(", source, run, issue, token)
-        const ref fn = function_type(BracedResult:ClauseSite, source, run, issue, token) where [N -> N]
+        require("(", r.source, r.run, r.issue, r.token)
+        const ref fn = function_type(BracedResult:ClauseSite, r.source, r.run, r.issue, r.token) where [N -> N]
         const ref value = make FunctionMember in N {
             keyword <- make ByteSpan { first <- start; past <- end }; signature = fn
         }
         member.function = value
         if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
         else {
-            check_type_name(source, fn.output.first, fn.output.past, run, issue)
+            check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue)
             member.past <- fn.output.past
         }
     }
     if (procedure || here_member) {
         const ref inputs = make Parameters in N { first = null; last = null }
-        val extent <- method_inputs(inputs, source, run, issue, token)
-        check_cap_inputs(procedure, extent, inputs, source, run, issue)
+        val extent <- method_inputs(inputs, r.source, r.run, r.issue, r.token)
+        check_cap_inputs(procedure, extent, inputs, r.source, r.run, r.issue)
         if (procedure) {
             const ref signature = make ProcedureMember in N {
                 keyword <- make ByteSpan { first <- start; past <- end }
@@ -5085,28 +5084,28 @@ proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
             }
             member.procedure = signature
             member.past <- extent.past
-            if (spells(source, token, "->")) {
-                val arrow <- take(source, run, token)
-                val missing_result <- member_delimiter(source, token)
-                val ty <- if (missing_result) { missing_name("result type", source, run, issue, token) }
-                    else { type_name(source, run, issue, token) }
+            if (r.at("->")) {
+                val arrow <- r.take()
+                val missing_result <- member_delimiter(r.source, r.token)
+                val ty <- if (missing_result) { r.missing("result type") }
+                    else { type_name(r.source, r.run, r.issue, r.token) }
                 const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
                 signature.result = result
                 member.past <- if (missing_result) { arrow.past } else { ty.past }
             }
         } else {
-            val left <- token.first
-            val right <- token.past
-            expect("->", source, run, issue, token)
-            val result <- token.first
-            val past <- token.past
-            if (member_delimiter(source, token)) {
-                issue.expected_failure(source, result, token.byte_length, Token:Expectation, "⊥")
-                run.register_diagnostic(issue)
+            val left <- r.token.first
+            val right <- r.token.past
+            expect("->", r.source, r.run, r.issue, r.token)
+            val result <- r.token.first
+            val past <- r.token.past
+            if (member_delimiter(r.source, r.token)) {
+                r.issue.expected_failure(r.source, result, r.token.byte_length, Token:Expectation, "⊥")
+                r.run.register_diagnostic(r.issue)
                 past <- result
                 member.past <- right
             } else {
-                expect("⊥", source, run, issue, token)
+                expect("⊥", r.source, r.run, r.issue, r.token)
                 member.past <- past
             }
             const ref callback = make HereInput in N {
@@ -5121,11 +5120,11 @@ proc cap_member(source:const SourceBytes in I, run:ParseSession in P,
     return member
 }
 
-proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val written <- if (spells(source, token, ",")) {
-        missing_name("super-cap", source, run, issue, token)
-    } else { name(source, run, issue, token) }
+proc cap_parent(view r:Reader[I,P,L], parent:SuperCap in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val written <- if (r.at(",")) {
+        r.missing("super-cap")
+    } else { r.name() }
     const ref item = make CapParent in N { name <- written; next = null }
     case parent.last of {
         null -> { parent.first = item };
@@ -5134,43 +5133,41 @@ proc cap_parent(parent:SuperCap in N, source:const SourceBytes in I, run:ParseSe
     parent.last = item
 }
 
-proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
+proc cap_declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N,
+    first:ByteOffset, published:bool, default_past:ByteOffset)
     -> ref Cap in N ∀[owner N, const owner I, owner P, const owner L] {
-    advance(source, run, token)
-    val label <- name(source, run, issue, token)
+    r.advance()
+    val label <- r.name()
     ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     const ref decl = make Cap in N {
         doclet = null; default_export = mark
         first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        short <- spells(source, token, ";"); parent = null; members = null; last = null; next = null
+        short <- r.at(";"); parent = null; members = null; last = null; next = null
     }
     if (decl.short) {
-        decl.past <- token.past
+        decl.past <- r.token.past
     } else {
-        if (spells(source, token, "extends")) {
-            val keyword <- make ByteSpan { first <- token.first; past <- token.past }
-            advance(source, run, token)
+        if (r.at("extends")) {
+            val keyword <- r.take()
             const ref parent = make SuperCap in N { keyword <- keyword; first = null; last = null }
-            comma_list(RequireFirst:FirstItem, "{":Rune, source, run, token) {{
-                cap_parent(parent, source, run, issue, token)
+            r.commas("{", RequireFirst:FirstItem) {{
+                cap_parent(r, parent)
             }}
             decl.parent = parent
         }
-        expect("{", source, run, issue, token)
-        comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
-            append_cap_member(decl, cap_member(source, run, issue, token) where [N -> N])
+        r.expect("{")
+        r.commas("}", AllowEmpty:FirstItem) {{
+            append_cap_member(decl, cap_member(r) where [N -> N])
         }}
-        decl.past <- token.past
-        expect("}", source, run, issue, token)
+        decl.past <- r.expect("}").past
     }
     case pending.last_cap of {
         null -> { unit.caps = decl };
         ref prior:Cap in N -> { prior.next = decl }
     }
     pending.last_cap = decl
-    run.state.published <- run.state.published + 1
+    r.run.state.published <- r.run.state.published + 1
     return decl
 }
 
@@ -5773,65 +5770,65 @@ func symbol_owners(form:SymbolForm, target:const TypeUse in N)
     case target.owner_name of { null -> { return false }; _ -> { return true } }
 }
 
-proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
-    val first <- token.first
+proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, initial:bool)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+    val first <- r.token.first
     val default_past <- first
-    if (default_prefix(ItemStart:SelectionBoundary, source, token)) {
-        advance(source, run, token)
-        default_past <- token.past
+    if (default_prefix(ItemStart:SelectionBoundary, r.source, r.token)) {
+        r.advance()
+        default_past <- r.token.past
     }
-    val export_first <- token.first
-    val intro <- name_form(source, token)
-    val published <- !owned_rule(intro) && spells(source, token, "export")
-    val forward <- published && public_selection(source, token)
+    val export_first <- r.token.first
+    val intro <- name_form(r.source, r.token)
+    val published <- !owned_rule(intro) && r.at("export")
+    val forward <- published && public_selection(r.source, r.token)
     if (published) {
-        advance(source, run, token)
-        intro <- name_form(source, token)
+        r.advance()
+        intro <- name_form(r.source, r.token)
     }
     val owned <- owned_rule(intro)
     val cap_rule <- intro == (ProcedureRule:NameForm)
     ptr rule:const OwnedHead in N = null
     if (owned) {
-        const ref head = owned_head(cap_rule, first, default_past, source, run, issue, token) where [N -> N]
+        const ref head = owned_head(cap_rule, first, default_past, r.source, r.run, r.issue, r.token) where [N -> N]
         rule = head
     }
-    val start <- symbol_start(source, token, published)
+    val start <- symbol_start(r.source, r.token, published)
     val symbolic <- start != (NoSymbol:SymbolStart)
     val typed <- start == (ProcedureType:SymbolStart) || start == (HereType:SymbolStart)
     val exit_symbol <- start == (LeadingHere:SymbolStart) || start == (HereType:SymbolStart)
-    val dotted <- const_method(source, token)
+    val dotted <- const_method(r.source, r.token)
     ptr qualifier:const ByteSpan in N = null
     if (dotted) {
-        const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
+        const ref mode = make ByteSpan in N { first <- r.token.first; past <- r.token.past }
         qualifier = mode
-        advance(source, run, token)
+        r.advance()
     }
     # The arrow distinguishes a method prefix from standalone export proc @name.
-    val symbol_method <- !owned && !dotted && symbol_method_head(source, token)
-    val mark <- published && !forward && !owned && !symbolic && !dotted && !symbol_method && standalone(source, token)
-    val declares_type <- type_start(source, token)
-    val declares_knowhow <- spells(source, token, "knowhow")
-    val declares_cap <- declaration_head(source, token, "cap")
-    val default_list <- !published && spells(source, token, "default")
+    val symbol_method <- !owned && !dotted && symbol_method_head(r.source, r.token)
+    val mark <- published && !forward && !owned && !symbolic && !dotted && !symbol_method && standalone(r.source, r.token)
+    val declares_type <- type_start(r.source, r.token)
+    val declares_knowhow <- r.at("knowhow")
+    val declares_cap <- declaration_head(r.source, r.token, "cap")
+    val default_list <- !published && r.at("default")
     case doclet of {
         null -> {};
         _ -> {
-            val callable <- owned || spells(source, token, "proc") || spells(source, token, "func")
+            val callable <- owned || r.at("proc") || r.at("func")
             if (mark || !(callable || symbolic || declares_type || declares_knowhow || declares_cap || (initial && default_list))) {
-                reject(source, run, issue, token, Label:Expectation, "documented definition")
+                reject(r.source, r.run, r.issue, r.token, Label:Expectation, "documented definition")
             }
         }
     }
-    if (!published && spells(source, token, "infix")) {
-        fixity(unit, source, run, issue, token)
+    if (!published && r.at("infix")) {
+        fixity(unit, r.source, r.run, r.issue, r.token)
         return
     }
     if (default_list) {
         # Only a completed initial default { ... } owns the module doclet.
         # A cap spelled default has already supplied its owned head.
-        defaults(unit, pending, source, run, issue, token)
+        defaults(unit, pending, r.source, r.run, r.issue, r.token)
         if (initial) { unit.doclet = doclet }
         return
     }
@@ -5839,56 +5836,56 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         # In export view default { X }, the group is a separate item.
         # A preceding default would have no definition to mark.
         if (default_past != first) {
-            issue.expected_failure(source, first, 7:ByteLength, Label:Expectation, "default export on a definition")
-            run.register_diagnostic(issue)
+            r.issue.expected_failure(r.source, first, 7:ByteLength, Label:Expectation, "default export on a definition")
+            r.run.register_diagnostic(r.issue)
         }
-        export_name(unit, pending, export_first, source, run, issue, token)
+        export_name(unit, pending, export_first, r.source, r.run, r.issue, r.token)
         return
     }
-    if (forward || (!symbolic && spells(source, token, "symbol")) || spells(source, token, "using") || spells(source, token, "import")) {
+    if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
         # Only the recovery arm for this invocation needs the extra open brace.
         val nested <- 0:UInt64
         with_recovery(
-            () => {{ item() {{ selection(unit, source, run, issue, token, published, nested) }} }},
-            (original) => {{ item() {{ recover_selection(source, run, original, token, nested) }} }},
-            run, issue
+            () => {{ item() {{ selection(unit, r.source, r.run, r.issue, r.token, published, nested) }} }},
+            (original) => {{ item() {{ recover_selection(r.source, r.run, original, r.token, nested) }} }},
+            r.run, r.issue
         )
-        if (run.outcome == (ConsumedFailure:ParseOutcome) || run.outcome == (EmptyFailure:ParseOutcome)) {
+        if (r.run.outcome == (ConsumedFailure:ParseOutcome) || r.run.outcome == (EmptyFailure:ParseOutcome)) {
             behave Parsing::@reject()
         }
         return
     }
     if (declares_knowhow) {
-        const ref head = knowhow_head(unit, pending, source, run, issue, token, first, published, default_past)
+        const ref head = knowhow_head(unit, pending, r.source, r.run, r.issue, r.token, first, published, default_past)
         # A plain head needs its operations to distinguish a requirement
         # from an implementation of an existing knowhow.
         case doclet of {
             null -> {};
             ref description:const ByteSpan in N -> {
                 if (head.implementation) {
-                    issue.expected_failure(source, head.name.first, head.name.byte_length,
+                    r.issue.expected_failure(r.source, head.name.first, head.name.byte_length,
                         Label:Expectation, "documented knowhow requirement")
-                    run.register_diagnostic(issue)
+                    r.run.register_diagnostic(r.issue)
                 } else { head.doclet = description }
             }
         }
         return
     }
     if (declares_cap) {
-        const ref decl = cap_declaration(unit, pending, source, run, issue, token, first, published, default_past)
+        const ref decl = cap_declaration(r, unit, pending, first, published, default_past)
         decl.doclet = doclet
         return
     }
     if (declares_type) {
-        const ref decl = type_declaration(source, run, issue, token, first, published, default_past) where [N -> N]
+        const ref decl = type_declaration(r.source, r.run, r.issue, r.token, first, published, default_past) where [N -> N]
         # The semicolon in data D <: A; completes a contribution to
         # an existing type. It supplies no new definition for a doclet.
         case doclet of {
             null -> {};
             ref description:const ByteSpan in N -> {
                 if (decl.form == (Conformance:TypeForm)) {
-                    issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "documented type definition")
-                    run.register_diagnostic(issue)
+                    r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "documented type definition")
+                    r.run.register_diagnostic(r.issue)
                 } else { decl.doclet = description }
             }
         }
@@ -5897,34 +5894,34 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             ref previous:TypeDeclaration in N -> { previous.next = decl }
         }
         pending.last_type = decl
-        run.state.published <- run.state.published + 1
+        r.run.state.published <- r.run.state.published + 1
         return
     }
     const ref draft = new_draft(pending)
     if (start == (VariableStart:SymbolStart)) {
-        val leading <- make ByteSpan { first <- token.first; past <- token.past }
+        val leading <- make ByteSpan { first <- r.token.first; past <- r.token.past }
         val form <- ByType:SymbolForm
         ptr mode:const ByteSpan in N = null
-        if (!spells(source, token, "symbol")) {
+        if (!r.at("symbol")) {
             form <- ByValue:SymbolForm
-            if (spells(source, token, "ref")) { form <- ByReference:SymbolForm }
-            if (spells(source, token, "ptr")) { form <- ByPointer:SymbolForm }
-            if (spells(source, token, "view")) { form <- ByView:SymbolForm }
-            if (spells(source, token, "func")) { form <- ByFunction:SymbolForm }
+            if (r.at("ref")) { form <- ByReference:SymbolForm }
+            if (r.at("ptr")) { form <- ByPointer:SymbolForm }
+            if (r.at("view")) { form <- ByView:SymbolForm }
+            if (r.at("func")) { form <- ByFunction:SymbolForm }
             const ref written = make ByteSpan in N { first <- leading.first; past <- leading.past }
             mode = written
-            advance(source, run, token)
+            r.advance()
         }
-        val keyword <- name(source, run, issue, token)
-        val symbol <- symbol_name(source, run, issue, token)
-        const ref target = variable_type(form, leading, source, run, issue, token) where [N -> N]
-        if (quantifier(source, token) && symbol_owners(form, target)) {
-            binder_clause(SymbolOwners:BinderSite, draft, source, run, issue, token)
+        val keyword <- r.name()
+        val symbol <- r.symbol_name()
+        const ref target = variable_type(form, leading, r.source, r.run, r.issue, r.token) where [N -> N]
+        if (quantifier(r.source, r.token) && symbol_owners(form, target)) {
+            binder_clause(SymbolOwners:BinderSite, draft, r.source, r.run, r.issue, r.token)
         }
-        require(";", source, run, issue, token)
+        require(";", r.source, r.run, r.issue, r.token)
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref declared = make VariableSymbol in N {
-            first <- first; past <- token.past; published <- published; form <- form
+            first <- first; past <- r.token.past; published <- published; form <- form
             doclet = doclet; default_export = prefix; mode = mode
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
@@ -5935,61 +5932,61 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             ref previous:VariableSymbol in N -> { previous.next = declared }
         }
         pending.last_symbol = declared
-        run.state.published <- run.state.published + 1
+        r.run.state.published <- r.run.state.published + 1
         return
     }
-    val procedure <- start == (ProcedureType:SymbolStart) || cap_rule || spells(source, token, "proc")
-    if (!owned && !procedure && !exit_symbol && !spells(source, token, "func")) {
-        reject(source, run, issue, token, Label:Expectation, "routine declaration")
+    val procedure <- start == (ProcedureType:SymbolStart) || cap_rule || r.at("proc")
+    if (!owned && !procedure && !exit_symbol && !r.at("func")) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "routine declaration")
     }
-    val leading <- take(source, run, token)
+    val leading <- r.take()
     val kind <- if (exit_symbol) { HereExit:SymbolKind } else { ProcedureFamily:SymbolKind }
-    val family <- exit_symbol || typed || (procedure && !dotted && symbol_after(source, token, "symbol"))
+    val family <- exit_symbol || typed || (procedure && !dotted && symbol_after(r.source, r.token, "symbol"))
     ptr symbol_mark:SymbolHead in N = null
     if (family && !typed) {
-        val keyword <- take(source, run, token)
+        val keyword <- r.take()
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref head = make SymbolHead in N {
             default_export = prefix; kind <- kind; positional <- false; keyword <- keyword; kind_keyword <- leading; colon = null
         }
         symbol_mark = head
     }
-    val native <- !dotted && spells(source, token, "\"C\"")
-    val linkage_start <- token.first
-    val linkage_end <- token.past
+    val native <- !dotted && r.at("\"C\"")
+    val linkage_start <- r.token.first
+    val linkage_end <- r.token.past
     if (native) {
-        advance(source, run, token)
-        if (!identifier(source, token)) { reject(source, run, issue, token, Label:Expectation, "native declaration name") }
+        r.advance()
+        if (!identifier(r.source, r.token)) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "native declaration name") }
     }
     ptr receiver_type:const TypeUse in N = null
-    val short <- dotted || (!native && !family && short_receiver(source, token))
+    val short <- dotted || (!native && !family && short_receiver(r.source, r.token))
     if (short) {
-        const ref target = named_type(ShortReceiver:TypeSite, source, run, issue, token) where [N -> N]
+        const ref target = named_type(ShortReceiver:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
         receiver_type = target
-        expect(".", source, run, issue, token)
+        expect(".", r.source, r.run, r.issue, r.token)
     }
-    if (!short && spells(source, token, "(")) {
+    if (!short && r.at("(")) {
         const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (identifier(source, next)) {
-            advance(source, run, token)
-            const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+        scan(r.source, r.token.past, r.source.size, next)
+        if (identifier(r.source, next)) {
+            r.advance()
+            const ref target = named_type(PlainType:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
             receiver_type = target
-            expect(")", source, run, issue, token)
-            expect(".", source, run, issue, token)
+            expect(")", r.source, r.run, r.issue, r.token)
+            expect(".", r.source, r.run, r.issue, r.token)
         }
     }
-    val operator_name <- spells(source, token, "(")
+    val operator_name <- r.at("(")
     val method <- false
     case receiver_type of { null -> {}; _ -> { method <- true } }
     val spelling_site <- if (method) { MethodName:NameSite } else { FreeFamily:NameSite }
-    val accessor <- dotted && !procedure && token.kind == (SymbolName:TokenKind)
-    val label <- if (family || accessor || symbol_method) { symbol_name(source, run, issue, token) }
-        else { family_name(spelling_site, source, run, issue, token) }
+    val accessor <- dotted && !procedure && r.token.kind == (SymbolName:TokenKind)
+    val label <- if (family || accessor || symbol_method) { r.symbol_name() }
+        else { family_name(spelling_site, r.source, r.run, r.issue, r.token) }
     if (typed) {
-        val site <- take(source, run, token)
+        val site <- r.take()
         const ref colon = make ByteSpan in N { first <- site.first; past <- site.past }
-        val keyword <- take(source, run, token)
+        val keyword <- r.take()
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref head = make SymbolHead in N {
             default_export = prefix; kind <- kind; positional <- false; keyword <- leading; kind_keyword <- keyword; colon = colon
@@ -6000,28 +5997,28 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val name_start <- label.first
     if (accessor) {
         name_start <- label.first + 1:ByteLength
-        if (reserved(source, name_start, label.past)) {
-            reject_span(source, run, issue, name_start, label.past, "identifier")
+        if (reserved(r.source, name_start, label.past)) {
+            reject_span(r.source, r.run, r.issue, name_start, label.past, "identifier")
         }
         const ref mark_site = make ByteSpan in N { first <- label.first; past <- name_start }
         accessor_mark = mark_site
     }
-    if (owned) { check_type_name(source, label.first, label.past, run, issue) }
+    if (owned) { check_type_name(r.source, label.first, label.past, r.run, r.issue) }
     const ref inputs = make Parameters in N { first = null; last = null }
     val named_routine <- !owned && !native && !family && !symbol_method && !operator_name
     val ordinary <- named_routine && !method
-    val extent <- make ByteSpan { first <- token.first; past <- token.first }
+    val extent <- make ByteSpan { first <- r.token.first; past <- r.token.first }
     val has_default <- false
     if (ordinary) {
-        if (spells(source, token, "->")) {
+        if (r.at("->")) {
             # The entire list is missing. Leave the arrow for the result.
-            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter list")
-            run.register_diagnostic(issue)
+            r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "parameter list")
+            r.run.register_diagnostic(r.issue)
         } else {
-            extent <- round_list(source, run, issue, token) {{
-                const ref input = parameter(inputs, source, run, issue, token)
-                if (spells(source, token, "{")) {
-                    formal_default(input, draft, source, run, issue, token)
+            extent <- round_list(r.source, r.run, r.issue, r.token) {{
+                const ref input = parameter(inputs, r.source, r.run, r.issue, r.token)
+                if (r.at("{")) {
+                    formal_default(input, draft, r.source, r.run, r.issue, r.token)
                     has_default <- true
                 }
             }}
@@ -6030,17 +6027,17 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         if (start == (HereType:SymbolStart)) {
             case symbol_mark of {
                 null -> { assert false };
-                ref head:SymbolHead in N -> { extent <- exit_inputs(head, inputs, source, run, issue, token) }
+                ref head:SymbolHead in N -> { extent <- exit_inputs(head, inputs, r.source, r.run, r.issue, r.token) }
             }
         } else {
-            extent <- if (accessor) { empty_parentheses(source, run, issue, token) }
-                else { parameter_list(inputs, source, run, issue, token) }
+            extent <- if (accessor) { empty_parentheses(r.source, r.run, r.issue, r.token) }
+                else { parameter_list(inputs, r.source, r.run, r.issue, r.token) }
         }
     }
-    val grouped <- ordinary && !procedure && spells(source, token, "of")
+    val grouped <- ordinary && !procedure && r.at("of")
     # Only the suffix distinguishes a grouped constructor from a routine.
     if (grouped && has_default) {
-        reject(source, run, issue, token, Label:Expectation, "ordinary routine result")
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "ordinary routine result")
     }
     val candidate <- native && !procedure
     ptr external:const NativeHead in N = null
@@ -6060,41 +6057,41 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     if (candidate) {
         case inputs.first of {
             null -> {};
-            _ -> { reject(source, run, issue, token, Label:Expectation, "zero-input native handle constructor") }
+            _ -> { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "zero-input native handle constructor") }
         }
-        if (published) { reject(source, run, issue, token, Label:Expectation, "private native handle constructor") }
+        if (published) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "private native handle constructor") }
     }
     if (!candidate && !grouped) {
-        if (ordinary && spells(source, token, "yields")) {
+        if (ordinary && r.at("yields")) {
             marker_kind <- Yields:ResultMarker
         } else {
-            require("->", source, run, issue, token)
+            require("->", r.source, r.run, r.issue, r.token)
             marker_kind <- ResultArrow:ResultMarker
         }
-        marker <- take(source, run, token)
-        if (marker_kind == (Yields:ResultMarker)) { require("{", source, run, issue, token) }
-        if (family && spells(source, token, ";")) {
+        marker <- r.take()
+        if (marker_kind == (Yields:ResultMarker)) { require("{", r.source, r.run, r.issue, r.token) }
+        if (family && r.at(";")) {
             # The symbol declaration still owns the terminator.
             if (exit_symbol) {
-                issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "⊥")
+                r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "⊥")
             } else {
-                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "result type")
+                r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "result type")
             }
-            run.register_diagnostic(issue)
-            result <- make ByteSpan { first <- token.first; past <- token.first }
+            r.run.register_diagnostic(r.issue)
+            result <- make ByteSpan { first <- r.token.first; past <- r.token.first }
             const ref gap = plain_type_use(result) where [N -> N]
             draft.result_type = gap
         } else {
-            if (exit_symbol) { require("⊥", source, run, issue, token) }
-            result <- result_type(draft, source, run, issue, token)
+            if (exit_symbol) { require("⊥", r.source, r.run, r.issue, r.token) }
+            result <- result_type(draft, r.source, r.run, r.issue, r.token)
         }
     }
-    val named_failure <- !exit_symbol && spells(source, token, "throws")
+    val named_failure <- !exit_symbol && r.at("throws")
     if (named_failure) {
-        val left <- token.first
-        val right <- token.past
-        advance(source, run, token)
-        val error <- type_name(source, run, issue, token)
+        val left <- r.token.first
+        val right <- r.token.past
+        r.advance()
+        val error <- type_name(r.source, r.run, r.issue, r.token)
         const ref clause = make ThrowsClause in N {
             keyword <- make ByteSpan { first <- left; past <- right }
             name <- make ByteSpan { first <- error.first; past <- error.past }
@@ -6104,66 +6101,66 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     if (!candidate && !exit_symbol) {
         val site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
         if (native || family) { site <- DeclarationTerms:ClauseSite }
-        if (!named_failure && spells(source, token, "throwing")) {
-            const ref written = contract_set(site, source, run, issue, token) where [N -> N]
+        if (!named_failure && r.at("throwing")) {
+            const ref written = contract_set(site, r.source, r.run, r.issue, r.token) where [N -> N]
             exits = written
         }
-        if (spells(source, token, "from")) {
-            const ref required = contract_set(site, source, run, issue, token) where [N -> N]
+        if (r.at("from")) {
+            const ref required = contract_set(site, r.source, r.run, r.issue, r.token) where [N -> N]
             incoming = required
         }
-        val indexed <- operator_name && !method && indexed_family(source, label.first, label.past)
+        val indexed <- operator_name && !method && indexed_family(r.source, label.first, label.past)
         val clause <- if ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
             ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }
-        val misplaced <- ordinary && marker_kind == (ResultArrow:ResultMarker) && misplaced_where(source, token)
+        val misplaced <- ordinary && marker_kind == (ResultArrow:ResultMarker) && misplaced_where(r.source, r.token)
         if (misplaced) {
-            issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "forall")
-            run.register_diagnostic(issue)
+            r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "forall")
+            r.run.register_diagnostic(r.issue)
         }
-        if (misplaced || quantifier(source, token)) {
-            binder_clause(clause, draft, source, run, issue, token)
+        if (misplaced || quantifier(r.source, r.token)) {
+            binder_clause(clause, draft, r.source, r.run, r.issue, r.token)
         }
     }
     if (!candidate) {
         const ref names = make ContractNames in N { binders = draft.binders; demand = null }
         case inputs.first of {
             null -> {};
-            ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
+            ref input:const Parameter in N -> { check_inputs(names, input, r.source, r.run, r.issue) }
         }
         case draft.result_type of {
             null -> {
                 case draft.fields of {
                     null -> {}
-                    ref fields:const ResultField in N -> { check_field_outputs(names, fields, source, run, issue) }
+                    ref fields:const ResultField in N -> { check_field_outputs(names, fields, r.source, r.run, r.issue) }
                 }
             }
             ref ty:const TypeUse in N -> {
                 val use <- if (ty.type_name.first == result.first) { ResultName:NameUse } else { TargetType:NameUse }
-                check_signature_type(names, ty, use, source, run, issue)
+                check_signature_type(names, ty, use, r.source, r.run, r.issue)
             }
         }
     }
-    if (native || family) { require(";", source, run, issue, token) }
+    if (native || family) { require(";", r.source, r.run, r.issue, r.token) }
     ptr methods:const MethodGroup in N = null
     ptr body:const Block in N = null
-    val past <- token.past
+    val past <- r.token.past
     if (grouped) {
-        const ref written = constructor_group(draft, source, run, issue, token)
+        const ref written = constructor_group(draft, r.source, r.run, r.issue, r.token)
         methods = written
         past <- written.closing.past
     } else {
         # A requirement, native declaration or callable symbol ends at its semicolon.
-        if (spells(source, token, ";")) {
+        if (r.at(";")) {
             case receiver_type of {
-                null -> { if (!native && !family) { reject(source, run, issue, token, Label:Expectation, "routine body") } };
+                null -> { if (!native && !family) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "routine body") } };
                 _ -> {}
             }
         } else {
             val site <- if (ordinary && !procedure && marker_kind == (ResultArrow:ResultMarker)) {
                 FunctionBody:StatementSite
             } else { GroupItem:StatementSite }
-            const ref written = read_group(site, draft, source, run, issue, token)
+            const ref written = read_group(site, draft, r.source, r.run, r.issue, r.token)
             body = written
             past <- written.past
         }
@@ -6186,7 +6183,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     unit.last = routine
     pending.latest = draft.latest
-    run.state.published <- run.state.published + 1
+    r.run.state.published <- r.run.state.published + 1
 }
 
 # A module has the same grammar whether selected directly or as a dependency.
@@ -6261,7 +6258,7 @@ proc declarations(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
         if (starts_statement(r.source, r.token)) {
             module_statement(unit, pending, r.source, r.run, r.issue, r.token)
         } else {
-            declaration(unit, pending, r.source, r.run, r.issue, r.token, initial)
+            declaration(r, unit, pending, initial)
         }
         initial <- false
         if (r.at(";")) { r.advance() }

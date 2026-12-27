@@ -232,8 +232,15 @@ defines the private type and factory and selects Lexer and TokenReader
 relative to the compiler tree. Collection owns one current token and
 [performs its first look inside pcl's item](../design/GrammarRules.md#enter-the-grammar-once).
 The declaration loop borrows the record and uses its methods for the
-optional semicolon. Its two dispatch targets still take the individual
-loans. [The project observer](../examples/projects/Reading.cod) uses the
+optional semicolon. It passes the same reader to `declaration` and on
+to the cap rules. The statement path still takes the individual loans.
+The parent list requires a first item before `{`. The member list allows
+an immediate `}`. Both use `Reader.commas` with whole-token tests and
+refresh after each comma. The rule keeps the end of the closing brace
+and links a member only after its read returns. An empty recovered site
+can return a node. A terminal failure leaves the cap out of the unit.
+
+[The project observer](../examples/projects/Reading.cod) uses the
 same reader for insertion, retention and whole-token lists. The public
 compiler entry is unchanged.
 
