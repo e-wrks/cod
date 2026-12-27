@@ -105,6 +105,52 @@ The [project reader](examples/projects/README.md) follows operator selections
 from disk and prints `10` after a dependency edit. Run
 `examples/positions/check.sh` for two independent builds, edits and failure cases.
 
+## Verify a committed frontend change
+
+From the repository root, select a trusted revision and the
+[scope for the change](AGENTS.md#choose-verification-for-the-change).
+The launcher reports the resolved commit and tree, extracts a fresh Git
+archive and runs the candidate's own checks. Commit any local edits you
+want to test. The checks use the tools above plus Python 3.9 or newer
+for routine and frontend runs.
+
+```sh
+examples/verify.sh HEAD routine
+examples/verify.sh HEAD routine projects declarations syntax
+examples/verify.sh HEAD frontend
+examples/verify.sh HEAD milestone
+```
+
+* `routine` defaults to `projects`. An explicit list selects exactly
+  those clients. Add the relevant focused regressions for the change.
+* `frontend` runs `syntax`, `worlds`, `declarations`, `files`, `sources`,
+  `projects` and `roots`. The last uses the bundled reader on each
+  compiler module, example entry and adjacent example module as a
+  project root. The clients above exercise live revisions, varying
+  region widths, edits, failure and cleanup. Also inspect the specific
+  layouts and lifetimes affected by the change.
+* `milestone` runs [independent acceptance](examples/positions/check.sh)
+  in the archive, bypassing the cache. Run the stage's end-to-end callers
+  as well.
+
+Every selected client is translated again, compiled as strict C11 and
+run with fresh inputs. Only the Lean seed can be reused. The
+[builder](examples/build_seed.py) resolves the candidate's Elan pin and
+keys the build by its Lean sources and configuration, build recipe,
+host and toolchain contents. It builds twice in separate clean roots
+on a miss, compares generated C byte for byte and publishes only after
+the native checks succeed. The two executable digests and original
+paired translation digests remain in the receipt with the originating
+commit. A hit checks the receipt and the copied executable and reports
+the evidence reused. The checksums detect accidental damage in a trusted
+local checkout. Keep the toolchain stable during a run.
+
+The checkout owner can remove `.lake/verified/` after the last check.
+Run [the cache regression](examples/verify-test.sh) to exercise the
+command against real builds in a disposable local clone, including
+uncommitted changes, incomplete evidence, executable damage and failed
+publication.
+
 ## Engineering decisions
 
 | Start here | What you can find |
