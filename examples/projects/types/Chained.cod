@@ -1,0 +1,7 @@
+data Box { value:UInt64 }
+func proc(n:UInt64) -> val Box { return make Box { value <- n } }
+func func(n:UInt64) -> val Box { return make Box { value <- n } }
+val n <- 4
+proc(n).mark()
+func(n).mark()
+proc (Box).mark() -> void {}

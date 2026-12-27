@@ -2909,6 +2909,15 @@ reference symbol. Supply and invocation checking, other procedure
 symbol forms, initialization scheduling, execution and command
 delivery remain open.
 
+[Chained.cod](types/Chained.cod) calls two functions named `proc` and
+`func`. Each result receives a call to `mark()`. The observer reads
+both module statements and all three routines, including the following
+`proc (Box).mark() -> void {}`. For this empty named list the complete
+`->` token distinguishes a receiver declaration. A missing result or
+body after the arrow still fails there. The [member dot](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#dot-tokens)
+alone cannot decide between the two readings. The reader still takes
+`proc(n).mark(x)` and `proc(n).field` as declaration starts.
+
 See CoD v0.8.5 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#entry-and-lifetime),
 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#project-roots-and-entry-files)
 and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md).
