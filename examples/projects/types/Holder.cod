@@ -1,5 +1,16 @@
+using "cod/operators" (==)
+
 func use(test:func(UInt64)->bool) -> bool {
     { func action = callback } := carry(test)
     { action <- callback } := carry(test)
     return action(42)
+}
+
+functor isEmpty(n:UInt64) -> bool {
+    return n == 0
+}
+
+func empty() -> bool {
+    func test = isEmpty
+    return test(0)
 }

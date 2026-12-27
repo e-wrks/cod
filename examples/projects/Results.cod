@@ -1230,6 +1230,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     }
                 }
             }
+            if (item.kind == (FunctionBinding:StatementKind)) { out.append("func ") }
             if (item.kind == (PlaceAlias:StatementKind)) { out.append("var ") }
             if (item.kind == (ViewBinding:StatementKind)) { out.append("view ") }
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }

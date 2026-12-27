@@ -1867,6 +1867,16 @@ function type on the input. In a producer result written
 stops at `(` expecting `}`. Checking compatibility and invoking the
 received function remain separate work.
 
+The same file declares the plain `functor isEmpty`. In `empty`,
+`func test = isEmpty` initializes a local function holder directly.
+The `FunctionBinding` has a name and an initializer. The next statement
+returns `test(0)`. See CoD v0.8.8 [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#owned-callables).
+
+The reader requires the exact `func`, identifier and `=` sequence.
+It leaves a selector alias ending in `as func` intact. A following
+`test = isEmpty` then has an existing destination. Typed holders,
+capture and eligibility of a particular callable remain open.
+
 ## Receive a nullable root
 
 [Roots](types/Roots.cod) declares `State`, constructs a region with
