@@ -4026,7 +4026,9 @@ requests. A fresh read against the original file admits both.
 [BadCursors.cod](types/BadCursors.cod) puts `ptr` in the type position
 of each receiver. The gap before `ptr` in `Back[,ptr]` must occupy the
 owner position for both errors to surface. In `Back[ref O,String]`
-the diagnostic points to `ref` in the owner position.
+the diagnostic points to `ref` in the owner position. The grant on
+`Forward` permits extension, but `Forward.fourth` omits the application.
+The diagnostic names both `Forward` and its defining `Cursors.cod Cursor`.
 
 The reader admits plain type parameters and owner roles in view heads.
 In `Cell[owner]` the single name is a type parameter. A pack such as
