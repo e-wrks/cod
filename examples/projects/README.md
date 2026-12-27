@@ -2082,10 +2082,12 @@ This example reads one cap parameter per head and symbolic procedure
 requirements with an action result. It retains the syntax in the
 source revision. Formation copies the keys, visibility and fixity
 facts needed for selection and grouping. It does not yet convey
-checked signatures or implementation evidence. The shared operator case below has separate coverage. Symbolic qualified calls remain open. See CoD v0.8.5
-[Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#knowhow-operation-identity-and-calls),
-[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
-and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-user-defined-infix-operators).
+checked signatures or implementation evidence. The shared operator case
+below has separate coverage. The [qualified calls](#keep-each-clause-on-its-call)
+use these same operation keys. See CoD v0.8.8
+[Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#knowhow-operation-identity-and-calls),
+[Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-user-defined-infix-operators).
 
 ### Select the Scalar head and operation
 
@@ -3004,6 +3006,15 @@ In [OperatorErrors.cod](types/OperatorErrors.cod) the two operators in
 report the need for parentheses at `⊕` even though the callee `⊙` is
 unavailable. Expect both findings and the later missing initializer, in
 that order.
+
+[QualifiedOperator.cod](types/QualifiedOperator.cod) selects only the
+two heads. The observer reads `M::(>>=)(x,k)` and
+`Alternative::(<|>)(p,q) where [T -> A]` as module statements, then
+checks the two qualified names again in source order. The expression
+ends at the operator's closing parenthesis before the arguments.
+The qualification's suffix covers just the operator token, even across
+the comment. The [private operation](../worlds/README.md#publish-one-operation-through-a-head)
+checks the same distinction in a diagnostic.
 
 The formation code calls `text_bytes` and `bindings` with labeled
 actuals. The [placement input](types/Placements.cod) passes several names

@@ -156,6 +156,11 @@ applies to `Gate { accept }`, even though `Gate::accept(k)` works.
 In contrast, `Admission { accept }` from Offer supplies both names.
 The client can publish `accept` in turn.
 
+The separate `Private.cod` caller selects H as M and a free `(>>=)`.
+The free family cannot expose the private requirement of H. The observer
+expects `no visible member M::(>>=) from Ops.cod H` and the exact inner
+operator bytes [54,57).
+
 Open writes `default { Gate { accept } }`. Its local `Gate` comes
 from Base. A publication-only path from Offer adds the public slot
 to the outgoing head, and a separate selection publishes `accept`.

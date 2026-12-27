@@ -2735,17 +2735,22 @@ func qualify_member(head:const Binding in N, file:const SourceBytes in N, packag
         }
     }
     case selected of { null -> {}; _ -> { return } }
-    missing_member(head, source, first, past, run, issue)
+    missing_member(head, source, use, run, issue)
 }
 
-func missing_member(head:const Binding in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset,
+func missing_member(head:const Binding in N, source:const SourceBytes in I, use:const Qualification in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val first <- use.suffix.first
+    val past <- use.suffix.past
+    val operator <- use.kind == (OperatorCall:QualificationKind)
     const ref out = make StringBuilder()
     out.append("no visible member ")
     append(out, head.spelling)
     out.append("::")
+    if (operator) { out.append("(") }
     val valid <- try_append_utf8_span(out, source, first, past)
     assert valid
+    if (operator) { out.append(")") }
     out.append(" from ")
     identify(out, head)
     const ref text = make String(out)
@@ -2779,10 +2784,13 @@ func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     val local <- head.package == package && same(head.filename, file)
-    ptr slot:const Binding in N = visible_operation(head, NamedMember:MemberSelection, local,
+    val kind <- if (use.kind == (OperatorCall:QualificationKind)) {
+        OperatorMember:MemberSelection
+    } else { NamedMember:MemberSelection }
+    ptr slot:const Binding in N = visible_operation(head, kind, local,
         use.suffix.first, use.suffix.past, source)
     case slot of {
-        null -> { missing_member(head, source, use.suffix.first, use.suffix.past, run, issue) };
+        null -> { missing_member(head, source, use, run, issue) };
         _ -> {}
     }
 }
@@ -2793,7 +2801,7 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
     val first <- use.qualifier.first
     val past <- use.qualifier.past
     ptr found:const Binding in N = lookup(scope, source, first, past)
-    val call <- use.kind == (NamedCall:QualificationKind)
+    val call <- use.kind == (NamedCall:QualificationKind) || use.kind == (OperatorCall:QualificationKind)
     case found of {
         null -> {};
         ref head:const Binding in N -> {

@@ -427,6 +427,16 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
     }
 }
 
+export func show_use(out:StringBuilder in D, text:const String in T, use:const Qualification in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    if (use.kind == (OperatorCall:QualificationKind)) {
+        append_written(out, text, use.qualifier.first, use.qualifier.past)
+        out.append("::(")
+        append_written(out, text, use.suffix.first, use.suffix.past)
+        out.append(")")
+    } else { append_written(out, text, use.qualifier.first, use.suffix.past) }
+}
+
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
@@ -508,15 +518,23 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         case value.qualification of {
             null -> { assert kind == (SymbolRead:ExpressionKind) && byte_at(text, value.first) == 64 };
             ref use:const Qualification in N -> {
-                assert use.qualifier.first == value.first && use.suffix.past == value.past
+                assert use.qualifier.first == value.first && use.suffix.first < use.suffix.past
                 assert use.qualifier.past <= use.separator.first && use.separator.past <= use.suffix.first
                 assert use.separator.past == use.separator.first + 2:ByteLength
                 assert byte_at(text, use.separator.first) == 58 && byte_at(text, use.separator.first + 1:ByteLength) == 58
-                if (kind == (SymbolRead:ExpressionKind)) {
-                    assert use.kind == (SymbolAccess:QualificationKind) && byte_at(text, use.suffix.first) == 64
+                if (use.kind == (OperatorCall:QualificationKind)) {
+                    assert kind == (QualifiedName:ExpressionKind) && use.separator.past < use.suffix.first
+                    assert use.suffix.past < value.past && byte_at(text, value.past - 1:ByteLength) == 41
                 } else {
-                    assert use.kind == (NamedCall:QualificationKind) && byte_at(text, use.suffix.first) != 64
+                    assert use.suffix.past == value.past
+                    if (kind == (SymbolRead:ExpressionKind)) {
+                        assert use.kind == (SymbolAccess:QualificationKind) && byte_at(text, use.suffix.first) == 64
+                    } else {
+                        assert use.kind == (NamedCall:QualificationKind) && byte_at(text, use.suffix.first) != 64
+                    }
                 }
+                show_use(out, text, use)
+                return
             }
         }
         append_written(out, text, value.first, value.past)
