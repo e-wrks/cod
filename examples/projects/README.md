@@ -134,8 +134,15 @@ through [Reader.commas](../../compiler/grammar/reader/Reader.cod). The trailing 
 The final comma, comment and CRLF leave `->` at [15,17). The call
 returns true. A second call supplies an inline body that must never run
 at this initial close. It ignores the Boolean answer and leaves the
-same token to the caller. The caller consumes it and checks the single
-finding covering [2,3). See CoD v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+same token to the caller.
+
+The first element uses `r.expect("T")` as a statement. This consumes
+the token and discards its span. On the final arrow the caller binds
+`val past <- r.expect("->").past` and checks the end at byte 17 and
+the one finding covering [2,3). In each case the method requires the
+whole token before taking it. The [seed](../../Seed/Select.lean)
+projects the saved product after the call. Calling again to read the
+field would find the end of input instead of the arrow. See CoD v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 The [pcl overloads](../../bundled/pcl/README.md#read-a-separated-list)
 are available directly from `pcl/Parsing.cod`. The compiler's existing
 single-Rune lists still use the Rune overload.
@@ -208,7 +215,7 @@ borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
-`at`, `retain`, `missing`, `advance` and `commas`. Only its
+`at`, `retain`, `missing`, `advance`, `take`, `expect` and `commas`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and factory directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) and the

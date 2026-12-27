@@ -414,7 +414,7 @@ private def valueSlot? (env : Env) (base : Expr) (name : Token) :
 private partial def localValue? (view : View X) (env : Env) (e : Expr)
     (read : Expr → Build Value) : Build (Option Value) := do
   match e with
-  | .call .. => return some (← read e)
+  | .call .. | .invocation .. => return some (← read e)
   | .atom name =>
     match ← localBinding env name with
     | some (.bits v) => return some v
@@ -1940,15 +1940,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           continue
         let some heads := fact.direct? | throw (callee.error "expected a declared callable")
         pure (← applicable env callee heads args (some (pieceLayout view env)), args)
-      -- A statement can ignore a normal scalar answer. It still calls
+      -- A statement can ignore a scalar or flat product. It still calls
       -- the selected body and checks departure before continuing.
       let statement := match sig.single with
         | none | some .bottom => true
         | some (.bits kind) =>
-            (kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _)
+            (kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _ | .product ..)
         | _ => false
       unless statement && sig.fields.isEmpty do
-        throw (callee.error "expected a scalar, void or bottom call")
+        throw (callee.error "expected a scalar, flat product, void or bottom call")
       discard (invokeWith view env read callee sig actuals (prepareObserver view env callee))
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
