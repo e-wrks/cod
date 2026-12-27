@@ -1930,10 +1930,42 @@ This reader accepts a definition-context default on an unmarked `name:T`
 in an ordinary named `func` or `proc`. It declines a default on a marked,
 qualified, applied or variadic formal, in a nested signature, or on a
 constructor. The `of` after a function header settles the constructor case.
-A second opening brace, even after trivia, stops this reader.
+
+## Locate a return in a caller default
+
+[Caller.cod](types/Caller.cod) uses a symbol and an ordinary name in two
+separate defaults.
+
+```cod
+proc next(n:UInt64 {{ return @step; }}) -> UInt64 { return n + 1 }
+
+func local(n:UInt64 { # caller 界
+    { return amount } # close
+}) -> UInt64 { return n }
+
+func use(amount:UInt64) -> UInt64 { return local() }
+```
+
 [CoD v0.8.8 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults)
-distinguishes the caller-context form `{{ return expression; }}`.
-Overload selection and evaluation remain separate.
+gives a requested caller default its own niladic invocation.
+Its return is local to that invocation. An ordinary free name such as
+`amount` uses the caller’s live slots. The symbol `@step` keeps its
+defining identity and reads its active binding at use.
+
+A second opening brace after trivia marks this form. In
+`{ ({{ return x; }}) }` the parenthesis starts an expression in a
+definition-context default. [Results.cod](Results.cod) uses the
+`FormalDefault.caller` edge to distinguish these cases. The outer span
+covers the whole default. On a caller default the edge retains the
+inner brace pair, the `return` keyword and the optional semicolon.
+In either case `value` points directly to the expression.
+
+The current caller form requires a single explicit return with one
+expression on the same plain formals as above. A missing final operand
+can leave a gap at the semicolon or inner close. Bare returns, extra
+statements and incomplete closes stop this reader. Neither `return.x`
+nor `return::f()` starts a return statement. Binding names, choosing
+an overload and evaluating defaults remain separate.
 
 ## Read an action parameter with a local contract
 

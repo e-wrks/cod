@@ -1236,12 +1236,16 @@ func check_keyword(doc:const Document in N, first:const String in F, offset:cons
 }
 
 export proc default_arguments() -> void {
+    own region caller:SyntaxTree <- new_tree(32)
     own region lower:SyntaxTree <- new_tree(32)
     own region higher:SyntaxTree <- new_tree(64)
     try {
+        observe("types", "Caller.cod", "installed", true, "", caller.root)
         observe("types", "Adjust.cod", "installed", true, "", lower.root)
         observe("types", "Higher.cod", "installed", true, "", higher.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(caller.root, 3, 0, 3,
+        "\nexport symbol @step:UInt64;\nnext n:UInt64{{return @step;}} -> UInt64\n{\nreturn (n+1)\n}\nlocal n:UInt64{{return amount}} -> UInt64\n{\nreturn n\n}\nuse amount:UInt64 -> UInt64\n{\nreturn local()\n}\n")
     compiler_routines(lower.root, 3, 0, 2,
         "adjust value:UInt64 scale:UInt64{2} bias:UInt64{0} -> UInt64\n{\nreturn ((value*scale)+bias)\n}\nadjusted bias:UInt64{(2⊗(3+4))} -> UInt64\n{\nreturn adjust(5,->scale,bias->bias)\n}\n⊗\n")
     compiler_routines(higher.root, 3, 0, 2,
