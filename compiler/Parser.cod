@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -854,16 +854,49 @@ proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceB
     val first <- token.first
     advance(source, run, token)
     if (spells(source, token, "{")) {
-        reject(source, run, issue, token, Label:Expectation, "definition-context default expression")
+        input.default_value = caller_default(first, draft, source, run, issue, token)
+        return
     }
     const ref value = expression(draft, source, run, issue, token, Free:Edge)
     val past <- token.past
     expect("}", source, run, issue, token)
     const ref written = make FormalDefault in N {
         braces <- make ByteSpan { first <- first; past <- past }
-        value = value
+        caller = null; value = value
     }
     input.default_value = written
+}
+
+proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const FormalDefault in N ∀[owner N, const owner I, owner P, const owner L] {
+    val inner <- token.first
+    advance(source, run, token)
+    # return.member and return::operation are expression heads.
+    if (statement_kind(source, token) != (Return:StatementKind)) {
+        reject(source, run, issue, token, Label:Expectation, "explicit return statement")
+    }
+    val keyword <- take(source, run, token)
+    const ref value = expression(draft, source, run, issue, token, BracedItem:Edge)
+    ptr separator:const ByteSpan in N = null
+    if (spells(source, token, ";")) {
+        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
+        separator = mark
+        advance(source, run, token)
+    }
+    val close <- token.past
+    expect("}", source, run, issue, token)
+    val past <- token.past
+    expect("}", source, run, issue, token)
+    const ref body = make CallerDefault in N {
+        inner <- make ByteSpan { first <- inner; past <- close }
+        keyword <- keyword
+        semicolon = separator
+    }
+    return make FormalDefault in N {
+        braces <- make ByteSpan { first <- first; past <- past }
+        caller = body; value = value
+    }
 }
 
 enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }

@@ -118,9 +118,13 @@ export data ArgumentDemand {
 
 export data InitialPlace { keyword:ByteSpan, mode:ByteSpan, variable:ByteSpan }
 
-# The braces delimit a definition-context expression. Its own span
-# excludes the delimiters and intervening trivia.
-export data FormalDefault { braces:ByteSpan, const ref value:const Expression }
+# A second brace pair marks a niladic invocation in the caller.
+# Its explicit return is local to that invocation.
+export data CallerDefault { inner:ByteSpan, keyword:ByteSpan, ptr semicolon:const ByteSpan }
+
+# Without a caller edge the default uses the definition context.
+# Both forms keep the outer extent and the actual expression separately.
+export data FormalDefault { braces:ByteSpan, ptr caller:const CallerDefault, const ref value:const Expression }
 
 export data Parameter {
     ptr place:const InitialPlace,

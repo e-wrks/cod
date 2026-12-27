@@ -106,7 +106,7 @@ Constructor inputs and type arguments have their own rules.
 
 See CoD v0.8.8 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults).
 The [declaration reader](../projects/README.md#group-a-default-in-the-declaring-world)
-retains a definition-context default on a plain formal. Matching arguments
+distinguishes a definition-context default from a [caller default](../projects/README.md#locate-a-return-in-a-caller-default) on a plain formal. Matching arguments
 to slots and evaluating defaults remain separate.
 
 ## Keep construction arguments in caller order
