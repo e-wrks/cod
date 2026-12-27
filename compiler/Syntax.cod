@@ -125,7 +125,7 @@ export data FunctionType {
     inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
     ptr input:const ByteSpan, ptr exits:const ContractSet,
 }
-# On a free ref or ptr symbol, symbolic_owner distinguishes the
+# On a ref or ptr symbol, symbolic_owner distinguishes the
 # entire @name in owner_name from a lexical owner name.
 export data TypeUse {
     operator_name:bool, symbolic_owner:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
@@ -332,6 +332,7 @@ export data Qualification {
     qualifier:ByteSpan, separator:ByteSpan, suffix:ByteSpan, kind:QualificationKind, ptr next:Qualification,
 }
 
+export data BorrowMember { keyword:ByteSpan, nullable:bool, const ref target:const TypeUse }
 export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
 export data ProcedureResult { arrow:ByteSpan, type_name:ByteSpan }
 export data ProcedureMember {
@@ -345,7 +346,7 @@ export data ProcedureMember {
 # A free inclusion has the whole @name with no qualification.
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, free_inclusion:bool, name:ByteSpan,
-    ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr view_type:const TypeUse, ptr owners:Binder,
+    ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr borrowed:const BorrowMember, ptr view_type:const TypeUse, ptr owners:Binder,
     ptr procedure:const ProcedureMember, ptr callback:const HereInput, ptr inclusion:const Qualification, ptr next:CapMember,
 }
 

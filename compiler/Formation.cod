@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -60,9 +60,9 @@ data SymbolInput {
     ptr label:const SourceBytes, const ref type_name:const SourceBytes, ptr next:SymbolInput,
 }
 
-# A free procedure writes a result, including explicit void. An exit
-# has a checked bottom result and a direct procedure writes no result.
-# Both omit the result spelling here, so the kind must travel with it.
+# Procedures keep a written result name, including explicit void.
+# A direct procedure without an arrow and an exit with checked ⊥
+# both lack that spelling here. The kind distinguishes them.
 data SymbolSignature {
     kind:SymbolKind, ptr first:SymbolInput, ptr last:SymbolInput, ptr result:const SourceBytes,
 }
@@ -865,7 +865,7 @@ func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
     }
 }
 
-# A here symbol has no var or proc selector. Both view and val use
+# A here symbol has no var or proc selector. Borrowed targets, view and val use
 # var. The same kinds apply to standalone marks.
 func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[owner O, const owner D] {
     out.append("here (")
@@ -903,18 +903,22 @@ func describe_exit(out:StringBuilder in O, item:const Binding in D) -> void ∀[
 func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
-    val view_symbol <- false
+    val variable <- false
+    ptr borrowed:const BorrowedTarget in D = null
     val value_symbol <- false
     case item.contract of {
         null -> { assert false };
         ref member:const Requirement in D -> {
-            case member.view_type of { null -> {}; _ -> { view_symbol <- true } }
-            case member.value_type of { null -> {}; _ -> { value_symbol <- true } }
+            case member.view_type of { null -> {}; _ -> { variable <- true } }
+            case member.borrowed of {
+                null -> {};
+                ref target:const BorrowedTarget in D -> { variable <- true; borrowed = target }
+            }
+            case member.value_type of { null -> {}; _ -> { variable <- true; value_symbol <- true } }
         }
     }
     val procedure <- procedure_symbol(item)
     if (procedure && kind == (Procedure:SelectionKind)) return true;
-    val variable <- view_symbol || value_symbol
     if (variable && kind == (Variable:SelectionKind)) return true;
     const ref out = make StringBuilder()
     if (procedure) {
@@ -936,8 +940,16 @@ func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bo
             out.append(", a ")
         }
         if (variable) {
-            if (value_symbol) { out.append("val symbol from ") }
-            else { out.append("view symbol from ") }
+            case borrowed of {
+                null -> {
+                    if (value_symbol) { out.append("val symbol from ") }
+                    else { out.append("view symbol from ") }
+                };
+                ref target:const BorrowedTarget in D -> {
+                    if (target.nullable) { out.append("ptr symbol from ") }
+                    else { out.append("ref symbol from ") }
+                }
+            }
         } else {
             describe_exit(out, item)
             if (publication) { out.append(" from ") }
@@ -1638,16 +1650,11 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
 
 # For an owner-bearing target this path retains exactly one bound
 # role. Check the entire list, including unused gaps.
-func single_owner(symbol:const VariableSymbol in N, site:ByteSpan, source:const SourceBytes in I)
+func single_owner(role:const Binder in N, site:ByteSpan, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
-    case symbol.owners of {
-        null -> { return false };
-        ref role:const Binder in N -> {
-            case role.next of { null -> {}; _ -> { return false } }
-            return (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) &&
-                same_word(source, site.first, site.past, role.name.first, role.name.past)
-        }
-    }
+    case role.next of { null -> {}; _ -> { return false } }
+    return (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) &&
+        same_word(source, site.first, site.past, role.name.first, role.name.past)
 }
 
 func declared_role(scope:Bindings in N, role:const Binder in N, source:const SourceBytes in I)
@@ -1656,29 +1663,41 @@ func declared_role(scope:Bindings in N, role:const Binder in N, source:const Sou
     return make OwnerRole in N { name = name; readonly <- role.kind == (ConstOwner:BinderKind) }
 }
 
-func borrowed_symbol(symbol:const VariableSymbol in N, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
-    if (symbol.form != (ByReference:SymbolForm) && symbol.form != (ByPointer:SymbolForm)) return false
-    if (symbol.target.symbolic_owner || symbol.target.operator_name) return false
+func plain_borrow(target:const TypeUse in N) -> bool ∀[const owner N] {
+    if (target.operator_name) return false
     # The owner already extends the type past its name.
-    case symbol.target.brackets of { null -> {}; _ -> { return false } }
-    case symbol.target.function of { null -> {}; _ -> { return false } }
-    case symbol.target.owner_name of {
+    case target.brackets of { null -> {}; _ -> { return false } }
+    case target.function of { null -> { return true }; _ -> { return false } }
+}
+
+func symbol_role(symbol:const VariableSymbol in N, site:ByteSpan, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    case symbol.owners of {
         null -> { return false };
-        ref site:const ByteSpan in N -> { return single_owner(symbol, site, source) }
+        ref role:const Binder in N -> { return single_owner(role, site, source) }
     }
 }
 
-func borrowed_contract(scope:Bindings in N, symbol:const VariableSymbol in N, role:const Binder in N,
+func borrowed_symbol(symbol:const VariableSymbol in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (symbol.form != (ByReference:SymbolForm) && symbol.form != (ByPointer:SymbolForm)) return false
+    if (symbol.target.symbolic_owner || !plain_borrow(symbol.target)) return false
+    case symbol.target.owner_name of {
+        null -> { return false };
+        ref site:const ByteSpan in N -> { return symbol_role(symbol, site, source) }
+    }
+}
+
+func borrowed_contract(scope:Bindings in N, target:const TypeUse in N, nullable:bool, role:const Binder in N,
     source:const SourceBytes in I) -> ref BorrowedTarget in N ∀[owner N, const owner I] {
-    val ty <- symbol.target.type_name
+    val ty <- target.type_name
     const ref name = copy(scope, source, ty.first, ty.past)
     const ref bound = declared_role(scope, role, source)
     val readonly <- false
-    case symbol.target.readonly of { null -> {}; _ -> { readonly <- true } }
+    case target.readonly of { null -> {}; _ -> { readonly <- true } }
     return make BorrowedTarget in N {
         type_name = name; role = bound
-        nullable <- symbol.form == (ByPointer:SymbolForm); readonly <- readonly
+        nullable <- nullable; readonly <- readonly
     }
 }
 
@@ -1692,7 +1711,7 @@ func function_value(symbol:const VariableSymbol in N, source:const SourceBytes i
             if (fn.output.first == fn.output.past) return false
             case symbol.target.owner_name of {
                 null -> { return fn.output.past == symbol.target.past };
-                ref site:const ByteSpan in N -> { return single_owner(symbol, site, source) }
+                ref site:const ByteSpan in N -> { return symbol_role(symbol, site, source) }
             }
         }
     }
@@ -1727,7 +1746,7 @@ func variable_contract(scope:Bindings in N, member:Requirement in N, symbol:cons
         case symbol.owners of {
             null -> { return false };
             ref role:const Binder in N -> {
-                member.borrowed = borrowed_contract(scope, symbol, role, source)
+                member.borrowed = borrowed_contract(scope, symbol.target, symbol.form == (ByPointer:SymbolForm), role, source)
                 return true
             }
         }
@@ -3791,6 +3810,57 @@ func plain_signature(routine:const Routine in N, head:const SymbolHead in N, sou
     }
 }
 
+# After a failed single-owner check, report only what the complete names
+# establish. A gap already has a syntax finding at its own delimiter.
+func conflicting_owner(first:const Binder in N, site:ByteSpan, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    val found <- false
+    ptr cursor:const Binder in N = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const Binder in N -> {
+                if (role.name.first != role.name.past) {
+                    if (found || !same_word(source, site.first, site.past, role.name.first, role.name.past)) return true
+                    found <- true
+                }
+                cursor = role.next
+            }
+        }
+    }
+    return false
+}
+
+func cap_borrow(member:const CapMember in N, ty:const TypeUse in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
+    val name <- ty.type_name
+    if (name.first == name.past) return false
+    if (!plain_borrow(ty)) {
+        issue.expected_failure(source, name.first, byte_distance(name.first, ty.past), Label:Expectation, "plain borrowed type")
+    } else {
+        case ty.owner_name of {
+            null -> { issue.expected_failure(source, ty.past, 0:ByteLength, Label:Expectation, "borrowed target owner") };
+            ref site:const ByteSpan in N -> {
+                if (ty.symbolic_owner) {
+                    issue.expected_failure(source, site.first, byte_distance(site.first, site.past), Label:Expectation, "lexical owner")
+                } else {
+                    case member.owners of {
+                        null -> {};
+                        ref role:const Binder in N -> {
+                            if (single_owner(role, site, source)) return true
+                            if (!conflicting_owner(role, site, source)) return false
+                        }
+                    }
+                    issue.expected_failure(source, site.first, byte_distance(site.first, site.past), Label:Expectation, "one matching owner binder")
+                }
+            }
+        }
+    }
+    run.register_diagnostic(issue)
+    return false
+}
+
 # A damaged direct member must not occupy a name before a complete one.
 func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     case member.procedure of {
@@ -3833,7 +3903,13 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     -> void ∀[owner N, const owner I, owner P] {
     val first <- member.name.first
     val past <- member.name.past
-    if (first == past || !written_contract(member)) return;
+    if (first == past) return;
+    case member.borrowed of {
+        null -> { if (!written_contract(member)) return };
+        ref borrow:const BorrowMember in N -> {
+            if (!cap_borrow(member, borrow.target, source, run, issue)) return
+        }
+    }
     ptr prior:const Requirement in N = member_named(head, source, first, past)
     case prior of {
         null -> {};
@@ -3882,6 +3958,17 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
         null -> {};
         ref value:const ValueMember in N -> {
             entry.value_type = copy(scope, source, value.type_name.first, value.type_name.past)
+        }
+    }
+    case member.borrowed of {
+        null -> {};
+        ref borrow:const BorrowMember in N -> {
+            case member.owners of {
+                null -> { assert false };
+                ref role:const Binder in N -> {
+                    entry.borrowed = borrowed_contract(scope, borrow.target, borrow.nullable, role, source)
+                }
+            }
         }
     }
     case member.view_type of {

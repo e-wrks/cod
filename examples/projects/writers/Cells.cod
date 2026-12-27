@@ -1,0 +1,4 @@
+export cap Cells {
+    export ref @cell:UInt64 in O ∀[owner O],
+    export ptr @limit:const UInt64 in O ∀[owner O],
+}

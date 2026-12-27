@@ -427,6 +427,10 @@ installed_client("writers", "Limit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
 in_roots("writers", "LimitKind.cod", "bundled", false,
     "LimitKind.cod:3:13: error\n  export proc @bound\n  unexpected \"@bound\"\n  expected label \"variable symbol publication for @bound from Limit.cod @limit\"\n")
+installed_client("writers", "Cells.cod", 0, 0, 0,
+    "export cap Cells\nexport ref @cell:UInt64 in O owner O\nexport ptr @limit:const UInt64 in O owner O\n")
+in_roots("writers", "BoundKind.cod", "bundled", false,
+    "BoundKind.cod:1:27: error\n  using \\\"./Limits.cod\\\" proc @bound\n  use var to select @bound, a ptr symbol from Cells.cod Cells::@limit\n")
 installed_client("writers", "Cell.cod", 0, 0, 0,
     "\nexport ref symbol @cell:UInt64 in @arena;\n")
 installed_client("writers", "ArenaLimit.cod", 0, 0, 0,
