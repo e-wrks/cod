@@ -193,7 +193,9 @@ the pack is refused at that token. Without a comma, the signature
 requires the arrow immediately. A longer operator such as `->+` fails
 that check. A [missing action result](../examples/projects/README.md#retain-a-nested-action-result-gap)
 leaves an empty site on the closing bracket of its own signature.
-Missing inputs and owners still stop the rule.
+A [missing input](../examples/projects/README.md#locate-a-missing-action-input)
+leaves an empty plain type on the comma. A missing owner still stops
+the rule.
 
 The binder and type argument rules use their `site` parameters directly
 inside the list callback. The [seed](../Seed/Select.lean) preserves the enum

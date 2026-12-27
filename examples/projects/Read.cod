@@ -1901,6 +1901,19 @@ proc adjust_result() -> void {
         "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc action_inputs() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ActionInputs.cod:1:27: error\n  proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}\n  unexpected \",\"\n  expected label \"action input\"\n")
+    messages.append("ActionInputs.cod:1:39: error\n  proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}\n  unexpected \",\"\n  expected label \"action input\"\n")
+    messages.append("ActionInputs.cod:1:48: error\n  proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ActionInputs.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "apply action target:[?,ref T in O,?,R...->?] in O next:T -> void\n{\n}\n")
+}
+
 proc action_result() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2291,6 +2304,7 @@ export proc missing_signature_parts() -> void {
     input_gap()
     parameter_owners()
     field_owners()
+    action_inputs()
     action_result()
     summary_result()
     adjust_result()
