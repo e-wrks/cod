@@ -15,6 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
+using "./grammar" { Reader, reader }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -6255,18 +6256,19 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
     run.state.published <- run.state.published + 1
 }
 
-proc declarations(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    const ref token = new_lexeme() where [here -> L]
-    look(source, run, token)
+proc declarations(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
     val initial <- true
-    while (token.kind != (End:TokenKind)) {
-        if (starts_statement(source, token)) { module_statement(unit, pending, source, run, issue, token) }
-        else { declaration(unit, pending, source, run, issue, token, initial) }
+    while (r.token.kind != (End:TokenKind)) {
+        if (starts_statement(r.source, r.token)) {
+            module_statement(unit, pending, r.source, r.run, r.issue, r.token)
+        } else {
+            declaration(unit, pending, r.source, r.run, r.issue, r.token, initial)
+        }
         initial <- false
-        if (spells(source, token, ";")) { advance(source, run, token) }
+        if (r.at(";")) { r.advance() }
     }
-    end_of_input(run, issue, source)
+    end_of_input(r.run, r.issue, r.source)
 }
 
 # Only the completed chains need a later vocabulary. The caller owns the
@@ -6278,8 +6280,14 @@ export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const S
         last_statement = null; last_use = null; indexed_where <- 0:ByteOffset
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_default = null; last_export = null
     }
+    # Keep the scratch alive for the read. The initial look belongs
+    # inside item so even leading trivia counts as consumed input.
+    const ref token = new_lexeme() where [here -> L]
     during(source, lines, run, issue) {{
-        item() {{ declarations(unit, pending, source, run, issue) }}
+        item() {{
+            view r := reader(source, run, issue, token)
+            declarations(r, unit, pending)
+        }}
     }}
     return pending.latest
 }

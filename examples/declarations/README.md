@@ -64,6 +64,13 @@ target. See CoD v0.8.5 [stored fields](https://github.com/e-wrks/cod-lang/blob/v
 and [binding and access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
 
 The [parser](../../compiler/Parser.cod) collects once per request.
+[Check.entry_outcomes](Check.cod) compares empty input and a stray
+`)` with the same inputs after a seven-byte comment and CRLF.
+The [initial look](../../design/GrammarRules.md#enter-the-grammar-once)
+turns each empty outcome into a consumed one when it skips the prefix.
+Both failures finish with a single `routine declaration` expectation
+at the unmatched token. No declaration or gap has been registered.
+
 An independent outline request returns a readonly `Outline`
 with unresolved requests and type declarations under the input owner.
 The last example records `./Absent.cod` and reaches the private type

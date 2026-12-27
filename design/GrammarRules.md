@@ -47,12 +47,21 @@ proc read_items(unit:Unit in N, pending:Pending in N,
                 run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     const ref word = new_lexeme() where [here -> L]
-    view r := reader(source, run, issue, word)
     during(source, lines, run, issue) {{
-        item() {{ declarations(r, unit, pending) }}
+        item() {{
+            view r := reader(source, run, issue, word)
+            declarations(r, unit, pending)
+        }}
     }}
 }
 ```
+
+[Collection](../compiler/Parser.cod) makes the token in the supplier
+and receives the [reader](../compiler/grammar/reader/Reader.cod)
+inside `item`. Its first look can consume leading trivia. If the factory
+runs before `item`, the child starts at the first significant token
+and reports empty success for a comment alone or empty failure for a
+comment followed by `)`. [Both consume input](../examples/declarations/Check.cod).
 
 `declarations` dispatches at the next significant token, leaves an optional
 semicolon to the enclosing loop and requires end of input. The entry

@@ -125,7 +125,7 @@ opener and its trivia. `AllowEmpty` skips the first item only at the close.
 `RequireFirst` always invokes the item, even at the close.
 
 For a close such as `->` that can be a prefix of `->+`, supply a synchronous
-Boolean observation. The [token reader](../../examples/projects/reading/Reader.cod)
+Boolean observation. The [token reader](../../compiler/grammar/reader/Reader.cod)
 keeps the current lexeme in a lexical record.
 
 ```cod

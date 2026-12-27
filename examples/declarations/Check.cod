@@ -8,13 +8,13 @@ using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
-using "compiler/Spelling.cod" starts_with
+using "compiler/Spelling.cod" { starts_with, text_bytes, named }
 using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
-using "pcl" { SourcePosition, locate_source_position }
+using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
 proc parse(doc:Document in N, text:const String in T, removed:ByteLength, run:ParseSession in P, issue:Diagnostic in P)
@@ -561,6 +561,41 @@ export proc verify(text:const String in T) -> { original:ByteLength, damaged:Byt
 func check_reports(session:ParseSession in P, issue:Diagnostic in P, limit:ByteOffset) -> void ∀[owner P] {
     const ref reports = session.finish_diagnostics(issue)
     assert reports.size == 0 && session.state.offset == limit
+}
+
+# The initial look consumes leading trivia inside pcl's item.
+proc entry_outcome(text:const String in T, outcome:ParseOutcome, at:ByteOffset) -> void ∀[const owner T] {
+    const ref source = text_bytes(text) where [here -> W]
+    const ref lines = source_lines(source) where [here -> B]
+    own region run:ParseRun <- fresh_run(32)
+    const ref outline = read_outline(source, lines, run.session, run.issue)
+    assert run.session.outcome == outcome && run.session.state.offset == at
+    assert run.session.state.registered == 0 && run.session.state.published == 0
+    entry_reports(run.session, run.issue, at, source.size)
+}
+
+proc entry_reports(session:ParseSession in P, issue:Diagnostic in P, at:ByteOffset, past:ByteOffset)
+    -> void ∀[owner P] {
+    const ref reports = session.finish_diagnostics(issue)
+    if (at == past) { assert reports.size == 0; return }
+    assert reports.size == 1
+    reports.visit() (error) => {
+        assert error.offset == at && error.unexpected_past == past
+        case error.expected of {
+            null -> { assert false };
+            ref item:const ExpectedItem in P -> {
+                assert item.kind == (Label:Expectation)
+                assert named(item.bytes, 0:ByteOffset, item.bytes.size, "routine declaration")
+            }
+        }
+    }
+}
+
+export proc entry_outcomes() -> void {
+    entry_outcome("", EmptySuccess:ParseOutcome, 0:ByteOffset)
+    entry_outcome("# 界\r\n", ConsumedSuccess:ParseOutcome, 7:ByteOffset)
+    entry_outcome(")", EmptyFailure:ParseOutcome, 0:ByteOffset)
+    entry_outcome("# 界\r\n)", ConsumedFailure:ParseOutcome, 7:ByteOffset)
 }
 
 export proc discover(source:const SourceBytes in N, lines:const SourceLines in N)

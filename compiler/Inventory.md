@@ -226,6 +226,17 @@ expression continuations use `operator_span` for a symbolic operator.
 That operation excludes fixed spellings such as `<-` and `!>`. Binding
 and grouping still require the selected vocabulary.
 
+[Grammar](grammar/__modu__.cod) supplies the lexical reader through
+[its reader entry](grammar/reader/__modu__.cod). [Reader.cod](grammar/reader/Reader.cod)
+defines the private type and factory and selects Lexer and TokenReader
+relative to the compiler tree. Collection owns one current token and
+[performs its first look inside pcl's item](../design/GrammarRules.md#enter-the-grammar-once).
+The declaration loop borrows the record and uses its methods for the
+optional semicolon. Its two dispatch targets still take the individual
+loans. [The project observer](../examples/projects/Reading.cod) uses the
+same reader for insertion, retention and whole-token lists. The public
+compiler entry is unchanged.
+
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part
 of an accessor name to check, when to retry and when to append a member.
