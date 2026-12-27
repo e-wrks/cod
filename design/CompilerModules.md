@@ -133,7 +133,7 @@ second column keep their helpers private.
 | --- | --- | --- |
 | `grammar/reader` | `Reader.cod` borrows the current lexical state and implements token and list operations | A reader and its operations over the existing lexer and pcl |
 | `grammar/heads` | `Heads.cod` makes contextual witnesses on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
-| `grammar/types` | `Types.cod` reads type arguments, binders and summary terms | Located type and clause readers, separate from lookup |
+| `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads summary terms. Type arguments and binders follow separately | Located type and clause readers, separate from lookup |
 | `grammar/signatures/actions` | `Action.cod` reads nested action inputs and results together | `action_contract` and its call site distinction |
 | `grammar/signatures` | `Parameters.cod` reads formals, callbacks and committed lists | The signature operations consumed by routines and caps |
 | `grammar` | `Caps.cod` and `Selections.cod` each complete their own items | Cap and request readers, with just the additional signature operations required by the dispatcher |
@@ -162,8 +162,8 @@ using "compiler/grammar/signatures/actions" action_contract
 
 In the [action rule](GrammarRules.md#an-action-signature) the caller passes
 one `ClauseSite` through the signature, its two summaries and the owner
-check. The type moves with the summaries from Parser to `grammar/types`
-in this plan. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
+check. The [types entry](../compiler/grammar/types/__modu__.cod) supplies
+the enum defined in Summaries alongside the summary reader. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
 has its own `ActionSite` to exercise private enum selection.
 
 An ordinary file cannot reach the private bindings of its neighbor or

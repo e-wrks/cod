@@ -3023,12 +3023,13 @@ inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lan
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its nine direct compiler
+[compiler/Parser.cod](../../compiler/Parser.cod). Its ten direct compiler
 dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
 [Families](../../compiler/Families.cod), Syntax, Spelling, Grouping,
 [formation](../../compiler/formation/__modu__.cod),
-[grammar](../../compiler/grammar/__modu__.cod) and
-[the contextual probes](../../compiler/grammar/heads/__modu__.cod). Parser and the
+[grammar](../../compiler/grammar/__modu__.cod),
+[the contextual probes](../../compiler/grammar/heads/__modu__.cod) and
+[the summary reader](../../compiler/grammar/types/__modu__.cod). Parser and the
 first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
@@ -3051,8 +3052,11 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all three publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its six names. Only the last four
-failed requests belong to the Parser revision. Restoring
+also loses its selection and its six names.
+[Summaries](../../compiler/grammar/types/Summaries.cod) needs TokenReader,
+heads and the reader entry, so all three requests fail. The types entry
+loses its selection and its four names. Only the final five failed
+requests belong to the Parser revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).

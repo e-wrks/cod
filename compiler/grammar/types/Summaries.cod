@@ -1,0 +1,99 @@
+"""Leave the next clause or enclosing delimiter for the signature reader."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../../Lexer.cod" { Lexeme, scan, spells }
+using "./../../TokenReader.cod" { new_lexeme, identifier }
+using "./../../Syntax.cod" ContractSet
+using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start }
+using "./../reader" Reader
+
+enum ClauseSite:UInt8 {
+    ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
+    ActionFormal, ActionField, ActionOperation, NestedInput, NestedOutput,
+    RoutineTerms, MethodTerms, DeclarationTerms
+}
+
+func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
+    return make ByteSpan in N { first <- span.first; past <- span.past }
+}
+
+# The same boundary applies when probing past in and after consuming it.
+func owner_boundary(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (ActionFormal:ClauseSite)) return formal_delimiter(source, token)
+    if (site == (ActionField:ClauseSite)) return member_delimiter(source, token)
+    if (site == (NestedInput:ClauseSite)) return spells(source, token, ",") || spells(source, token, "->")
+    if (site == (NestedOutput:ClauseSite)) return spells(source, token, "]")
+    return site == (ActionOperation:ClauseSite) && owner_clause_start(source, token)
+}
+
+# "in in O" still has a term named in before the owner clause.
+func owner_tail(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (owner_boundary(site, source, next)) return true
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    # A complete forall [ starts the operation binders after the owner.
+    return !term_name(source, next)
+}
+
+func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (FunctionParameter:ClauseSite) || site == (FunctionField:ClauseSite)) {
+        # A field still needs its owner. Only a formal can end here.
+        if (site == (FunctionParameter:ClauseSite) && formal_delimiter(source, token)) return true
+        return owner_tail(site, source, token)
+    }
+    val action <- site == (ActionFormal:ClauseSite) || site == (ActionField:ClauseSite) ||
+        site == (ActionOperation:ClauseSite) || site == (NestedInput:ClauseSite) || site == (NestedOutput:ClauseSite)
+    if (action) {
+        if (owner_tail(site, source, token)) return true
+    } else {
+        if (site != (DeclarationTerms:ClauseSite) && spells(source, token, "{")) return true
+        if (site != (RoutineTerms:ClauseSite) && spells(source, token, ";")) return true
+        if (spells(source, token, "∀")) return true
+        if (spells(source, token, "forall") && !term_name(source, token)) return true
+    }
+    if (!ceiling || !spells(source, token, "from")) return false
+    # Prefer a real term in "X | from {", "X | from in O" and
+    # "X | from from F". Otherwise leave "from F" for the next clause.
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    # A bar can follow a first term named from. After the second
+    # slot it belongs to a new incoming clause with a missing term.
+    if (spells(source, next, "|")) return !first
+    if (!term_name(source, next) || (action && owner_tail(site, source, next))) return false
+    if (!spells(source, next, "from")) return true
+    scan(source, next.past, source.size, next)
+    return !term_name(source, next) || (action && owner_tail(site, source, next))
+}
+
+# Only the first slot can leave a written bar for the list.
+proc contract_term(view r:Reader[I,P,L], site:ClauseSite, ceiling:bool, first:bool)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if ((first && r.at("|")) || missing_term(site, ceiling, first, r.source, r.token)) {
+        return r.missing("identifier")
+    }
+    return r.name()
+}
+
+proc contract_set(view r:Reader[I,P,L], site:ClauseSite)
+    -> ref const ContractSet in N ∀[const owner I, owner P, const owner L, owner N] {
+    val ceiling <- r.at("throwing")
+    val keyword <- r.name()
+    val first <- contract_term(r, site, ceiling, true)
+    const ref exits = make ContractSet in N {
+        keyword <- keyword; first <- first
+        bar = null; second = null
+    }
+    if (r.at("|")) {
+        exits.bar = saved(r.take()) where [N -> N]
+        exits.second = saved(contract_term(r, site, ceiling, false)) where [N -> N]
+    }
+    return exits
+}

@@ -278,6 +278,15 @@ check in `term_name`. The formal delimiter probe recognizes only
 the comma and closing parenthesis. The member probe recognizes
 the comma and closing brace. Neither consumes the delimiter.
 
+[The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
+`contract_set`, `owner_boundary` and `saved` from
+[Summaries](grammar/types/Summaries.cod). The enum and routines retain
+that file as their defining key. Action and routine summaries borrow
+the reader at the keyword. A function type borrows its already current
+token only when an inner summary begins. A missing term registers its
+finding in P. The separator and second term, when present, have their
+own spans in N. Named type arguments and binders remain in Parser.
+
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part
 of an accessor name to check, when to retry and when to append a member.
