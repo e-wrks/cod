@@ -435,7 +435,21 @@ func renderer_bodies(out:StringBuilder in D) -> void ∀[owner D] {
     out.append("{\nconst ref scratch make StringBuilder()\n{{\neffect @sout = scratch\ncall value.emitRepr()\n}}\nreturn result_in_scope(make String(scratch) in D)\n}\n")
 }
 
+proc string_selections() -> void {
+    own region all:SyntaxTree <- new_tree(32)
+    own region defaults:SyntaxTree <- new_tree(64)
+    try {
+        observe("types", "AllString.cod", "bundled", true, "", all.root)
+        observe("types", "DefaultString.cod", "bundled", false,
+            "DefaultString.cod:2:8: error\n  export StringBuilder;\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\n",
+            defaults.root)
+    } catch (failure:const IOException) { assert false }
+    check_request(all.root, 76:ByteLength, 0, "using string {..}\n")
+    check_request(defaults.root, 38:ByteLength, 1, "using string\n")
+}
+
 export proc string_source() -> void {
+    string_selections()
     const ref sources = make Sources { first = null }
     own region operators:SyntaxTree <- new_tree(64)
     own region collection:SyntaxTree <- new_tree(64)

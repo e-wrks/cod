@@ -3503,9 +3503,14 @@ proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const So
     append_member(members, item)
 }
 
+proc require_wildcard(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[const owner I, owner P, const owner L] {
+    described("") {{ require("..", source, run, issue, token) }}
+}
+
 proc member_wildcard(members:SelectedMembers in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    described("") {{ require("..", source, run, issue, token) }}
+    require_wildcard(source, run, issue, token)
     val dots <- take(source, run, token)
     const ref item = make SelectedMember in N {
         name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
@@ -3713,6 +3718,21 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     list.last = selected
 }
 
+proc module_wildcard(list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    require_wildcard(source, run, issue, token)
+    if (publication_only(list)) {
+        cut()
+        reject(source, run, issue, token, Label:Expectation, "explicit public selector")
+    }
+    val dots <- take(source, run, token)
+    const ref all = make Selection in N {
+        kind <- AllEntries:SelectionKind; original <- dots; local <- dots; members = null; next = null
+    }
+    list.first = all
+    list.last = all
+}
+
 # Leave the following item for its own reader. A contextual name
 # such as data may instead be the last explicit selector.
 func omitted(source:const SourceBytes in I, token:const Lexeme in L)
@@ -3769,9 +3789,13 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
     if (!identity && spells(source, token, "{")) {
         advance(source, run, token)
         cut()
-        comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-            selector(GroupedSelector:SelectorSite, list, source, run, issue, token, nested)
-        }}
+        combine(() => {{
+            module_wildcard(list, source, run, issue, token)
+        }}, () => {{
+            comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
+                selector(GroupedSelector:SelectorSite, list, source, run, issue, token, nested)
+            }}
+        }})
         expect("}", source, run, issue, token)
     } else {
         if (identity || !omitted(source, token)) {

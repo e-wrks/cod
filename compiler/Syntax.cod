@@ -217,7 +217,9 @@ export data MemberAlias { marker:ByteSpan, name:ByteSpan }
 export data SelectedMember {
     name:ByteSpan, kind:MemberSelection, ptr alias:const MemberAlias, ptr next:SelectedMember,
 }
-export enum SelectionKind:UInt8 { Ordinary, OperatorName, Variable, Procedure, SymbolFrom }
+# AllEntries is the sole selection in a module wildcard. Both spans
+# cover the dots. An omitted selector has no Selection at all.
+export enum SelectionKind:UInt8 { Ordinary, OperatorName, Variable, Procedure, SymbolFrom, AllEntries }
 export data Selection {
     kind:SelectionKind, original:ByteSpan, local:ByteSpan,
     ptr members:SelectedMember, ptr next:Selection,

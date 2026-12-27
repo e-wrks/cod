@@ -1113,12 +1113,35 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
     }
 }
 
+# Module wildcards enumerate public spellings once. The selected view
+# carries its nested names without making them short names in this file.
+func select_all(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+    request:const Request in N, dots:ByteSpan, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    ptr cursor:const Binding in D = entries.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Binding in D -> {
+                select_name(scope, source, request, dots, item.spelling, 0:ByteOffset, item.spelling.size,
+                    item, run, issue):void
+                cursor = item.next
+            }
+        }
+    }
+}
+
 export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     case request.first of {
         null -> { select_defaults(entries, scope, source, request, run, issue) return };
-        _ -> {}
+        ref first:const Selection in N -> {
+            if (first.kind == (AllEntries:SelectionKind)) {
+                select_all(entries, scope, source, request, first.original, run, issue)
+                return
+            }
+        }
     }
     ptr cursor:const Selection in N = request.first
     val more <- true
@@ -1149,6 +1172,17 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "file selection")
         run.register_diagnostic(issue)
         return
+    }
+    case request.first of {
+        null -> {};
+        ref selected:const Selection in N -> {
+            if (selected.kind == (AllEntries:SelectionKind)) {
+                issue.expected_failure(source, selected.original.first, byte_distance(selected.original.first, selected.original.past),
+                    Label:Expectation, "explicit resource selector")
+                run.register_diagnostic(issue)
+                return
+            }
+        }
     }
     const ref entries = bindings() where [here -> B]
     if (named(source, first, past, "std:io")) {
