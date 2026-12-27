@@ -4778,8 +4778,11 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     val here_member <- !missing && !view_member
     if (view_member) { advance(source, run, token) }
     if (here_member) { expect("here", source, run, issue, token) }
-    val label <- if (missing) { missing_name("cap member", source, run, issue, token) }
-        else { symbol_name(source, run, issue, token) }
+    val unnamed <- (here_member && spells(source, token, "(")) || (view_member && spells(source, token, ":"))
+    val label <- if (missing || unnamed) {
+        if (missing) { missing_name("cap member", source, run, issue, token) }
+        else { missing_name("symbol name", source, run, issue, token) }
+    } else { symbol_name(source, run, issue, token) }
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }

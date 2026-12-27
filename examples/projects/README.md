@@ -2196,6 +2196,14 @@ also reports the later initializer error and keeps the qualified
 call. The damaged source cannot supply a public table to a client.
 See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+[CapNames.cod](writers/CapNames.cod) keeps a view type and owner
+binder after a missing symbol name at `:`. The next member has an
+empty name at `(` and retains the callback through `⊥`. Each starts
+at its own `export`. Neither supplies a requirement. The intact
+`@active` and `@reject` members keep their own contracts, and the
+local default group can still name `@reject`. See CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
+
 [DefaultParsing.cod](writers/DefaultParsing.cod) publishes three spellings
 of the same cap. Its `default { P { @reject }, Q, R {..} }` selects
 the symbol through P and R. [Omitted.cod](writers/Omitted.cod)

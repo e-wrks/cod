@@ -1872,6 +1872,19 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_names() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapNames.cod:3:17: error\n      export view :Session[O] ∀[owner O],\n  unexpected \":\"\n  expected label \"symbol name\"\n")
+    messages.append("CapNames.cod:4:17: error\n      export here () -> ⊥,\n  unexpected \"(\"\n  expected label \"symbol name\"\n")
+    messages.append("CapNames.cod:9:38: error\n  proc later() -> void { val broken <- ; behave Work::@reject() }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapNames.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap Work\nexport view <name>:Session[O] owner O\nexport here <name>()->⊥\nview @active:Session[O] owner O\nexport here @reject()->⊥\nlater -> void\n{\nval broken ?\nbehave Work::@reject()\n}\n")
+}
+
 proc cap_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -1988,6 +2001,7 @@ export proc missing_signature_parts() -> void {
     routine_after_alias()
     parameter_lists()
     cap_gaps()
+    cap_names()
     parameter_gaps()
     parameter_names()
     callback_gaps()
