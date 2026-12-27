@@ -95,8 +95,10 @@ production owns both delimiters, its draft and any missing node.
   [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
   at a comma keeps its position without using a slot. This covers
   `RoutineClause` and `ModeRoutineClause`, including owned callables,
-  receivers and free bracket families. A missing name after `const owner`
-  and gaps in other binder lists can still stop the read.
+  receivers and free bracket families. A written `const owner` or a closed
+  routine mode group can retain a missing name at a comma or close. The
+  prefix ends before any following trivia. Gaps in other binder lists
+  can still stop the read.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
