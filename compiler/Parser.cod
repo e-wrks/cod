@@ -4597,6 +4597,16 @@ func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
 }
 
+proc field_owner(entry:Member in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    expect("in", source, run, issue, token)
+    val owner <- if (member_delimiter(source, token)) { missing_name("identifier", source, run, issue, token) }
+        else { name(source, run, issue, token) }
+    const ref role = make ByteSpan in N { first <- owner.first; past <- owner.past }
+    entry.owner_name = role
+}
+
 proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val start <- token.first
@@ -4672,10 +4682,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             if (fn && spells(source, token, "(")) {
                 const ref signature = function_type(FunctionField:ClauseSite, source, run, issue, token) where [N -> N]
                 entry.function = signature
-                expect("in", source, run, issue, token)
-                val owner <- name(source, run, issue, token)
-                const ref role = make ByteSpan in N { first <- owner.first; past <- owner.past }
-                entry.owner_name = role
+                field_owner(entry, source, run, issue, token)
             } else {
                 if (spells(source, token, "[")) {
                     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
@@ -4687,10 +4694,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         }
         entry.field_type = field
         if (list.form == (LexicalRecord:TypeForm) && binding) {
-            expect("in", source, run, issue, token)
-            val owner <- name(source, run, issue, token)
-            const ref span = make ByteSpan in N { first <- owner.first; past <- owner.past }
-            entry.owner_name = span
+            field_owner(entry, source, run, issue, token)
         }
     }
     case list.last of {

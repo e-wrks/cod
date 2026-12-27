@@ -1870,6 +1870,19 @@ proc summary_result() -> void {
         "apply f:func(I)->? throwing X1|? in O x:I -> B owner O\n{\nreturn 42\n}\n")
 }
 
+proc field_owners() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("FieldOwners.cod:2:38: error\n      const ref source:const String in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("FieldOwners.cod:4:25: error\n      ptr pending:Node in }\n  unexpected \"}\"\n  expected label \"identifier\"\n")
+    messages.append("FieldOwners.cod:6:25: error\n      inner:func(I)->A in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "FieldOwners.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root,
+        "private view RuneIter owner O const ref source:const String in ? val offset:UInt64 ptr pending:Node in ?\nprivate data Compose owner O inner:func(I)->A in ? outer:func(A)->B in O\n", 3)
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2189,6 +2202,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    field_owners()
     summary_result()
     adjust_result()
     owner_result()

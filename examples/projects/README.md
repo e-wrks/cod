@@ -1824,6 +1824,21 @@ parameters. The first term must be a name other than `in` or
 the first `throwing` remains the result. See CoD v0.8.8
 [Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
 
+## Retain a missing field owner
+
+[FieldOwners](types/FieldOwners.cod) drops the owner name from the
+[installed iterator](../../bundled/string/__modu__.cod) source field.
+Its `const ref` binding and `const String` target remain distinct.
+The comma locates the empty owner, and `val offset` still follows.
+The nullable component places its gap at the closing brace.
+
+The same rule retains a missing owner on the first function in
+`Compose` and the actual owner of the second. It requires a written
+`in`. Ordinary `ref` and `ptr` fields of a product have no such
+clause. See CoD v0.8.8
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields)
+and [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`
