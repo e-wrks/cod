@@ -129,7 +129,7 @@ is still zero.
 For the second input the supplier receives the reader itself. The
 nested callbacks borrow that outer record to exercise the
 [separated list](../../design/GrammarRules.md#reading-a-separated-list)
-through [Reader.commas](reading/Reader.cod). The trailing body visits
+through [Reader.commas](../../compiler/grammar/reader/Reader.cod). The trailing body visits
 `T`, an insertion at [2,2) and the complete operator `->+` at [3,6).
 The final comma, comment and CRLF leave `->` at [15,17). The call
 returns true. A second call supplies an inline body that must never run
@@ -188,11 +188,14 @@ also select `self.run.register_diagnostic` from the fixed target's type.
 borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 [Lexical records, Passing and updating](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records).
 
-The example now defines the type and factory in [Reader.cod](reading/Reader.cod).
-It publishes the type and the methods `at`, `retain`, `missing`, `advance`
-and `commas`. The
-[reading interface](reading/__modu__.cod) forwards only the type and
-factory. The client selects `Reader as Cursor` through that interface
+The example and the parser share the type and factory defined in
+[Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
+file moved from the example to the compiler. It marks the methods
+`at`, `retain`, `missing`, `advance` and `commas`. Only its
+[enclosing entry](../../compiler/grammar/reader/__modu__.cod)
+selects the private type and factory directly. The
+[grammar entry](../../compiler/grammar/__modu__.cod) and the
+[reading interface](reading/__modu__.cod) forward those two names. The client selects `Reader as Cursor` through that interface
 alone. The fresh record returned by `reader` has the same defining
 type as `Cursor`, so the client can call those methods. The private
 `start` and `refresh` remain available inside `missing` and `commas`
@@ -2977,10 +2980,11 @@ inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lan
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its seven compiler
+[compiler/Parser.cod](../../compiler/Parser.cod). Its eight direct compiler
 dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
-[Families](../../compiler/Families.cod), Syntax, Spelling, Grouping
-and [formation](../../compiler/formation/__modu__.cod). Parser and the
+[Families](../../compiler/Families.cod), Syntax, Spelling, Grouping,
+[formation](../../compiler/formation/__modu__.cod) and
+[grammar](../../compiler/grammar/__modu__.cod). Parser and the
 first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
@@ -2997,12 +3001,13 @@ uses `Grammar::@reject` twice. Both names identify the parent's symbol.
 Only TokenReader changes between damage and repair. Replacing the
 three references with `@active` cannot make this private name visible
 through either qualification. The dependency reports all three uses
-in source order. Parser reaches TokenReader both directly and through
-Families. The report contains the three private uses once, then the
-failed request in Families, then both failed selections in Parser.
-Only the last two belong to the Parser revision. Restoring
-`@reject` repairs both entries and keeps the aliases and inheritance.
-The seed still requires the original spelling for a selection. See CoD v0.8.8
+in source order. Parser reaches TokenReader directly, through Families
+and through grammar. The report contains the three private uses once,
+then the failed requests in Families and the reader implementation.
+The reader entry loses its selection and both publication marks lack a
+binding. The grammar entry cannot forward the names. Only the last
+three failed requests belong to the Parser revision. Restoring
+`@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
@@ -3155,7 +3160,7 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 The [integrated comparison](../../compiler/Inventory.md#read-three-revisions-with-the-current-and-frozen-inputs) measures the original, damaged and repaired reads.
 Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-50 files, including eighteen compiler files. Reading [Read.cod](Read.cod) as a project also
+53 files, including 21 compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
@@ -3170,7 +3175,8 @@ facts cross worlds. No dependency shares its parser with a caller.
 
 The client repeats the entry read after the [TokenReader edit](#read-the-compilers-parser)
 and its repair. Three private-member findings precede the failed
-requests in Families, Parser, Revision, Files and Project. Project reaches Revision both
+requests in Families, the reader and grammar files, Parser, Revision,
+Files and Project. Project reaches Revision both
 directly and through Files. Both paths see the failure and the three
 original diagnostics appear once. The client then compares all three
 retained entry trees. The [reader inventory](../../compiler/Inventory.md)

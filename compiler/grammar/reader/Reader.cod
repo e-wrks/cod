@@ -3,18 +3,18 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
-using "compiler/TokenReader.cod" { look, advance }
+using "./../../TokenReader.cod" { look, advance }
 using "pcl/Parsing.cod" { separated, FirstItem }
-using "compiler/Lexer.cod" { Lexeme, spells }
+using "./../../Lexer.cod" { Lexeme, spells }
 
-export view Reader[owner I, owner P, owner L] {
+view Reader[owner I, owner P, owner L] {
     const ref source:const SourceBytes in I,
     const ref run:ParseSession in P,
     const ref issue:Diagnostic in P,
     const ref token:Lexeme in L,
 }
 
-export func reader(source:const SourceBytes in I, run:ParseSession in P,
+func reader(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
     look(source, run, token)
