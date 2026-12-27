@@ -4132,10 +4132,43 @@ qualifier is a cap name and the installation marker is `=`.
 A path alone before `effect proc @log` takes the provider's defaults.
 After `X as`, the word `effect` still completes the alias. Close a
 selector group or write a semicolon to end the request explicitly.
-The reader still refuses a local method starting with
-`effect proc @log(...)` and a shared header starting with
-`effect proc @log ->`. Neither completes a name-only installation.
+A parameter list or a shared header starting with `->` cannot
+complete a name-only installation.
 
 CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
 describes the later obligations. The reader leaves family selection,
 incoming requirements, capture, scope checks and execution open.
+
+## Keep a local method on its installation
+
+[CurrentRate.cod](writers/CurrentRate.cod) follows the
+[saved and current binding example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#L463-L472)
+with `UInt64` and bare numerals. The reader stops at the semicolon in
+`effect @rate <- 10u64;` after reading `10` and then the word `u64`.
+
+[Read.cod](Read.cod) checks five module statements. The first installs
+10. The second supplies a local body for `@quote`, including the return
+of `@rate`. Its block ends at the closing brace. The statement also
+includes the semicolon. The third installs 20. The last two calls use
+`perform` and `behave` respectively. The local method contributes no
+ordinary routine or publication. Its signature belongs to the
+installation even inside a routine with its own result.
+
+The reader accepts both `effect @quote() -> UInt64 { return @rate; }`
+and the form with `proc` after `effect`. The empty parentheses and
+exact arrow distinguish this header from a selector named `effect`
+followed by the call `@quote()`. Without the arrow that selector and
+the alias in `X as effect @quote()` retain their prior readings. With
+the arrow, the unfinished alias leaves the request uncommitted.
+
+After a path, the reader treats `effect proc @quote() -> UInt64 { ... }`
+as a local installation following a request for defaults. It does not
+yet read an ordinary `proc @quote()` family contribution after a
+selector. Write `using "./Names.cod" { effect }` before the installation
+to select that name explicitly, or `using "./Names.cod";` for defaults.
+Parameters, shared headers and grouped local methods remain open.
+
+See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
+and [Installing a local procedure body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#installing-a-local-procedure-body).
+The observation covers syntax, qualification and grouping. It leaves
+method compatibility, incoming bindings, capture and execution open.

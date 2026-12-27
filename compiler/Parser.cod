@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -191,15 +191,11 @@ func following_symbol(source:const SourceBytes in I, after:ByteOffset, next:Lexe
     return next.kind == (SymbolName:TokenKind)
 }
 
-func symbol_statement(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
-    -> bool ∀[const owner I, const owner L, const owner T] {
-    if (!spells(source, token, word)) return false
+func behavior_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "behave")) return false
     const ref next = new_lexeme() where [here -> L]
-    if (!following_symbol(source, token.past, next)) return false
-    # A selector named effect can precede a call on the symbol.
-    if (!spells(source, token, "effect")) return true
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "=") || spells(source, next, "<-")
+    return following_symbol(source, token.past, next)
 }
 
 data Pending {
@@ -3329,18 +3325,39 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))
 }
 
-# A local method or shared header continues past the symbol. Neither
-# can be split into a name-only installation and another statement.
-func procedure_installation(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "effect")) return false
+# A selector or alias named effect can precede a direct symbol call.
+# Only the exact result arrow distinguishes this local method header.
+func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)
+    -> StatementKind ∀[const owner I, const owner L] {
+    if (!spells(source, token, "effect")) return ValueTransfer:StatementKind
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!spells(source, next, "proc")) return false
+    val procedure <- spells(source, next, "proc")
+    val qualified <- false
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        qualified <- spells(source, next, "::")
+        if (qualified) {
+            procedure <- false
+            scan(source, next.past, source.size, next)
+        } else {
+            if (!procedure) return ValueTransfer:StatementKind
+        }
+    }
+    if (next.kind != (SymbolName:TokenKind)) return ValueTransfer:StatementKind
     scan(source, next.past, source.size, next)
-    if (next.kind != (SymbolName:TokenKind)) return false
-    scan(source, next.past, source.size, next)
-    return !spells(source, next, "(") && !spells(source, next, "->") && !transfer_marker(source, next)
+    if (!procedure && (spells(source, next, "=") || spells(source, next, "<-"))) return Installation:StatementKind
+    if (qualified) return ValueTransfer:StatementKind
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ")")) return ValueTransfer:StatementKind
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "->")) return MethodInstallation:StatementKind
+    } else {
+        # The shared header beginning with -> is a separate form.
+        if (procedure && !spells(source, next, "->") && !transfer_marker(source, next)) return ProcedureInstallation:StatementKind
+    }
+    return ValueTransfer:StatementKind
 }
 
 func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
@@ -3360,9 +3377,9 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, token.past, source.size, next)
         if (!spells(source, next, "{") || temporary_list(source, next)) return Reception:StatementKind
     }
-    if (procedure_installation(source, token)) return ProcedureInstallation:StatementKind
-    if (symbol_statement(source, token, "effect")) return Installation:StatementKind
-    if (symbol_statement(source, token, "behave")) return Behavior:StatementKind
+    val install <- installation_or_transfer(source, token)
+    if (install != (ValueTransfer:StatementKind)) return install
+    if (behavior_head(source, token)) return Behavior:StatementKind
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
     if (spells(source, token, "assert")) return Assertion:StatementKind
     if (spells(source, token, "defer") || spells(source, token, "try")) {
@@ -3514,6 +3531,38 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
 }
 
+proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    advance(source, run, token)
+    const ref site = make InstallationSite in N { marker = null; signature = null }
+    if (spells(source, token, "proc")) {
+        val word <- take(source, run, token)
+        const ref marker = make ByteSpan in N { first <- word.first; past <- word.past }
+        site.marker = marker
+    }
+    val label <- symbol_name(source, run, issue, token)
+    const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+    const ref selected = make Statement in N {
+        kind <- kind; first <- first; past <- label.past; installation = site; binding = span
+        value = null; target = null; receipt = null; raw = null; transfer = null; placement = null
+        group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
+    }
+    if (kind == (MethodInstallation:StatementKind)) {
+        val inputs <- empty_parentheses(source, run, issue, token)
+        require("->", source, run, issue, token)
+        val arrow <- take(source, run, token)
+        val result <- type_name(source, run, issue, token)
+        const ref method = make LocalMethod in N { inputs <- inputs; arrow <- arrow; result <- result }
+        site.signature = method
+        const ref body = group(draft, source, run, issue, token)
+        selected.group = body
+        selected.past <- body.past
+    }
+    return selected
+}
+
 proc read_statement(context:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -3604,19 +3653,9 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             }
         }
     }
-    ptr installation:const ByteSpan in N = null
-    if (kind == (ProcedureInstallation:StatementKind)) {
-        advance(source, run, token)
-        val word <- take(source, run, token)
-        val label <- symbol_name(source, run, issue, token)
-        const ref marker = make ByteSpan in N { first <- word.first; past <- word.past }
-        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-        const ref selected = make Statement in N {
-            kind <- kind; first <- first; past <- label.past; installation = marker; binding = span
-            value = null; target = null; receipt = null; raw = null; transfer = null; placement = null
-            group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
-        }
-        return selected
+    ptr installation:const InstallationSite in N = null
+    if (kind == (ProcedureInstallation:StatementKind) || kind == (MethodInstallation:StatementKind)) {
+        return installed_procedure(kind, draft, source, run, issue, token)
     }
     if (kind == (Installation:StatementKind)) {
         advance(source, run, token)
@@ -3629,7 +3668,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             binding = span
         }
         const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
-        installation = marker
+        const ref site = make InstallationSite in N { marker = marker; signature = null }
+        installation = site
         if (spells(source, token, "<-")) { advance(source, run, token) }
         else { expect("=", source, run, issue, token) }
     }
@@ -3839,9 +3879,9 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
-    if (symbol_statement(source, token, "behave") || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
+    if (behavior_head(source, token) || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
     if (symbol_definition(source, token) || begins_binding(source, token) ||
-        procedure_installation(source, token) || symbol_statement(source, token, "effect")) return true
+        installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
     # declaration_start already checked the contextual cap head.
@@ -4103,6 +4143,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         # value transfer. Preserve that alias outside a damaged group.
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
+            installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
             accessor_head(source, token) || declaration_after_as(source, token) ||
             (spells(source, token, "symbol") && symbol_definition(source, token)))
         if (interrupted) { cut() }
@@ -4168,7 +4209,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     # a declaration here. Keep the preceding singleton, even export.
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
     if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
-        procedure_installation(source, next) || symbol_statement(source, next, "effect")) return false
+        installation_or_transfer(source, next) != (ValueTransfer:StatementKind)) return false
     if (symbol_definition(source, next)) return spells(source, token, "export")
     if (spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, AfterPath:SelectionBoundary)) return false
