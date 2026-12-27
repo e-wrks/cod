@@ -69,7 +69,7 @@ private def actionType (types : Bindings) (cap : Capability) (input : Option Tok
   return ⟨cap, argument, output⟩
 
 private def viewComponent (types : Bindings) (roles : List Token) (field : ViewField) :
-    Except String (String × ViewPart ViewTarget) := do
+    Except String (String × ViewPart (ViewTarget String)) := do
   match field with
   | .bits slot ty =>
     let kind ← match ty.text with

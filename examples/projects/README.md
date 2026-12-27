@@ -99,6 +99,19 @@ with the current lexer and pcl. The comment and CRLF put the comma at
 byte 7. The token spans [7,8). The missing member spans [7,7), leaves
 the cursor at 7 and registers one finding covering the comma.
 
+The supplying procedure receives the reader before entering `during`.
+Only the nested `item` body uses it, passing the same live record to
+`declarations`. That procedure checks the retained token and the gap.
+After both callbacks return, the supplier checks the cursor, registration
+count and unexpected span. See CoD v0.8.8 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
+
+The seed passes a typed pointer to the automatic record in the existing
+capture array. The pointer retains the borrow's access through each
+intervening callback. Bits slots stay live and the fixed fields carry
+owner-relative references. Each access uses the current backing even
+after growth. The seed projects a fixed field at its use in the
+invoked body. The borrow lasts only through the synchronous call.
+
 In `missing`, the writable reader has fixed references to the mutable
 session and issue in P. They support allocation in P for the spelling
 and registered history. In `retain`, the reader is readonly. The declared

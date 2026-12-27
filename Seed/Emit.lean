@@ -3,13 +3,17 @@ import Seed.Runtime
 
 namespace Seed.Emit
 
+private def viewMember (record : Link) (writable : Bool) : String :=
+  (if writable then "w" else "r") ++ toString record.index
+
 private def viewAddress : ViewPlace → String
   | .received call => s!"&v{call}"
   | .formal p => s!"p{p}"
+  | .captured i record writable => s!"self->values[{i}].{viewMember record writable}"
 
 private def operand : Operand → String
   | .viewField (.received call) i => s!"v{call}.f{i}"
-  | .viewField (.formal p) i => s!"p{p}->f{i}"
+  | .viewField place i => s!"{viewAddress place}->f{i}"
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedAction i => s!"self->actions[{i}]"
@@ -235,16 +239,18 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
       let nested := if callbacks.isEmpty then "NULL" else
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
-      let bits := if values.isEmpty then "NULL" else
-        let items := values.map fun v =>
-          -- The immutable receipt lives in the synchronous supplier. Forward
-          -- its address directly through any further nested callbacks.
-          match productOf spec v.kind, v.operand with
-          | some _, .capturedBits j => s!"self->values[{j}]"
-          | some link, _ => s!"\{.p{link.index} = &{scalar v}}"
-          | none, _ => s!"\{.word = {scalar v}}"
+      let captures := if values.isEmpty then "NULL" else
+        let items := values.map fun
+          | .lexical place record writable =>
+            s!"\{.{viewMember record writable} = {viewAddress place}}"
+          | .bits v =>
+            -- The immutable receipt lives in the synchronous supplier.
+            match productOf spec v.kind, v.operand with
+            | some _, .capturedBits j => s!"self->values[{j}]"
+            | some link, _ => s!"\{.p{link.index} = &{scalar v}}"
+            | none, _ => s!"\{.word = {scalar v}}"
         "(Saved[]){ " ++ String.intercalate ", " items ++ " }"
-      s!"(Observer)\{ observe{supplier.index}_{i}{suffix spec}, {saved}, {references loans}, {nested}, {bits}, {selections}, {backings}, {destination} }"
+      s!"(Observer)\{ observe{supplier.index}_{i}{suffix spec}, {saved}, {references loans}, {nested}, {captures}, {selections}, {backings}, {destination} }"
     | .bits v => scalar v
     | .slot _ target => wordTarget target
     | .predicate f => predicate f
@@ -563,7 +569,7 @@ private def viewType (shape : LexicalRecord) : String :=
     | .bits (.product id members) =>
       checkProductSlot s!"offsetof(view{shape.link.index}, f{i})" id members
     | _ => ""
-  "typedef struct { " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks
+  s!"typedef struct view{shape.link.index} \{ " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks
 
 private def prototype (sig : Signature) : String :=
   let fields := sig.fields.zipIdx.map fun ((_, kind), i) => s!"{cType kind} f{i}; "
@@ -667,9 +673,14 @@ private def productType (shape : Link × List ProductField) : String :=
 
 -- Keep ordinary captures one word wide. Neither a direct-only result nor
 -- the largest presented product sets the size of any other receipt.
-private def deliveryTypes (products : List Link) : String :=
+private def deliveryTypes (products : List Link) (records : List LexicalRecord) : String :=
+  -- Borrow the automatic slots at their actual access. The fixed
+  -- fields inside still hold owner-relative references.
+  let views := records.map fun record =>
+    let key := record.link
+    s!"struct view{key.index} *{viewMember key true}; const struct view{key.index} *{viewMember key false}; "
   let fields := products.map fun p => s!"product{p.index} *p{p.index}; "
-  "typedef union { uint64_t word; " ++ String.join (fields.map ("const " ++ ·)) ++ "} Saved;\n" ++
+  "typedef union { uint64_t word; " ++ String.join (fields.map ("const " ++ ·)) ++ String.join views ++ "} Saved;\n" ++
   "typedef struct { enum { NO_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
   "    union { bool *flag; uint64_t *word; " ++ String.join fields ++ "}; } Delivery;\n"
 
@@ -726,7 +737,7 @@ def program (p : Program) : String :=
     targets.filterMap fun (target, shape) =>
       if target != fn.signature.link then none else
       (specialize shape).map fun result => (some result, fn)
-  let types := String.join (p.products.map productType) ++ deliveryTypes products
+  let types := String.join (p.products.map productType) ++ deliveryTypes products p.records
   runtime types ++ bindingType p.writers p.slots ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++

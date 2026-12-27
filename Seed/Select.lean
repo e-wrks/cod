@@ -32,7 +32,12 @@ private structure ViewLoan where
   identity : Link
   place : ViewPlace
   writable : Bool
-  components : List (String × ViewPart Loan)
+  components : List (String × ViewPart (ViewTarget Owner))
+
+-- The role and access travel through a capture. Project the field from
+-- this invocation's place only when the body actually needs the loan.
+private def ViewLoan.field (record : ViewLoan) (i : Nat) (t : ViewTarget Owner) : Loan :=
+  ⟨t.layout, t.owner, t.writable, .viewField record.place i⟩
 
 private inductive Binding where
   | handle (identity : Link) (id : Nat)
@@ -43,6 +48,7 @@ private inductive Binding where
   | lexical (record : ViewLoan)
   | constrained (query : ConstrainedView) (index : Nat)
   | observer (source : Callback) (inputs : List HereInput)
+  | outerView (record : ViewLoan)
   | outerBits (value : Value)
   | outerCallback (source : Callback) (inputs : List HereInput)
   | outer (kind : SlotKind) (slot : Slot)
@@ -74,7 +80,7 @@ private structure Context where
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (Token × SlotKind) := #[]
-  capturedBits : Array Token := #[]
+  saved : Array Token := #[]
   capturedActions : Array Token := #[]
   capturedCallbacks : Array Token := #[]
   drain : Option (Array Step) := none
@@ -131,6 +137,12 @@ private def bindSlot (env : Env) (n : Token) (kind : ValueType) (id : Nat) : Bui
 private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
   bindSlot env n v.kind (← fresh fun i => .localVal i v)
 
+private def saveIndex (n : Token) : Build Nat := do
+  let saved := (← get).saved
+  if let some i := saved.findIdx? (·.text == n.text) then return i
+  modify fun s => { s with saved := saved.push n }
+  return saved.size
+
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   let binding := env.lookup n.text
@@ -150,11 +162,10 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
       pure values.size
     return some (.action { v with operand := .capturedAction i })
   if let some (.outerBits v) := binding then
-    let values := (← get).capturedBits
-    let i ← if let some i := values.findIdx? (·.text == n.text) then pure i else do
-      modify fun s => { s with capturedBits := values.push n }
-      pure values.size
-    return some (.bits ⟨v.kind, .capturedBits i⟩)
+    return some (.bits ⟨v.kind, .capturedBits (← saveIndex n)⟩)
+  if let some (.outerView record) := binding then
+    let place := ViewPlace.captured (← saveIndex n) record.identity record.writable
+    return some (.lexical { record with place })
   if let some (.outerCallback cb inputs) := binding then
     let callbacks := (← get).capturedCallbacks
     let i ← if let some i := callbacks.findIdx? (·.text == n.text) then pure i else do
@@ -322,7 +333,7 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
 private def activeComponent (view : View X) (cap sym label : Token) :
-    Build (CapSlot × ViewTarget × Nat × Owner) := do
+    Build (CapSlot × ViewTarget String × Nat × Owner) := do
   let slot ← capSlot view cap sym
   let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
   let some ((_, .fixed part), index) := shape.components.zipIdx.find? (fun ((name, _), _) => name == label.text)
@@ -341,14 +352,15 @@ private def component? (view : View X) (env : Env) (base : Expr) (name : Token) 
     let id ← fresh fun i => .readComponent i slot.link index
     return some ⟨part.layout, owner, part.writable, .temporary id⟩
   let .atom n := base | return none
-  let some (.lexical record) := env.lookup n.text | return none
-  let some (.fixed l) := record.components.lookup name.text | throw (name.error "expected a fixed view reference")
-  return some l
+  let some (.lexical record) ← localBinding env n | return none
+  let some ((_, .fixed target), i) := record.components.zipIdx.find? (fun ((key, _), _) => key == name.text)
+    | throw (name.error "expected a fixed view reference")
+  return some (record.field i target)
 
 private def valueSlot? (env : Env) (base : Expr) (name : Token) :
     Build (Option (ViewLoan × Nat × ValueType)) := do
   let .atom n := base | return none
-  let some (.lexical record) := env.lookup n.text | return none
+  let some (.lexical record) ← localBinding env n | return none
   let some ((_, part), i) := record.components.zipIdx.find? (fun ((key, _), _) => key == name.text)
     | throw (name.error "unknown view component")
   let .bits kind := part | return none
@@ -509,11 +521,11 @@ private def bindOwner (owners : List (String × Owner)) (binder : String) (actua
 -- A fixed binding alone says nothing about access to the selected target.
 private def viewBinding (shape : LexicalRecord) (place : ViewPlace) (writable : Bool)
     (owner : String → Build Owner) : Build Binding := do
-  let fields ← shape.components.zipIdx.mapM fun ((name, part), i) => do
+  let fields ← shape.components.mapM fun (name, part) => do
     match part with
     | .bits kind => return (name, ViewPart.bits kind)
     | .fixed t =>
-      let l := Loan.mk t.layout (← owner t.owner) (writable && t.writable) (.viewField place i)
+      let l := ViewTarget.mk t.layout (← owner t.owner) (writable && t.writable)
       return (name, ViewPart.fixed l)
   return .lexical ⟨shape.link, place, writable, fields⟩
 
@@ -946,7 +958,7 @@ private def method (view : View X) (env : Env) (base : Expr) (name : Token)
     (args : List Actual := []) : Build Signature := do
   let receiver := exprSite base
   if let .atom t := base then
-    if let some (.lexical record) := env.lookup t.text then
+    if let some (.lexical record) ← localBinding env t then
       let some row := view.record record.identity | throw (t.error "unknown view receiver")
       let .lexical _ _ methods := view.read row | throw (t.error "expected a view receiver")
       return ← selectMember view env name methods args
@@ -1700,9 +1712,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       for role in grants do
         let some owner := roles.lookup role | throw (sym.error "unbound view role")
         requireAllocator sym owner
-      let refs ← record.components.mapM fun (_, part) => do
-        let .fixed l := part | throw (sym.error "expected fixed view references")
-        return l
+      let refs ← record.components.zipIdx.mapM fun ((_, part), i) => do
+        let .fixed target := part | throw (sym.error "expected fixed view references")
+        return record.field i target
       emit (.installRecord slot.link refs)
       modify fun s =>
         { s with supplied := slot.link :: s.supplied, associations := (slot.link, roles) :: s.associations }
@@ -2063,7 +2075,9 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   if names.length != inputs.length then throw (callee.error "wrong here parameter count")
   let outer := env.map fun (key, arg) => match arg with
     | .action v => (key, Binding.outerAction v)
-    | .outerAction .. | .outer .. | .outerBits .. | .outerLoan .. | .outerCallback .. => (key, arg)
+    | .lexical record => (key, Binding.outerView record)
+    | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
+    | .outerLoan .. | .outerCallback .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
     | .slot .word target => (key, Binding.outer (.word none) target)
     | .slot (.brand id) target => (key, Binding.outer (.word (some id)) target)
@@ -2107,15 +2121,17 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let callbacks ← state.capturedCallbacks.toList.mapM fun key => do
     let some (.observer cb _) ← localBinding env key | throw (key.error "expected an enclosing callback")
     return cb
-  let bits ← state.capturedBits.toList.mapM fun key => do
-    let some (.bits v) ← localBinding env key | throw (key.error "expected enclosing bits")
-    return v
+  let saved ← state.saved.toList.mapM fun key => do
+    match ← localBinding env key with
+    | some (.bits v) => return Saved.bits v
+    | some (.lexical r) => return Saved.lexical r.place r.identity r.writable
+    | _ => throw (key.error "expected enclosing value or view")
   let actions ← state.capturedActions.toList.mapM fun key => do
     let some (.action action) ← localBinding env key | throw (key.error "expected an enclosing action")
     return action
   let allocators ← state.capturedRoles.toList.mapM fun role =>
     backing callee ((role.map Owner.parameter).getD .frame)
-  return .observer supplier index slots loans callbacks bits actions allocators target
+  return .observer supplier index slots loans callbacks saved actions allocators target
 
 end
 
