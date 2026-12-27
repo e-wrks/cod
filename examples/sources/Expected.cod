@@ -51,7 +51,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data ResultField label:ByteSpan type_name:ByteSpan ptr next:ResultField\n")
     expected.append("data NativeHead linkage:ByteSpan constructor:bool\n")
     expected.append("data ThrowsClause keyword:ByteSpan name:ByteSpan\n")
-    expected.append("data RulePrefix cap_name:ByteSpan separator:ByteSpan\ndata OwnedHead ptr prefix:const RulePrefix keyword:ByteSpan\n")
+    expected.append("data RulePrefix cap_name:ByteSpan separator:ByteSpan\ndata OwnedHead ptr default_export:const ByteSpan ptr prefix:const RulePrefix keyword:ByteSpan\n")
     expected.append("enum ResultMarker:UInt8 NoMarker ResultArrow Yields\n")
     expected.append("data MethodGroup keyword:ByteSpan opening:ByteSpan inputs:ByteSpan ptr parameters:const Parameter arrow:ByteSpan const ref body:const Block closing:ByteSpan\n")
     expected.append("enum SymbolKind:UInt8 ProcedureFamily HereExit\n")

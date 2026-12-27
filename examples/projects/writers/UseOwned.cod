@@ -1,0 +1,7 @@
+import "./OwnedDefaults.cod";
+export P;
+export token;
+export extra;
+
+const func keep.test() -> bool { return keep(true) }
+const func readBang.enabled() -> bool { return true }

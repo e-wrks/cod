@@ -181,7 +181,7 @@ export data ThrowsClause { keyword:ByteSpan, name:ByteSpan }
 
 # Both functor forms declare a nominal type. Only a procedure has M::.
 export data RulePrefix { cap_name:ByteSpan, separator:ByteSpan }
-export data OwnedHead { ptr prefix:const RulePrefix, keyword:ByteSpan }
+export data OwnedHead { ptr default_export:const ByteSpan, ptr prefix:const RulePrefix, keyword:ByteSpan }
 
 export enum ResultMarker:UInt8 { NoMarker, ResultArrow, Yields }
 

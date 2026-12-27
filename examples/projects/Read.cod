@@ -1502,6 +1502,26 @@ proc view_head_gaps() -> void {
         "export cap Read\nexport view @one:Cell[O,X,O] owner O\nexport view @two:Cell[O,O,X] owner O\nexport here @cancel()->⊥\nuse -> void\n{\nval a Read::@one.n\nval b Read::@two.n\nbehave Read::@cancel()\n}\n")
 }
 
+proc owned_defaults() -> void {
+    const ref names = make StringBuilder()
+    names.append("default export functor keep value:bool -> bool\n{\nreturn value\n}\n")
+    names.append("default export P::functor readBang -> bool\n{\ncall token(\"!\")\nreturn true\n}\n")
+    names.append("extra -> bool\n{\nreturn false\n}\n")
+    const ref expected = make String(names)
+    installed_client("writers", "OwnedDefaults.cod", 3, 0, 3, expected)
+
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("UseOwned.cod:2:8: error\n  export P;\n  unexpected \"P\"\n  expected label \"bound export name\"\n")
+    messages.append("UseOwned.cod:3:8: error\n  export token;\n  unexpected \"token\"\n  expected label \"bound export name\"\n")
+    messages.append("UseOwned.cod:4:8: error\n  export extra;\n  unexpected \"extra\"\n  expected label \"bound export name\"\n")
+    const ref failures = make String(messages)
+    try { observe("writers", "UseOwned.cod", "bundled", false, failures, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "const (keep).test -> bool\n{\nreturn keep(true)\n}\nconst (readBang).enabled -> bool\n{\nreturn true\n}\n")
+}
+
 proc default_cursor() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
@@ -1718,6 +1738,7 @@ export proc missing_signature_parts() -> void {
     parameter_types(two)
     unnamed_owner()
     view_head_gaps()
+    owned_defaults()
     default_cursor()
     cursor_roles()
     receiver_arguments()
