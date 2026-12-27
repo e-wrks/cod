@@ -462,7 +462,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
     ptr accepted:Request in N = recover_committed(
         () => {{ return selection(r, published, nested) where [N -> N] }},
         (original) => {{ return synchronize(r, original, nested) }}
-    )
+    ) where [Request -> T, N -> O]
     case accepted of {
         null -> {};
         ref request:Request in N -> {
@@ -500,7 +500,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
                 }}
                 return list
             }}
-        )
+        ) where [Request -> T, N -> O]
         r.expect("}")
         return group
     }
@@ -734,6 +734,16 @@ reporting until it knows whether the list belongs to a callback.
 
 ### Choosing a result and recovering a committed item
 
+In both sketches T names the result target and O names its
+nonallocating owner role. The outer `where [Request -> T, N -> O]`
+establishes the expected producer signature before checking either
+body. Neither an inline return nor a receiving slot supplies that
+evidence. The producer has no open owner slot when invoked. Inside
+it, `selection` requests allocation separately through its own
+`where [N -> N]`. See CoD v0.8.8 Calls,
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
+
 `choose` takes two synchronous producers of a value of the same type
 and placement, here `ref Request in N`. Deliver once after cleanup.
 `{{ return value }}` supplies the callback's result. A single-brace
@@ -821,8 +831,8 @@ uses a full producer with a named reference target. The seed checks the
 body with the owner supplied by the enclosing call. The [syntax
 visitor](../examples/projects/README.md#read-the-supplier-contract)
 also reads the producer's target, access and owner from the original
-source. Inferring a generic target solely from such a body remains
-separate.
+source. The generic sketches still need the seed to match explicit
+type and nonallocating owner arguments on the outer invocation.
 
 The module selection sketch still needs typed `choose` and
 `recover_committed`. Preserve the result type and destination owner
