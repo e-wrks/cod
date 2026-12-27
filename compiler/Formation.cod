@@ -807,8 +807,9 @@ func separate_families(left:const Binding in A, right:const Binding in B)
 }
 
 func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
-    item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr Binding in W ∀[owner W, const owner I, const owner D, owner P] {
+    spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset, item:const Binding in D,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in W ∀[owner W, const owner I, const owner S, const owner D, owner P] {
     # Parent sharing and operator installation must not touch the local
     # vocabulary, even when another selection uses this spelling.
     const ref isolated = bindings() where [W -> B]
@@ -818,7 +819,7 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
         case cursor of {
             null -> { more <- false };
             ref prior:Forwarded in W -> {
-                if (matches(prior.item.spelling, source, site.first, site.past)) {
+                if (matches(prior.item.spelling, spelling, start, stop)) {
                     if (same_head(prior.item, item)) {
                         merge_view(isolated, prior.item, item)
                         return prior.item
@@ -832,7 +833,7 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
             }
         }
     }
-    const ref name = copy(isolated, source, site.first, site.past)
+    const ref name = copy(isolated, spelling, start, stop)
     const ref offered = add(isolated, name, item, true, false, false)
     const ref entry = make Forwarded in W { item = offered; site <- site; next = scope.forwarded }
     scope.forwarded = entry
@@ -898,7 +899,7 @@ func selectable_operation(entries:const Bindings in D, head:const Binding in D, 
 
 # Consult the offering head before merging a short spelling. A distinct
 # selection here might already carry a more visible view of the same head.
-func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family:const Binding in D) -> void,
+func select_operations(here accept(ref member:const SelectedMember in N, ref family:const Binding in D) -> void,
     entries:const Bindings in D, offered:const Binding in D, local:const Binding in W,
     first:const SelectedMember in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner W, const owner D, const owner N, const owner I, owner P] {
@@ -909,7 +910,7 @@ func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family
             case rows of {
                 null -> { return };
                 ref row:const Binding in D -> {
-                    if (offers_operation(offered, row)) { accept(first.name.first, first.name.past, row) }
+                    if (offers_operation(offered, row)) { accept(first, row) }
                     rows = row.next
                 }
             }
@@ -924,12 +925,7 @@ func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family
                 found = selectable_operation(entries, offered, local, member, source, run, issue)
                 case found of {
                     null -> {};
-                    ref slot:const Binding in D -> {
-                        case member.alias of {
-                            null -> { accept(member.name.first, member.name.past, slot) };
-                            ref alias:const MemberAlias in N -> { accept(alias.name.first, alias.name.past, slot) }
-                        }
-                    }
+                    ref slot:const Binding in D -> { accept(member, slot) }
                 }
                 cursor = member.next
             }
@@ -958,14 +954,33 @@ func unambiguous(item:const Binding in D, source:const SourceBytes in I, first:B
     return true
 }
 
-# The selector and each explicitly named operation follow the same
-# verb. Only a local selection installs its spelling in this vocabulary.
+# The dots locate a wildcard request. The offered spelling supplies
+# each name even when the request only publishes it.
 func select_name(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
-    site:ByteSpan, item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr Binding in W ∀[owner W, const owner I, const owner N, const owner D, owner P] {
-    if (publication_only(request)) return forward(scope, source, site, item, run, issue)
-    return merge(scope, source, site.first, site.past, source, site.first, site.past,
+    site:ByteSpan, spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset,
+    item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in W ∀[owner W, const owner I, const owner N, const owner S, const owner D, owner P] {
+    if (publication_only(request)) {
+        return forward(scope, source, site, spelling, start, stop, item, run, issue)
+    }
+    return merge(scope, source, site.first, site.past, spelling, start, stop,
         request.published, request.extend, item, run, issue)
+}
+
+func select_member(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+    member:const SelectedMember in N, family:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    if (member.kind == (AllMembers:MemberSelection)) {
+        select_name(scope, source, request, member.name, family.spelling, 0:ByteOffset, family.spelling.size,
+            family, run, issue):void
+        return
+    }
+    val site <- member.name
+    case member.alias of {
+        null -> {};
+        ref alias:const MemberAlias in N -> { site <- alias.name }
+    }
+    select_name(scope, source, request, site, source, site.first, site.past, family, run, issue):void
 }
 
 func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
@@ -1001,20 +1016,19 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                 check_type_name(source, select.local.first, select.local.past, run, issue)
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
-            if (publication_only(request)) {
+            if (publication_only(request) && item.kind != (Constraint:Head)) {
                 case select.members of {
                     null -> {};
                     ref first:const SelectedMember in N -> {
-                        if (item.kind != (Constraint:Head) || first.kind == (AllMembers:MemberSelection)) {
-                            issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
-                                Label:Expectation, "explicit knowhow operation")
-                            run.register_diagnostic(issue)
-                            return
-                        }
+                        issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
+                            Label:Expectation, "knowhow operation group")
+                        run.register_diagnostic(issue)
+                        return
                     }
                 }
             }
-            ptr target:Binding in W = select_name(scope, source, request, select.local, item, run, issue)
+            ptr target:Binding in W = select_name(scope, source, request, select.local,
+                source, select.local.first, select.local.past, item, run, issue)
             case target of {
                 null -> {};
                 ref parent:Binding in W -> {
@@ -1022,14 +1036,8 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                         null -> {};
                         ref first:const SelectedMember in N -> {
                             if (item.kind == (Constraint:Head)) {
-                                select_operations((start, stop, family) => {
-                                    if (first.kind == (AllMembers:MemberSelection)) {
-                                        merge(scope, source, start, stop, family.spelling, 0:ByteOffset, family.spelling.size,
-                                            request.published, request.extend, family, run, issue):void
-                                    } else {
-                                        select_name(scope, source, request, make ByteSpan { first <- start; past <- stop },
-                                            family, run, issue):void
-                                    }
+                                select_operations((member, family) => {
+                                    select_member(scope, source, request, member, family, run, issue)
                                 }, entries, item, parent, first, source, run, issue)
                             } else { check_members(false, parent, first, source, run, issue) }
                         }
@@ -2283,7 +2291,7 @@ func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const S
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- entry.site.first
     val past <- entry.site.past
-    ptr prior:Binding in N = local_entry(scope, source, first, past)
+    ptr prior:Binding in N = local_entry(scope, entry.item.spelling, 0:ByteOffset, entry.item.spelling.size)
     case prior of {
         null -> {};
         ref local:Binding in N -> {
@@ -2368,7 +2376,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
                 };
                 ref first:const SelectedMember in N -> {
                     if (parent.kind == (Constraint:Head)) {
-                        select_operations((start, stop, family) => {
+                        select_operations((member, family) => {
                             default_operation(entries, family)
                         }, entries, parent, parent, first, source, run, issue)
                         eligible <- true

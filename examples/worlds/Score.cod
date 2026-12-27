@@ -287,6 +287,14 @@ proc publication(operators:const String in S) -> void ∀[const owner S] {
     rejected(sources, "Ambiguous.cod", "using \"./Mix.cod\" H { (⊗) as (⊕) }\nusing \"cod/operators\" (==) as (⊕)",
         23:ByteOffset, 26:ByteOffset,
         "conflicting operator ⊗ from bundled/cod/operators/__modu__.cod (==) and Mix.cod H::(⊗)")
+    supply(sources, "All.cod", "export from \"./Mix.cod\" H { # 界\n    .. }")
+    supply(sources, "Head.cod", "using \"./All.cod\" H\nfunc f()->T{return H::(⊗)(x,y)}")
+    rejected(sources, "Expanded.cod", "using \"./All.cod\" H {..}",
+        21:ByteOffset, 23:ByteOffset,
+        "conflicting operator ⊗ from bundled/cod/operators/__modu__.cod (==) and Mix.cod H::(⊗)")
+    rejected(sources, "Third.cod", "export from \"./Mix.cod\" H { # 界\n    .. }\ninfix left 900 (⊗)\nexport func (⊗)(x:T,y:T)->T{return x}",
+        38:ByteOffset, 40:ByteOffset,
+        "conflicting operator ⊗ from Third.cod (⊗) and bundled/cod/operators/__modu__.cod (==)")
     rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77:ByteOffset, 78:ByteOffset, "")
     own region facade:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)

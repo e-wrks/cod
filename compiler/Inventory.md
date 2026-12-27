@@ -195,8 +195,8 @@ H. Repeated paths to one family under one spelling coalesce. If distinct
 families would bind the same spelling, the conflict points at the
 `..` that brings them together.
 
-Member aliases in defaults, publication-only wildcards and abstract
-method selectors remain outside this path.
+Member aliases in defaults and abstract method selectors remain
+outside this path.
 An ordinary named overload beside an imported family can still conflict
 with the earlier local name collection, as with a flat import.
 See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families).
@@ -395,15 +395,19 @@ member on the original offer. Another head can publish a different
 `cross_cmp` in the same table. A [client binding the short name](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
 must disambiguate it. Two unrelated free families still conflict at
 publication, even with a third operation under that spelling.
+For [`export from "./Mix.cod" H {..}`](../examples/worlds/README.md#select-distinct-aliases-for-two-operations),
+each name comes from the offering public table. Retain the dots as
+the location of a conflict in the forwarding file, including one with
+a local public definition. No short name enters that file's vocabulary.
 
-This production path covers explicit names, operators and named
+This production path covers explicit names, operators and
 knowhow groups from files, including aliases. A [standalone operation](../examples/projects/README.md#select-a-knowhow-operation-for-grouping)
 must identify one public family before renaming. Forwarding just the
 operation preserves its declaring identity without publishing the head.
 See the
 [private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
-Omitted selectors, wildcards, other nested selections, symbol selectors
-and `std:` resources on this path remain outside the subset.
+Omitted selectors, module wildcards, other nested selections, symbol
+selectors and `std:` resources on this path remain outside the subset.
 The [seed example](../examples/worlds/README.md#execute-the-two-answers)
 uses explicit names in the selection header. It covers free routines and
 unary view operation heads. No local grant or vocabulary entry is added.
