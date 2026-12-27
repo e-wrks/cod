@@ -78,11 +78,33 @@ no argument. In an expression, `if(a -> first)` is a call. A following
 branch block requires a single unlabeled condition. A list introducing
 a callback with `=>` requires bare names.
 
-This slice covers labels on supplied values. Explicit requests for a
-default with no value remain unsupported. Matching names, positions
-and defaults to a signature belongs to checking. See CoD v0.8.6
-[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults)
-and [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#generator-and-loop-body).
+See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
+
+## Visit the operands around a default request
+
+In `wrap(adjust(5, -> scale, 3), -> format)`, the outer call has two
+written positions and one operand. The inner call has three positions
+and two operands. The [visitor](Infix.cod) descends into the inner call,
+visits 5 and 3 in order and prints each request from its own arrow and
+name. The [reader](../../compiler/Parser.cod) creates no operand chain
+for either request. The `DefaultRequest` site spans both tokens.
+
+| Written arguments | Supplied operands | Requests |
+| --- | --- | --- |
+| `5, -> scale, 3 -> bias` | 5 and 3 | scale |
+| `5, -> scale, -> bias` | 5 | scale and bias |
+| `5, 3 -> bias` | 5 and 3 | None written |
+| `5, null -> scale, 3` | 5, null and 3 | None |
+
+An [empty position or missing label](../projects/README.md#keep-the-supplied-value-and-arrow)
+still produces a finding. This form requires the exact `->` token at
+the start of a call argument and an identifier. A callback header
+rejects the arrow. A braced conditional rejects a marked condition.
+Constructor inputs and type arguments have their own rules.
+
+See CoD v0.8.8 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults).
+These examples observe syntax. Reading formal defaults, matching an
+argument to a declared slot and evaluating a default remain separate.
 
 ## Keep construction arguments in caller order
 
@@ -247,6 +269,6 @@ transfer source at a semicolon retains the next assignment.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)
-follows explicit operator, type and free family selections. Explicit
-default requests, argument matching, general literal syntax, wider
+follows explicit operator, type and free family selections. Formal
+defaults, argument matching, general literal syntax, wider
 recovery and delivery through `cod` and `cfe` remain ahead.

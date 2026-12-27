@@ -218,6 +218,17 @@ rejected_at("func f()->T { return make region(32 -> ptr_bits) }", 49:ByteOffset,
 rejected_at("func f()->T { return make UUID(7 -> , 3 -> high) }", 36:ByteOffset, 37:ByteOffset)
 
 # Zip delivers two labeled actuals to an ordinary call.
+mixed("1500", "adjust(5, -> scale, 3 -> bias)", "adjust(5,->scale,3->bias)")
+mixed("1500", "adjust(5, -> scale, -> bias,)", "adjust(5,->scale,->bias)")
+mixed("1500", "adjust(5, -> scale, 3)", "adjust(5,->scale,3)")
+mixed("1500", "wrap(adjust(5, -> scale, 3), -> format)", "wrap(adjust(5,->scale,3),->format)")
+mixed("1500", "adjust(5, -> scale, a ⊗ b)", "adjust(5,->scale,(a⊗b))")
+mixed("1500", "adjust(5, 3 -> bias)", "adjust(5,3->bias)")
+mixed("1500", "adjust(5, null -> scale, 3)", "adjust(5,null->scale,3)")
+rejected_at("func f()->T { return adjust(->> scale) }", 28:ByteOffset, 31:ByteOffset)
+rejected_at("func f()->T { return make T(-> scale) }", 28:ByteOffset, 30:ByteOffset)
+rejected_at("func f()->T { return f()(-> scale) => {x} }", 25:ByteOffset, 27:ByteOffset)
+rejected_at("func f()->T { return if(-> scale){x}else{y} }", 33:ByteOffset, 34:ByteOffset)
 mixed("1500", "yield(ca.current() -> first, cb.current() -> second)", "yield(ca.current()->first,cb.current()->second)")
 mixed("1500", "outer(a, f(b -> x) -> right, (p) => { q(p) } -> visit,)", "outer(a,f(b->x)->right,(p)=> group { q(p) }->visit)")
 mixed("1500", "if(a ⊗ b -> test)", "if((a⊗b)->test)")

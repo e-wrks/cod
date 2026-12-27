@@ -349,14 +349,22 @@ func show_placement(out:StringBuilder in D, text:const String in T, value:const 
 
 func show_label(out:StringBuilder in D, text:const String in T, value:const Expression in N, arg:const Argument in N)
     -> void ∀[owner D, const owner T, const owner N] {
+    val request <- arg.value.kind == (DefaultRequest:ExpressionKind)
     case arg.marker of {
-        null -> { case arg.label of { null -> {}; _ -> { assert false } } };
+        null -> {
+            assert !request
+            case arg.label of { null -> {}; _ -> { assert false } }
+        };
         ref arrow:const ByteSpan in N -> {
-            assert (value.kind == (Call:ExpressionKind) || value.kind == (Positional:ExpressionKind)) && arg.value.past <= arrow.first
+            assert value.kind == (Call:ExpressionKind) || value.kind == (Positional:ExpressionKind)
             case arg.label of {
                 null -> { assert false };
                 ref name:const ByteSpan in N -> {
                     assert arrow.past <= name.first && name.past < value.past
+                    if (request) {
+                        assert value.kind == (Call:ExpressionKind) && name.first < name.past
+                        assert arg.value.first == arrow.first && arg.value.past == name.past
+                    } else { assert arg.value.past <= arrow.first }
                     append_written(out, text, arrow.first, arrow.past)
                     if (name.first == name.past) {
                         val delimiter <- byte_at(text, name.first)
@@ -373,6 +381,8 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
+    # Only the argument's arrow and label carry a default request.
+    assert value.kind != (DefaultRequest:ExpressionKind)
     val kind <- value.kind
     if (kind == (Ungrouped:ExpressionKind)) {
         case value.operation of { null -> {}; _ -> { assert false } }
@@ -729,7 +739,9 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 assert value.first < arg.value.first && arg.value.past < value.past
                                 assert byte_at(text, arg.value.first) == 44
                                 out.append("?")
-                            } else { show(out, text, arg.value) }
+                            } else {
+                                if (arg.value.kind != (DefaultRequest:ExpressionKind)) { show(out, text, arg.value) }
+                            }
                             show_label(out, text, value, arg)
                             case arg.ellipsis of {
                                 null -> {};
