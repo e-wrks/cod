@@ -1543,7 +1543,12 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 ref mode:const ByteSpan in N -> {
                     assert symbol.first <= mode.first && mode.past < symbol.keyword.first
                     assert symbol.form != (ByType:SymbolForm)
-                    if (symbol.form == (ByValue:SymbolForm)) { assert byte_at(text, mode.first) == 118 }
+                    if (symbol.form == (ByValue:SymbolForm)) {
+                        assert mode.past == mode.first + 3:ByteLength && byte_at(text, mode.first) == 118
+                    }
+                    if (symbol.form == (ByView:SymbolForm)) {
+                        assert mode.past == mode.first + 4:ByteLength && byte_at(text, mode.first) == 118
+                    }
                     if (symbol.form == (ByReference:SymbolForm)) { assert byte_at(text, mode.first) == 114 }
                     if (symbol.form == (ByPointer:SymbolForm)) { assert byte_at(text, mode.first) == 112 }
                 }
@@ -1552,12 +1557,16 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             out.append(":")
             target(out, text, symbol.target)
             case symbol.owners of {
-                null -> { assert symbol.form != (ByReference:SymbolForm) && symbol.form != (ByPointer:SymbolForm) };
+                null -> { assert symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm) };
                 ref role:const Binder in N -> {
-                    assert symbol.target.past < role.first && role.past < symbol.past && role.kind == (Owner:BinderKind)
-                    out.append(" ")
-                    append_written(out, text, role.first, role.past)
-                    case role.next of { null -> {}; _ -> { assert false } }
+                    assert symbol.target.past < role.first && role.past < symbol.past
+                    if (symbol.form == (ByView:SymbolForm)) { binders(out, text, role) }
+                    else {
+                        assert role.kind == (Owner:BinderKind)
+                        out.append(" ")
+                        append_written(out, text, role.first, role.past)
+                        case role.next of { null -> {}; _ -> { assert false } }
+                    }
                 }
             }
             append_written(out, text, symbol.past - 1:ByteLength, symbol.past)

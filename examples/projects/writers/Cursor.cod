@@ -1,0 +1,3 @@
+using "string" RuneIter
+
+export view symbol @cursor:const RuneIter[O] ∀[const owner O];

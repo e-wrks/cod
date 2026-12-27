@@ -1,0 +1,3 @@
+symbol from "./Cursor.cod" @cursor as @current
+using "./Cursor.cod" var @cursor as @current
+using "./SelectedLine.cod" var @current

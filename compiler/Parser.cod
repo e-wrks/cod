@@ -51,19 +51,25 @@ func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "(")
 }
 
-# After export, ptr can be the entire publication mark before a new
+# After export, ptr or view can be a standalone mark before a new
 # declaration symbol @q:T. Only a written owner clause distinguishes
 # the borrowed form here. Start on the colon in local lookahead and
 # leave the list itself to the declaration reader.
-func pointer_clause(source:const SourceBytes in I, next:Lexeme in L)
+func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:bool)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
     if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    if (!spells(source, next, "in")) return false
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
+    if (record) {
+        if (!spells(source, next, "[")) return false
+        const ref word = new_lexeme() where [here -> L]
+        if (!name_run(ClauseNames:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+    } else {
+        if (!spells(source, next, "in")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+    }
     scan(source, next.past, source.size, next)
     if (!quantifier(source, next)) return false
     scan(source, next.past, source.size, next)
@@ -77,8 +83,9 @@ func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, publis
     -> SymbolStart ∀[const owner I, const owner L] {
     if (spells(source, token, "here") && callable_symbol(source, token)) return LeadingHere:SymbolStart
     val bare <- spells(source, token, "symbol")
-    val pointer <- spells(source, token, "ptr")
-    if (!bare && !pointer && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
+    val record <- spells(source, token, "view")
+    val borrowed <- record || spells(source, token, "ptr")
+    if (!bare && !borrowed && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!bare) {
@@ -88,7 +95,7 @@ func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, publis
     if (next.kind != (SymbolName:TokenKind)) return NoSymbol:SymbolStart
     scan(source, next.past, source.size, next)
     if (!spells(source, next, ":")) return NoSymbol:SymbolStart
-    if (pointer && published && !pointer_clause(source, next)) return NoSymbol:SymbolStart
+    if (borrowed && published && !borrowed_clause(source, next, record)) return NoSymbol:SymbolStart
     if (bare) {
         scan(source, next.past, source.size, next)
         val procedure <- spells(source, next, "proc")
@@ -3810,8 +3817,9 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (transfer_marker(source, next)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (spells(source, next, "::")) return false
-    # Keep the explicit selector ptr before a bare symbol declaration.
-    if (spells(source, token, "ptr") && spells(source, next, "symbol") && symbol_definition(source, next)) return false
+    # Keep an explicit ptr or view before a bare symbol declaration.
+    if ((spells(source, token, "ptr") || spells(source, token, "view")) &&
+        spells(source, next, "symbol") && symbol_definition(source, next)) return false
     if (symbol_definition(source, token) || begins_binding(source, token)) return true
     if (!following_item(source, token, AfterPath:SelectionBoundary)) return false
     if (const_method(source, next)) return spells(source, token, "export")
@@ -5037,6 +5045,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
             form <- ByValue:SymbolForm
             if (spells(source, token, "ref")) { form <- ByReference:SymbolForm }
             if (spells(source, token, "ptr")) { form <- ByPointer:SymbolForm }
+            if (spells(source, token, "view")) { form <- ByView:SymbolForm }
             const ref written = make ByteSpan in N { first <- token.first; past <- token.past }
             mode = written
             advance(source, run, token)
@@ -5045,7 +5054,8 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val symbol <- symbol_name(source, run, issue, token)
         expect(":", source, run, issue, token)
         const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
-        if ((form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm)) && quantifier(source, token)) {
+        if ((form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) ||
+            form == (ByView:SymbolForm)) && quantifier(source, token)) {
             binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
         }
         require(";", source, run, issue, token)
