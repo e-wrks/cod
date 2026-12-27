@@ -11,6 +11,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
 | Language, library and tooling ergonomics | [Maintaining the compiler in CoD](Bootstrap.md#maintaining-the-compiler-in-cod) | Can a human or agent find, change and review a rule without reconstructing the original conversation? |
 | Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
+| Seed support for stored sums | [A formed requirement](LeanSeed.md#represent-a-formed-requirement) | Can a copy lose the function payload and turn a variable into an exit? |
 | Assessing an individual change or a stage of related grammar work | [Lean proof opportunities](LeanProofs.md#assess-a-proof-opportunity) | Does the changed feature expose a property worth proving about an executable seed definition? |
 | Proving a property of the seed | [Lean proofs](LeanProofs.md#review-the-claim) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
@@ -18,6 +19,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
 | Parser architecture and pcl usability | [Composition](Parsing.md#compose-production-rules), [module boundaries](Parsing.md#separate-the-compiler-modules) and [acceptance](Parsing.md#accept-an-architecture-change) | Can an author add a binding form without duplicating the selection rule or losing recovery? |
+| Authoring a cap rule | [Committed inputs](Parsing.md#read-committed-inputs-once) and [borrowed state](Parsing.md#borrow-the-state-a-grammar-rule-needs) | Can an author remove the second scan and still diagnose a real unsupported input? |
 | Errors, warnings or log delivery | [Diagnostics](Diagnostics.md) | Two damaged declarations yield two findings. A failed [diagnostic flush](Diagnostics.md#delivery) gives exit status 74. |
 
 ## Establish the meaning
