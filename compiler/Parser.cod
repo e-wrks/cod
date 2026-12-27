@@ -4811,12 +4811,12 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
 
 proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    -> ref Cap in N ∀[owner N, const owner I, owner P, const owner L] {
     advance(source, run, token)
     val label <- name(source, run, issue, token)
     ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
     const ref decl = make Cap in N {
-        default_export = mark
+        doclet = null; default_export = mark
         first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         short <- spells(source, token, ";"); parent = null; members = null; last = null; next = null
@@ -4850,6 +4850,7 @@ proc cap_declaration(unit:Unit in N, pending:Pending in N, source:const SourceBy
     }
     pending.last_cap = decl
     run.state.published <- run.state.published + 1
+    return decl
 }
 
 # An alias, brand, parameter list or parent belongs to the type
@@ -5490,13 +5491,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     val mark <- published && !forward && !owned && !symbolic && !dotted && !symbol_method && standalone(source, token)
     val declares_type <- type_start(source, token)
     val declares_knowhow <- spells(source, token, "knowhow")
+    val declares_cap <- declaration_head(source, token, "cap")
     val default_list <- !published && spells(source, token, "default")
     case doclet of {
         null -> {};
         _ -> {
             val callable <- owned || typed || exit_symbol || spells(source, token, "proc") ||
                 (start != (VariableStart:SymbolStart) && spells(source, token, "func"))
-            if (mark || !(callable || declares_type || declares_knowhow || (initial && default_list))) {
+            if (mark || !(callable || declares_type || declares_knowhow || declares_cap || (initial && default_list))) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -5551,8 +5553,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         }
         return
     }
-    if (declaration_head(source, token, "cap")) {
-        cap_declaration(unit, pending, source, run, issue, token, first, published, default_past)
+    if (declares_cap) {
+        const ref decl = cap_declaration(unit, pending, source, run, issue, token, first, published, default_past)
+        decl.doclet = doclet
         return
     }
     if (declares_type) {
