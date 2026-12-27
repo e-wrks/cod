@@ -1,0 +1,4 @@
+view Cell[owner L,,owner R] { val n:UInt64 }
+view Item[owner L,,C] { val n:C }
+proc Cell[O,ref X,ptr].step() -> void {}
+proc Item[O,ref X,ptr].step() -> T { val a <- ; return 42 }

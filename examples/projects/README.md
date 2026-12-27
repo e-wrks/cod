@@ -2819,6 +2819,24 @@ before building that map. General arity, component and loan checks
 remain open. See CoD v0.8.8 [Lexical records, Owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records)
 and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names).
 
+## Keep a gap in a view head
+
+[GapHeads.cod](types/GapHeads.cod) writes `Cell[owner L,,owner R]` and
+`Item[owner L,,C]`. Each second comma locates an empty `MissingBinder`.
+The list reader still consumes that comma. Both declarations need a
+slot table so the middle argument `ref X` stays unclassified. The final
+`ptr` names an owner on `Cell` and gives a type-name error on `Item`.
+Both routines remain in the tree, along with a later initializer
+finding and `return 42`. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
+In [GapCap.cod](types/GapCap.cod), neither use of `Cell` can supply an
+owner map. The declaration gap accounts for the failure on `Cell[O,X,O]`.
+In `Cell[O,O,X]`, the last position requires an owner and `X` is unbound.
+That application gets its own finding. Both qualified uses report a
+missing member and `Read::@cancel` remains visible. The syntax tree
+retains all three written members. The failed file supplies no public
+table to a client.
+
 ## Keep the routine after an unfinished alias
 
 In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
