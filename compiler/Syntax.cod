@@ -33,6 +33,9 @@ export data CallClause {
     first:ByteOffset, past:ByteOffset, ptr items:ClauseActual, ptr last:ClauseActual,
 }
 
+# After commitment a doubled comma leaves an empty actual at the
+# second comma without a binding. A written arrow always keeps its
+# binding, with an empty label at the comma or close if needed.
 export data ClauseActual {
     actual:ByteSpan, ptr binding:const ClauseLabel, ptr next:ClauseActual,
 }

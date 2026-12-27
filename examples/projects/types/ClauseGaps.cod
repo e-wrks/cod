@@ -1,0 +1,4 @@
+export func test() -> T {
+    return wrap(g() where [X -> , , Y]) where [N, T -> ,] (x) => { observe(x) }
+}
+proc later() -> T { val x <- ; return 42 }
