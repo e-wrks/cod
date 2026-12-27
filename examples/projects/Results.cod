@@ -266,8 +266,15 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
                     };
                     ref ty:const TypeUse in N -> {
                         assert end <= ty.type_name.first
-                        case item.mode of { null -> {}; _ -> { out.append(" ") } }
-                        target(out, text, ty)
+                        if (ty.type_name.first == ty.type_name.past) {
+                            assert ty.type_name.first == ty.past && byte_at(text, ty.past) == 44
+                            case item.mode of { null -> {}; _ -> { assert false } }
+                            case item.ellipsis of { null -> {}; _ -> { assert false } }
+                            out.append("?")
+                        } else {
+                            case item.mode of { null -> {}; _ -> { out.append(" ") } }
+                            target(out, text, ty)
+                        }
                         end <- ty.past
                     }
                 }

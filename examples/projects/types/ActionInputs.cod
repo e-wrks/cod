@@ -1,0 +1,1 @@
+proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}

@@ -3453,6 +3453,19 @@ ordinary meaning. [Read.cod](Read.cod) checks all four findings and
 the later initializer error, then observes the retained trees after
 three other reads. The damaged file cannot publish `adjust`.
 
+## Locate a missing action input
+
+[ActionInputs](types/ActionInputs.cod) keeps two empty type sites
+on either side of a written `ref T in O`, then the final pack,
+the independent output gap and the next formal. Each missing input
+ends at its comma without taking the separator from the enclosing list.
+
+In `[-> A]` the input list is empty. In `[, -> A]` the comma
+locates one missing input. In `[T, -> A]` the single trailing
+comma adds no position. The existing pack rule still requires
+the exact arrow after `R...` and its optional comma.
+See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
 ## Retain a nested action result gap
 
 [ActionResult](types/ActionResult.cod) uses the target and value

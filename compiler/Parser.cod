@@ -794,6 +794,10 @@ proc signature_input(view r:Reader[I,P,L])
     const ref item = make ActionInput in N {
         mode = null; target = null; contract = null; ellipsis = null; next = null
     }
+    if (r.at(",")) {
+        item.target = plain_type_use(r.missing("action input")) where [N -> N]
+        return item
+    }
     if (r.at("action")) {
         const ref next = new_lexeme() where [here -> L]
         scan(r.source, r.token.past, r.source.size, next)
