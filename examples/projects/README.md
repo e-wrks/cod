@@ -207,6 +207,17 @@ byte 170, the comma after the comment. The reader reports the style
 mismatch on the written receiver and the missing type at the comma.
 The next item keeps its label and the arm still returns `c`.
 
+[ReceiverNames](types/ReceiverNames.cod) uses `val :UInt64 <- count`
+in two positions. Inside the supplier the destination is the name
+`val` annotated with `UInt64`. The [observer](../syntax/Infix.cod)
+shows the supplier body as written. With `:= inspect()` after the
+closing brace, the list needs a declaration head or an existing simple
+name. Here `val` is the mode and the local name is empty at byte 80,
+the colon. In the next list `val <- count` and `ref =` use existing
+names. Between them `val : <- number` has an empty name at byte 136
+and an empty type at byte 138. See CoD v0.8.8 [Receiving destinations
+and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
 In [MixedReceivers](types/MixedReceivers.cod), `val x` establishes
 positional reception. The reader reports the markers on `ref y = node`
 and `val k <-`, keeping `val z` between them. In the `Pair` arm,

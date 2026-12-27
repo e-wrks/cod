@@ -190,7 +190,12 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                         out.append(" ")
                     }
                 }
-                append_written(out, text, item.name.first, item.name.past)
+                if (item.name.first == item.name.past && item.first < item.past) {
+                    assert byte_at(text, item.name.first) == 58
+                    case item.mode of { null -> { assert false }; _ -> {} }
+                    case item.type_name of { null -> { assert false }; _ -> {} }
+                    out.append("?")
+                } else { append_written(out, text, item.name.first, item.name.past) }
                 start <- item.name.past
                 case item.type_name of {
                     null -> {};
