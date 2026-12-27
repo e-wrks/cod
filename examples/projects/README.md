@@ -1737,8 +1737,21 @@ error and the retained return of `42`. A missing arrow still stops the
 signature.
 
 See CoD v0.8.8 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
-This covers named callback inputs with simple named results. Nonlocal
-control and contract checking are separate work.
+
+[HereResults](types/HereResults.cod) gives `produce` a supplier for a
+required reference. The visitor reads `Request` once from the result
+span. The `ref` marker, target access, `in` and owner have their own
+sites. The nested supplier writes `ref const Request in N` while its
+enclosing callback returns a writable target in M. A bare result such
+as `ref` can still name a view binder later in the signature. A target
+following the marker is checked as a type immediately.
+
+In `ref in M` the target is missing at `in`. In `ref in in M` the
+first `in` names the target. After a written introducer without an
+owner, the comma or close supplies the empty site. The independent
+initializer finding and later return survive. This reader covers plain
+target names. Owner matching and delivery belong to later stages.
+See CoD v0.8.8 Calls, [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
 
 ## Locate the callbacks and deferred work in Choice
 

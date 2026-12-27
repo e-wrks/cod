@@ -1,0 +1,8 @@
+proc produce(here first() -> ref Request in N) -> ref Request in N ∀[owner N] {
+    return first()
+}
+proc inspect(here next(here read() -> ref const Request in N) -> ref Request in M,
+    here fallback() -> ref in M,
+    here retry() -> ref const Request in # 位置
+    ) -> void ∀[const owner N, owner M] {}
+func later() -> UInt64 { val broken <- ; return 42 }

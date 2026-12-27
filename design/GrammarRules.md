@@ -806,7 +806,10 @@ fresh result of `current_reader`. The action formal, field and operation
 result already have a current token, so they call `current_reader`
 directly. This preserves the token and pcl outcome on entry. Nested
 inputs and results borrow the same reader. The production pair remains
-in [Parser](../compiler/Parser.cod) with its type and summary readers.
+in [Parser](../compiler/Parser.cod) with the named type reader.
+[Summaries](../compiler/grammar/types/Summaries.cod) now reads the
+throwing and origin terms and the function type through the
+[types entry](../compiler/grammar/types/__modu__.cod).
 The list uses private free operations for the final pack check and
 append. The [three gaps](../compiler/Inventory.md#change-a-list-rule) now leave the
 comma, closing bracket or enclosing boundary with its caller.

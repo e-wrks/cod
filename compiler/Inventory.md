@@ -78,7 +78,11 @@ production owns both delimiters, its draft and any missing node.
   constructor arms and nested `here` inputs, use `parameter_list` without
   defaults. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
   can retain an empty name at `(` and an empty result at a comma or close
-  after a written arrow. Accessors and handle acquisition
+  after a written arrow. For a required reference result it records
+  the plain target in the result span and keeps the mode, optional
+  `const`, `in` and owner on a separate edge. A missing target leaves
+  an empty span at `in`, a missing owner at the enclosing delimiter.
+  Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
   `receipt` carries the positional or labeled style from the first
