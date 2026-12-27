@@ -1831,6 +1831,13 @@ Compare the next three calls.
   marker follows the first close. The call has a group supplier whose
   first statement is an ordinary reception.
 
+The full scope of `prepare` puts `where [N]` on each call to `prep`.
+The following brace rules out a final indexed value. In the first
+call the clause ends at `]`, before the empty temporary reception
+`{{}} := take()`. In the second, `:=` follows the inner close and
+the ordinary reception belongs to the group supplier. The last call
+takes a full-scope supplier containing `visit()`.
+
 The reader looks across flat receiver tokens to find the two closes
 and marker. It leaves nested blocks to the ordinary grammar. A comma
 cannot decide between these uses. Both forms use the same receiver
@@ -3744,7 +3751,9 @@ The earlier split at `build() where[i].p <- second` remains a reader
 limitation. The same tokens could supply a positional argument and
 select a field of the result. The reader still diagnoses
 `build() where [N](input)` at `where`. An explicit semicolon permits
-an independent indexed call. In a value block, `build(); where[i]`
+an independent indexed call. For a statement in a full scope or
+grouped value arm, a [following brace](#recognize-a-temporary-reception)
+also establishes the positional clause. In a value block, `build(); where[i]`
 can end with an indexed value. The reader leaves that bare positional
 suffix without the separator outside this expansion. Compound actuals
 and checking the signature remain open.

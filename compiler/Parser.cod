@@ -1620,16 +1620,17 @@ func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in 
     -> bool ∀[const owner I, const owner L] {
     if (expression_list(edge)) return true
     if (edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
-        edge != (GroupDestination:Edge) && edge != (FunctionItem:Edge)) return false
+        edge != (GroupDestination:Edge) && !admits_tail(edge)) return false
     scan(source, next.past, source.size, next)
+    # A brace cannot extend an indexed destination. The call suffix
+    # distinguishes its trailing supplier from a new receiving statement.
+    if (spells(source, next, "{")) return true
+    if (edge == (TailItem:Edge)) return false
     if (ends_statement(GroupItem:StatementSite, source, next)) return true
     if (spells(source, next, "where")) {
         scan(source, next.past, source.size, next)
         return spells(source, next, "[")
     }
-    # A brace cannot extend an indexed destination. The call suffix
-    # distinguishes its trailing supplier from a new receiving statement.
-    if (spells(source, next, "{")) return true
     return literal_head(source, next, false)
 }
 
