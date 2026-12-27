@@ -366,6 +366,18 @@ symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
+[Pointer symbols](../examples/projects/README.md#read-a-nullable-limit) keep
+the explicit `ptr` mode, target access, name of the owner and its binder.
+After `export ptr symbol @name:` the reader requires a plain target name
+with optional `const`, `in O` and a written `∀ [` or `forall [` before
+committing to this prefix. Otherwise `export ptr` remains a standalone
+mark and `symbol` starts a separate declaration. A singleton `ptr` or
+`as ptr` before `symbol` also keeps its selector role. Use a request
+terminator or a closed group before a pointer declaration in that case.
+These are limits of this reader. Applied targets in the publication
+prefix, region-symbol owners, grouped declarations, installation and
+access checking remain open.
+
 [Free `here` symbols](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
 use either declaration order with named inputs or `()`, a written
 `-> ⊥` and a semicolon. The routine retains the input list and result.

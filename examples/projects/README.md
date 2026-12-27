@@ -1426,6 +1426,23 @@ exercises execution. See CoD
 v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors)
 and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#symbol-declarations-and-installations).
 
+## Read a nullable limit
+
+[Limit.cod](writers/Limit.cod) declares
+`export ptr symbol @limit:const UInt64 in O ∀[owner O];`.
+[Results.cod](Results.cod) checks the pointer mode separately from
+the reference mode on `@sout` and the unmarked `@fs_root_parent` below.
+The target keeps `const`, `UInt64` and the occurrence of `O` independently
+of the `owner O` binder. A later checker needs the mode to distinguish
+an absent target from one that contains zero.
+
+[LimitKind.cod](writers/LimitKind.cod) selects the symbol as `@bound`
+through both `var` and `symbol from`. They agree on the defining key.
+The procedure mark fails at `@bound` and identifies `Limit.cod @limit`.
+See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type),
+[Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Retain the path policy symbol
 
 [prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode

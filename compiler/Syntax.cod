@@ -294,7 +294,7 @@ export data Cap {
     short:bool, ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
-export enum SymbolForm:UInt8 { ByType, ByValue, ByReference }
+export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer }
 export data VariableSymbol {
     first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
     ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,

@@ -1542,15 +1542,17 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 null -> { assert symbol.form == (ByType:SymbolForm) };
                 ref mode:const ByteSpan in N -> {
                     assert symbol.first <= mode.first && mode.past < symbol.keyword.first
+                    assert symbol.form != (ByType:SymbolForm)
                     if (symbol.form == (ByValue:SymbolForm)) { assert byte_at(text, mode.first) == 118 }
-                    else { assert symbol.form == (ByReference:SymbolForm) && byte_at(text, mode.first) == 114 }
+                    if (symbol.form == (ByReference:SymbolForm)) { assert byte_at(text, mode.first) == 114 }
+                    if (symbol.form == (ByPointer:SymbolForm)) { assert byte_at(text, mode.first) == 112 }
                 }
             }
             append_written(out, text, symbol.first, symbol.name.past)
             out.append(":")
             target(out, text, symbol.target)
             case symbol.owners of {
-                null -> { assert symbol.form != (ByReference:SymbolForm) };
+                null -> { assert symbol.form != (ByReference:SymbolForm) && symbol.form != (ByPointer:SymbolForm) };
                 ref role:const Binder in N -> {
                     assert symbol.target.past < role.first && role.past < symbol.past && role.kind == (Owner:BinderKind)
                     out.append(" ")
