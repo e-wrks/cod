@@ -2368,9 +2368,20 @@ the suffix. In `f(x -> ,y) => body` the arrow is the first invalid callback
 binding. In `if(x -> ){a}else{b}` the reader expects one condition at the
 opening brace. Both keep any independent findings inside nested calls.
 
-This recovery requires a written value and arrow. A written `-> name` alone
-requests a [declared default](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults)
-and remains outside the reader's current subset.
+A call can also [request a default](../syntax/README.md#visit-the-operands-around-a-default-request)
+without supplying a value. In `RequestGap.cod`, [prepare.sh](prepare.sh)
+writes a CRLF after the comment.
+
+```cod
+adjust(5, -> # 界
+, 3)
+```
+
+The incomplete request and marker both cover [10,12). The empty label
+sits at [20,20), beyond the intervening trivia. The identifier finding
+covers the comma at [20,21). The next value starts at byte 22.
+[Read.cod](Read.cod) checks the call, the independent initializer
+finding in the following routine and its final `return 42`.
 
 ## Preserve the installation marker
 

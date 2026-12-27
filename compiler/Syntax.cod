@@ -48,6 +48,8 @@ export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const
 
 # In a call, DefaultRequest occupies a position without supplying an
 # operand. Its syntax in value spans the arrow through the requested name.
+# With no name, the request ends at the arrow. The empty label points to
+# the next comma or close and may lie beyond the request after trivia.
 # On a supplied value, a written -> keeps its label. A missing label
 # is empty at the comma or close. An unlabeled value has neither site.
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
