@@ -263,6 +263,10 @@ proc publication(operators:const String in S) -> void ∀[const owner S] {
         "conflicting family answer from Collision.cod answer and Core.cod answer")
 
     catalog(sources, operators)
+    supply(sources, "Mix.cod", "import \"cod/operators\" (==)\nexport from \"cod/operators\" (==) as (⊗)\ninfix left 900 (⊗)\nexport knowhow H[T] {\n    export func (⊗)(a:const T in L, b:const T in R) -> bool ∀[const owner L, const owner R]\n    export using proc (==)(a:const T in L, b:const T in R) -> bool ∀[const owner L, const owner R]\n}")
+    rejected(sources, "Ambiguous.cod", "using \"./Mix.cod\" H { (⊗) as (⊕) }\nusing \"cod/operators\" (==) as (⊕)",
+        23:ByteOffset, 26:ByteOffset,
+        "conflicting operator ⊗ from bundled/cod/operators/__modu__.cod (==) and Mix.cod H::(⊗)")
     rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77:ByteOffset, 78:ByteOffset, "")
     own region facade:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)

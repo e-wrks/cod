@@ -859,9 +859,14 @@ func offers_operation(head:const Binding in D, family:const Binding in D)
     return false
 }
 
-func selectable_operation(entries:const Bindings in D, head:const Binding in D,
-    member:const SelectedMember in N, source:const SourceBytes in I)
-    -> ptr const Binding in D ∀[const owner D, const owner N, const owner I] {
+# Two different slots on the same head can arrive under one public
+# spelling. Resolve that spelling before binding or defaulting anything.
+func selectable_operation(entries:const Bindings in D, head:const Binding in D, local:const Binding in W,
+    member:const SelectedMember in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in D ∀[const owner D, const owner W, const owner N, const owner I, owner P] {
+    val first <- member.name.first
+    val past <- member.name.past
+    ptr found:const Binding in D = null
     val symbolic <- member.kind == (OperatorMember:MemberSelection)
     ptr cursor:const Binding in D = entries.first
     val more <- true
@@ -869,13 +874,27 @@ func selectable_operation(entries:const Bindings in D, head:const Binding in D,
         case cursor of {
             null -> { more <- false };
             ref item:const Binding in D -> {
-                if (item.operator_name == symbolic && matches(item.spelling, source, member.name.first, member.name.past) &&
-                    offers_operation(head, item)) return item
+                if (item.operator_name == symbolic && matches(item.spelling, source, first, past) &&
+                    offers_operation(head, item)) {
+                    case found of {
+                        null -> { found = item };
+                        ref prior:const Binding in D -> {
+                            if (!same_head(prior, item)) {
+                                conflict(prior, item, source, first, past, run, issue)
+                                return null in D
+                            }
+                        }
+                    }
+                }
                 cursor = item.next
             }
         }
     }
-    return null in D
+    case found of {
+        null -> { missing_nested(local, source, first, past, run, issue) };
+        _ -> {}
+    }
+    return found
 }
 
 # Consult the offering head before merging a short spelling. A distinct
@@ -896,9 +915,9 @@ func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family
         case cursor of {
             null -> { return };
             ref member:const SelectedMember in N -> {
-                found = selectable_operation(entries, offered, member, source)
+                found = selectable_operation(entries, offered, local, member, source, run, issue)
                 case found of {
-                    null -> { missing_nested(local, source, member.name.first, member.name.past, run, issue) };
+                    null -> {};
                     ref slot:const Binding in D -> {
                         case member.alias of {
                             null -> { accept(member.name.first, member.name.past, slot) };

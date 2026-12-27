@@ -172,8 +172,10 @@ continues through that group, preserving the next declaration or request.
 In `using "cod/operators/Vocabulary.cod" Eq { (==) }`, find a public
 family under the written spelling. Require a published slot of the same
 kind and family on the offered head. Compare the defining keys. A public
-alias can differ from the slot's original name. Requiring both entries
-distinguishes a [qualified call through Gate](../examples/worlds/README.md#publish-one-operation-through-a-head)
+alias can differ from the slot's original name. Two published slots on
+one head can have the [same public spelling](../examples/worlds/README.md#select-distinct-aliases-for-two-operations).
+Check every eligible match for a single family before binding or marking
+that spelling as a default. Requiring both entries distinguishes a [qualified call through Gate](../examples/worlds/README.md#publish-one-operation-through-a-head)
 from a request for a short name. A free homonym or a different local
 selection cannot supply the missing public entry.
 

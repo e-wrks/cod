@@ -156,6 +156,12 @@ entry for `H { cross_cmp }`. The group `default { H { mass } }` adds H
 and just that spelling to the defaults. The omitted request gets
 `mass`, and an attempt to publish `weight` from that request fails.
 
+In Mix, H has two operations. One declares `(⊗)` and one shares
+`(==)` with the catalog. Mix also publishes the catalog operation
+as `(⊗)`. The selection `H { (⊗) as (⊕) }` must report both origins
+at the original `⊗`. The alias takes effect only after a unique
+family has been found.
+
 ## Publish one operation through a head
 
 In [Score](Score.cod), Base publishes `Admission` with two private
