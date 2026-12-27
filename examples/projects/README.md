@@ -2852,6 +2852,24 @@ name. The other four words remain ordinary names.
 See CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
 
+## Keep owner gaps on a free symbol
+
+In [SymbolGaps.cod](types/SymbolGaps.cod) the owner clause on
+`@cursor` starts with a written `owner` followed by a comment.
+The binder ends before that comment. Its empty name is at 3:5.
+The next comma at 3:7 has a separate `MissingBinder`. Each has
+one finding. A real `const owner O` follows, then a trailing comma.
+
+[Read.cod](Read.cod) checks the three positions, the independent
+initializer finding in `later` and the return of 42. The damaged
+provider cannot publish `@cursor`. This recovery applies to owner
+clauses on free `ref`, `ptr` and `view` symbols. It introduces no
+owner for either gap. In a routine clause `owner` alone can still
+name a type parameter. An empty list `[]` still stops the read.
+
+See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+and [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
 ## Keep the result arrow after a missing parameter list
 
 In the [damaged input](prepare.sh), `export func first` is followed by a

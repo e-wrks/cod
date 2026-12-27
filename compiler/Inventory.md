@@ -97,8 +97,11 @@ production owns both delimiters, its draft and any missing node.
   `RoutineClause` and `ModeRoutineClause`, including owned callables,
   receivers and free bracket families. A written `const owner` or a closed
   routine mode group can retain a missing name at a comma or close. The
-  prefix ends before any following trivia. Gaps in other binder lists
-  can still stop the read.
+  prefix ends before any following trivia. In [free symbol clauses](../examples/projects/README.md#keep-owner-gaps-on-a-free-symbol)
+  both `owner` and `const owner` require a name. A comma in place of
+  the whole binder keeps a separate gap. Counted owner lists on
+  lexical records, cap members and implementation patterns still
+  stop at these gaps.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.

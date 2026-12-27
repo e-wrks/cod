@@ -985,7 +985,7 @@ proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes
     }
 }
 
-enum BinderSite:UInt8 { OwnerList, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
+enum BinderSite:UInt8 { OwnerList, SymbolOwners, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
 data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
 
 enum ModeSite:UInt8 { ElementFamily, CallableFamily, RoutineModes }
@@ -1082,14 +1082,17 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     val first <- token.first
     val prefix_past <- first
     val kind <- TypeParameter:BinderKind
+    val symbol <- site == (SymbolOwners:BinderSite)
     if (spells(source, token, "const") && followed_by_name(source, token)) {
         kind <- ConstOwner:BinderKind
         advance(source, run, token)
         prefix_past <- token.past
         expect("owner", source, run, issue, token)
     } else {
-        if (site == (OwnerList:BinderSite) || (spells(source, token, "owner") && followed_by_name(source, token))) {
+        if (site == (OwnerList:BinderSite) || (symbol && !spells(source, token, ",")) ||
+            (spells(source, token, "owner") && followed_by_name(source, token))) {
             kind <- Owner:BinderKind
+            prefix_past <- token.past
             expect("owner", source, run, issue, token)
         }
     }
@@ -1097,7 +1100,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     ptr modes:const ModeChoices in N = null
     val mode_routine <- site == (ModeRoutineClause:BinderSite)
     val routine <- mode_routine || site == (RoutineClause:BinderSite)
-    if (routine && kind == (TypeParameter:BinderKind) && spells(source, token, ",")) { kind <- MissingBinder:BinderKind }
+    if ((routine || symbol) && kind == (TypeParameter:BinderKind) && spells(source, token, ",")) { kind <- MissingBinder:BinderKind }
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
@@ -1135,10 +1138,11 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             advance(source, run, token)
         }
     }
-    # Only const owner and a closed mode group commit to a name
-    # without seeing one. End the binder before any following trivia.
-    val unnamed <- routine && (kind == (ConstOwner:BinderKind) || kind == (ModeParameter:BinderKind)) &&
-        (spells(source, token, ",") || spells(source, token, "]"))
+    # In a routine, owner alone can name a type parameter. A symbol's
+    # owner clause commits to the prefix even without a following name.
+    val committed <- (routine && (kind == (ConstOwner:BinderKind) || kind == (ModeParameter:BinderKind))) ||
+        (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
+    val unnamed <- committed && (spells(source, token, ",") || spells(source, token, "]"))
     val label <- if (kind == (MissingBinder:BinderKind)) {
         missing_clause_name("declaration binder", source, run, issue, token)
     } else {
@@ -5056,7 +5060,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
         if ((form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm) ||
             form == (ByView:SymbolForm)) && quantifier(source, token)) {
-            binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
+            binder_clause(SymbolOwners:BinderSite, draft, source, run, issue, token)
         }
         require(";", source, run, issue, token)
         const ref declared = make VariableSymbol in N {

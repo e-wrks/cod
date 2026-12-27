@@ -651,11 +651,14 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
             null -> { more <- false };
             ref role:const Binder in N -> {
                 out.append(" ")
-                if (role.kind == (ConstOwner:BinderKind)) {
+                if (role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind)) {
                     if (role.name.first == role.name.past) {
                         append_written(out, text, role.first, role.past)
                         out.append(" ")
-                    } else { out.append("const owner ") }
+                    } else {
+                        if (role.kind == (ConstOwner:BinderKind)) { out.append("const ") }
+                        out.append("owner ")
+                    }
                 }
                 routine_modes(out, text, role)
                 case role.prefix of {
@@ -667,14 +670,13 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                         out.append(" ")
                     }
                 }
-                if (role.kind == (Owner:BinderKind)) { out.append("owner ") }
                 if (role.kind == (MissingBinder:BinderKind)) {
                     assert role.first == role.past && role.name.first == role.first && role.name.past == role.first
                     assert byte_at(text, role.first) == 44
                     out.append("?")
                 } else {
                     if (role.name.first == role.name.past) {
-                        assert role.kind == (ConstOwner:BinderKind) || role.kind == (ModeParameter:BinderKind)
+                        assert role.kind == (Owner:BinderKind) || role.kind == (ConstOwner:BinderKind) || role.kind == (ModeParameter:BinderKind)
                         assert role.first < role.past && role.past <= role.name.first
                         assert byte_at(text, role.name.first) == 44 || byte_at(text, role.name.first) == 93
                         out.append("?")
