@@ -1316,12 +1316,23 @@ proc comma_list(here element() -> void, first:FirstItem, close:Rune,
 
 proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val label <- name(source, run, issue, token)
-    expect(":", source, run, issue, token)
-    val ty <- type_name(source, run, issue, token)
+    val missing <- spells(source, token, ",")
+    val label <- if (missing) {
+        missing_name("result field", source, run, issue, token)
+    } else {
+        if (spells(source, token, ":")) { missing_name("identifier", source, run, issue, token) }
+        else { name(source, run, issue, token) }
+    }
+    # Only a wholly missing field has both sites at the same comma.
+    val ty <- label
+    if (!missing) {
+        expect(":", source, run, issue, token)
+        ty <- if (spells(source, token, ",") || spells(source, token, "}")) {
+            missing_name("result field type", source, run, issue, token)
+        } else { type_name(source, run, issue, token) }
+    }
     const ref field = make ResultField in N {
-        label <- make ByteSpan { first <- label.first; past <- label.past }
-        type_name <- make ByteSpan { first <- ty.first; past <- ty.past }
+        label <- label; type_name <- ty
         next = null
     }
     case draft.last_field of {

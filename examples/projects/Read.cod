@@ -1674,6 +1674,20 @@ proc misplaced_clause() -> void {
         "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc result_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("ResultGaps.cod:1:34: error\n  func position() -> { line:UInt64,, :, byte_column:UInt64, } {\n  unexpected \",\"\n  expected label \"result field\"\n")
+    messages.append("ResultGaps.cod:1:36: error\n  func position() -> { line:UInt64,, :, byte_column:UInt64, } {\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("ResultGaps.cod:1:37: error\n  func position() -> { line:UInt64,, :, byte_column:UInt64, } {\n  unexpected \",\"\n  expected label \"result field type\"\n")
+    messages.append("ResultGaps.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ResultGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 4,
+        "position -> { line:UInt64 <field> ?:? byte_column:UInt64 }\n{\n1 -> line\n3 -> byte_column\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc here_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -1821,6 +1835,7 @@ export proc missing_signature_parts() -> void {
     parameter_names()
     callback_gaps()
     here_gaps()
+    result_gaps()
     binder_gaps()
     symbol_gaps()
     misplaced_clause()

@@ -26,9 +26,22 @@ func fields(out:StringBuilder in D, text:const String in S, routine:const Routin
             null -> { more <- false };
             ref item:const ResultField in N -> {
                 out.append(" ")
-                append_written(out, text, item.label.first, item.label.past)
-                out.append(":")
-                append_written(out, text, item.type_name.first, item.type_name.past)
+                if (item.label.first == item.type_name.past) {
+                    assert item.label.first == item.label.past && item.type_name.first == item.type_name.past
+                    assert byte_at(text, item.label.first) == 44
+                    out.append("<field>")
+                } else {
+                    assert item.label.past < item.type_name.first
+                    if (item.label.first == item.label.past) {
+                        assert byte_at(text, item.label.first) == 58
+                        out.append("?")
+                    } else { append_written(out, text, item.label.first, item.label.past) }
+                    out.append(":")
+                    if (item.type_name.first == item.type_name.past) {
+                        assert byte_at(text, item.type_name.first) == 44 || byte_at(text, item.type_name.first) == 125
+                        out.append("?")
+                    } else { append_written(out, text, item.type_name.first, item.type_name.past) }
+                }
                 cursor = item.next
             }
         }

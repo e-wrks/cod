@@ -1,0 +1,4 @@
+func position() -> { line:UInt64,, :, byte_column:UInt64, } {
+    return { 1 -> line, 3 -> byte_column }
+}
+func later() -> UInt64 { val broken <- ; return 42 }

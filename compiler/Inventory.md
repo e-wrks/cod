@@ -125,6 +125,10 @@ production owns both delimiters, its draft and any missing node.
   the reader reports “enum member”. The same decision preserves the
   specific diagnostics for result fields, return items and selected
   members.
+* In a [structural result](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  after `->` or `yields`, `result_field` retains a missing field at a
+  comma. With a written colon, the label and type have distinct sites
+  even when both are missing. An empty result list still stops at `}`.
 * A [missing field or enum member](../examples/projects/README.md#read-the-ascii-member-table)
   has an empty name at the unexpected comma. After a doclet the
   insertion site can also be the close. The list reader still consumes

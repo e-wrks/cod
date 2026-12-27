@@ -152,8 +152,16 @@ The caller declares `number` before `column`, then delivers `column`
 before `number`. The syntax tree preserves that order without deciding
 the correspondence between the lists.
 
-See CoD v0.8.5 [structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
-and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).
+[ResultGaps](types/ResultGaps.cod) has two damaged fields between
+`line` and `byte_column`. The missing field has two empty spans at
+byte 33, the second comma. The written `:` gives the next field an
+empty label at byte 35 and an empty type at byte 36. [Read](Read.cod)
+checks all three findings before a later initializer error. The named
+return retains both values and labels. The final comma after
+`byte_column` adds no field.
+
+See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
+and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 This step covers simple named field types, named return items and fresh
 `val` receipts. Other modes, forwarding checks and result delivery remain
 outside the syntax observation.
