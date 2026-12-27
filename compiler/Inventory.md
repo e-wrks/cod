@@ -301,6 +301,15 @@ Repeating the mark in a group selects the entry once. A bare symbol
 or an alias in a default group, member lists on symbols and the
 combined prefix on a free `here` symbol remain outside this subset.
 
+[An ordinary named function or procedure](../examples/projects/README.md#select-a-free-family-by-default)
+can mark its whole family with `default export`. The reader checks
+the name and opening parenthesis, leaving the parameters to the
+ordinary list reader. `Routine.default_family` records the prefix
+on those definitions and on lexical procedure methods. A grouped
+constructor or a recognized product operation has no such free family.
+The reader reports the unsupported prefix at `default`. Receivers,
+operators and native heads remain outside this prefix subset.
+
 [`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
 marks the published type. The reader keeps the combined prefix span
 as it does on an enum. A [definition doclet](../examples/projects/README.md#locate-a-type-doclet)
@@ -309,7 +318,8 @@ After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
 selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
 A closed group also ends an explicit selection. The same boundary
-applies before an owned callable or a symbol declaration. This reader decision
+applies before an owned callable, a symbol declaration or a named routine.
+This reader decision
 uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its

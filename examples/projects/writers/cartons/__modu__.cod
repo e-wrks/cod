@@ -1,0 +1,5 @@
+using "cod/operators" (<=)
+
+default export func fits_pallet(cartons:UInt64) -> bool {
+    return cartons <= 48:UInt64
+}

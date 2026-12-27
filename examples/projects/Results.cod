@@ -602,33 +602,34 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
-    if (routine.marker_kind == (Yields:ResultMarker)) {
+    if (routine.default_family) {
+        assert routine.published && routine.first + 7:ByteLength < routine.name.first
+        append_written(out, text, routine.first, routine.first + 7:ByteLength)
+        out.append(" ")
+    }
+    if (routine.default_family || routine.marker_kind == (Yields:ResultMarker)) {
         if (routine.published) { out.append("export ") }
         if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
-    } else {
+    }
+    if (routine.marker_kind != (Yields:ResultMarker)) {
         assert routine.marker_kind == (ResultArrow:ResultMarker)
         assert routine.result_marker.past == routine.result_marker.first + 2:ByteLength
         assert byte_at(text, routine.result_marker.first) == 45 && byte_at(text, routine.result_marker.first + 1:ByteLength) == 62
     }
-    if (routine.default_method) { assert routine.symbol_method && routine.published }
     case routine.symbol of {
         null -> {
             if (routine.symbol_method) {
                 assert routine.procedure && !routine.operator_name && byte_at(text, routine.name.first) == 64
-                if (routine.published) {
-                    if (routine.default_method) {
-                        assert routine.first + 7:ByteLength < routine.name.first
-                        append_written(out, text, routine.first, routine.first + 7:ByteLength)
-                        out.append(" export")
-                    } else {
+                if (!routine.default_family) {
+                    if (routine.published) {
                         assert routine.first + 6:ByteLength < routine.name.first
                         append_written(out, text, routine.first, routine.first + 6:ByteLength)
+                        out.append(" proc ")
+                    } else {
+                        assert routine.first + 4:ByteLength < routine.name.first
+                        append_written(out, text, routine.first, routine.first + 4:ByteLength)
+                        out.append(" ")
                     }
-                    out.append(" proc ")
-                } else {
-                    assert routine.first + 4:ByteLength < routine.name.first
-                    append_written(out, text, routine.first, routine.first + 4:ByteLength)
-                    out.append(" ")
                 }
                 case routine.block of { null -> { assert false }; _ -> {} }
             }

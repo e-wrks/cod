@@ -226,9 +226,9 @@ export data Routine {
     ptr owned:const OwnedHead,
     # Bodyless symbols retain the written contract. Only proc sets procedure.
     ptr symbol:const SymbolHead, ptr native:const NativeHead, ptr failure:const ThrowsClause, ptr exits:const ContractSet, ptr incoming:const ContractSet,
-    # A proc @name method has a body but no SymbolHead. Its first token
-    # is proc, export or (on a published default method) default.
-    ptr doclet:const ByteSpan, published:bool, symbol_method:bool, default_method:bool, procedure:bool,
+    # A proc @name method has a body but no SymbolHead. Both these
+    # methods and ordinary named routines can start at default export.
+    ptr doclet:const ByteSpan, published:bool, symbol_method:bool, default_family:bool, procedure:bool,
     first:ByteOffset, past:ByteOffset, name:ByteSpan, result:ByteSpan,
     # A missing parameter list is empty at the arrow. Written () has both delimiters.
     # A native or grouped constructor has no marker and an empty result at inputs.past.

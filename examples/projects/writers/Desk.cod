@@ -1,0 +1,4 @@
+using "./cartons"
+
+export fits_pallet;
+func small_load() -> bool { return fits_pallet(24:UInt64) }
