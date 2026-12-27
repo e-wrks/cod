@@ -1,8 +1,9 @@
 """Check the shape of a completed symbol contract."""
 default {}
 
-using "./Inputs.cod" { complete_inputs, plain_signature }
+using "./Inputs.cod" { unsupported_cap_input, complete_inputs, plain_signature }
 using "./Owners.cod" { single_owner, conflicting_owner }
+export unsupported_cap_input
 export complete_inputs
 export plain_signature
 export single_owner

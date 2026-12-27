@@ -1,7 +1,8 @@
 """Check written signatures before world formation."""
 default {}
 
-using "./contracts" { complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
+export unsupported_cap_input
 export complete_inputs
 export plain_signature
 export single_owner

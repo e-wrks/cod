@@ -657,7 +657,16 @@ A selected short name retains the declaring cap and the ordered
 labels and plain type spellings, including a distinct procedure
 contract for `()`. It accepts a `proc` selector or publication mark.
 A lexical method needs extension permission on its actual spelling.
-Richer signatures, result semantics and matching remain open.
+
+For either direct callable the reader checks the
+[retained parameters](../design/GrammarRules.md#one-input-list-per-committed-callable)
+during collection, including for an outline. If the ordinary formal
+reader finishes a list containing richer inputs, the first such input
+causes one finding at the opening parenthesis. Neither that list nor
+one with gaps can supply a requirement. An unfinished list can still
+stop at its ordinary syntax error. See CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
+Richer contracts, result semantics and matching remain open.
 
 The selector verb is retained separately from symbol access checks.
 A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)

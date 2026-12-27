@@ -2077,12 +2077,14 @@ proc cap_inputs() -> void {
     messages.append("CapInputs.cod:2:22: error\n      export proc @log(, : # incomplete\n  unexpected \",\"\n  expected label \"parameter\"\n")
     messages.append("CapInputs.cod:2:24: error\n      export proc @log(, : # incomplete\n  unexpected \":\"\n  expected label \"identifier\"\n")
     messages.append("CapInputs.cod:3:9: error\n          , message:String,),\n  unexpected \",\"\n  expected label \"parameter type\"\n")
-    messages.append("CapInputs.cod:7:49: error\n  proc later(text:String) -> void { val broken <- ; perform Logging::@log(text) }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("CapInputs.cod:4:21: error\n      export proc @log(, ref message:String, val code:UInt64),\n  unexpected \"(\"\n  expected label \"plain named cap procedure inputs\"\n")
+    messages.append("CapInputs.cod:4:22: error\n      export proc @log(, ref message:String, val code:UInt64),\n  unexpected \",\"\n  expected label \"parameter\"\n")
+    messages.append("CapInputs.cod:8:49: error\n  proc later(text:String) -> void { val broken <- ; perform Logging::@log(text) }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "CapInputs.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "export cap Logging\nexport proc @log(<parameter>,<name>:?,message:String)\nexport proc @log(message:String)\nlater text:String -> void\n{\nval broken ?\ncall perform Logging::@log(text)\n}\n")
+        "export cap Logging\nexport proc @log(<parameter>,<name>:?,message:String)\nexport proc @log(<parameter>,ref message:String,val code:UInt64)\nexport proc @log(message:String)\nlater text:String -> void\n{\nval broken ?\ncall perform Logging::@log(text)\n}\n")
 }
 
 proc cap_types() -> void {
