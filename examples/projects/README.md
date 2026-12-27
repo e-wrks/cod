@@ -1631,6 +1631,12 @@ Removing the member list leaves the mark without a bound export name.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
+[RenameReject.cod](writers/RenameReject.cod) selects the same member
+as `@stop` through both paths. Qualification still uses `P::@reject`.
+The first finding denies `P::@stop`. The second identifies the
+original `Parsing::@reject` contract under the short spelling `@stop`.
+The third shows that the client has no short binding for `@reject`.
+
 [Requirements.cod](writers/Requirements.cod) extends the installed
 cap with a private `@reject` and a new public `@cancel`.
 [Inherited.cod](writers/Inherited.cod) selects `Fallback {..}`. Its

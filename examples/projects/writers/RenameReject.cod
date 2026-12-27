@@ -1,0 +1,7 @@
+using "./Grammar.cod" Grammar as P { @reject as @stop }
+using "pcl" Parsing as P { @reject as @stop }
+
+proc original() -> void { behave P::@reject() }
+proc renamed() -> void { behave P::@stop() }
+export proc @stop;
+export proc @reject;

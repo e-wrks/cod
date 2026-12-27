@@ -320,9 +320,16 @@ the other names remain available. The two dots locate a conflict,
 even for a longer member name. A [module wildcard](#select-a-complete-public-table)
 selects the cap without binding its members.
 
+For [`@reject as @stop`](../examples/projects/README.md#keep-the-current-parse-session-private)
+resolve the published member at `@reject` before applying the alias.
+`MemberAlias` locates `as` and `@stop` separately. A receiving collision
+points at `@stop` and identifies the declaring caps. Two local spellings
+can have different selection verbs. The cap still uses the original
+name for qualification.
+
 This step covers the admitted view and `here () -> ⊥` contracts.
 The selector verb is retained separately from symbol access checks.
-Member renames, defaults, re-export of selected symbols,
+Defaults, re-export of selected symbols,
 installation and invocation checking remain outside this step.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 

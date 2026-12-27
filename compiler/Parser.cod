@@ -3477,6 +3477,19 @@ func append_member(list:SelectedMembers in N, item:SelectedMember in N) -> void 
     list.last = item
 }
 
+func member_kind(source:const SourceBytes in I, token:const Lexeme in L)
+    -> MemberSelection ∀[const owner I, const owner L] {
+    if (token.kind == (SymbolName:TokenKind)) return SymbolMember:MemberSelection
+    if (spells(source, token, "(")) return OperatorMember:MemberSelection
+    return NamedMember:MemberSelection
+}
+
+proc member_name(kind:MemberSelection, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (kind == (SymbolMember:MemberSelection)) { return symbol_name(source, run, issue, token) }
+    return family_name(OrdinaryName:NameSite, source, run, issue, token)
+}
+
 proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void
     ∀[owner N, const owner I, owner P, const owner L] {
@@ -3484,24 +3497,20 @@ proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const So
     if (spells(source, token, "}") || following_item(source, token, site)) {
         reject(source, run, issue, token, Label:Expectation, "member name")
     }
-    val symbol <- token.kind == (SymbolName:TokenKind)
-    val symbolic <- spells(source, token, "(")
-    val original <- if (symbol) { symbol_name(source, run, issue, token) }
-        else { family_name(OrdinaryName:NameSite, source, run, issue, token) }
+    val kind <- member_kind(source, token)
+    val original <- member_name(kind, source, run, issue, token)
     ptr alias:const MemberAlias in N = null
-    if (aliases && !symbol && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
+    if (aliases && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
         val marker <- take(source, run, token)
-        if (symbolic != spells(source, token, "(") || following_item(source, token, ItemStart:SelectionBoundary)) {
+        if (kind != member_kind(source, token) || following_item(source, token, ItemStart:SelectionBoundary)) {
             reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
         }
-        val local <- family_name(OrdinaryName:NameSite, source, run, issue, token)
+        val local <- member_name(kind, source, run, issue, token)
         const ref written = make MemberAlias in N { marker <- marker; name <- local }
         alias = written
     }
     const ref item = make SelectedMember in N {
-        name <- original; alias = alias; next = null
-        kind <- if (symbol) { SymbolMember:MemberSelection }
-            else { if (symbolic) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection } }
+        name <- original; kind <- kind; alias = alias; next = null
     }
     append_member(members, item)
 }

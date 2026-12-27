@@ -1347,20 +1347,25 @@ data SynonymHead {
     const ref base:const ByteSpan, ptr next:SynonymHead, started:bool, ptr target:const Binding,
 }
 
+func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
+    original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
+    const ref item = make Binding in N {
+        declaring = null; operator_name <- false; operations = null
+        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        shape <- Other:ProductShape; type_slots = null; argument = null
+        kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = original; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        published <- published; extend <- true; next = null
+    }
+    return item
+}
+
 # Local heads precede selection. Overloads share a family spelling,
 # while a second nominal declaration cannot reuse the first name.
 func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, kind:Head, published:bool)
     -> ref Binding in N ∀[owner N, const owner I] {
     const ref name = copy(scope, source, first, past)
-    const ref item = make Binding in N {
-        declaring = null; operator_name <- false; operations = null
-        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
-        shape <- Other:ProductShape; type_slots = null; argument = null
-        kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
-        published <- published; extend <- true; next = null
-    }
-    return item
+    return named_head(file, package, name, name, kind, published)
 }
 
 func define_head(scope:Bindings in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
@@ -2888,11 +2893,10 @@ func public_member(head:const Binding in D, source:const SourceBytes in I, site:
 }
 
 func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const Requirement in W,
-    source:const SourceBytes in I, site:ByteSpan, extend:bool, run:ParseSession in P, issue:Diagnostic in P)
+    name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, extend:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, owner P] {
-    ptr prior:Binding in W = local_entry(scope, member.name, 0:ByteOffset, member.name.size)
-    const ref symbol = new_head(scope, key.filename, key.package,
-        member.name, 0:ByteOffset, member.name.size, CapSymbol:Head, false)
+    ptr prior:Binding in W = local_entry(scope, name, 0:ByteOffset, name.size)
+    const ref symbol = named_head(key.filename, key.package, name, member.name, CapSymbol:Head, false)
     symbol.declaring = key.original
     symbol.contract = member
     symbol.extend <- extend
@@ -2911,9 +2915,9 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
 # Only the receiving world's copy can supply the contract edge. Start at
 # the declaring layer even if a nearer private declaration has this name.
 func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const DefinitionKey in D,
-    source:const SourceBytes in I, site:ByteSpan, extend:bool,
+    source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
     spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner D, const owner I, const owner S, owner P] {
+    -> void ∀[owner W, const owner D, const owner I, const owner S, const owner N, owner P] {
     ptr cursor:const CapLayer in W = parent.ceiling
     ptr found:const Requirement in W = null
     while (true) {
@@ -2926,7 +2930,15 @@ func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const
                         null -> { assert false };
                         ref member:const Requirement in W -> {
                             assert member.published
-                            bind_symbol(scope, layer.key, member, source, site, extend, run, issue)
+                            case selector.alias of {
+                                null -> {
+                                    bind_symbol(scope, layer.key, member, member.name, source, selector.name, extend, run, issue)
+                                };
+                                ref alias:const MemberAlias in N -> {
+                                    bind_symbol(scope, layer.key, member, copy(scope, source, alias.name.first, alias.name.past),
+                                        source, alias.name, extend, run, issue)
+                                }
+                            }
                         }
                     }
                     return
@@ -2937,16 +2949,16 @@ func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const
     }
 }
 
-func select_symbol(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan, extend:bool,
+func select_symbol(scope:Bindings in W, source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
     head:const Binding in D, parent:const Binding in W,
     spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset,
     run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner D, const owner S, owner P] {
-    ptr selected:const DefinitionKey in D = public_member(head, source, site, spelling, first, past, run, issue)
+    -> void ∀[owner W, const owner I, const owner D, const owner S, const owner N, owner P] {
+    ptr selected:const DefinitionKey in D = public_member(head, source, selector.name, spelling, first, past, run, issue)
     case selected of {
         null -> {};
         ref key:const DefinitionKey in D -> {
-            receive_symbol(scope, parent, key, source, site, extend, spelling, first, past, run, issue)
+            receive_symbol(scope, parent, key, source, selector, extend, spelling, first, past, run, issue)
         }
     }
 }
@@ -2974,9 +2986,9 @@ func earlier_public(head:const Binding in D, stop:const CapLayer in D, name:cons
     return false
 }
 
-func all_symbols(scope:Bindings in W, source:const SourceBytes in I, dots:ByteSpan, extend:bool,
+func all_symbols(scope:Bindings in W, source:const SourceBytes in I, selector:const SelectedMember in N, extend:bool,
     head:const Binding in D, parent:const Binding in W, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, const owner D, owner P] {
+    -> void ∀[owner W, const owner I, const owner D, const owner N, owner P] {
     ptr cursor:const CapLayer in D = head.ceiling
     ptr names:const Requirement in D = null
     val more <- true
@@ -2991,7 +3003,7 @@ func all_symbols(scope:Bindings in W, source:const SourceBytes in I, dots:ByteSp
                         null -> { more <- false };
                         ref member:const Requirement in D -> {
                             if (member.published && !earlier_public(head, layer, member.name)) {
-                                select_symbol(scope, source, dots, extend, head, parent,
+                                select_symbol(scope, source, selector, extend, head, parent,
                                     member.name, 0:ByteOffset, member.name.size, run, issue)
                             }
                             names = member.next
@@ -3009,7 +3021,7 @@ func select_symbols(scope:Bindings in W, source:const SourceBytes in I, request:
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
     if (!request.published && first.kind == (AllMembers:MemberSelection)) {
-        all_symbols(scope, source, first.name, request.extend, head, parent, run, issue)
+        all_symbols(scope, source, first, request.extend, head, parent, run, issue)
         return
     }
     ptr cursor:const SelectedMember in N = first
@@ -3022,7 +3034,7 @@ func select_symbols(scope:Bindings in W, source:const SourceBytes in I, request:
                         Label:Expectation, "cap symbol selection on using or import")
                     run.register_diagnostic(issue)
                 } else {
-                    select_symbol(scope, source, member.name, request.extend, head, parent,
+                    select_symbol(scope, source, member, request.extend, head, parent,
                         source, member.name.first, member.name.past, run, issue)
                 }
                 cursor = member.next
