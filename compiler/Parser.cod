@@ -3484,10 +3484,12 @@ proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const So
     if (spells(source, token, "}") || following_item(source, token, site)) {
         reject(source, run, issue, token, Label:Expectation, "member name")
     }
+    val symbol <- token.kind == (SymbolName:TokenKind)
     val symbolic <- spells(source, token, "(")
-    val original <- family_name(OrdinaryName:NameSite, source, run, issue, token)
+    val original <- if (symbol) { symbol_name(source, run, issue, token) }
+        else { family_name(OrdinaryName:NameSite, source, run, issue, token) }
     ptr alias:const MemberAlias in N = null
-    if (aliases && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
+    if (aliases && !symbol && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
         val marker <- take(source, run, token)
         if (symbolic != spells(source, token, "(") || following_item(source, token, ItemStart:SelectionBoundary)) {
             reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
@@ -3498,7 +3500,8 @@ proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const So
     }
     const ref item = make SelectedMember in N {
         name <- original; alias = alias; next = null
-        kind <- if (symbolic) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection }
+        kind <- if (symbol) { SymbolMember:MemberSelection }
+            else { if (symbolic) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection } }
     }
     append_member(members, item)
 }

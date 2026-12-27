@@ -302,6 +302,22 @@ The seed can also use [inherited parser operations](../bundled/pcl/Inventory.md#
 on a single chain. Production evidence selection, multiple parents
 and inclusions remain open.
 
+In a file `using` or `import`, [`Parsing as P { @reject }`](../examples/projects/README.md#keep-the-current-parse-session-private)
+selects a cap and a public symbol. Each `SymbolMember` retains the
+whole `@name`. Formation searches the offering cap's public layers.
+A private homonym stays in the ceiling and cannot hide an inherited
+public name. Two public origins conflict at the selector. The short
+binding carries the declaring package, file, cap and original name.
+It refers to the matching requirement in the receiving world's copy,
+including the role positions and access flags of a view. Selecting
+the same symbol through another head spelling preserves the binding.
+
+This step covers the admitted view and `here () -> ⊥` contracts.
+The selector verb is retained separately from symbol access checks.
+Member renames, cap wildcards, defaults, re-export of selected symbols,
+installation and invocation checking remain outside this step.
+See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+
 In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
 `not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
 The qualified name retains the qualifier, separator and suffix spans.

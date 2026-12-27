@@ -1,3 +1,3 @@
-using "./Grammar.cod" Grammar as P
+using "./Grammar.cod" Grammar as P { @active }
 
 export proc bad() -> UInt64 { return P :: @active.run.cuts }

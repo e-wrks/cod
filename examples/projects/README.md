@@ -1618,10 +1618,18 @@ supplied expression.
 
 In a fresh project, [Rule.cod](writers/Rule.cod) selects the installed
 cap as `P` directly and through [Grammar.cod](writers/Grammar.cod).
-Both paths identify the same cap. The rule can write `behave P :: @reject()`.
-[Private.cod](writers/Private.cod) cannot read `P :: @active`. Its
-diagnostic names the alias and the defining cap in
-`bundled/pcl/Parsing.cod`.
+Both paths also select its public `@reject` member. The two bodies
+use `behave P :: @reject()` and `behave @reject()` separately.
+
+A bare call alone would parse even without the short binding.
+[PublishReject.cod](writers/PublishReject.cod) tries to publish it
+as a procedure. The report at line 2, byte column 13 identifies
+`here () -> ⊥` from `bundled/pcl/Parsing.cod Parsing::@reject`.
+Removing the member list leaves the mark without a bound export name.
+[Private.cod](writers/Private.cod) cannot select `@active` through
+`Grammar` or read `P :: @active`. Both findings name the defining cap.
+See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
 Formation copies both contracts into the receiving world. The view
 names a lexical record declared in the cap's own file. Its key uses
