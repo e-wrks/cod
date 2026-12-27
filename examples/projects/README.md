@@ -1908,6 +1908,11 @@ checks both declarations with the original keyword order, the optional
 colon, the written input and the bottom result. Each `SymbolHead` records
 the `HereExit` kind. Neither routine sets the procedure flag.
 
+The cap Early includes both free exits. [EarlyExit.cod](writers/EarlyExit.cod)
+takes `@reject` directly and through `Early {..}`. Both paths retain
+the same free symbol with the input `site:UInt64`. The call
+`behave Early::@reject(site)` uses the qualified spelling.
+
 [ExitConflict.cod](writers/ExitConflict.cod) first selects the free
 `@reject` with `symbol from`. Selecting `Stops { @reject }` then reports
 two origins in the same file. The declaring cap distinguishes the member
@@ -2406,8 +2411,12 @@ selected by the Mapping example linked from CoD v0.8.8
 directly and through Counting. Neither var nor proc can select it.
 
 The written `() -> ⊥` permits a detached exit contract even with no
-input or value payload. A declaration with a parameter still has
-syntax and an identity but cannot yet supply this inclusion.
+input or value payload. [Early](writers/Exits.cod) also includes an exit
+with a plain named input. The contract preserves each label and type
+in order and records that the signature belongs to a `here` symbol.
+A direct `proc` member with no written result remains a procedure.
+Type-only positional inputs and richer exit contracts remain outside
+this reader subset.
 The examples observe the qualified and short calls. They do not check
 installation or inherited evidence. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).

@@ -480,9 +480,12 @@ checking bits eligibility remain open.
 
 [Counting](../examples/projects/README.md#include-a-free-exit-in-a-cap)
 also includes a free `here` symbol with written `() -> ⊥`. The reader
-retains both declaration spellings. Only the empty-input contract can
-cross this inclusion path. Selecting it yields the same free exit as
-`symbol from`. No bottom-result source site crosses worlds.
+retains both declaration spellings. [Early](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
+includes an exit with plain named inputs. The ordered labels and type
+spellings travel with the symbol kind and original key. Selecting the
+exit yields the same identity as `symbol from`. The written bottom site
+stays in the original tree. Type-only positional inputs, richer
+signatures and direct cap exits with inputs remain outside this subset.
 
 A free view such as [`@ctx`](../examples/projects/README.md#keep-the-borrowed-input-private)
 can supply a local lexical record with owner parameters alone.

@@ -1,0 +1,4 @@
+symbol from "./Exits.cod" @reject
+using "./Exits.cod" Early {..}
+
+proc fail(site:UInt64) -> void { behave Early::@reject(site) }

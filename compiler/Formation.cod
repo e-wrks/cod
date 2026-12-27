@@ -54,20 +54,21 @@ data ViewContract {
     const ref roles:const Roles, const ref readonly:const Restrictions,
 }
 
-# A procedure retains its ordered labels and plain type spellings even
-# when selected without the cap. An empty signature is still a procedure.
-data ProcedureInput {
-    const ref label:const SourceBytes, const ref type_name:const SourceBytes, ptr next:ProcedureInput,
+# A short symbol selection retains its ordered labels and plain type
+# spellings even when selected without the cap.
+data SymbolInput {
+    const ref label:const SourceBytes, const ref type_name:const SourceBytes, ptr next:SymbolInput,
 }
 
-# A free declaration writes a result, including explicit void. Direct
-# cap procedure members in this subset have no written result.
-data ProcedureContract {
-    ptr first:ProcedureInput, ptr last:ProcedureInput, ptr result:const SourceBytes,
+# A free procedure writes a result, including explicit void. An exit
+# has a checked bottom result and a direct procedure writes no result.
+# Both omit the result spelling here, so the kind must travel with it.
+data SymbolSignature {
+    kind:SymbolKind, ptr first:SymbolInput, ptr last:SymbolInput, ptr result:const SourceBytes,
 }
 
-func new_procedure() -> ref ProcedureContract in W ∀[owner W] {
-    return make ProcedureContract in W { first = null; last = null; result = null }
+func new_signature(kind:SymbolKind) -> ref SymbolSignature in W ∀[owner W] {
+    return make SymbolSignature in W { kind <- kind; first = null; last = null; result = null }
 }
 
 # A single lexical role is distinct from the owner supplied at installation.
@@ -86,12 +87,12 @@ data FunctionValue {
 # Every requirement contributes to the ceiling. Only published names
 # travel in the public surface. A val type spelling belongs to the
 # defining package and file, also retained on a short binding.
-# Without a procedure or variable contract the member is here () -> ⊥.
+# Without a signature or variable payload the member is here () -> ⊥.
 data Requirement {
     const ref name:const SourceBytes, published:bool,
     ptr value_type:const SourceBytes, ptr borrowed:const BorrowedTarget,
     ptr function:const FunctionValue, ptr view_type:const ViewContract,
-    ptr procedure:const ProcedureContract, ptr next:Requirement,
+    ptr signature:const SymbolSignature, ptr next:Requirement,
 }
 
 # The admitted native constructor is private. Only this world's head
@@ -849,13 +850,18 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
+func procedure_member(member:const Requirement in D) -> bool ∀[const owner D] {
+    case member.signature of {
+        null -> { return false };
+        ref signature:const SymbolSignature in D -> { return signature.kind == (ProcedureFamily:SymbolKind) }
+    }
+}
+
 func procedure_symbol(item:const Binding in D) -> bool ∀[const owner D] {
     if (item.kind != (CapSymbol:Head)) return item.kind == (ProcedureSymbol:Head);
     case item.contract of {
         null -> { return false };
-        ref member:const Requirement in D -> {
-            case member.procedure of { null -> { return false }; _ -> { return true } }
-        }
+        ref member:const Requirement in D -> { return procedure_member(member) }
     }
 }
 
@@ -1579,12 +1585,11 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     return item
 }
 
-# Wait for the original visibility and all local record heads. Only
-# variables and procedures still need syntax here. A zero-input
-# exit has already established its result.
+# Wait for the original visibility and all local record heads.
+# Only a zero-input exit needs no further syntax after its result check.
 data PendingSymbol {
     const ref head:Binding, ptr variable:const VariableSymbol,
-    ptr procedure:const Routine, ptr next:PendingSymbol,
+    ptr callable:const Routine, ptr next:PendingSymbol,
 }
 
 func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
@@ -1708,20 +1713,25 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
     -> void ∀[owner N, const owner I] {
     const ref member = make Requirement in N {
         name = symbol.head.original; published <- symbol.head.published
-        value_type = null; borrowed = null; function = null; procedure = null; view_type = null; next = null
+        value_type = null; borrowed = null; function = null; signature = null; view_type = null; next = null
     }
     case symbol.variable of {
         null -> {
-            case symbol.procedure of {
+            case symbol.callable of {
                 null -> { assert symbol.head.kind == (HereSymbol:Head) };
                 ref routine:const Routine in N -> {
-                    const ref contract = new_procedure() where [N -> W]
-                    contract.result = copy(scope, source, routine.result.first, routine.result.past)
+                    val kind <- if (symbol.head.kind == (ProcedureSymbol:Head)) {
+                        ProcedureFamily:SymbolKind
+                    } else { HereExit:SymbolKind }
+                    const ref contract = new_signature(kind) where [N -> W]
+                    if (kind == (ProcedureFamily:SymbolKind)) {
+                        contract.result = copy(scope, source, routine.result.first, routine.result.past)
+                    }
                     case routine.parameters of {
                         null -> {};
                         ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
                     }
-                    member.procedure = contract
+                    member.signature = contract
                 }
             }
         };
@@ -3114,34 +3124,36 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
     member.view_type = view_type
 }
 
-func add_input(contract:ProcedureContract in W, label:const SourceBytes in W, ty:const SourceBytes in W)
+func add_input(contract:SymbolSignature in W, label:const SourceBytes in W, ty:const SourceBytes in W)
     -> void ∀[owner W] {
-    const ref input = make ProcedureInput in W { label = label; type_name = ty; next = null }
+    const ref input = make SymbolInput in W { label = label; type_name = ty; next = null }
     case contract.last of {
         null -> { contract.first = input };
-        ref last:ProcedureInput in W -> { last.next = input }
+        ref last:SymbolInput in W -> { last.next = input }
     }
     contract.last = input
 }
 
-func copy_procedure(dest:Bindings in W, entry:Requirement in W, original:const ProcedureContract in O)
-    -> void ∀[owner W, const owner O] {
-    const ref contract = new_procedure() where [W -> W]
+func copy_signature(dest:Bindings in W, original:const SymbolSignature in O)
+    -> ref SymbolSignature in W ∀[owner W, const owner O] {
+    const ref contract = new_signature(original.kind) where [W -> W]
     case original.result of {
         null -> {};
         ref ty:const SourceBytes in O -> { contract.result = copy(dest, ty, 0:ByteOffset, ty.size) }
     }
-    ptr cursor:const ProcedureInput in O = original.first
-    while (true) {
+    ptr cursor:const SymbolInput in O = original.first
+    val more <- true
+    while (more) {
         case cursor of {
-            null -> { entry.procedure = contract; return };
-            ref input:const ProcedureInput in O -> {
+            null -> { more <- false };
+            ref input:const SymbolInput in O -> {
                 add_input(contract, copy(dest, input.label, 0:ByteOffset, input.label.size),
                     copy(dest, input.type_name, 0:ByteOffset, input.type_name.size))
                 cursor = input.next
             }
         }
     }
+    return contract
 }
 
 func copy_role(dest:Bindings in W, role:const OwnerRole in O) -> ref OwnerRole in W ∀[owner W, const owner O] {
@@ -3153,11 +3165,11 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
     -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
         name = name; published <- member.published
-        value_type = null; borrowed = null; function = null; view_type = null; procedure = null; next = null
+        value_type = null; borrowed = null; function = null; view_type = null; signature = null; next = null
     }
-    case member.procedure of {
+    case member.signature of {
         null -> {};
-        ref signature:const ProcedureContract in O -> { copy_procedure(dest, entry, signature) }
+        ref signature:const SymbolSignature in O -> { entry.signature = copy_signature(dest, signature) }
     }
     case member.value_type of {
         null -> {};
@@ -3644,7 +3656,7 @@ func member_named(head:const CapLayer in N, source:const SourceBytes in I, first
     return null in N
 }
 
-func record_inputs(scope:Bindings in N, contract:ProcedureContract in N, first:const Parameter in N,
+func record_inputs(scope:Bindings in N, contract:SymbolSignature in N, first:const Parameter in N,
     source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     ptr cursor:const Parameter in N = first
     while (true) {
@@ -3698,20 +3710,26 @@ func complete_inputs(first:const Parameter in N) -> bool ∀[const owner N] {
     return true
 }
 
-func plain_procedure(routine:const Routine in N, source:const SourceBytes in I)
+func plain_signature(routine:const Routine in N, kind:SymbolKind, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
     case routine.binders of { null -> {}; _ -> { return false } }
     case routine.failure of { null -> {}; _ -> { return false } }
     case routine.exits of { null -> {}; _ -> { return false } }
     case routine.incoming of { null -> {}; _ -> { return false } }
-    case routine.result_type of {
-        null -> { return false };
-        ref ty:const TypeUse in N -> {
-            # Raw and mode prefixes start the result before its type.
-            if (!plain_target(ty) || ty.type_name.first != routine.result.first) return false
-            if (named(source, routine.result.first, routine.result.past, "⊥")) return false
+    if (kind == (HereExit:SymbolKind)) {
+        if (routine.inputs.first == routine.inputs.past ||
+            !named(source, routine.result.first, routine.result.past, "⊥")) return false
+    } else {
+        case routine.result_type of {
+            null -> { return false };
+            ref ty:const TypeUse in N -> {
+                # Raw and mode prefixes start the result before its type.
+                if (!plain_target(ty) || ty.type_name.first != routine.result.first) return false
+                if (named(source, routine.result.first, routine.result.past, "⊥")) return false
+            }
         }
     }
+    # A recovered input gap is still a parameter position.
     case routine.parameters of {
         null -> { return true };
         ref first:const Parameter in N -> { return complete_inputs(first) }
@@ -3761,17 +3779,17 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     const ref name = copy(scope, source, first, past)
     const ref entry = make Requirement in N {
         name = name; published <- member.published
-        value_type = null; borrowed = null; function = null; view_type = null; procedure = null; next = head.members
+        value_type = null; borrowed = null; function = null; view_type = null; signature = null; next = head.members
     }
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
-            const ref contract = new_procedure() where [N -> W]
+            const ref contract = new_signature(ProcedureFamily:SymbolKind) where [N -> W]
             case signature.inputs of {
                 null -> {};
                 ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
             }
-            entry.procedure = contract
+            entry.signature = contract
         }
     }
     case member.value of {
@@ -3822,17 +3840,10 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
 func need_contract(pending:PendingUses in N, head:Binding in N)
     -> ref PendingSymbol in N ∀[owner N] {
     const ref needed = make PendingSymbol in N {
-        head = head; variable = null; procedure = null; next = pending.symbols
+        head = head; variable = null; callable = null; next = pending.symbols
     }
     pending.symbols = needed
     return needed
-}
-
-# A recovered input gap is still a parameter position.
-func empty_exit(routine:const Routine in N, source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
-    case routine.parameters of { null -> {}; _ -> { return false } }
-    return routine.inputs.first < routine.inputs.past &&
-        named(source, routine.result.first, routine.result.past, "⊥")
 }
 
 func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N,
@@ -3995,7 +4006,7 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
     val kind <- CapSymbol:Head
     if (free) {
         kind <- HereSymbol:Head
-        case member.procedure of { null -> {}; _ -> { kind <- ProcedureSymbol:Head } }
+        if (procedure_member(member)) { kind <- ProcedureSymbol:Head }
         case member.value_type of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.borrowed of { null -> {}; _ -> { kind <- Variable:Head } }
         case member.function of { null -> {}; _ -> { kind <- Variable:Head } }
@@ -4219,7 +4230,7 @@ func include_symbol(root:CapLayer in N, key:const DefinitionKey in N, member:con
     case found of { null -> {}; _ -> { return } }
     const ref part = make Requirement in N {
         name = member.name; published <- member.published; value_type = member.value_type; borrowed = member.borrowed
-        function = member.function; view_type = member.view_type; procedure = member.procedure; next = selected.members
+        function = member.function; view_type = member.view_type; signature = member.signature; next = selected.members
     }
     selected.members = part
 }
@@ -5127,13 +5138,12 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             case declared of {
                 null -> {};
                 ref symbol:Binding in N -> {
-                    if (kind == (HereSymbol:Head)) {
-                        if (empty_exit(routine, source)) { need_contract(pending, symbol):void }
-                    } else {
-                        if (plain_procedure(routine, source)) {
-                            const ref needed = need_contract(pending, symbol)
-                            needed.procedure = routine
+                    if (plain_signature(routine, head.kind, source)) {
+                        const ref needed = need_contract(pending, symbol)
+                        if (head.kind == (HereExit:SymbolKind)) {
+                            case routine.parameters of { null -> { return }; _ -> {} }
                         }
+                        needed.callable = routine
                     }
                 }
             }
