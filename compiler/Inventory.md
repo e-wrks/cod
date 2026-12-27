@@ -277,6 +277,10 @@ list. The symbol `∀` is a marker, so it cannot pass the identifier
 check in `term_name`. The formal delimiter probe recognizes only
 the comma and closing parenthesis. The member probe recognizes
 the comma and closing brace. Neither consumes the delimiter.
+The `name_run` probe writes two caller-supplied scratch lexemes.
+On success `after` locates the first token after the run. On failure
+`word` lets a tentative callback continue from a comma and test the
+eventual arrow. The committed rule still owns each gap.
 
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
 `contract_set`, `owner_boundary`, `saved` and `function_type` from
