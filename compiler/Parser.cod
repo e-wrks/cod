@@ -2734,6 +2734,7 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
     return result
 }
 
+enum ReceiptSite:UInt8 { ArmPayload, ResultList }
 enum ReceiverStyle:UInt8 { Undecided, Positional, Labeled }
 
 func append_receiver(list:Receipt in N, item:Receiver in N) -> void ∀[owner N] {
@@ -2744,7 +2745,7 @@ func append_receiver(list:Receipt in N, item:Receiver in N) -> void ∀[owner N]
     list.last = item
 }
 
-proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes in I, run:ParseSession in P,
+proc receiver(context:ReceiptSite, style:ReceiverStyle, list:Receipt in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ReceiverStyle ∀[owner N, const owner I, owner P, const owner L] {
     # An empty position cannot choose the style of the first real item.
     if (spells(source, token, ",")) {
@@ -2768,18 +2769,23 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         advance(source, run, token)
     }
     val reference <- fixed || (fresh && spells(source, token, "ref"))
+    val holder <- context == (ResultList:ReceiptSite) && fresh && !fixed && spells(source, token, "func")
+    val value <- fresh && !reference && !holder
     if (fresh) {
         const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = word
         if (reference) { expect("ref", source, run, issue, token) }
-        else { expect("val", source, run, issue, token) }
+        else {
+            if (holder) { advance(source, run, token) }
+            else { expect("val", source, run, issue, token) }
+        }
     }
-    val local <- if (fresh && !reference && spells(source, token, ":")) {
+    val local <- if (value && spells(source, token, ":")) {
         missing_name("identifier", source, run, issue, token)
     } else { name(source, run, issue, token) }
     val past <- local.past
     ptr annotation:const ByteSpan in N = null
-    if (fresh && !reference && spells(source, token, ":")) {
+    if (value && spells(source, token, ":")) {
         val colon <- take(source, run, token)
         val ty <- if (spells(source, token, "<-") || spells(source, token, ",") || spells(source, token, "}")) {
             missing_name("receiver type", source, run, issue, token)
@@ -2789,14 +2795,14 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         # The insertion at the next token may follow comments after the colon.
         past <- if (ty.first == ty.past) { colon.past } else { ty.past }
     }
-    val labeled <- !ignored && !spells(source, token, ",") && !spells(source, token, "}")
+    val labeled <- holder || (!ignored && !spells(source, token, ",") && !spells(source, token, "}"))
     ptr marker:const ByteSpan in N = null
     ptr label:const ByteSpan in N = null
     if (labeled) {
         const ref write = make ByteSpan in N { first <- token.first; past <- token.past }
         marker = write
         past <- token.past
-        if (reference || (!fresh && spells(source, token, "="))) { expect("=", source, run, issue, token) }
+        if (reference || holder || (!fresh && spells(source, token, "="))) { expect("=", source, run, issue, token) }
         else { expect("<-", source, run, issue, token) }
         if (identifier(source, token)) {
             val field <- name(source, run, issue, token)
@@ -2829,7 +2835,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     return style
 }
 
-proc receipt(first:ByteOffset, source:const SourceBytes in I, run:ParseSession in P,
+proc receipt(context:ReceiptSite, first:ByteOffset, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Receipt in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Receipt in N {
@@ -2839,7 +2845,7 @@ proc receipt(first:ByteOffset, source:const SourceBytes in I, run:ParseSession i
     }
     val style <- Undecided:ReceiverStyle
     comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
-        style <- receiver(style, list, source, run, issue, token)
+        style <- receiver(context, style, list, source, run, issue, token)
     }}
     list.past <- token.past
     expect("}", source, run, issue, token)
@@ -2883,20 +2889,23 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     if (fixed) { scan(source, next.past, source.size, next) }
     val reference <- spells(source, next, "ref")
     if (fixed && !reference) return false
-    if (existing || reference || spells(source, next, "val")) {
+    val holder <- !existing && spells(source, next, "func")
+    val value <- !existing && spells(source, next, "val")
+    if (existing || reference || holder || value) {
         if (!existing) { scan(source, next.past, source.size, next) }
         # Allow a missing val name only at the colon. A supplier can
         # still write to an annotated destination named val.
         if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         else {
-            if (reference || !spells(source, next, ":")) return false
+            if (!value || !spells(source, next, ":")) return false
         }
-        if (!existing && !reference && spells(source, next, ":")) {
+        if (value && spells(source, next, ":")) {
             scan(source, next.past, source.size, next)
             # A missing type still needs the same marker or list boundary.
             if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         }
-        if (existing || (reference && spells(source, next, "=")) || (!reference && spells(source, next, "<-"))) {
+        if (holder && !spells(source, next, "=")) return false
+        if (existing || holder || (reference && spells(source, next, "=")) || (value && spells(source, next, "<-"))) {
             scan(source, next.past, source.size, next)
             if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         }
@@ -3039,7 +3048,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     ptr fields:Receipt in N = null
     if (!wildcard && !receiving && spells(source, token, "{")) {
         val start <- take(source, run, token)
-        const ref received = receipt(start.first, source, run, issue, token) where [N -> N]
+        const ref received = receipt(ArmPayload:ReceiptSite, start.first, source, run, issue, token) where [N -> N]
         fields = received
     }
     ptr parentheses:const ByteSpan in N = null
@@ -3503,7 +3512,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             inner <- token.first
             advance(source, run, token)
         }
-        const ref list = receipt(inner, source, run, issue, token) where [N -> N]
+        const ref list = receipt(ResultList:ReceiptSite, inner, source, run, issue, token) where [N -> N]
         if (temporary) {
             val past <- token.past
             expect("}", source, run, issue, token)

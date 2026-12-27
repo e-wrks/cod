@@ -1,0 +1,5 @@
+func use(test:func(UInt64)->bool) -> bool {
+    { func action = callback } := carry(test)
+    { action <- callback } := carry(test)
+    return action(42)
+}
