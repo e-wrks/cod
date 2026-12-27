@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -722,11 +722,20 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
         case cursor of {
             null -> { more <- false };
             ref member:const SelectedMember in N -> {
-                found = nested(parent, source, member.name.first, member.name.past)
-                case found of {
-                    null -> { missing_nested(parent, source, member.name.first, member.name.past, run, issue) };
-                    ref arm:NestedName in D -> {
-                        if (defaults) { arm.defaulted <- true } else { arm.exposed <- true }
+                case member.alias of {
+                    null -> {
+                        found = nested(parent, source, member.name.first, member.name.past)
+                        case found of {
+                            null -> { missing_nested(parent, source, member.name.first, member.name.past, run, issue) };
+                            ref arm:NestedName in D -> {
+                                if (defaults) { arm.defaulted <- true } else { arm.exposed <- true }
+                            }
+                        }
+                    };
+                    ref alias:const MemberAlias in N -> {
+                        issue.expected_failure(source, alias.marker.first,
+                            byte_distance(alias.marker.first, alias.marker.past), Label:Expectation, "unrenamed member")
+                        run.register_diagnostic(issue)
                     }
                 }
                 cursor = member.next
@@ -860,7 +869,7 @@ func selectable_operation(entries:const Bindings in D, head:const Binding in D,
 
 # Consult the offering head before merging a short spelling. A distinct
 # selection here might already carry a more visible view of the same head.
-func select_operations(here accept(ref member:const SelectedMember in N, ref family:const Binding in D) -> void,
+func select_operations(here accept(start:ByteOffset, stop:ByteOffset, ref family:const Binding in D) -> void,
     entries:const Bindings in D, offered:const Binding in D, local:const Binding in W,
     first:const SelectedMember in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner W, const owner D, const owner N, const owner I, owner P] {
@@ -879,7 +888,12 @@ func select_operations(here accept(ref member:const SelectedMember in N, ref fam
                 found = selectable_operation(entries, offered, member, source)
                 case found of {
                     null -> { missing_nested(local, source, member.name.first, member.name.past, run, issue) };
-                    ref slot:const Binding in D -> { accept(member, slot) }
+                    ref slot:const Binding in D -> {
+                        case member.alias of {
+                            null -> { accept(member.name.first, member.name.past, slot) };
+                            ref alias:const MemberAlias in N -> { accept(alias.name.first, alias.name.past, slot) }
+                        }
+                    }
                 }
                 cursor = member.next
             }
@@ -954,9 +968,8 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                         null -> {};
                         ref first:const SelectedMember in N -> {
                             if (item.kind == (Constraint:Head)) {
-                                select_operations((member, family) => {
-                                    merge(scope, source, member.name.first, member.name.past,
-                                        source, member.name.first, member.name.past,
+                                select_operations((start, stop, family) => {
+                                    merge(scope, source, start, stop, source, start, stop,
                                         request.published, request.extend, family, run, issue):void
                                 }, entries, item, parent, first, source, run, issue)
                             } else { check_members(false, parent, first, source, run, issue) }
@@ -2296,7 +2309,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
                 };
                 ref first:const SelectedMember in N -> {
                     if (parent.kind == (Constraint:Head)) {
-                        select_operations((member, family) => {
+                        select_operations((start, stop, family) => {
                             default_operation(entries, family)
                         }, entries, parent, parent, first, source, run, issue)
                         eligible <- true

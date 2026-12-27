@@ -1590,6 +1590,12 @@ export proc missing_signature_parts() -> void {
 }
 
 proc operator_calls() -> void {
+    own region renamed:SyntaxTree <- new_tree(32)
+    try { observe("types", "MemberAliases.cod", "bundled", true, "", renamed.root) }
+    catch (failure:const IOException) { assert false }
+    check_request(renamed.root, 162:ByteLength, 0,
+        "using monad Monad as M { (>>=) as (⊗) } Alternative { (<|>) as (⊙) }\n")
+    compiler_routines(renamed.root, 1, 0, 1, "choose -> T\n{\nreturn (M::(>>=)(x,k)⊗(y⊙z))\n}\n")
     reports("types", "OperatorErrors.cod", false,
         "OperatorErrors.cod:1:28: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊕\"\n  expected label \"explicit parentheses\"\nOperatorErrors.cod:1:33: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊙\"\n  expected label \"visible infix operator\"\nOperatorErrors.cod:6:27: error\n  proc later()->T {val z <- ; return 42}\n  unexpected \";\"\n  expected label \"initializer\"\n")
     own region qualified:SyntaxTree <- new_tree(64)

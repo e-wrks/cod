@@ -9,7 +9,7 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Parser.cod" { Outline, read_outline }
-using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
@@ -538,6 +538,19 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
                 if (selected.kind == (OperatorMember:MemberSelection)) { out.append("(") }
                 append(out, source, selected.name.first, selected.name.past)
                 if (selected.kind == (OperatorMember:MemberSelection)) { out.append(")") }
+                case selected.alias of {
+                    null -> {};
+                    ref alias:const MemberAlias in N -> {
+                        assert selected.kind != (AllMembers:MemberSelection)
+                        assert selected.name.past < alias.marker.first && alias.marker.past < alias.name.first
+                        out.append(" ")
+                        append(out, source, alias.marker.first, alias.marker.past)
+                        out.append(" ")
+                        if (selected.kind == (OperatorMember:MemberSelection)) { out.append("(") }
+                        append(out, source, alias.name.first, alias.name.past)
+                        if (selected.kind == (OperatorMember:MemberSelection)) { out.append(")") }
+                    }
+                }
                 cursor = selected.next
             }
         }

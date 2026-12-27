@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapMember, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
@@ -3389,7 +3389,7 @@ func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
 
-enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, AfterExport }
+enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
 
 # An outer group can select a head named default with (==) as a member.
 # After a path or a standalone export that spelling starts a default group.
@@ -3397,7 +3397,7 @@ enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, AfterExport }
 func default_group(site:SelectionBoundary, source:const SourceBytes in I, brace:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, brace, "{")) return false
-    if (site == (ItemStart:SelectionBoundary)) return true
+    if (site == (ItemStart:SelectionBoundary) || site == (MemberName:SelectionBoundary)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, brace.past, source.size, next)
     if (spells(source, next, "(")) return site != (GroupName:SelectionBoundary)
@@ -3455,7 +3455,13 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
     if (spells(source, next, "\"C\"")) return spells(source, token, "func") || spells(source, token, "proc")
     # In an outer list a contextual name can introduce an alias or
     # its own member selection, including data as X and default { X }.
-    if (site != (ItemStart:SelectionBoundary) && spells(source, next, "as")) return false
+    if (site != (ItemStart:SelectionBoundary) && spells(source, next, "as")) {
+        if (site != (MemberName:SelectionBoundary)) return false
+        # func as x can select an operation. Preserve a following
+        # func as() or data as {} when the inner list was interrupted.
+        scan(source, next.past, source.size, next)
+        return !identifier(source, next) && !spells(source, next, ",") && !spells(source, next, "}")
+    }
     if (spells(source, token, "default")) {
         if (!spells(source, next, "{")) return default_prefix(source, token)
         return default_group(site, source, next)
@@ -3463,8 +3469,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
     return identifier(source, next) || spells(source, next, "(")
 }
 
-func append_member(list:SelectedMembers in N, label:ByteSpan, kind:MemberSelection) -> void ∀[owner N] {
-    const ref item = make SelectedMember in N { kind <- kind; name <- label; next = null }
+func append_member(list:SelectedMembers in N, item:SelectedMember in N) -> void ∀[owner N] {
     case list.last of {
         null -> { list.first = item };
         ref previous:SelectedMember in N -> { previous.next = item }
@@ -3472,7 +3477,43 @@ func append_member(list:SelectedMembers in N, label:ByteSpan, kind:MemberSelecti
     list.last = item
 }
 
-proc member_list(source:const SourceBytes in I, run:ParseSession in P,
+proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void
+    ∀[owner N, const owner I, owner P, const owner L] {
+    val site <- if (aliases) { MemberName:SelectionBoundary } else { ItemStart:SelectionBoundary }
+    if (spells(source, token, "}") || following_item(source, token, site)) {
+        reject(source, run, issue, token, Label:Expectation, "member name")
+    }
+    val symbolic <- spells(source, token, "(")
+    val original <- family_name(OrdinaryName:NameSite, source, run, issue, token)
+    ptr alias:const MemberAlias in N = null
+    if (aliases && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
+        val marker <- take(source, run, token)
+        if (symbolic != spells(source, token, "(") || following_item(source, token, ItemStart:SelectionBoundary)) {
+            reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
+        }
+        val local <- family_name(OrdinaryName:NameSite, source, run, issue, token)
+        const ref written = make MemberAlias in N { marker <- marker; name <- local }
+        alias = written
+    }
+    const ref item = make SelectedMember in N {
+        name <- original; alias = alias; next = null
+        kind <- if (symbolic) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection }
+    }
+    append_member(members, item)
+}
+
+proc member_wildcard(members:SelectedMembers in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    described("") {{ require("..", source, run, issue, token) }}
+    val dots <- take(source, run, token)
+    const ref item = make SelectedMember in N {
+        name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
+    }
+    append_member(members, item)
+}
+
+proc member_list(aliases:bool, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref SelectedMembers in N
     ∀[owner N, const owner I, owner P, const owner L] {
     if (token.first != offset()) { look(source, run, token) }
@@ -3482,15 +3523,10 @@ proc member_list(source:const SourceBytes in I, run:ParseSession in P,
     # Try the wildcard first. It can fail only before advancing or appending.
     # Choice restores the cursor but leaves the lexeme and list as written.
     combine(() => {{
-        described("") {{ require("..", source, run, issue, token) }}
-        append_member(members, take(source, run, token), AllMembers:MemberSelection)
+        member_wildcard(members, source, run, issue, token)
     }}, () => {{
         comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-            if (spells(source, token, "}") || following_item(source, token, ItemStart:SelectionBoundary)) {
-                reject(source, run, issue, token, Label:Expectation, "member name")
-            }
-            val kind <- if (spells(source, token, "(")) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection }
-            append_member(members, family_name(OrdinaryName:NameSite, source, run, issue, token), kind)
+            explicit_member(members, aliases, source, run, issue, token)
         }}
     }})
     expect("}", source, run, issue, token)
@@ -3667,7 +3703,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
         if (grouped) { nested <- 1 } else { cut() }
         if (publication_only(list)) { reject(source, run, issue, token, Label:Expectation, "simple public selector") }
-        const ref members = member_list(source, run, issue, token) where [N -> N]
+        const ref members = member_list(true, source, run, issue, token) where [N -> N]
         nested <- 0
         selected.members = members.first
     }
@@ -3767,7 +3803,7 @@ proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:P
     val label <- family_name(FreeFamily:NameSite, source, run, issue, token)
     ptr first:SelectedMember in N = null
     if (!symbolic && spells(source, token, "{")) {
-        const ref members = member_list(source, run, issue, token) where [N -> N]
+        const ref members = member_list(false, source, run, issue, token) where [N -> N]
         first = members.first
     }
     const ref entry = make DefaultEntry in N {

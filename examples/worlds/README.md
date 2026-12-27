@@ -138,6 +138,16 @@ the spelling and the verb controls the grant.
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module).
 
+## Select distinct aliases for two operations
+
+In [Score](Score.cod), Compare publishes ByWeight and ByVolume, each
+declaring its own `cross_cmp`. Selecting the bare name would be
+ambiguous. The façade `Both.cod` uses a grouped `export import` with
+`ByWeight { cross_cmp as by_mass }` and
+`ByVolume { cross_cmp as by_volume }`. A client selects both names.
+Using `compare` for both reports the second alias at [83,90) and names
+both original heads, even without a call.
+
 ## Publish one operation through a head
 
 In [Score](Score.cod), Base publishes `Admission` with two private

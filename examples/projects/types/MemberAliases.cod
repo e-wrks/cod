@@ -1,0 +1,7 @@
+using "monad" {
+    Monad as M { (>>=) as # 界
+        (⊗), },
+    Alternative { (<|>) as (⊙) },
+}
+
+func choose() -> T { return M::(>>=)(x, k) ⊗ y ⊙ z }
