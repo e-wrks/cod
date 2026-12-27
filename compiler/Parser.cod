@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader }
-using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start }
+using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -264,17 +264,6 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
     return true
 }
 
-# Neither a role name nor a clause term takes type arguments. Here
-# forall followed by [ starts the binders even for a list of bare names.
-func term_name(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return false
-    if (!spells(source, token, "forall")) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return !spells(source, next, "[")
-}
-
 # Recognize only a complete symbolic head. make(x) and make(-x)
 # remain ordinary calls when x is a value.
 func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
@@ -350,11 +339,6 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
 }
 
 enum ClauseSite:UInt8 { ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
-
-func formal_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, ")"))
-}
 
 # The same word can be the output in "->in in O" or "->in throwing X".
 # Leave both written continuations to their own readers, even on damage.

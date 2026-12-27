@@ -270,7 +270,10 @@ compiler entry is unchanged.
 a contextual word, a quantifier spelling and a quantifier followed by
 `[`. The [implementation](grammar/heads/Heads.cod) scans any follower
 on independent scratch. It borrows only the source and current lexeme.
-A bare `forall` and the start of a binder list need different answers.
+A bare `forall` can be a summary term. Before `[` it starts a binder
+list. The symbol `∀` is a marker, so it cannot pass the identifier
+check in `term_name`. The formal delimiter probe recognizes only
+the comma and closing parenthesis.
 
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part
