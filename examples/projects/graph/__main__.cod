@@ -1,0 +1,3 @@
+using "./grammar" identify
+symbol from "std:io" @print
+behave @print(identify())
