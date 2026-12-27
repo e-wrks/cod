@@ -1143,7 +1143,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     # In routines and views, owner alone can name a type parameter. A symbol's
     # owner clause commits to the prefix even without a following name.
-    val committed <- (routine && (kind == (ConstOwner:BinderKind) || kind == (ModeParameter:BinderKind))) ||
+    val committed <- ((routine || site == (ViewHead:BinderSite)) && kind == (ConstOwner:BinderKind)) ||
+        (routine && kind == (ModeParameter:BinderKind)) ||
         (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
     val unnamed <- committed && (spells(source, token, ",") || spells(source, token, "]"))
     val label <- if (kind == (MissingBinder:BinderKind)) {

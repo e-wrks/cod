@@ -1729,9 +1729,10 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:Byte
     return found
 }
 
-# Count every binder except owner and const owner, in any order.
-# Narrower callable layouts inherit the placement owner. On a view
-# a type parameter or an empty position prevents an all-owner map.
+# Count positions other than named owners. Narrower callable layouts
+# inherit the placement owner and admit only complete owner binders.
+# A view needs individual slot checks and cannot supply a cap map
+# if it has a type, an empty position or an unnamed owner.
 func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
     val count <- 0:UInt64
     ptr cursor:const Binder in N = first
@@ -1740,7 +1741,8 @@ func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
         case cursor of {
             null -> { more <- false };
             ref slot:const Binder in N -> {
-                if (slot.kind != (Owner:BinderKind) && slot.kind != (ConstOwner:BinderKind)) {
+                if (slot.name.first == slot.name.past ||
+                    (slot.kind != (Owner:BinderKind) && slot.kind != (ConstOwner:BinderKind))) {
                     count <- count + 1
                 }
                 cursor = slot.next
@@ -2859,10 +2861,10 @@ func bind_roles(roles:Roles in N, owners:OwnerIndex, member:const CapMember in N
 
 enum ViewStatus:UInt8 { BoundView, IncompleteView, InvalidView }
 
-# A type parameter or an empty position rules out a role map. Report
-# only an independent failure, matching known positions without
-# inferring the arity of a damaged declaration.
-func non_owner_head(first:const Binder in N, ty:const TypeUse in N, owners:OwnerIndex,
+# Only report independent failures on a head without a role map.
+# An unnamed owner still establishes an owner position. A missing
+# binder establishes no role. Neither establishes arity.
+func check_unmapped_view(first:const Binder in N, ty:const TypeUse in N, owners:OwnerIndex,
     member:const CapMember in N, source:const SourceBytes in I)
     -> ViewStatus ∀[const owner N, const owner I] {
     ptr cursor:const Binder in N = first
@@ -2898,7 +2900,7 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, member:const Cap
     case decl.binders of {
         null -> {};
         ref first:const Binder in N -> {
-            if (member_slots(first) != 0) return non_owner_head(first, ty, owners, member, source)
+            if (member_slots(first) != 0) return check_unmapped_view(first, ty, owners, member, source)
             inputs <- role_count(first):ParameterIndex
         }
     }

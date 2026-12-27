@@ -2837,6 +2837,13 @@ missing member and `Read::@cancel` remains visible. The syntax tree
 retains all three written members. The failed file supplies no public
 table to a client.
 
+[UnnamedOwner.cod](types/UnnamedOwner.cod) writes `const owner` at
+`[10,21)` before a comment. Its missing name sits at `[32,32)`, at
+the closing bracket. The written prefix establishes an owner position,
+so the mode in `Cell[ref X]` gets its own finding. The cap member
+supplies a bound `O`, but the record declaration lacks the name
+needed for its owner map. The qualified use of `Read::@one` still fails.
+
 ## Keep the routine after an unfinished alias
 
 In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
