@@ -215,16 +215,18 @@ borrows that record readonly, as does `r.retain()`. See CoD v0.8.8
 The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
-`at`, `retain`, `missing`, `advance`, `take`, `expect`, `name`, `symbol_name`
-and `commas`. Only its
+`at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
+`name`, `symbol_name` and `commas`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and factory directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) and the
 [reading interface](reading/__modu__.cod) forward those two names. The client selects `Reader as Cursor` through that interface
 alone. The fresh record returned by `reader` has the same defining
-type as `Cursor`, so the client can call those methods. The private
-`start` and `refresh` remain available inside `missing` and `commas`
-respectively. The forwarding module
+type as `Cursor`, so the client can call those methods.
+Both missing-item methods use the private
+`missing_site` and `start` to register a finding and leave the token
+in place. The list method uses the private `refresh` after a comma.
+The forwarding module
 itself has no local `Reader` binding from `export from`.
 
 See CoD v0.8.8 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#visibility-and-family-identity).

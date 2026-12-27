@@ -240,6 +240,14 @@ refresh after each comma. The rule keeps the end of the closing brace
 and links a member only after its read returns. An empty recovered site
 can return a node. A terminal failure leaves the cap out of the unit.
 
+A gap or a `using` entry needs no declaration keyword. For a direct
+declaration the local `MemberKind` selects the payload. The syntax
+retains its existing sites, including the parentheses on both kinds
+of callable. After a written arrow, a missing procedure result expects
+a type label and a missing exit result expects the token `⊥`.
+Both leave the member end at the arrow and the empty result at the
+delimiter, even across a comment.
+
 [The project observer](../examples/projects/Reading.cod) uses the
 same reader for insertion, retention and whole-token lists. The public
 compiler entry is unchanged.

@@ -36,12 +36,29 @@ export const func Reader[I,P,L].retain() -> ref const ByteSpan in P
     return make ByteSpan in P { first <- self.token.first; past <- self.token.past }
 }
 
-export func Reader[I,P,L].missing(label:const String in S)
+func Reader[I,P,L].missing_site(kind:Expectation, text:const String in S)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
     val at <- self.start()
-    self.issue.expected_failure(self.source, at, self.token.byte_length, Label:Expectation, label)
+    self.issue.expected_failure(self.source, at, self.token.byte_length, kind, text)
     self.run.register_diagnostic(self.issue)
     return make ByteSpan { first <- at; past <- at }
+}
+
+export func Reader[I,P,L].missing(label:const String in S)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    return self.missing_site(Label:Expectation, label)
+}
+
+export func Reader[I,P,L].missing_token(text:const String in S)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    return self.missing_site(Token:Expectation, text)
+}
+
+export func Reader[I,P,L].accept(text:const String in S)
+    -> bool ∀[const owner I, const owner P, const owner L, const owner S] {
+    if (!self.at(text)) return false
+    self.advance()
+    return true
 }
 
 func Reader[I,P,L].refresh() -> void ∀[const owner I, const owner P, const owner L] {
