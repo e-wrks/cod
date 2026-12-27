@@ -833,15 +833,24 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     return current
 }
 
-# Definition-context defaults currently require an unmarked name:T.
-func plain_formal(input:const Parameter in N) -> bool ∀[const owner N] {
+# Keep a readonly target and its written owner together. Both a
+# function and an application can have the same owner suffix.
+func default_target(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    if (bare_type(ty)) return true
+    case ty.readonly of { null -> { return false }; _ -> {} }
+    case ty.owner_name of { null -> { return false }; _ -> {} }
+    case ty.brackets of { null -> {}; _ -> { return false } }
+    case ty.function of { null -> { return true }; _ -> { return false } }
+}
+
+func default_formal(input:const Parameter in N) -> bool ∀[const owner N] {
     case input.place of { null -> {}; _ -> { return false } }
     case input.raw of { null -> {}; _ -> { return false } }
     case input.mode of { null -> {}; _ -> { return false } }
     case input.ellipsis of { null -> {}; _ -> { return false } }
     case input.target of {
         null -> { return false };
-        ref ty:const TypeUse in N -> { return bare_type(ty) }
+        ref ty:const TypeUse in N -> { return default_target(ty) }
     }
 }
 
@@ -858,8 +867,8 @@ proc default_expression(edge:Edge, label:const String in S, draft:Draft in N,
 proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (!plain_formal(input)) {
-        reject(source, run, issue, token, Label:Expectation, "plain formal before a default")
+    if (!default_formal(input)) {
+        reject(source, run, issue, token, Label:Expectation, "unmarked name:T or name:const T in O before a default")
     }
     val first <- token.first
     advance(source, run, token)

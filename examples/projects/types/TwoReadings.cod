@@ -1,0 +1,6 @@
+using "./Reading.cod" { Reading as Sample, baseline, selected }
+using "cod/operators" (+)
+
+func total(first:const Sample in C, other:const Sample in C) -> UInt64 ∀[const owner C] {
+    return baseline(first) + selected(first, -> sample)
+}

@@ -1,0 +1,11 @@
+export data Reading { value:UInt64 }
+
+export func baseline(first:const Reading in O, sample:const Reading in O { first })
+    -> UInt64 ∀[const owner O] {
+    return sample.value
+}
+
+export func selected(first:const Reading in O, sample:const Reading in O {{ return other }})
+    -> UInt64 ∀[const owner O] {
+    return sample.value
+}
