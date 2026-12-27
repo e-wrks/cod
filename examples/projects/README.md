@@ -2332,11 +2332,19 @@ read. The initializer error is independent.
 The reader currently refuses an inclusion through a local target with
 pending qualified inclusions of its own or on its ancestors. A completed
 imported target can supply an included member. Free inclusions cover
-the original spelling of a plain `val symbol` with a single type name.
+the original name of a value symbol with a single type name.
 For example, selecting `var @requestId as @id` and writing `using @id`
 inside the cap still gives a limitation at `@id`. A client can rename
 the symbol after inclusion. Type checking, installation, satisfaction
 of requirements and execution remain separate.
+
+[Level.cod](types/Level.cod) selects the Status enum as Signal and
+declares `symbol @level:Signal;`. The reader keeps that spelling, with
+no written `val`. [ReadLevel.cod](types/ReadLevel.cod) selects the
+same free variable through Progress and directly. Interpreting Signal
+belongs to the defining file. The reader retains the name and origin
+without deciding bits eligibility. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
 ## Follow a value symbol through a derived cap
 
