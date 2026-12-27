@@ -2984,6 +2984,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     -> void ∀[owner N, const owner I, owner P] {
     val first <- member.name.first
     val past <- member.name.past
+    if (first == past) return;
     ptr prior:const Requirement in N = member_named(head, source, first, past)
     case prior of {
         null -> {};

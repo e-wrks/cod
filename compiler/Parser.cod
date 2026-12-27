@@ -4447,14 +4447,19 @@ func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:
     return doc
 }
 
+# comma_list handles an empty list and a trailing comma. At member
+# entry a close can remain only after a doclet without a declaration.
+func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
+}
+
 proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val start <- token.first
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
-    # The list reader already handles an empty list and a trailing comma.
-    # Only a doclet can leave a close here at the start of an item.
-    val missing <- token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
+    val missing <- member_delimiter(source, token)
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
@@ -4764,14 +4769,17 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
+    val missing <- member_delimiter(source, token)
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
     val start <- token.first
     val end <- token.past
     val view_member <- spells(source, token, "view")
+    val here_member <- !missing && !view_member
     if (view_member) { advance(source, run, token) }
-    else { expect("here", source, run, issue, token) }
-    val label <- symbol_name(source, run, issue, token)
+    if (here_member) { expect("here", source, run, issue, token) }
+    val label <- if (missing) { missing_name("cap member", source, run, issue, token) }
+        else { symbol_name(source, run, issue, token) }
     const ref member = make CapMember in N {
         doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
@@ -4788,7 +4796,8 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
             member.owners = roles.first
             member.past <- roles.past
         }
-    } else {
+    }
+    if (here_member) {
         expect("(", source, run, issue, token)
         expect(")", source, run, issue, token)
         val left <- token.first

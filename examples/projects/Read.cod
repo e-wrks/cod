@@ -1872,6 +1872,19 @@ proc parameter_names() -> void {
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
 }
 
+proc cap_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CapGaps.cod:2:32: error\n      export here @quit() -> ⊥,,\n  unexpected \",\"\n  expected label \"cap member\"\n")
+    messages.append("CapGaps.cod:3:26: error\n      \\\"\\\"\\\"No declaration.\\\"\\\"\\\",\n  unexpected \",\"\n  expected label \"cap member\"\n")
+    messages.append("CapGaps.cod:8:38: error\n  proc later() -> void { val broken <- ; behave Stop::@cancel() }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CapGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap Stop\nexport here @quit()->⊥\n<member>\n\"\"\"No declaration.\"\"\"\n<member>\n\"\"\"Cancel this request.\"\"\"\nexport here @cancel()->⊥\nlater -> void\n{\nval broken ?\nbehave Stop::@cancel()\n}\n")
+}
+
 proc parameter_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1974,6 +1987,7 @@ export proc missing_signature_parts() -> void {
     standalone_default()
     routine_after_alias()
     parameter_lists()
+    cap_gaps()
     parameter_gaps()
     parameter_names()
     callback_gaps()
