@@ -346,7 +346,7 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
     return target_word(source, next) || symbolic_head(source, next, false)
 }
 
-enum ClauseSite:UInt8 { ResultType, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
+enum ClauseSite:UInt8 { ResultType, SymbolResult, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
 
 func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -374,8 +374,8 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     val first <- token.first
     val past <- token.past
     expect("->", source, run, issue, token)
-    val output <- if (site == (BracedResult:ClauseSite) &&
-        (spells(source, token, ",") || spells(source, token, "}"))) {
+    val braced <- site == (BracedResult:ClauseSite) && member_delimiter(source, token)
+    val output <- if (braced || (site == (SymbolResult:ClauseSite) && spells(source, token, ";"))) {
         missing_name("function result", source, run, issue, token)
     } else { name(source, run, issue, token) }
     if (site == (FunctionField:ClauseSite)) { check_type_name(source, output.first, output.past, run, issue) }
@@ -395,7 +395,7 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     return fn
 }
 
-enum TypeSite:UInt8 { PlainType, BorrowedSymbol, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
+enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -439,11 +439,13 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !spells(source, token, "[")) return current
-    val plain <- site == (PlainType:TypeSite) || site == (BorrowedSymbol:TypeSite) ||
+    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || site == (BorrowedSymbol:TypeSite) ||
         site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
     if (maybe_func && spells(source, token, "(")) {
-        val position <- if (formal) { FunctionParameter:ClauseSite } else { ResultType:ClauseSite }
+        val position <- ResultType:ClauseSite
+        if (formal) { position <- FunctionParameter:ClauseSite }
+        if (site == (SymbolType:TypeSite)) { position <- SymbolResult:ClauseSite }
         const ref fn = function_type(position, source, run, issue, token) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
@@ -5664,11 +5666,12 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
         expect(":", source, run, issue, token)
         val borrowed <- form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm)
         val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
+        if (form == (ByType:SymbolForm)) { site <- SymbolType:TypeSite }
         const ref ty = named_type(site, source, run, issue, token) where [N -> N]
         return ty
     }
     const ref target = plain_type_use(leading) where [N -> N]
-    const ref fn = function_type(ResultType:ClauseSite, source, run, issue, token) where [N -> N]
+    const ref fn = function_type(SymbolResult:ClauseSite, source, run, issue, token) where [N -> N]
     check_type_name(source, fn.output.first, fn.output.past, run, issue)
     target.function = fn
     target.past <- fn.output.past
