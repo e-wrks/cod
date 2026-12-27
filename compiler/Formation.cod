@@ -840,27 +840,38 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, select:const Se
     scope.forwarded = entry
 }
 
-# Qualification needs the slot. A short selection also needs its
-# original family in the offering module under the requested spelling.
+# A public spelling can differ from the name on the head. The published
+# slot must describe the same family, even beside a public homonym.
+func offers_operation(head:const Binding in D, family:const Binding in D)
+    -> bool ∀[const owner D] {
+    if (family.kind != (Family:Head)) return false
+    ptr cursor:const Binding in D = head.operations
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref slot:const Binding in D -> {
+                if (slot.published && slot.operator_name == family.operator_name && same_head(slot, family)) return true
+                cursor = slot.next
+            }
+        }
+    }
+    return false
+}
+
 func selectable_operation(entries:const Bindings in D, head:const Binding in D,
     member:const SelectedMember in N, source:const SourceBytes in I)
     -> ptr const Binding in D ∀[const owner D, const owner N, const owner I] {
-    val first <- member.name.first
-    val past <- member.name.past
-    ptr slot:const Binding in D = visible_operation(head, member.kind, false, first, past, source)
-    case slot of {
-        null -> {};
-        ref expected:const Binding in D -> {
-            ptr cursor:const Binding in D = entries.first
-            val more <- true
-            while (more) {
-                case cursor of {
-                    null -> { more <- false };
-                    ref item:const Binding in D -> {
-                        if (matches(item.spelling, source, first, past) && same_head(item, expected)) return item
-                        cursor = item.next
-                    }
-                }
+    val symbolic <- member.kind == (OperatorMember:MemberSelection)
+    ptr cursor:const Binding in D = entries.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Binding in D -> {
+                if (item.operator_name == symbolic && matches(item.spelling, source, member.name.first, member.name.past) &&
+                    offers_operation(head, item)) return item
+                cursor = item.next
             }
         }
     }

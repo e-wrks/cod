@@ -214,6 +214,13 @@ proc operation_aliases() -> void {
     supply(sources, "Compare.cod", "export knowhow ByWeight[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nexport knowhow ByVolume[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }")
     supply(sources, "Both.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
     supply(sources, "Client.cod", "using \"./Both.cod\" { by_mass, by_volume }")
+    supply(sources, "Scales.cod", "default { H { mass } }\nexport import \"./Compare.cod\" ByWeight as H { cross_cmp as mass, cross_cmp as weight }")
+    supply(sources, "Again.cod", "using \"./Scales.cod\" H { mass as compare_text }\nexport compare_text;")
+    supply(sources, "Omitted.cod", "using \"./Scales.cod\"; export mass;")
+    rejected(sources, "Other.cod", "using \"./Scales.cod\"; export weight;",
+        29:ByteOffset, 35:ByteOffset, "")
+    rejected(sources, "Original.cod", "using \"./Scales.cod\" H { cross_cmp }",
+        25:ByteOffset, 34:ByteOffset, "expected a public operation of H from Compare.cod ByWeight")
     rejected(sources, "Collision.cod", "using \"./Compare.cod\" { ByWeight { cross_cmp as compare }, ByVolume { cross_cmp as compare } }",
         83:ByteOffset, 90:ByteOffset,
         "conflicting family compare from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")

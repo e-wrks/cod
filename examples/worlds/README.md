@@ -148,6 +148,14 @@ ambiguous. The façade `Both.cod` uses a grouped `export import` with
 Using `compare` for both reports the second alias at [83,90) and names
 both original heads, even without a call.
 
+Scales publishes ByWeight as H and its operation as both `mass` and
+`weight`. A client can select `H { mass as compare_text }`. The public
+spelling names the same family as the published slot on H. The original
+`cross_cmp` remains usable in `H::cross_cmp`, but Scales has no short
+entry for `H { cross_cmp }`. The group `default { H { mass } }` adds H
+and just that spelling to the defaults. The omitted request gets
+`mass`, and an attempt to publish `weight` from that request fails.
+
 ## Publish one operation through a head
 
 In [Score](Score.cod), Base publishes `Admission` with two private
