@@ -215,6 +215,12 @@ private def symbolName : Parser Token := do
   expect "@"
   return { site with text := "@" ++ (← name).text }
 
+-- A family may itself be selected or published under the name var.
+private def variableMarker : Parser Bool := do
+  let c ← get
+  unless c.tokens[c.next+1]?.any (·.text == "@") do return false
+  accept "var"
+
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
 private def header : Parser (Vocabulary × List Selection) := do
   let mut uses := []
@@ -236,9 +242,8 @@ private def header : Parser (Vocabulary × List Selection) := do
   repeat
     let cursor ← get
     let published := (← peek).text == "export" &&
-      cursor.tokens[cursor.next+1]?.any (fun t =>
-        ["using", "import"].contains t.text ||
-        (t.text == "from" && cursor.tokens[cursor.next+2]?.any quotedPath))
+      cursor.tokens[cursor.next+1]?.any (fun t => ["using", "import", "from"].contains t.text) &&
+      cursor.tokens[cursor.next+2]?.any quotedPath
     unless published || ["using", "import", "symbol"].contains (← peek).text do break
     if published then discard pop
     -- The entry command reader handles the builtin printing selection.
@@ -266,7 +271,7 @@ private def header : Parser (Vocabulary × List Selection) := do
         if ["{", "@"].contains (← peek).text then
           throw ((← peek).error "seed expects a simple name in export from")
         return { name := n, rename }
-      if ← accept "var" then return { name := ← symbolName }
+      if ← variableMarker then return { name := ← symbolName }
       let t ← if (← peek).text == "(" then operatorName else name
       if (!t.isName || p.text == "cod/operators") && (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support operator aliases")
@@ -1438,7 +1443,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       expect "⊥"
       return (sym, visible, CapContract.exit)
     return .cap n parent members
-  if published && (← accept "var") then return .publication (← symbolName)
+  if published && (← variableMarker) then return .publication (← symbolName)
   if ← accept "ref" then
     expect "symbol"
     let symbol ← symbolName

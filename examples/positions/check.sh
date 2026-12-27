@@ -689,6 +689,14 @@ expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
 grep -Fq "no such exported name, found 'locate'" "$work/actual"
 
+# The same routine can be published under an ordinary contextual name.
+printf '13\n' > "$work/expected"
+for spelling in using import var; do
+    printf 'using "./helper/Marks.cod" offset as %s\nexport %s\n' "$spelling" "$spelling" > "$work/locations/__modu__.cod"
+    printf 'using "locations" %s\nsymbol from "std:io" @print\nbehave @print(%s())\n' "$spelling" "$spelling" > "$work/$entry"
+    run_case contextual
+done
+
 # A written member list cannot disappear into a simple routine selection.
 printf 'using "./helper/Marks.cod" offset {} as size\nexport size\n' > "$work/locations/__modu__.cod"
 printf 'using "locations" size\nsymbol from "std:io" @print\nbehave @print(size())\n' > "$work/$entry"
