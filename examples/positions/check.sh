@@ -689,6 +689,13 @@ expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
 grep -Fq "no such exported name, found 'locate'" "$work/actual"
 
+# A written member list cannot disappear into a simple routine selection.
+printf 'using "./helper/Marks.cod" offset {} as size\nexport size\n' > "$work/locations/__modu__.cod"
+printf 'using "locations" size\nsymbol from "std:io" @print\nbehave @print(size())\n' > "$work/$entry"
+expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "expected a nonempty member selection, found '{'" "$work/actual"
+
 # The second line contains two three-byte characters before the missing alias.
 cp compiler/SourcePosition.cod "$work/compiler/位置.cod"
 printf '# renamed selection\r\nusing "compiler/位置.cod" { source_position as }\r\n' > "$work/$entry"

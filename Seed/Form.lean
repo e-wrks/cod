@@ -1216,7 +1216,7 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
           let some (.family heads) := privateScope.lookup t.text
             | throw (t.error "no such exported name")
           pure (.family heads)
-      if item.rename.isSome && item.members.isEmpty && !(use matches .textStorage _) then
+      if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
           throw (item.binding.error "seed renames only ordinary routine families")
       if mode == .exportFrom then

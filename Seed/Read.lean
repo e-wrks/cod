@@ -270,10 +270,13 @@ private def header : Parser (Vocabulary × List Selection) := do
       let t ← if (← peek).text == "(" then operatorName else name
       if (!t.isName || p.text == "cod/operators") && (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support operator aliases")
-      let members ← if (← peek).text == "{" then commaList "{" "}" name else pure []
-      if p.text == "cod/operators" && !members.isEmpty then
-        throw (t.error "unsupported operator member selection")
       let rename ← if ← accept "as" then pure (some (← name)) else pure none
+      let brace ← peek
+      if brace.text != "{" then return { name := t, rename }
+      let members ← commaList "{" "}" name
+      if members.isEmpty then throw (brace.error "expected a nonempty member selection")
+      if p.text == "cod/operators" then throw (t.error "unsupported operator member selection")
+      if (← peek).text == "as" then throw ((← peek).error "expected the alias before the member list")
       return ⟨t, members, rename⟩
     let names ← if (← peek).text == "{" then commaList "{" "}" item else do
       if !(← peek).isName && (← peek).text != "(" then
