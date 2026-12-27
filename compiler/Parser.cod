@@ -4762,6 +4762,7 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
 
 proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
     val published <- spells(source, token, "export")
     if (published) { advance(source, run, token) }
@@ -4772,7 +4773,7 @@ proc cap_member(decl:Cap in N, source:const SourceBytes in I, run:ParseSession i
     else { expect("here", source, run, issue, token) }
     val label <- symbol_name(source, run, issue, token)
     const ref member = make CapMember in N {
-        first <- first; past <- label.past; published <- published
+        doclet = doclet; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
         view_type = null; owners = null; callback = null; next = null
     }

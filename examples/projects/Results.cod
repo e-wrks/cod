@@ -1089,6 +1089,14 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
             null -> { more <- false };
             ref member:const CapMember in N -> {
                 assert past < member.first && member.first < member.name.first && member.past < decl.past
+                case member.doclet of {
+                    null -> {};
+                    ref doc:const ByteSpan in N -> {
+                        assert past < doc.first && doc.first < doc.past && doc.past <= member.first
+                        append_written(out, text, doc.first, doc.past)
+                        out.append("\n")
+                    }
+                }
                 if (member.published) { out.append("export ") }
                 case member.view_type of {
                     null -> {

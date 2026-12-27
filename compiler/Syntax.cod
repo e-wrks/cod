@@ -319,7 +319,7 @@ export data Qualification {
 
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
-    ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,
+    ptr doclet:const ByteSpan, ptr view_type:const TypeUse, ptr owners:Binder, ptr callback:const HereInput, ptr next:CapMember,
 }
 
 export data SuperCap { keyword:ByteSpan, name:ByteSpan }
