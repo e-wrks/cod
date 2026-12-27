@@ -24,8 +24,11 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     case fn.input of {
         null -> {};
         ref ty:const ByteSpan in N -> {
-            assert fn.inputs.first < ty.first && ty.first < ty.past && ty.past < fn.inputs.past
-            append_written(out, text, ty.first, ty.past)
+            assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
+            if (ty.first == ty.past) {
+                assert byte_at(text, ty.first) == 44
+                out.append("?")
+            } else { append_written(out, text, ty.first, ty.past) }
         }
     }
     out.append(")")

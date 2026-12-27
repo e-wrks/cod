@@ -579,6 +579,11 @@ key, target spelling, nullability, target access and owner restriction
 survive selection. Applied targets, function signatures and
 `in @arena` still lack a borrowed contract for inclusion.
 
+A [lone comma](../examples/projects/README.md#keep-a-missing-function-input-at-the-comma)
+inside a function type retains an empty input site at the comma.
+A missing input or output prevents a function contract for a direct
+member or a free symbol.
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.

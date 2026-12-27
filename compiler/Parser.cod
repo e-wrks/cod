@@ -348,6 +348,14 @@ func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:cons
 
 enum ClauseSite:UInt8 { ResultType, BracedResult, FunctionParameter, FunctionField, ActionTerms, RoutineTerms, MethodTerms, DeclarationTerms }
 
+func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, ",")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ")")
+}
+
 proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -355,7 +363,8 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
     advance(source, run, token)
     ptr input:const ByteSpan in N = null
     if (!spells(source, token, ")")) {
-        val ty <- type_name(source, run, issue, token)
+        val ty <- if (lone_input_gap(source, token)) { missing_name("function input type", source, run, issue, token) }
+            else { type_name(source, run, issue, token) }
         const ref written = make ByteSpan in N { first <- ty.first; past <- ty.past }
         input = written
         if (spells(source, token, ",")) { advance(source, run, token) }

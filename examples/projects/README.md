@@ -1728,6 +1728,24 @@ explains why a checker needs this distinction. This example covers
 reading and grouping. It leaves handler installation, selection and
 execution to later work.
 
+## Keep a missing function input at the comma
+
+[InputGap](types/InputGap.cod) writes `func @score(,) -> UInt64`.
+A lone comma needs a preceding input under CoD v0.8.8
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+The input site is empty at the comma, inside the actual parentheses.
+The following `func @score() -> UInt64` has no input link. Only the
+second declaration contributes a requirement. A trailing comma in
+`func(T,)` leaves the written input `T` intact.
+
+The structural field in `carry` lacks both an input and an output.
+Its comma and the result list's closing brace locate separate errors.
+The `Saved` field keeps its owner after an input gap. The final
+routine retains an initializer error and `return 42`. This recovery
+requires a closing parenthesis right after the comma apart from
+trivia. A leading gap before another input, two commas and a missing
+close remain outside this path.
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`
@@ -2178,7 +2196,7 @@ routine with its own initializer error. A closing brace can also mark
 the missing function result. The structural result list owns both
 delimiters.
 
-The same file declares the plain `functor isEmpty`. In `empty`,
+[Holder](types/Holder.cod) also declares the plain `functor isEmpty`. In `empty`,
 `func test = isEmpty` initializes a local function holder directly.
 The `FunctionBinding` has a name and an initializer. The next statement
 returns `test(0)`. See CoD v0.8.8 [Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#owned-callables).
