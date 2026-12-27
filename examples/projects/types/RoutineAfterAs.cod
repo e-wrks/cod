@@ -1,5 +1,8 @@
 using "./ReadResult.cod" Missing as func
 f():void
+using "./AbsentFile.cod" V as
+default { var @count }
+export symbol @count:UInt64;
 import "./AbsentFile.cod" X as
 proc f() -> T { return 1 }
 using "./AbsentFile.cod" Y as
