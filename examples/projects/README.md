@@ -1882,10 +1882,27 @@ and the field destination in `state.next = other`. See CoD v0.8.8
 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Regions.md#root-access-and-owner-roles)
 and [Named root access and receiving specifications](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/GraphGrainedMemoryManagement.md#named-root-access-and-receiving-specifications).
 
-The example uses a local `own region` binding. A borrowed formal
-`region state:State` still stops at `state` expecting a colon. The
-reader records the selections and destinations. Access, owner and
-nullability checks remain open.
+The example uses a local `own region` binding. The reader records the
+selections and destinations. Access, owner and nullability checks
+remain open.
+
+## Borrow a region by name
+
+The two following routines in [Roots](types/Roots.cod) receive a region
+explicitly. In `root_count(region s:const State)`, `region` marks the
+parameter and `const` qualifies the written schema. In
+`rebind(region state:State, other:Node in state)`, the second `state`
+is the owner name on the type of `other`. A parameter written
+`region:State` simply has the name `region` and no mode.
+
+The same named input rule reaches nested `here` parameters, requirements,
+constructor arms and procedure symbols. It accepts the ordinary type
+syntax after the colon, including an extra owner suffix in
+`region s:State in O`. The reader makes no judgment about such a
+combination, schema compatibility or allocation authority. The separate
+action contract grammar and `own region` as a formal remain outside
+this change. See CoD v0.8.8
+[Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Regions.md#root-access-and-owner-roles).
 
 ## Keep the current parse session private
 
