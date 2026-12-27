@@ -225,6 +225,7 @@ mixed("1500", "wrap(adjust(5, -> scale, 3), -> format)", "wrap(adjust(5,->scale,
 mixed("1500", "adjust(5, -> scale, a ⊗ b)", "adjust(5,->scale,(a⊗b))")
 mixed("1500", "adjust(5, 3 -> bias)", "adjust(5,3->bias)")
 mixed("1500", "adjust(5, null -> scale, 3)", "adjust(5,null->scale,3)")
+rejected_at("adjust(5, -> # 界\r\n, 3)", 20:ByteOffset, 21:ByteOffset)
 rejected_at("func f()->T { return adjust(->> scale) }", 28:ByteOffset, 31:ByteOffset)
 rejected_at("func f()->T { return make T(-> scale) }", 28:ByteOffset, 30:ByteOffset)
 rejected_at("func f()->T { return f()(-> scale) => {x} }", 25:ByteOffset, 27:ByteOffset)

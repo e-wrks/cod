@@ -1455,6 +1455,16 @@ proc delivery(args:Arguments in N, value:const Expression in N, source:const Sou
     labeled_argument(args, value, arrow, name(source, run, issue, token))
 }
 
+# Leave a comma or close for the list reader. Its role determines
+# whether the missing label becomes an identifier finding.
+proc argument_label(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (spells(source, token, ",") || spells(source, token, ")")) {
+        return make ByteSpan { first <- token.first; past <- token.first }
+    }
+    return name(source, run, issue, token)
+}
+
 # Report a missing label to the caller so it can decide the list's role.
 proc supplied(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -1464,11 +1474,9 @@ proc supplied(args:Arguments in N, value:const Expression in N, source:const Sou
         return false
     }
     val arrow <- take(source, run, token)
-    val missing <- spells(source, token, ",") || spells(source, token, ")")
-    val label <- if (missing) { make ByteSpan { first <- token.first; past <- token.first } }
-        else { name(source, run, issue, token) }
+    val label <- argument_label(source, run, issue, token)
     labeled_argument(args, value, arrow, label)
-    return missing
+    return label.first == label.past
 }
 
 func report_label_gap(at:ByteOffset, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -1488,10 +1496,12 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
     # A request occupies a slot without starting an operand chain.
     if (spells(source, token, "->")) {
         val arrow <- take(source, run, token)
-        val label <- name(source, run, issue, token)
-        const ref request = leaf(DefaultRequest:ExpressionKind, arrow.first, label.past) where [N -> N]
+        val label <- argument_label(source, run, issue, token)
+        val missing <- label.first == label.past
+        val past <- if (missing) { arrow.past } else { label.past }
+        const ref request = leaf(DefaultRequest:ExpressionKind, arrow.first, past) where [N -> N]
         labeled_argument(args, request, arrow, label)
-        return false
+        return missing
     }
     if (forwarding(source, token)) {
         name_argument(ForwardedName:ArgumentSite, args, source, run, issue, token)

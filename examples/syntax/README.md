@@ -97,8 +97,10 @@ for either request. The `DefaultRequest` site spans both tokens.
 | `5, null -> scale, 3` | 5, null and 3 | None |
 
 An [empty position or missing label](../projects/README.md#keep-the-supplied-value-and-arrow)
-still produces a finding. This form requires the exact `->` token at
-the start of a call argument and an identifier. A callback header
+still produces a finding. The exact `->` token at the start of a call
+argument introduces a request. If a comma or close replaces its name,
+the request spans only the arrow. The visitor skips that position
+and still visits the next supplied value. A callback header
 rejects the arrow. A braced conditional rejects a marked condition.
 Constructor inputs and type arguments have their own rules.
 
