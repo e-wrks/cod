@@ -481,7 +481,7 @@ EOF
     diff -u "$work/expected" "$work/diagnostic"
 done
 
-# The second argument replaces the Rune read by the first.
+# The decoder overwrites the Rune after the value read and before the callback.
 printf '69\n128640\n' > "$work/expected"
 run_case arguments examples/predicates/order/__main__.cod
 
