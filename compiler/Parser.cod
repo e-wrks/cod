@@ -5497,10 +5497,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     case doclet of {
         null -> {};
         _ -> {
-            val callable <- owned || typed || exit_symbol || spells(source, token, "proc") ||
-                (start != (VariableStart:SymbolStart) && spells(source, token, "func"))
-            if (mark || !(callable || declares_type || declares_knowhow || declares_cap || (initial && default_list))) {
-                reject(source, run, issue, token, Label:Expectation, "documented routine or type")
+            val callable <- owned || spells(source, token, "proc") || spells(source, token, "func")
+            if (mark || !(callable || symbolic || declares_type || declares_knowhow || declares_cap || (initial && default_list))) {
+                reject(source, run, issue, token, Label:Expectation, "documented definition")
             }
         }
     }
@@ -5605,7 +5604,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref declared = make VariableSymbol in N {
             first <- first; past <- token.past; published <- published; form <- form
-            default_export = prefix; mode = mode
+            doclet = doclet; default_export = prefix; mode = mode
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
             target = target; owners = draft.binders; next = null

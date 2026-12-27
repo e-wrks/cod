@@ -442,7 +442,7 @@ installed_client("writers", "cartons/__modu__.cod", 1, 0, 1,
 installed_client("writers", "Desk.cod", 1, 0, 1,
     "small_load -> bool\n{\nreturn fits_pallet(24:UInt64)\n}\n")
 installed_client("writers", "DefaultHooks.cod", 1, 0, 1,
-    "\ndefault export ref symbol @sout:Utf8StreamOut in O owner O;\ndefault export proc symbol @flush -> void\n;\n")
+    "\n\"\"\"Write UTF-8 to this stream.\"\"\"\ndefault export ref symbol @sout:Utf8StreamOut in O owner O;\n\"\"\"Flush pending output.\"\"\"\ndefault export proc symbol @flush -> void\n;\n")
 in_roots("writers", "PublishHooks.cod", "bundled", true, "")
 installed_client("writers", "Flush.cod", 1, 0, 1,
     "export proc @flush -> void\n{\n}\n")

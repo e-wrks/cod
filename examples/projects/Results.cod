@@ -1824,6 +1824,14 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 }
             }
             out.append("\n")
+            case symbol.doclet of {
+                null -> {};
+                ref doc:const ByteSpan in N -> {
+                    assert doc.first < doc.past && doc.past <= symbol.first
+                    append_written(out, text, doc.first, doc.past)
+                    out.append("\n")
+                }
+            }
             assert symbol.published && symbol.first < symbol.keyword.first && symbol.keyword.past <= symbol.name.first
             val leading <- symbol.form == (ByFunction:SymbolForm)
             case symbol.mode of {

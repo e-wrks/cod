@@ -1713,8 +1713,8 @@ The reader looks through `func symbol @name (` before treating the
 leading word as the variable's mode. This leaves `func symbol = isEmpty`
 on the local function path. After a selector ending in `as func`, a
 separate `symbol @q:UInt64;` can still begin a private declaration.
-The reader rejects leading descriptions on both variable spellings.
-This is a coverage limit under [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+A [definition doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
+can precede either variable spelling, including its publication prefix.
 
 ## Keep the receiver owner on a functor-valued variable
 
@@ -4181,7 +4181,8 @@ named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
 enum members, [caps and their direct members](#keep-the-current-parse-session-private),
-knowhow requirements and their operations.
+[free variable symbols](#select-the-writer-hooks-by-default), knowhow
+requirements and their operations.
 
 ## Read a name-only procedure installation
 
@@ -4355,7 +4356,9 @@ correctly and then requests each under the wrong kind. Both wrong
 selectors still fail at the symbol tokens.
 
 [DefaultHooks.cod](writers/DefaultHooks.cod) defines both symbols
-locally. Each declaration begins with `default export` and ends
+locally. The description of the stream belongs to `@sout` and the
+procedure has its own description before `@flush`. Each declaration
+begins with `default export` after its doclet and ends
 with the semicolon required by this reader. There is no default
 group. [PublishHooks.cod](writers/PublishHooks.cod) omits the selector
 and can publish both names. Its output table has no default marks
