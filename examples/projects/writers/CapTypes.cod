@@ -1,0 +1,10 @@
+view Session[owner O] { ref step:UInt64 in O }
+export cap Service {
+    export val @now: # time
+    ,
+    export view @active:,
+    export val @now:UInt64,
+    export view @active:Session[O] ∀[owner O],
+}
+default { Service { @now, @active } }
+func later() -> UInt64 { val broken <- ; return Service::@now }

@@ -2293,6 +2293,15 @@ the type spelling in the context of that declaring cap. Resolving
 the type, checking its storage category and installing the symbol
 remain separate. See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
+[CapTypes.cod](writers/CapTypes.cod) leaves the types of `@now`
+and `@active` empty at two commas. The first member ends at its
+colon before the comment. Each missing type has an empty span
+at its own delimiter. Only the later complete declarations supply
+requirements, so the local default group can select both names
+without a duplicate. The later initializer error and qualified
+`Service::@now` survive both gaps. See CoD v0.8.8 [Cap declarations
+and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
+
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry

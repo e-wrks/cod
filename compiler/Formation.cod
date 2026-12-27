@@ -2996,18 +2996,27 @@ func member_named(head:const CapLayer in N, source:const SourceBytes in I, first
     return null in N
 }
 
+func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
+    case member.callback of {
+        null -> {};
+        ref callback:const HereInput in N -> { return callback.result.first < callback.result.past }
+    }
+    case member.value of {
+        null -> {};
+        ref value:const ValueMember in N -> { return value.type_name.first < value.type_name.past }
+    }
+    case member.view_type of {
+        null -> { return false };
+        ref ty:const TypeUse in N -> { return ty.type_name.first < ty.type_name.past }
+    }
+}
+
 func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember in N,
     unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     val first <- member.name.first
     val past <- member.name.past
-    if (first == past) return;
-    case member.callback of {
-        null -> {};
-        ref callback:const HereInput in N -> {
-            if (callback.result.first == callback.result.past) return;
-        }
-    }
+    if (first == past || !written_contract(member)) return;
     ptr prior:const Requirement in N = member_named(head, source, first, past)
     case prior of {
         null -> {};

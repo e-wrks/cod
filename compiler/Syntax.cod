@@ -320,9 +320,9 @@ export data Qualification {
 export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
 
 # An empty name at ( or : keeps the written member contract.
-# A missing ⊥ leaves the member ending at the arrow, with an empty
-# result at the delimiter. A whole missing member has no extent or
-# contract. Each keeps its doclet and contributes no requirement.
+# A missing type or ⊥ leaves the member ending at the colon or arrow,
+# with an empty type or result at the delimiter. A whole missing member
+# has no extent or contract. Each keeps its doclet and adds no requirement.
 export data CapMember {
     first:ByteOffset, past:ByteOffset, published:bool, name:ByteSpan,
     ptr doclet:const ByteSpan, ptr value:const ValueMember, ptr view_type:const TypeUse, ptr owners:Binder,
