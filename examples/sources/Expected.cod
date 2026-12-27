@@ -28,7 +28,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data CatchClause keyword:ByteSpan input:ByteSpan name:ByteSpan const ref target:const TypeUse const ref body:const Block\n")
     expected.append("enum StatementKind:UInt8 ValueBinding FixedValue Return Reception ViewBinding Assertion Installation ProcedureInstallation MethodInstallation Behavior PlaceAlias Loop Iteration Branch Match Deferred Scoped ValueTransfer ReferenceAssignment ExpressionStatement FixedReference ReferenceBinding FixedPointer PointerBinding OwnedHandle OwnedRegion Try Throw ActionBinding FunctionBinding UnlessOption\n")
     expected.append("data ActionPlacement keyword:ByteSpan owner_name:ByteSpan\n")
-    expected.append("data LocalMethod inputs:ByteSpan arrow:ByteSpan result:ByteSpan\n")
+    expected.append("data LocalMethod inputs:ByteSpan ptr parameters:const Parameter arrow:ByteSpan result:ByteSpan\n")
     expected.append("data InstallationSite ptr marker:const ByteSpan ptr signature:const LocalMethod\n")
     expected.append("data Statement kind:StatementKind first:ByteOffset past:ByteOffset ptr qualification:const Qualification ptr raw:const RawMode ptr binding:const ByteSpan ptr target:const TypeUse ptr value:const Expression ptr receipt:const Receipt ptr transfer:const Transfer ptr installation:const InstallationSite ptr placement:const ActionPlacement ptr group:const Block ptr alternative:const Block ptr arms:CaseArm ptr handler:const CatchClause ptr next:Statement\n")
     expected.append("data FunctionType inputs:ByteSpan arrow:ByteSpan output:ByteSpan ptr input:const ByteSpan ptr exits:const ContractSet\n")

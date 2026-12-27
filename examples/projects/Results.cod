@@ -1407,6 +1407,28 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
     }
 }
 
+func method_inputs(out:StringBuilder in D, text:const String in S, method:const LocalMethod in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    append_written(out, text, method.inputs.first, method.inputs.first + 1:ByteLength)
+    ptr cursor:const Parameter in N = method.parameters
+    val past <- method.inputs.first
+    while (true) {
+        case cursor of {
+            null -> {
+                append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
+                return
+            };
+            ref item:const Parameter in N -> {
+                assert past < item.name.first && item.name.past < method.inputs.past
+                parameter(out, text, item)
+                past <- item.name.past
+                cursor = item.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+}
+
 func installed_procedure(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
     val local <- item.kind == (MethodInstallation:StatementKind)
@@ -1439,7 +1461,7 @@ func installed_procedure(out:StringBuilder in D, text:const String in S, item:co
                 ref method:const LocalMethod in N -> {
                     assert local && past <= method.inputs.first
                     assert method.inputs.past <= method.arrow.first && method.arrow.past <= method.result.first
-                    append_written(out, text, method.inputs.first, method.inputs.past)
+                    method_inputs(out, text, method)
                     out.append(" ")
                     append_written(out, text, method.arrow.first, method.arrow.past)
                     out.append(" ")

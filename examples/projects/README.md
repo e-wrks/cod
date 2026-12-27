@@ -4155,8 +4155,8 @@ ordinary routine or publication. Its signature belongs to the
 installation even inside a routine with its own result.
 
 The reader accepts both `effect @quote() -> UInt64 { return @rate; }`
-and the form with `proc` after `effect`. The empty parentheses and
-exact arrow distinguish this header from a selector named `effect`
+and the form with `proc` after `effect`. The input list and exact
+arrow distinguish this header from a selector named `effect`
 followed by the call `@quote()`. Without the arrow that selector and
 the alias in `X as effect @quote()` retain their prior readings. With
 the arrow, the unfinished alias leaves the request uncommitted.
@@ -4166,9 +4166,32 @@ as a local installation following a request for defaults. It does not
 yet read an ordinary `proc @quote()` family contribution after a
 selector. Write `using "./Names.cod" { effect }` before the installation
 to select that name explicitly, or `using "./Names.cod";` for defaults.
-Parameters, shared headers and grouped local methods remain open.
+Shared headers and grouped local methods remain open.
 
 See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
 and [Installing a local procedure body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#installing-a-local-procedure-body).
 The observation covers syntax, qualification and grouping. It leaves
 method compatibility, incoming bindings, capture and execution open.
+
+## Read the inputs of a local method
+
+[Use.cod](writers/scoring/Use.cod) selects the procedure symbol from
+[Base.cod](writers/scoring/Base.cod) with `using`. Its local installation
+retains the parameter `x:UInt64` on the method, then `perform @score(10)`
+uses a separate call argument. The selection keeps the original symbol
+identity. The local method adds no ordinary family entry, and Use
+publishes no symbol for a downstream client.
+
+Both `effect proc @score(x:UInt64) -> UInt64` and the shorter
+`effect @score(x:UInt64) -> UInt64` can introduce the block. The
+reader looks through only flat `name:T` pairs, an optional trailing
+comma and the closing parenthesis to the exact arrow. Without it,
+`effect` can still be a selector or alias before a direct call with
+an annotated argument.
+
+The ordinary parameter reader retains the names and type sites in
+order. A parameter named `ref` in `ref:UInt64` has no mode. The
+type in `x:ref` receives the usual type-name finding. Patterns, marked
+parameters, owner clauses and matching remain open for these methods.
+See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
+and [Lexical selection, installation and invocation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#lexical-selection-installation-and-invocation).

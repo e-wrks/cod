@@ -416,6 +416,8 @@ in_roots("writers", "ArenaKind.cod", "bundled", false,
     "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
 in_roots("writers", "LimitConflict.cod", "bundled", false,
     "LimitConflict.cod:2:42: error\n  symbol from \\\"./ArenaLimit.cod\\\" @limit as @bound\n  conflicting symbol @bound from Limit.cod @limit and ArenaLimit.cod @limit\n")
+installed_client("writers", "scoring/Use.cod", 1, 0, 1,
+    "evaluate -> UInt64\n{\neffect proc @score(x:UInt64) -> UInt64\n{\nreturn x\n}\nreturn perform @score(10)\n}\n")
 installed_client("writers", "Log.cod", 2, 0, 2,
     "proc symbol @log report:UInt64 -> void\n;\nsend report:UInt64 -> void\n{{\neffect proc @log\ncall perform @log(report)\n}}\n")
 installed_client("writers", "Quote.cod", 2, 0, 2,

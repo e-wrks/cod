@@ -3350,7 +3350,7 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
     if (qualified) return ValueTransfer:StatementKind
     if (spells(source, next, "(")) {
         scan(source, next.past, source.size, next)
-        if (!spells(source, next, ")")) return ValueTransfer:StatementKind
+        if (!flat_inputs(source, next)) return ValueTransfer:StatementKind
         scan(source, next.past, source.size, next)
         if (spells(source, next, "->")) return MethodInstallation:StatementKind
     } else {
@@ -3531,6 +3531,22 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
 }
 
+# Neither a constructor arm nor a local method here introduces
+# a binder clause. Check the written inputs once the list closes.
+proc method_inputs(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    val extent <- parameter_list(inputs, source, run, issue, token)
+    case inputs.first of {
+        null -> {};
+        ref input:const Parameter in N -> {
+            const ref names = make ContractNames in N { binders = null; demand = null }
+            check_inputs(names, input, source, run, issue)
+        }
+    }
+    return extent
+}
+
 proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -3550,11 +3566,12 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
         group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
     }
     if (kind == (MethodInstallation:StatementKind)) {
-        val inputs <- empty_parentheses(source, run, issue, token)
+        const ref formals = make Parameters in N { first = null; last = null }
+        val inputs <- method_inputs(formals, source, run, issue, token)
         require("->", source, run, issue, token)
         val arrow <- take(source, run, token)
         val result <- type_name(source, run, issue, token)
-        const ref method = make LocalMethod in N { inputs <- inputs; arrow <- arrow; result <- result }
+        const ref method = make LocalMethod in N { inputs <- inputs; parameters = formals.first; arrow <- arrow; result <- result }
         site.signature = method
         const ref body = group(draft, source, run, issue, token)
         selected.group = body
@@ -4047,8 +4064,8 @@ func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "]")
 }
 
-# At the first input, look only through name:type pairs. A flat
-# constructor header also reads as a call with annotated arguments.
+# A flat constructor or installation header can still be a call with
+# annotated arguments. Stop at the close and let the caller decide.
 func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     while (!spells(source, next, ")")) {
@@ -5325,12 +5342,7 @@ proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:Pars
     require("{", source, run, issue, token)
     val opening <- take(source, run, token)
     const ref arm = make Parameters in N { first = null; last = null }
-    val inputs <- parameter_list(arm, source, run, issue, token)
-    const ref names = make ContractNames in N { binders = null; demand = null }
-    case arm.first of {
-        null -> {};
-        ref input:const Parameter in N -> { check_inputs(names, input, source, run, issue) }
-    }
+    val inputs <- method_inputs(arm, source, run, issue, token)
     require("=>", source, run, issue, token)
     val arrow <- take(source, run, token)
     const ref body = group(draft, source, run, issue, token)

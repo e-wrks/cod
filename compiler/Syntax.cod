@@ -111,7 +111,7 @@ export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, V
 export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 # A payload keeps = or <- and a name-only installation keeps proc.
 # Only a local method can omit proc. Its body is on Statement.group.
-export data LocalMethod { inputs:ByteSpan, arrow:ByteSpan, result:ByteSpan }
+export data LocalMethod { inputs:ByteSpan, ptr parameters:const Parameter, arrow:ByteSpan, result:ByteSpan }
 export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const LocalMethod }
 export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
