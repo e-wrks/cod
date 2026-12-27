@@ -239,23 +239,31 @@ private def withParameters (types : Bindings) (params : List (String × Link)) :
 /-- Check authority per declared role before any caller can identify two owners.
     The argument carrying the backing may itself be readonly. -/
 private def allocationInputs (fn : Function) (params : List Formal) :
-    Except String (List (String × Option Nat)) := do
+    Except String (List (String × AllocationSource)) := do
   let mut inputs := []
   for (o, canAllocate) in fn.owners do
     unless canAllocate do continue
     if o.text == "there" then throw (o.error "seed does not support forwarded lexical placement")
     let writable := params.any fun
       | .borrow _ binder true | .wordSlot binder _ => binder == o.text
+      | .lexical shape true => hasViewTarget shape o.text true
       | _ => false
     let returns := match fn.single with
       | some (.borrow _ role _) | some (.pointer _ role _) => role.text == o.text
       | _ => false
     unless writable || returns do
       throw (o.error "allocating owner needs a writable input or a reference result")
-    let i := params.findIdx? (fun p => match p with
-      | .borrow _ binder _ | .wordSlot binder _ => binder == o.text
-      | _ => false)
-    inputs := (o.text, i) :: inputs
+    let source : Option AllocationSource := params.zipIdx.findSome? fun (p, i) => do
+      match p with
+      | .borrow _ binder _ => if binder == o.text then some (.reference i) else none
+      | .wordSlot binder _ => if binder == o.text then some (.wordSlot i) else none
+      | .lexical shape _ =>
+        let j ← shape.components.findIdx? fun
+          | (_, .fixed target) => target.owner == o.text
+          | _ => false
+        return .component i j
+      | _ => none
+    inputs := (o.text, source.getD .destination) :: inputs
   return inputs
 
 private structure Selections where
@@ -1002,11 +1010,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
-      if let .lexical _ roles _ := input then
-        if fn.native then throw (n.error "seed does not lend views to C")
-        for role in roles do
-          if fn.owners.any (fun (o, alloc) => o.text == role.text && alloc) then
-            throw (role.error "seed needs a nonallocating view owner")
+      if fn.native && (input matches .lexical ..) then
+        throw (n.error "seed does not lend views to C")
     if let some ty := fn.raises then
       unless localTypes.lookup ty.text matches some .ioException do throw (ty.error "expected the selected std:exceptions IOException")
       unless fn.kind == .procedure && fn.receiver.isNone && !fn.requirement do

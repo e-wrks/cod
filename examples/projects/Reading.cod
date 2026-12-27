@@ -1,0 +1,50 @@
+"""Observe an insertion and its registered finding through the same lexical record."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan, ParseSession, ParseRun, Diagnostic, fresh_run, Expectation }
+using "compiler/Spelling.cod" text_bytes
+using "compiler/TokenReader.cod" { look, new_lexeme }
+using "compiler/Lexer.cod" Lexeme
+
+view Reader[owner I, owner P, owner L] {
+    const ref source:const SourceBytes in I,
+    const ref run:ParseSession in P,
+    const ref issue:Diagnostic in P,
+    const ref token:Lexeme in L,
+}
+
+func reader(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
+    look(source, run, token)
+    return { source -> source, run -> run, issue -> issue, token -> token }
+}
+
+func retain(view r:const Reader[I,P,L]) -> ref const ByteSpan in P
+    ∀[const owner I, owner P, const owner L] {
+    return make ByteSpan in P { first <- r.token.first; past <- r.token.past }
+}
+
+func missing(view r:Reader[I,P,L], label:const String in S)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    val at <- r.token.first
+    r.issue.expected_failure(r.source, at, r.token.byte_length, Label:Expectation, label)
+    r.run.register_diagnostic(r.issue)
+    return make ByteSpan { first <- at; past <- at }
+}
+
+export func check_reader(width:UInt64) -> void {
+    const ref source = text_bytes("# 界\r\n,") where [here -> W]
+    own region parsing:ParseRun <- fresh_run(width)
+    const ref word = new_lexeme() where [here -> L]
+    view r := reader(source, parsing.session, parsing.issue, word)
+    const ref saved = retain(r)
+    val gap <- missing(r, "cap member")
+    assert saved.first == gap.first && saved.past == 8:ByteOffset
+    assert gap.first == 7:ByteOffset && gap.past == gap.first
+    assert parsing.session.state.offset == gap.first
+    assert parsing.session.state.registered == 1
+    assert parsing.issue.offset == gap.first && parsing.issue.unexpected_past == 8:ByteOffset
+}

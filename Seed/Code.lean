@@ -326,15 +326,22 @@ inductive Single where
   | bits (kind : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
+/-- Where the callee obtains the backing of one allocating owner role.
+    Fixed view references carry their own owner, independently of the view. -/
+inductive AllocationSource where
+  | destination
+  | reference (input : Nat)
+  | wordSlot (input : Nat)
+  | component (input field : Nat)
+  deriving BEq
+
 structure Signature where
   kind : CallableKind
   link : Link
   params : List Formal
   fields : List (String × ValueType)
   single : Option Single
-  /-- An allocating role uses an ordinary parameter's backing when present.
-      Only the returned target can require a separate backing argument. -/
-  allocators : List (String × Option Nat)
+  allocators : List (String × AllocationSource)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
   parameters : List (String × Link) := []
@@ -344,7 +351,7 @@ structure Signature where
   implements : Option ViewContract := none
 
 def Signature.needsBacking (sig : Signature) : Bool :=
-  sig.allocators.any (·.2.isNone)
+  sig.allocators.any (·.2 == .destination)
 
 abbrev Members := List (String × Signature)
 
@@ -357,7 +364,7 @@ def Signature.unaryInput (sig : Signature) : Option Layout := do
 
 def Signature.pieceType (sig : Signature) : Option Layout := do
   let [.borrow _ dest true, .borrow ty source false] := sig.params | none
-  guard (dest != source && sig.allocators == [(dest, some 0)])
+  guard (dest != source && sig.allocators == [(dest, .reference 0)])
   guard (sig.single.isNone && sig.fields.isEmpty)
   return ty
 

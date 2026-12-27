@@ -65,8 +65,9 @@ update the original byte. Neither form requests allocation. See
 CoD v0.8.6 [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#lexical-records)
 and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction).
 
-This slice covers named inputs with nonallocating owner roles and
-fixed references targeting records, named arrays or readonly strings.
+This example uses nonallocating roles. [The grammar caller](../projects/README.md#borrow-the-current-token-and-diagnostic-state)
+also exercises allocation through a view formal. The seed handles fixed
+references targeting records, named arrays or readonly strings.
 These records can also contain mutable `val` slots of type `bool`,
 `UInt64` or a flat product of UInt64 and enum fields.
 A write through one writable borrow reaches the original slot.
