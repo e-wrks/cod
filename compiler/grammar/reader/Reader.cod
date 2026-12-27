@@ -14,11 +14,17 @@ view Reader[owner I, owner P, owner L] {
     const ref token:Lexeme in L,
 }
 
+func current_reader(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
+    return { source -> source, run -> run, issue -> issue, token -> token }
+}
+
 func reader(source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
     look(source, run, token)
-    return { source -> source, run -> run, issue -> issue, token -> token }
+    return current_reader(source, run, issue, token)
 }
 
 const func Reader[I,P,L].start() -> ByteOffset
