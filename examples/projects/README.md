@@ -3049,7 +3049,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all three publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its five names. Only the last four
+also loses its selection and its six names. Only the last four
 failed requests belong to the Parser revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
