@@ -238,7 +238,8 @@ func binder_prefix(out:StringBuilder in D, source:const SourceBytes in N, role:c
         out.append(" owner ")
         return
     }
-    assert form == (Product:TypeForm) || form == (Sum:TypeForm) || form == (NamedArray:TypeForm) || form == (Abstract:TypeForm)
+    assert form == (Product:TypeForm) || form == (Sum:TypeForm) || form == (NamedArray:TypeForm) ||
+        form == (Abstract:TypeForm) || (form == (LexicalRecord:TypeForm) && role.kind == (TypeParameter:BinderKind))
     case role.modes of {
         null -> {};
         ref choices:const ModeChoices in N -> {

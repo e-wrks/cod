@@ -84,9 +84,9 @@ The checked-in example keeps a short caller with both kinds of qualifiers.
 This stage reads supplied bytes. It handles a leading module doclet,
 empty defaults, simple type synonyms and brands, named field types and
 enums with a named backing and implicit member codes. Named arrays retain
-separate axis and element spans. Definition doclets, generic type applications,
-callable selection and checking
-remain separate work.
+separate axis and element spans. The [project reader](../projects/README.md#locate-a-type-doclet)
+uses the same declaration renderer for type doclets. Member doclets,
+general type applications, callable selection and checking remain separate work.
 
 The outline also distinguishes `export from "./Characters.cod" { initial, following, }`
 from an import. It preserves the path and both selectors before a

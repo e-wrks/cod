@@ -1,5 +1,6 @@
 export data Cell { n:UInt64 }
 export data Flags { val:UInt64, ptr:UInt64, ref:UInt64, const:UInt64, forall:UInt64 }
+"""Keep both cells when a reply is present."""
 export data Reply = Absent {} | Some {
     val ref:UInt64,
     ref current:Cell,

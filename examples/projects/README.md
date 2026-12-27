@@ -2808,6 +2808,22 @@ can still enter expression parsing before the reader commits to a
 declaration. The `export proc` and `proc (const V[O,,P] in S)` forms have
 already committed and retain the gap.
 
+## Locate a type doclet
+
+The [declaration renderer](../declarations/Check.cod) reads the text
+and both delimiters of a doclet from the original revision. In
+[Cursors.cod](types/Cursors.cod) the declaration starts at `default`
+after the doclet. In [FieldNames.cod](types/FieldNames.cod) the
+description of `Reply` appears once before the sum. Individual
+constructor, field and enum member doclets remain outside this subset.
+
+[Contribution.cod](types/Contribution.cod) starts with a module doclet
+before `default {}`. The later `data Buffer <: Sequence;` adds a
+conformance to an existing type. The reader reports the attempted
+definition doclet at the semicolon and retains the contribution without
+attaching it. The following view named `default` has its own doclet.
+See CoD v0.8.8 [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
+
 ## Distinguish view types and owners
 
 [Cursors.cod](types/Cursors.cod) publishes `Cursor[C, owner O]` and

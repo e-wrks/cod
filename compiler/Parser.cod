@@ -4999,10 +4999,12 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         advance(source, run, token)
     }
     val mark <- published && !forward && !owned && !symbolic && !dotted && standalone(source, token)
+    val declares_type <- type_start(source, token)
     case doclet of {
         null -> {};
         _ -> {
-            if (mark || (!owned && !typed && !exit_symbol && !spells(source, token, "proc") && !spells(source, token, "func") && !spells(source, token, "type"))) {
+            if (mark || (!owned && !typed && !exit_symbol && !spells(source, token, "proc") &&
+                !spells(source, token, "func") && !declares_type)) {
                 reject(source, run, issue, token, Label:Expectation, "documented routine or type")
             }
         }
@@ -5040,9 +5042,19 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         cap_declaration(unit, pending, source, run, issue, token, first, published)
         return
     }
-    if (type_start(source, token)) {
+    if (declares_type) {
         const ref decl = type_declaration(source, run, issue, token, first, published, default_past) where [N -> N]
-        decl.doclet = doclet
+        # The semicolon in data D <: A; completes a contribution to
+        # an existing type. It supplies no new definition for a doclet.
+        case doclet of {
+            null -> {};
+            ref description:const ByteSpan in N -> {
+                if (decl.form == (Conformance:TypeForm)) {
+                    issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "documented type definition")
+                    run.register_diagnostic(issue)
+                } else { decl.doclet = description }
+            }
+        }
         case pending.last_type of {
             null -> { unit.types = decl };
             ref previous:TypeDeclaration in N -> { previous.next = decl }
