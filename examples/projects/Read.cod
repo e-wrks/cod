@@ -1712,6 +1712,21 @@ proc return_gaps() -> void {
         "position -> { line:UInt64 byte_column:UInt64 }\n{\nf(->line) -> line\n? -> byte_column\n}\ngaps -> { x:T y:T }\n{\n<item>\n? -> ?\n3 -> y\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc receiver_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("ReceiverGaps.cod:2:20: error\n      { val line <-, , val byte_column <- } := source_position(low, lines[low], offset)\n  unexpected \",\"\n  expected label \"receiver\"\n")
+    messages.append("ReceiverGaps.cod:3:34: error\n      return case item of { Pair { , , val x <- left, , val y <- right } -> y; _ -> line }\n  unexpected \",\"\n  expected label \"receiver\"\n")
+    messages.append("ReceiverGaps.cod:3:36: error\n      return case item of { Pair { , , val x <- left, , val y <- right } -> y; _ -> line }\n  unexpected \",\"\n  expected label \"receiver\"\n")
+    messages.append("ReceiverGaps.cod:3:53: error\n      return case item of { Pair { , , val x <- left, , val y <- right } -> y; _ -> line }\n  unexpected \",\"\n  expected label \"receiver\"\n")
+    messages.append("ReceiverGaps.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ReceiverGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc result_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1874,6 +1889,7 @@ export proc missing_signature_parts() -> void {
     callback_gaps()
     here_gaps()
     result_gaps()
+    receiver_gaps()
     return_gaps()
     return_operand()
     call_operand()

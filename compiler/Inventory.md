@@ -79,6 +79,13 @@ production owns both delimiters, its draft and any missing node.
   can retain an empty name at `(` and an empty result at a comma or close
   after a written arrow. Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
+* Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
+  `receipt` carries the positional or labeled style from the first
+  written receiver. A missing item at a comma has an empty extent and
+  name. It leaves the style unchanged. The written `_` is positional.
+  This recovery begins only after the reader has chosen a receiving list.
+  In particular, a leading comma alone cannot distinguish a receipt from
+  a full scope at the start of a block.
 * Calls and ordinary parenthesized constructions share `supplied` for the
   optional label. Both `supplied` and a call’s [default request](../examples/syntax/README.md#visit-the-operands-around-a-default-request)
   keep the written arrow and use `argument_label` for the name or
