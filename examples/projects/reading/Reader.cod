@@ -3,7 +3,8 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
-using "compiler/TokenReader.cod" look
+using "compiler/TokenReader.cod" { look, advance }
+using "pcl/Parsing.cod" { separated, FirstItem }
 using "compiler/Lexer.cod" { Lexeme, spells }
 
 export view Reader[owner I, owner P, owner L] {
@@ -41,4 +42,21 @@ export func Reader[I,P,L].missing(label:const String in S)
     self.issue.expected_failure(self.source, at, self.token.byte_length, Label:Expectation, label)
     self.run.register_diagnostic(self.issue)
     return make ByteSpan { first <- at; past <- at }
+}
+
+func Reader[I,P,L].refresh() -> void ∀[const owner I, const owner P, const owner L] {
+    look(self.source, self.run, self.token)
+}
+
+export func Reader[I,P,L].advance() -> void ∀[const owner I, const owner P, const owner L] {
+    advance(self.source, self.run, self.token)
+}
+
+export proc Reader[I,P,L].commas(here element() -> void,
+    close:const String in S, first:FirstItem)
+    -> bool ∀[const owner I, owner P, const owner L, const owner S] {
+    return separated(element,
+        () => {{ return self.at(close) }},
+        () => {{ self.refresh() }},
+        ",":Rune, first)
 }
