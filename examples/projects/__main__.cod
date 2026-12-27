@@ -224,7 +224,7 @@ reports("types", "SelectCursor.cod", true, "")
 
 storage("Cursors.cod",
     "\"\"\"Borrow the source in O while reading forward.\"\"\"\ndefault export view Cursor type C owner O const ref source:const C in O\nview Reverse owner O type C const ref source:const C in O\n")
-storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64 forall:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | Absent | Some val ref:UInt64 ref current:Cell const ref previous:const Cell | Done const:UInt64\n")
+storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64 forall:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | \"\"\"No reply yet.\"\"\" Absent | \"\"\"Keep the current and previous cells.\"\"\" Some val ref:UInt64 ref current:Cell const ref previous:const Cell | Done const:UInt64\n")
 
 routines("FirstRune.cod", "first source:const SourceBytes in S -> val Result const owner S\n{\nreturn read_rune(source,0:UInt64,source.size)\n}\n")
 reports("types", "ReadConflict.cod", false,

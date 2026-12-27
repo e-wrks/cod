@@ -4098,12 +4098,24 @@ proc fields(list:Members in N, source:const SourceBytes in I,
     return past
 }
 
+# The calling rule decides where a doclet may attach.
+# A triple-quoted token in an expression remains runtime text.
+func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> ptr const ByteSpan in N ∀[const owner I, const owner P, const owner L, owner N] {
+    if (token.kind != (TripleQuoted:TokenKind)) return null in N
+    const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
+    advance(source, run, token)
+    return doc
+}
+
 proc variant(decl:TypeDeclaration in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref Variant in N ∀[owner N, const owner I, owner P, const owner L] {
+    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val label <- name(source, run, issue, token)
     const ref payload = make Members in N { form <- Sum:TypeForm; binders = null; first = null; last = null }
     val past <- fields(payload, source, run, issue, token)
     const ref arm = make Variant in N {
+        doclet = doclet
         name <- make ByteSpan { first <- label.first; past <- label.past }
         past <- past; fields = payload.first; next = null
     }
@@ -4595,12 +4607,7 @@ func receiver_suffix(source:const SourceBytes in I, token:const Lexeme in L, nex
 
 proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
-    ptr doclet:const ByteSpan in N = null
-    if (token.kind == (TripleQuoted:TokenKind)) {
-        const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
-        doclet = doc
-        advance(source, run, token)
-    }
+    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
     case head.relation of {
         null -> {};
@@ -4957,12 +4964,7 @@ proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:Pars
 
 proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, initial:bool) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    ptr doclet:const ByteSpan in N = null
-    if (token.kind == (TripleQuoted:TokenKind)) {
-        const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
-        advance(source, run, token)
-        doclet = doc
-    }
+    ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
     val default_past <- first
     if (default_prefix(ItemStart:SelectionBoundary, source, token)) {
