@@ -4890,7 +4890,17 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
         if (spells(source, next, "in")) return false
         if (!spells(source, next, ")")) return true
         scan(source, next.past, source.size, next)
-        return !spells(source, next, ".")
+        if (!spells(source, next, ".")) return true
+        # proc(box).mark() is also a call chain. Only a written result
+        # arrow commits this empty named head to a receiver declaration.
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "(")) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ")")) return false
+        scan(source, next.past, source.size, next)
+        return !spells(source, next, "->")
     }
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }

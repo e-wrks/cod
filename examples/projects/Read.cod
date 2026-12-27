@@ -1612,6 +1612,7 @@ export proc entry_sources() -> void {
     own region changed:SyntaxTree <- new_tree(32)
     own region edited:SyntaxTree <- new_tree(64)
     own region opened:SyntaxTree <- new_tree(32)
+    own region chained:SyntaxTree <- new_tree(64)
     own region names:SyntaxTree <- new_tree(32)
     own region unfinished:SyntaxTree <- new_tree(64)
     own region rules:SyntaxTree <- new_tree(64)
@@ -1624,6 +1625,7 @@ export proc entry_sources() -> void {
             "Edit.cod:2:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
         observe("rates", "Open.cod", "bundled", false,
             "Open.cod:3:1: error\n  val charge <- ;\n  unexpected \"val\"\n  expected label \"selector\"\nOpen.cod:3:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", opened.root)
+        observe("types", "Chained.cod", "bundled", true, "", chained.root)
         observe("rates", "Names.cod", "bundled", true, "", names.root)
         observe("rates", "Incomplete.cod", "bundled", false,
             "Incomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected label \"expression\"\n", unfinished.root)
@@ -1636,6 +1638,9 @@ export proc entry_sources() -> void {
     executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
     executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
     executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
+    executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\n", 0, true)
+    compiler_routines(chained.root, 3, 0, 3,
+        "proc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\n(Box).mark -> void\n{\n}\n")
     executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nval order not::cmp(\"a\":Rune,\"b\":Rune)\nLog::@stop\nLog::@abort\nnot::cmp\n", 0, true)
     const ref out = make StringBuilder()
     out.append("call requests()\ncall names()\ncall paths()\nval empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
