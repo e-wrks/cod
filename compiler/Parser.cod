@@ -3864,6 +3864,27 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
 
+# Neither a nested group nor var/proc @name can select a member of
+# a head named default. After a plain name, leave lookahead at the
+# following token for the standalone export check.
+func qualified_default(source:const SourceBytes in I, word:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val kind <- selector_kind(source, word)
+    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) return true
+    scan(source, word.past, source.size, word)
+    return spells(source, word, "{")
+}
+
+func default_after_as(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "default")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    scan(source, next.past, source.size, next)
+    return identifier(source, next) && qualified_default(source, next)
+}
+
 # An outer group can select a head named default with (==) as a member.
 # After a path or a standalone export that spelling starts a default group.
 # A nested qualifier, as in default { Eq { (==) } }, always starts one.
@@ -3873,15 +3894,12 @@ func default_group(site:SelectionBoundary, source:const SourceBytes in I, brace:
     if (site == (ItemStart:SelectionBoundary) || site == (MemberName:SelectionBoundary)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, brace.past, source.size, next)
-    val kind <- selector_kind(source, next)
-    if (kind == (OperatorName:SelectionKind)) return site != (GroupName:SelectionBoundary)
-    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) return true
+    if (spells(source, next, "(")) return site != (GroupName:SelectionBoundary)
     if (!identifier(source, next)) {
         # A product named default can have an empty body or a field with a colon.
         return site != (AfterExport:SelectionBoundary) && !spells(source, next, "..")
     }
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "{") ||
+    return qualified_default(source, next) ||
         (site == (AfterExport:SelectionBoundary) && (spells(source, next, ",") || spells(source, next, "}")))
 }
 
@@ -4182,7 +4200,7 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
             throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
             installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
-            accessor_head(source, token) || declaration_after_as(source, token) ||
+            accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
             (spells(source, token, "symbol") && symbol_definition(source, token)))
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||

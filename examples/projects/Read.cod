@@ -1616,17 +1616,19 @@ proc nested_arguments() -> void {
 proc routine_after_alias() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
-    messages.append("RoutineAfterAs.cod:4:1: error\n  proc f() -> T { return 1 }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:6:1: error\n  func g -> T { return 2 }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:6:8: error\n  func g -> T { return 2 }\n  unexpected \"->\"\n  expected label \"parameter list\"\n")
-    messages.append("RoutineAfterAs.cod:9:1: error\n  func T(n:UInt64) of { (x:UInt64) => { s <- x } }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:11:1: error\n  proc (T).mark() -> void {}\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:12:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("RoutineAfterAs.cod:4:1: error\n  default { var @count }\n  unexpected \"default\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:7:1: error\n  proc f() -> T { return 1 }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:9:1: error\n  func g -> T { return 2 }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:9:8: error\n  func g -> T { return 2 }\n  unexpected \"->\"\n  expected label \"parameter list\"\n")
+    messages.append("RoutineAfterAs.cod:12:1: error\n  func T(n:UInt64) of { (x:UInt64) => { s <- x } }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:14:1: error\n  proc (T).mark() -> void {}\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:15:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "RoutineAfterAs.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 5, 0, 5, "f -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
-    check_request(tree.root, 362:ByteLength, 6, "using ./ReadResult.cod Missing as func\n")
+    retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 7)
+    compiler_routines(tree.root, 5, 0, 5, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    check_request(tree.root, 444:ByteLength, 7, "using ./ReadResult.cod Missing as func\n")
 }
 
 proc symbol_gaps() -> void {
