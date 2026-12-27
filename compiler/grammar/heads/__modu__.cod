@@ -1,0 +1,7 @@
+"""Recognize name followers and the start of a quantifier clause."""
+default {}
+
+using "./Heads.cod" { followed_by_name, quantifier, owner_clause_start }
+export followed_by_name
+export quantifier
+export owner_clause_start

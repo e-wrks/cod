@@ -1,0 +1,28 @@
+"""Probe contextual heads without moving the current token."""
+default {}
+
+using "pcl" SourceBytes
+using "./../../Lexer.cod" { Lexeme, scan, spells }
+using "./../../TokenReader.cod" { new_lexeme, identifier }
+
+# A field qualifier needs another word. A colon ends the label and a
+# comma or closing brace ends the type, including names like ref and const.
+func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return identifier(source, next)
+}
+
+func quantifier(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "∀") || spells(source, token, "forall")
+}
+
+func owner_clause_start(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!quantifier(source, token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "[")
+}

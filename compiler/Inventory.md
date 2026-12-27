@@ -252,6 +252,12 @@ delimiter, even across a comment.
 same reader for insertion, retention and whole-token lists. The public
 compiler entry is unchanged.
 
+[The head probes](grammar/heads/__modu__.cod) distinguish a name after
+a contextual word, a quantifier spelling and a quantifier followed by
+`[`. The [implementation](grammar/heads/Heads.cod) scans any follower
+on independent scratch. It borrows only the source and current lexeme.
+A bare `forall` and the start of a binder list need different answers.
+
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part
 of an accessor name to check, when to retry and when to append a member.

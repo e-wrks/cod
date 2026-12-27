@@ -16,6 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader }
+using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -443,14 +444,6 @@ proc function_type(site:ClauseSite, source:const SourceBytes in I, run:ParseSess
 }
 
 enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
-
-func owner_clause_start(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!quantifier(source, token)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return spells(source, next, "[")
-}
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
@@ -4550,15 +4543,6 @@ proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in 
 
 data Members { form:TypeForm, ptr binders:const Binder, ptr first:Member, ptr last:Member }
 
-# A field qualifier needs another word. A colon ends the label and a
-# comma or closing brace ends the type, including names like ref and const.
-func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return identifier(source, next)
-}
-
 proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const EnumCode in N ∀[owner N, const owner I, owner P, const owner L] {
     val left <- token.first
@@ -5336,11 +5320,6 @@ proc export_name(unit:Unit in N, pending:Pending in N, first:ByteOffset, source:
     }
     pending.last_export = entry
     run.state.published <- run.state.published + 1
-}
-
-func quantifier(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "∀") || spells(source, token, "forall")
 }
 
 func misplaced_where(source:const SourceBytes in I, token:const Lexeme in L)
