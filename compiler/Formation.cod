@@ -3925,10 +3925,13 @@ func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
     val past <- item.use.qualifier.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
-        null -> {};
+        null -> {
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
+            run.register_diagnostic(issue)
+        };
         ref head:Binding in N -> {
             case head.ceiling of {
-                null -> {};
+                null -> { type_denial("cap name", head, source, first, past, run, issue) };
                 ref base:CapLayer in N -> {
                     if (pending_target(pending, base)) {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation,
@@ -3940,13 +3943,10 @@ func resolve_inclusion(pending:PendingUses in N, item:PendingInclusion in N,
                     qualify_member((key, member) => {
                         include_symbol(item.layer, key, member)
                     }, head, file, package, item.use, source, run, issue)
-                    return
                 }
             }
         }
     }
-    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
-    run.register_diagnostic(issue)
 }
 
 func resolve_inclusions(pending:PendingUses in N, scope:Bindings in N, file:const SourceBytes in N,
