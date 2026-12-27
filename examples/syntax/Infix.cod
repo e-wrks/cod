@@ -167,15 +167,21 @@ export func show_receivers(out:StringBuilder in D, text:const String in S, list:
                 }
                 case item.mode of {
                     null -> {
-                        assert item.first == item.name.first && item.past == item.name.past
+                        assert item.first == item.name.first
                         case item.qualifier of { null -> {}; _ -> { assert false } }
-                        case item.marker of { null -> {}; _ -> { assert false } }
-                        case item.label of { null -> {}; _ -> { assert false } }
-                        if (item.first == item.past) {
-                            assert byte_at(text, item.first) == 44
-                            out.append("?")
-                        } else {
-                            assert item.past == item.first + 1:ByteLength && byte_at(text, item.first) == 95
+                        case item.marker of {
+                            null -> {
+                                case item.label of { null -> {}; _ -> { assert false } }
+                                if (item.first == item.past) {
+                                    assert byte_at(text, item.first) == 44
+                                    out.append("?")
+                                } else {
+                                    assert item.past == item.first + 1:ByteLength && byte_at(text, item.first) == 95
+                                }
+                            };
+                            ref write:const ByteSpan in N -> {
+                                assert item.first < item.name.past && item.name.past <= write.first
+                            }
                         }
                     };
                     ref word:const ByteSpan in N -> {

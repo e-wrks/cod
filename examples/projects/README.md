@@ -1610,14 +1610,22 @@ and [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/
 [ReferenceReceivers](types/ReferenceReceivers.cod) introduces
 `ref selected = node` and then receives `ref next =` beside
 `val total <- count`. Both references keep their mode and `=`.
-Only the first has an explicit source label. The final `selected = next`
-is a separate assignment. A declaration-leading `const` fixes the
+Only the first has an explicit source label. A declaration-leading `const` fixes the
 binding independently of access to the target. The reader records the
 written qualifier and leaves those checks to later stages.
 See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
 
-The entry privately selects seven ordinary families from the operator
-catalog. Removing them exposes 18 uses of `==`, ten of `+`, five of
+In `visit() { total <- count }`, the braces supply a callback.
+In `visit() { total <- count } := read()`, the call ends at `)`.
+The braces start a statement that writes to the existing `total`.
+The next list pairs that write with `selected =`, which omits its
+field name. Each existing name has a marker and no declaration mode.
+This also holds for a name like `val` immediately followed by `<-`
+or `=`. A positional `_` has no marker. The final `selected = next`
+is an ordinary assignment outside the list.
+
+The installed path entry privately selects seven ordinary families from
+the operator catalog. Removing them exposes 18 uses of `==`, ten of `+`, five of
 `-`, four of `<` and one each of `<=`, `>` and `>=`. The grammar
 handles `!=`, Boolean operators and the two range spellings separately.
 Wider receiving destinations, payload checks and execution remain open.

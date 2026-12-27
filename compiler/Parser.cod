@@ -2002,7 +2002,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     append_postfix(chain, kind, first, span.past, args)
 }
 
-func field_write(source:const SourceBytes in I, token:const Lexeme in L)
+# Field initialization and a simple existing receiver both require
+# the marker immediately after the name, even for contextual words.
+func named_write(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
@@ -2155,7 +2157,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     if (!positional && ends_make(source, token)) { kind <- BareMake:ExpressionKind }
     if (kind == (Construction:ExpressionKind)) {
         expect("{", source, run, issue, token)
-        if (!spells(source, token, "}") && !field_write(source, token)) {
+        if (!spells(source, token, "}") && !named_write(source, token)) {
             const ref value = expression(draft, source, run, issue, token, Free:Edge)
             argument(args, value)
             if (spells(source, token, ",")) { advance(source, run, token) }
@@ -2756,7 +2758,8 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     }
     val first <- token.first
     val ignored <- spells(source, token, "_")
-    val fixed <- spells(source, token, "const")
+    val fresh <- !ignored && !named_write(source, token)
+    val fixed <- fresh && spells(source, token, "const")
     ptr qualifier:const ByteSpan in N = null
     ptr mode:const ByteSpan in N = null
     if (fixed) {
@@ -2764,8 +2767,8 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         qualifier = word
         advance(source, run, token)
     }
-    val reference <- fixed || spells(source, token, "ref")
-    if (!ignored) {
+    val reference <- fixed || (fresh && spells(source, token, "ref"))
+    if (fresh) {
         const ref word = make ByteSpan in N { first <- token.first; past <- token.past }
         mode = word
         if (reference) { expect("ref", source, run, issue, token) }
@@ -2774,7 +2777,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     val local <- name(source, run, issue, token)
     val past <- local.past
     ptr annotation:const ByteSpan in N = null
-    if (!ignored && !reference && spells(source, token, ":")) {
+    if (fresh && !reference && spells(source, token, ":")) {
         advance(source, run, token)
         val ty <- type_name(source, run, issue, token)
         const ref site = make ByteSpan in N { first <- ty.first; past <- ty.past }
@@ -2794,7 +2797,7 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
         const ref write = make ByteSpan in N { first <- token.first; past <- token.past }
         marker = write
         past <- token.past
-        if (reference) { expect("=", source, run, issue, token) }
+        if (reference || (!fresh && spells(source, token, "="))) { expect("=", source, run, issue, token) }
         else { expect("<-", source, run, issue, token) }
         if (identifier(source, token)) {
             val field <- name(source, run, issue, token)
@@ -2844,22 +2847,23 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    val fixed <- spells(source, next, "const")
-    if (fixed) {
-        scan(source, next.past, source.size, next)
-    }
+    val existing <- !spells(source, next, "_") && named_write(source, next)
+    val fixed <- !existing && spells(source, next, "const")
+    if (fixed) { scan(source, next.past, source.size, next) }
     val reference <- spells(source, next, "ref")
     if (fixed && !reference) return false
-    if (reference || spells(source, next, "val")) {
+    if (existing || reference || spells(source, next, "val")) {
+        if (!existing) {
+            scan(source, next.past, source.size, next)
+            if (!identifier(source, next)) return false
+        }
         scan(source, next.past, source.size, next)
-        if (!identifier(source, next)) return false
-        scan(source, next.past, source.size, next)
-        if (!reference && spells(source, next, ":")) {
+        if (!existing && !reference && spells(source, next, ":")) {
             scan(source, next.past, source.size, next)
             if (!identifier(source, next)) return false
             scan(source, next.past, source.size, next)
         }
-        if ((reference && spells(source, next, "=")) || (!reference && spells(source, next, "<-"))) {
+        if (existing || (reference && spells(source, next, "=")) || (!reference && spells(source, next, "<-"))) {
             scan(source, next.past, source.size, next)
             if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         }
