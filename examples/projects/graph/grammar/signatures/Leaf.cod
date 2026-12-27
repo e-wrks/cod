@@ -3,3 +3,10 @@ default {}
 
 func identify() -> UInt64 { return 42 }
 func detail() -> UInt64 { return 13 }
+
+view Signature { val code:UInt64 }
+
+func signature() -> Signature { return { identify() -> code } }
+
+const func Signature.raw() -> UInt64 { return self.code }
+export const func Signature.read() -> UInt64 { return self.raw() }

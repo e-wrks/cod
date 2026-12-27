@@ -105,7 +105,7 @@ data Requirement {
 # The admitted native constructor is private. Only this world's head
 # refers to its written declaration.
 data LocalHandle { ptr constructor:const Routine }
-enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, ViewFamily }
+enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
@@ -562,8 +562,8 @@ export func public_bindings(scope:const Bindings in W, usable:bool, unit:const U
 }
 
 # The child region will be gone when a later request reaches the same
-# file. Retain its ordinary families separately, with no outgoing marks
-# or extension grants. The requesting spelling gets its own permissions.
+# file. Keep eligible families and lexical records separate from public
+# entries. The requesting spelling gets its own permissions.
 func private_table(entries:Bindings in D) -> ref Bindings in D ∀[owner D] {
     case entries.private_names of {
         null -> {
@@ -578,10 +578,13 @@ func private_table(entries:Bindings in D) -> ref Bindings in D ∀[owner D] {
 func keep_private(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
     const ref names = private_table(entries)
     const ref spelling = copy(names, item.spelling, 0:ByteOffset, item.spelling.size)
-    const ref family = add(names, spelling, item, false, false, false)
+    const ref entry = add(names, spelling, item, false, false, false)
 }
 
-func ordinary_family(item:const Binding in W) -> bool ∀[const owner W] {
+func parent_entry(item:const Binding in W) -> bool ∀[const owner W] {
+    if (item.kind == (Nominal:Head)) {
+        return item.nominal_form == (PlainView:NominalForm) || item.nominal_form == (ViewFamily:NominalForm)
+    }
     if (item.kind != (Family:Head) || item.operator_name) return false
     case item.declaring of { null -> {}; _ -> { return false } }
     case item.fixity of { null -> { return true }; _ -> { return false } }
@@ -608,7 +611,7 @@ func publish(entries:Bindings in D, scope:const Bindings in W, usable:bool) -> v
                 if (item.published) {
                     publish_item(entries, item)
                 } else {
-                    if (usable && ordinary_family(item)) { keep_private(entries, item) }
+                    if (usable && parent_entry(item)) { keep_private(entries, item) }
                 }
                 cursor = item.next
             }
@@ -2425,7 +2428,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             Nominal:Head, decl.published)
         if (decl.form == (LexicalRecord:TypeForm)) {
             case decl.binders of {
-                null -> {};
+                null -> { parent.nominal_form <- PlainView:NominalForm };
                 ref first:const Binder in N -> {
                     parent.nominal_form <- ViewFamily:NominalForm
                     if (member_slots(first) != 0) { parent.type_slots = type_slots(decl.form, first) }
