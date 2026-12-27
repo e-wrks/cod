@@ -468,10 +468,19 @@ At a comma or close after a written `using C::`, the member ends at
 needs to name a cap. The gap adds no requirement or dependency on
 another inclusion.
 
-The reader refuses a target with local pending inclusions on itself
+Free `using @requestId` includes a plain `val symbol @requestId:T;`.
+Formation records successful declarations, completes their contracts
+after standalone publication marks, then resolves free inclusions
+before qualified ones. The defining symbol key and original visibility
+travel with the written type name. A selection through a cap can
+therefore merge with the free variable itself. Resolving the type and
+checking bits eligibility remain open.
+
+The reader refuses a target with pending local qualified inclusions on itself
 or an ancestor, even when the pending name differs. Resolving from a
 partial set could miss another visible origin. Imported targets have
-completed sets. Free `using @s` entries remain open. See CoD v0.8.8
+completed sets. A free name already renamed at inclusion, other symbol
+forms and richer targets remain outside this subset. See CoD v0.8.8
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
 
 In a file `using` or `import`, [`Parsing as P { @reject }`](../examples/projects/README.md#keep-the-current-parse-session-private)

@@ -1,12 +1,16 @@
 using "./Clock.cod" Clock
 using "./Logging.cod" Logging
 
+export val symbol @requestId:UInt64;
+
 export cap Service extends Clock, Logging {
+    using @requestId,
     val @sequence:UInt64,
     export here @abort() -> ⊥,
 }
 
 export cap Monitor {
+    using @requestId,
     using Clock::@now,
     using Logging::@log,
     using Service::@sequence,

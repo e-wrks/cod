@@ -505,7 +505,7 @@ installed_client("writers", "TextParser.cod", 0, 0, 0,
 installed_client("writers", "Trace.cod", 2, 0, 2,
     "proc @trace offset:UInt64 -> void\n{\n}\nreject -> void\n{\nbehave TextParser::@reject()\n}\n")
 installed_client("writers", "Monitor.cod", 1, 0, 1,
-    "export cap Service extends Clock, Logging\nval @sequence:UInt64\nexport here @abort()->⊥\nexport cap Monitor\nusing Clock::@now\nusing Logging::@log\nusing Service::@sequence\nusing Service::@abort\nsequence -> UInt64\n{\nreturn Monitor::@sequence\n}\n")
+    "export cap Service extends Clock, Logging\nusing @requestId\nval @sequence:UInt64\nexport here @abort()->⊥\nexport cap Monitor\nusing @requestId\nusing Clock::@now\nusing Logging::@log\nusing Service::@sequence\nusing Service::@abort\n\nexport val symbol @requestId:UInt64;\nsequence -> UInt64\n{\nreturn Monitor::@sequence\n}\n")
 installed_client("writers", "Watch.cod", 2, 0, 2,
     "proc @write message:String -> void\n{\n}\nabort -> void\n{\nbehave Monitor::@abort()\n}\n")
 in_roots("writers", "CursorQualifier.cod", "bundled", false,
