@@ -129,7 +129,11 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                 }
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
-                append(out, source, entry.name.first, entry.name.past)
+                if (entry.mode == (MissingMember:FieldMode)) {
+                    assert entry.name.first == entry.first && entry.name.past == entry.first
+                    assert source[entry.first] == 44 || source[entry.first] == 125
+                    out.append("?")
+                } else { append(out, source, entry.name.first, entry.name.past) }
                 case entry.code of {
                     null -> {};
                     ref code:const EnumCode in N -> {
@@ -175,7 +179,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     }
                 }
                 case entry.field_type of {
-                    null -> { assert enumeration || entry.mode == (StoredAction:FieldMode) };
+                    null -> { assert enumeration || entry.mode == (StoredAction:FieldMode) || entry.mode == (MissingMember:FieldMode) };
                     ref field:const ByteSpan in N -> {
                         assert !enumeration
                         out.append(":")

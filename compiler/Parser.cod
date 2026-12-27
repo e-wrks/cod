@@ -1148,9 +1148,9 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
         (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
     val unnamed <- committed && (spells(source, token, ",") || spells(source, token, "]"))
     val label <- if (kind == (MissingBinder:BinderKind)) {
-        missing_clause_name("declaration binder", source, run, issue, token)
+        missing_name("declaration binder", source, run, issue, token)
     } else {
-        if (unnamed) { missing_clause_name("identifier", source, run, issue, token) }
+        if (unnamed) { missing_name("identifier", source, run, issue, token) }
         else { name(source, run, issue, token) }
     }
     val past <- if (unnamed) { prefix_past } else { label.past }
@@ -1614,9 +1614,9 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
     return false
 }
 
-# The clause is already committed. Leave the unexpected token for
+# The list is already committed. Leave the unexpected token for
 # its own role as the binding arrow, separator or close.
-func missing_clause_name(expected:const String in T, source:const SourceBytes in I, run:ParseSession in P,
+func missing_name(expected:const String in T, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:const Lexeme in L)
     -> val ByteSpan ∀[const owner T, const owner I, owner P, const owner L] {
     issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, expected)
@@ -1627,13 +1627,13 @@ func missing_clause_name(expected:const String in T, source:const SourceBytes in
 proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val actual <- if (spells(source, token, ",") || spells(source, token, "->")) {
-        missing_clause_name("generic argument", source, run, issue, token)
+        missing_name("generic argument", source, run, issue, token)
     } else { name(source, run, issue, token) }
     ptr binding:const ClauseLabel in N = null
     if (spells(source, token, "->")) {
         val arrow <- take(source, run, token)
         val label <- if (spells(source, token, ",") || spells(source, token, "]")) {
-            missing_clause_name("identifier", source, run, issue, token)
+            missing_name("identifier", source, run, issue, token)
         } else { name(source, run, issue, token) }
         const ref written = make ClauseLabel in N { arrow <- arrow; label <- label }
         binding = written
@@ -4007,8 +4007,12 @@ func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:
 
 proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val start <- token.first
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val first <- token.first
+    # The list reader already handles an empty list and a trailing comma.
+    # Only a doclet can leave a close here at the start of an item.
+    val missing <- token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
     val product <- list.form != (Enumeration:TypeForm)
     val fixed <- product && spells(source, token, "const") && followed_by_name(source, token)
     if (fixed) { advance(source, run, token) }
@@ -4019,7 +4023,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         raw = written
     }
     val mode <- Plain:FieldMode
-    if (product) {
+    if (missing) { mode <- MissingMember:FieldMode }
+    if (product && !missing) {
         if (spells(source, token, "ref")) { mode <- Required:FieldMode }
         if (spells(source, token, "ptr")) { mode <- Nullable:FieldMode }
         if (spells(source, token, "val")) { mode <- Value:FieldMode }
@@ -4032,7 +4037,13 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (list.form == (LexicalRecord:TypeForm) && mode == (Plain:FieldMode)) {
         reject(source, run, issue, token, Label:Expectation, "view component mode")
     }
-    val label <- name(source, run, issue, token)
+    val label <- if (missing) {
+        if (start != first) { missing_name("identifier", source, run, issue, token) }
+        else {
+            if (product) { missing_name("field", source, run, issue, token) }
+            else { missing_name("enum member", source, run, issue, token) }
+        }
+    } else { name(source, run, issue, token) }
     const ref entry = make Member in N {
         doclet = doclet; first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly <- false
         name <- make ByteSpan { first <- label.first; past <- label.past }
@@ -4049,7 +4060,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         check_action(names, signature, source, run, issue)
         entry.contract = signature
     }
-    if (product && mode != (StoredAction:FieldMode)) {
+    if (product && !missing && mode != (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
         if (binding && spells(source, token, "const") && target_follows(NestedArgument:ArgumentSite, source, token)) {

@@ -2055,7 +2055,22 @@ export proc equality_source() -> void {
         "same -> T\n{\nreturn ((a+b)⊜c)\n}\ndifferent -> T\n{\nreturn ((a+b)!=c)\n}\ndirect -> T\n{\nreturn (a==(b+c))\n}\n")
 }
 
+proc broken_status() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("BrokenStatus.cod:3:10: error\n      Busy,,\n  unexpected \",\"\n  expected label \"enum member\"\n")
+    messages.append("BrokenStatus.cod:4:24: error\n      \\\"\\\"\\\"No name here.\\\"\\\"\\\",\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    messages.append("BrokenStatus.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "BrokenStatus.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root,
+        "enum Status:UInt8 Busy ? \"\"\"No name here.\"\"\" ? \"\"\"Work can start.\"\"\" Ready\ndefault Status { Ready }\n", 3)
+    compiler_routines(tree.root, 1, 0, 1, "later -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 export proc enum_sources() -> void {
+    broken_status()
     own region ordering:SyntaxTree <- new_tree(32)
     own region consumer:SyntaxTree <- new_tree(64)
     own region ascii:SyntaxTree <- new_tree(32)
