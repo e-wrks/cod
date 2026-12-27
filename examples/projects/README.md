@@ -1920,6 +1920,13 @@ transfers keep their own destinations. A call still keeps its clause
 in `visit() where [N]`. In `visit(); where[N]` the semicolon ends
 the call and the index expression is the tail.
 
+[Available](types/Available.cod) selects `+` but leaves out its right
+operand. The binary expression ends at the empty operand just before
+`;`. The statement includes that separator. The comment before the
+closing brace leaves this the final item. The reader reports the
+missing operand, then the independent initializer error in `later`,
+and keeps `return 42`.
+
 The distinction is syntactic. Establishing a result, including discard
 under an independently void contract, belongs to checking. See CoD
 v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)

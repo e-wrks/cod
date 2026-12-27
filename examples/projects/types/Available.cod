@@ -1,0 +1,8 @@
+using "cod/operators" (+)
+region StockRoots { available:UInt64 }
+
+func available(region s:const StockRoots) -> UInt64 {
+    s.available + ; # Keep the close with the function.
+}
+
+func later() -> UInt64 { val broken <- ; return 42 }

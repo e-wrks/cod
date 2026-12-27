@@ -2625,6 +2625,7 @@ func ends_statement(site:StatementSite, source:const SourceBytes in I, token:con
 
 func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
+    if (admits_tail(edge)) return final_item(source, token)
     if (edge == (DefaultExpression:Edge)) return spells(source, token, "}")
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)

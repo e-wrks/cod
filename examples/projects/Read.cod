@@ -1687,6 +1687,16 @@ proc call_operand() -> void {
         "scale x:T t:T -> T\n{\nreturn f(->n,(xand<operand>)->?,and->flag,t)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc available() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Available.cod", "bundled", false,
+            "Available.cod:5:19: error\n      s.available + ; # Keep the close with the function.\n  unexpected \";\"\n  expected label \"operand\"\nAvailable.cod:8:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "available region s:const StockRoots -> UInt64\n{\ntail (s.available+<operand>);\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc return_operand() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     try {
@@ -1948,6 +1958,7 @@ export proc missing_signature_parts() -> void {
     value_types()
     return_gaps()
     return_operand()
+    available()
     call_operand()
     binder_gaps()
     symbol_gaps()
