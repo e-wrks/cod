@@ -333,7 +333,10 @@ export data Qualification {
 }
 
 export data ValueMember { keyword:ByteSpan, type_name:ByteSpan }
-export data ProcedureMember { keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter }
+export data ProcedureResult { arrow:ByteSpan, type_name:ByteSpan }
+export data ProcedureMember {
+    keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, ptr result:const ProcedureResult,
+}
 
 # An empty name at ( or : keeps the written member contract.
 # A missing type or ⊥ leaves the member ending at the colon or arrow,

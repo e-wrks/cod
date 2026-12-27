@@ -2546,6 +2546,27 @@ method at `@estimate`. Moving the import to another spelling leaves
 this method without permission. See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
+## Keep the written result of a cap procedure
+
+[Quotes](writers/Quotes.cod) declares four members. The observer
+reads `@quote(n:UInt64) -> UInt64` and `@flush() -> void` through their
+written result names. The `@trace` procedure ends at its closing
+parenthesis. The `here` member `@reject` requires the bottom result
+`⊥`. See CoD v0.8.8 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
+A written arrow commits to a result. At a comma or close after the
+arrow, the member ends at the arrow and the empty name is at the
+delimiter. This damaged item contributes no requirement. A complete
+declaration with that spelling can still supply one.
+
+A short selection carries the procedure kind, written result if
+present and original declaring cap. For example, `Quotes::@quote`
+and the [free procedure](writers/Pricing.cod) selected through
+`Pricing` have independent identities. The reader admits a plain
+result name here. Determining an implicit result and checking a
+method against the contract remain open.
+
 ## Extend a procedure selected from a cap
 
 [Logging](writers/Logging.cod) declares `proc @log(message:String)`.

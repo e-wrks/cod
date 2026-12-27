@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { positional_input, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -3796,6 +3796,12 @@ func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
+            case signature.result of {
+                null -> {};
+                ref result:const ProcedureResult in N -> {
+                    if (result.type_name.first == result.type_name.past) return false
+                }
+            }
             case signature.inputs of {
                 null -> { return true };
                 ref first:const Parameter in N -> { return complete_inputs(first, false) }
@@ -3849,6 +3855,12 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
             case signature.inputs of {
                 null -> {};
                 ref start:const Parameter in N -> { record_inputs(scope, contract, start, source) }
+            }
+            case signature.result of {
+                null -> {};
+                ref result:const ProcedureResult in N -> {
+                    contract.result = copy(scope, source, result.type_name.first, result.type_name.past)
+                }
             }
             entry.signature = contract
         }
