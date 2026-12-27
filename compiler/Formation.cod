@@ -320,7 +320,6 @@ func copy_key(dest:Bindings in W, key:const DefinitionKey in O) -> ref const Def
 
 func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> ref Binding in W ∀[owner W, const owner O] {
-    assert origin.kind != (CapSymbol:Head)
     const ref original = copy(dest, origin.original, 0:ByteOffset, origin.original.size)
     const ref filename = copy(dest, origin.filename, 0:ByteOffset, origin.filename.size)
     ptr fixity:const Operator in W = null
@@ -371,6 +370,14 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
+    }
+    # A public short symbol can arrive without its cap. Copy only
+    # that requirement, without linking its siblings into this world.
+    case origin.contract of {
+        null -> {};
+        ref member:const Requirement in O -> {
+            item.contract = copy_member(dest, original, member)
+        }
     }
     case origin.type_slots of {
         null -> {};
@@ -797,36 +804,45 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
-# A selected here symbol is neither a procedure family nor a variable.
-# Publication of selected view symbols is also outside this reader.
-func deny_symbol_publication(item:const Binding in D, source:const SourceBytes in I,
+# A here symbol has no var or proc selector. A published view has
+# its ordinary var selector. Standalone publication remains separate.
+func cap_symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, const owner I, owner P] {
-    const ref out = make StringBuilder()
+    -> bool ∀[const owner D, const owner I, owner P] {
+    val view_symbol <- false
     case item.contract of {
         null -> { assert false };
         ref member:const Requirement in D -> {
-            case member.view_type of {
-                null -> { out.append("expected a free symbol, found here () -> ⊥ from ") };
-                _ -> { out.append("unsupported publication of view symbol from ") }
-            }
+            case member.view_type of { null -> {}; _ -> { view_symbol <- true } }
         }
+    }
+    if (!publication && view_symbol && kind == (Variable:SelectionKind)) return true;
+    const ref out = make StringBuilder()
+    if (publication) {
+        if (view_symbol) { out.append("unsupported publication of view symbol from ") }
+        else { out.append("expected a free symbol, found here () -> ⊥ from ") }
+    } else {
+        if (view_symbol) { out.append("use var to select ") }
+        else { out.append("use symbol from to select ") }
+        append(out, item.spelling)
+        if (view_symbol) { out.append(", a view symbol from ") }
+        else { out.append(", a here () -> ⊥ symbol from ") }
     }
     identify(out, item)
     const ref message = make String(out)
     issue.custom_failure(first, message)
     issue.unexpected_at(source, first, byte_distance(first, past))
     run.register_diagnostic(issue)
+    return false
 }
 
 func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
-    if (item.kind == (CapSymbol:Head)) {
-        deny_symbol_publication(item, source, first, past, run, issue)
-        return false
-    }
     if (kind == (SymbolFrom:SelectionKind)) return true
+    if (item.kind == (CapSymbol:Head)) {
+        return cap_symbol_kind(item, kind, publication, source, first, past, run, issue)
+    }
     val procedure <- item.kind == (ProcedureSymbol:Head)
     if (procedure) {
         if (kind == (Procedure:SelectionKind)) return true
@@ -1136,7 +1152,7 @@ func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attem
                     ref choice:const SymbolDefault in D -> {
                         receive_symbol((key, member) => {
                             if (mark_symbol(attempted, key, member)) {
-                                bind_symbol(scope, key, member, member.name, source, request.path, request.extend, run, issue)
+                                bind_symbol(scope, key, member, member.name, source, request.path, request, run, issue)
                             }
                         }, parent, choice.origin, choice.member)
                         cursor = choice.next
@@ -1229,7 +1245,7 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
     }
     if (unsupported) {
         issue.expected_failure(source, request.path.first, byte_distance(request.path.first, request.path.past),
-            Label:Expectation, "cap symbol selection on using or import")
+            Label:Expectation, "explicit named cap symbol for re-export")
         run.register_diagnostic(issue)
     }
     if (!any) {
@@ -2557,7 +2573,7 @@ func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:cons
                 ref layer:CapLayer in D -> {
                     select_symbols((selector, origin, member) => {
                         mark_symbol(default_marks(layer), origin, member):void
-                    }, parent, first, false, source, run, issue)
+                    }, parent, first, source, run, issue)
                 }
             }
         }
@@ -2674,16 +2690,23 @@ func copy_contract(dest:Bindings in W, member:Requirement in W, source:const Vie
     member.view_type = view_type
 }
 
-func copy_member(dest:Bindings in W, target:CapLayer in W, member:const Requirement in O)
-    -> void ∀[owner W, const owner O] {
-    const ref name = copy(dest, member.name, 0:ByteOffset, member.name.size)
+func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
+    -> ref Requirement in W ∀[owner W, const owner O] {
     const ref entry = make Requirement in W {
-        name = name; published <- member.published; view_type = null; next = target.members
+        name = name; published <- member.published; view_type = null; next = null
     }
     case member.view_type of {
         null -> {};
         ref ty:const ViewContract in O -> { copy_contract(dest, entry, ty) }
     }
+    return entry
+}
+
+func add_member(dest:Bindings in W, target:CapLayer in W, member:const Requirement in O)
+    -> void ∀[owner W, const owner O] {
+    const ref name = copy(dest, member.name, 0:ByteOffset, member.name.size)
+    const ref entry = copy_member(dest, name, member)
+    entry.next = target.members
     target.members = entry
 }
 
@@ -2698,7 +2721,7 @@ func copy_layer(dest:Bindings in W, origin:const CapLayer in O)
         case cursor of {
             null -> { more <- false };
             ref member:const Requirement in O -> {
-                copy_member(dest, target, member)
+                add_member(dest, target, member)
                 cursor = member.next
             }
         }
@@ -3035,20 +3058,24 @@ func public_member(here accept(ref selector:const SelectedMember in N,
 }
 
 func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const Requirement in W,
-    name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, extend:bool, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner W, const owner I, owner P] {
+    name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, request:const Request in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner N, owner P] {
     ptr prior:Binding in W = local_entry(scope, name, 0:ByteOffset, name.size)
-    const ref symbol = named_head(key.filename, key.package, name, member.name, CapSymbol:Head, false)
+    const ref symbol = named_head(key.filename, key.package, name, member.name, CapSymbol:Head, request.published)
     symbol.declaring = key.original
     symbol.contract = member
-    symbol.extend <- extend
+    symbol.extend <- request.extend
     case prior of {
         null -> {
             symbol.next = scope.first
             scope.first = symbol
         };
         ref existing:Binding in W -> {
-            if (same_head(existing, symbol)) { existing.extend <- existing.extend || extend }
+            if (same_head(existing, symbol)) {
+                existing.extend <- existing.extend || request.extend
+                existing.published <- existing.published || request.published
+            }
             else { conflict(existing, symbol, source, site.first, site.past, run, issue) }
         }
     }
@@ -3139,10 +3166,10 @@ func all_symbols(here accept(ref selector:const SelectedMember in N,
 
 func select_symbols(here accept(ref selector:const SelectedMember in N,
     ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
-    head:const Binding in D, first:const SelectedMember in N, reexport:bool,
+    head:const Binding in D, first:const SelectedMember in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner I, const owner D, const owner N, owner P] {
-    if (!reexport && first.kind == (AllMembers:MemberSelection)) {
+    if (first.kind == (AllMembers:MemberSelection)) {
         all_symbols(accept, head, first, source, run, issue)
         return
     }
@@ -3151,19 +3178,13 @@ func select_symbols(here accept(ref selector:const SelectedMember in N,
         case cursor of {
             null -> { return };
             ref member:const SelectedMember in N -> {
-                if (reexport) {
-                    issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
-                        Label:Expectation, "cap symbol selection on using or import")
-                    run.register_diagnostic(issue)
+                if (member.kind == (SymbolMember:MemberSelection)) {
+                    public_member(accept, head, source, member,
+                        source, member.name.first, member.name.past, run, issue)
                 } else {
-                    if (member.kind == (SymbolMember:MemberSelection)) {
-                        public_member(accept, head, source, member,
-                            source, member.name.first, member.name.past, run, issue)
-                    } else {
-                        issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
-                            Label:Expectation, "cap symbol name")
-                        run.register_diagnostic(issue)
-                    }
+                    issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
+                        Label:Expectation, "cap symbol name")
+                    run.register_diagnostic(issue)
                 }
                 cursor = member.next
             }
@@ -3175,19 +3196,25 @@ func receive_symbols(scope:Bindings in W, source:const SourceBytes in I, request
     head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    if (request.published && first.kind == (AllMembers:MemberSelection)) {
+        issue.expected_failure(source, first.name.first, byte_distance(first.name.first, first.name.past),
+            Label:Expectation, "explicit named cap symbol for re-export")
+        run.register_diagnostic(issue)
+        return
+    }
     select_symbols((selector, origin, offered) => {
         receive_symbol((key, member) => {
             case selector.alias of {
                 null -> {
-                    bind_symbol(scope, key, member, member.name, source, selector.name, request.extend, run, issue)
+                    bind_symbol(scope, key, member, member.name, source, selector.name, request, run, issue)
                 };
                 ref alias:const MemberAlias in N -> {
                     bind_symbol(scope, key, member, copy(scope, source, alias.name.first, alias.name.past),
-                        source, alias.name, request.extend, run, issue)
+                        source, alias.name, request, run, issue)
                 }
             }
         }, parent, origin, offered)
-    }, head, first, request.published, source, run, issue)
+    }, head, first, source, run, issue)
 }
 
 func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, package:Package,
