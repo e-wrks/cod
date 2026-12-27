@@ -608,7 +608,7 @@ func names(out:StringBuilder in D, source:const SourceBytes in N, first:const Se
     out.append(" }")
 }
 
-func requests(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
+func request_text(out:StringBuilder in D, source:const SourceBytes in N, request:const Request in N)
     -> void ∀[owner D, const owner N] {
     if (request.published) { out.append("export ") }
     val symbol_only <- false
@@ -651,18 +651,26 @@ func requests(out:StringBuilder in D, source:const SourceBytes in N, request:con
     out.append("\n")
 }
 
-func describe(out:StringBuilder in D, outline:const Outline in N)
+func requests(out:StringBuilder in D, source:const SourceBytes in N, first:const Request in N)
     -> void ∀[owner D, const owner N] {
-    ptr cursor:const Request in N = outline.requests
+    ptr cursor:const Request in N = first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref request:const Request in N -> {
-                requests(out, outline.source, request)
+                request_text(out, source, request)
                 cursor = request.next
             }
         }
+    }
+}
+
+func describe(out:StringBuilder in D, outline:const Outline in N)
+    -> void ∀[owner D, const owner N] {
+    case outline.requests of {
+        null -> {};
+        ref first:const Request in N -> { requests(out, outline.source, first) }
     }
     case outline.types of {
         null -> {};
@@ -712,10 +720,7 @@ export func check_request(doc:const Document in N, size:ByteLength, errors:UInt6
             assert rev.complete && rev.errors == errors && rev.source.byte_length == size
             case rev.syntax.selections of {
                 null -> { assert false };
-                ref only:const Request in N -> {
-                    requests(out, rev.source, only)
-                    case only.next of { null -> {}; _ -> { assert false } }
-                }
+                ref first:const Request in N -> { requests(out, rev.source, first) }
             }
         }
     }

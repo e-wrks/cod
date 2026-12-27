@@ -7,7 +7,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings }
+using "./Formation.cod" { Bindings, form, has_defaults, public_bindings }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
@@ -81,19 +81,6 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     return bundle
 }
 
-# Discovery can only return a readonly publication. Apply it once at
-# this written request, using the same diagnostic scratch as formation.
-func supply(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, dest:Bindings in N, file:const SourceBytes in N, role:SourceRole,
-    source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
-    ptr publication:const Bindings in D = discover(request_file, sources, file, role, source, request, run, issue)
-    case publication of {
-        null -> {};
-        ref entries:const Bindings in D -> { select_group(entries, dest, source, request, run, issue) }
-    }
-}
-
 proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, scratch:Diagnostic in P,
@@ -101,7 +88,7 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     -> ref const Bindings in N ∀[owner N, const owner I, owner P, const owner D, const owner T] {
     ptr cursor:Chain in N = collect(unit, source, lines, run, issue)
     const ref scope = form((dest, file, request) => {
-        supply(request_file, sources, dest, file, role, source, request, run, scratch)
+        discover(request_file, sources, dest, file, role, source, request, run, scratch)
     }, path, role, unit, source, run, scratch)
     case cursor of { null -> { return scope }; _ -> {} }
     const ref ranks = make Ranks {

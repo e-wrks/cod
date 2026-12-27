@@ -1,0 +1,5 @@
+"""Identify a signature."""
+default {}
+
+using "./Leaf.cod" identify as signature_id
+export signature_id

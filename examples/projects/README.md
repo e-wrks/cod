@@ -1488,6 +1488,31 @@ This slice accepts a named `ptr` local with an explicit target and
 initializer, a named `ptr` result and a typed direct `ref` case head.
 Type checking, refinements and access checks remain open.
 
+## Assemble a parent namespace
+
+The [grammar interface](graph/grammar/__modu__.cod) selects the same
+private routine through [the signatures interface](graph/grammar/signatures/__modu__.cod)
+and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod).
+The project observer checks both requests in order and their shared
+spelling. The [entry](graph/__main__.cod) reads through the interface.
+The [native check](../positions/check.sh) runs that same entry and
+expects 42. [Private.cod](graph/Private.cod) loads the interface first,
+then fails at its own direct request for the private name.
+
+For named ordinary families, [discovery](../../compiler/Discovery.cod)
+checks the written `./`, the actual selecting `__modu__.cod` and the
+resolved package and directory. A climb can leave that directory.
+[Formation](../../compiler/Formation.cod) checks the public spelling
+first. Only a miss on an eligible named selection can use the separate
+copy of the child's private binding. This includes an alias selected
+privately by the child. The receiving verb determines extension permission.
+Omission, wildcards and direct `export from` still see only public entries.
+Private types, operators, methods and symbols are outside this step.
+
+See [the two-route example](../../design/CompilerModules.md) and CoD
+v0.8.8 Modules, [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+
 ## Read the supplier contract
 
 The [observer](Results.cod) compares two distinct fixture trees.
@@ -1499,9 +1524,9 @@ The [observer](Results.cod) compares two distinct fixture trees.
   `here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void`.
   It supplies the receiving bindings, the selecting filename and the
   written request. [Revision](../../compiler/Revision.cod) connects the
-  callbacks in `parse_source`. Its `supply` passes the file request to
-  Discovery and applies a completed publication to `dest` through
-  Formation's `select_group`.
+  callbacks in `parse_source`. It passes `dest` to `discover`, which knows
+  the resolved path and package. Formation's `select_group` applies the
+  request to that destination.
 
 The observer checks each signature in its own parameter order. The nested
 parameter list uses the ordinary parameter reader, including reference

@@ -10,9 +10,9 @@ using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { starts_with, same, text_bytes }
+using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
-using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
+using "./Formation.cod" { SourceRole, Package, file_package, Bindings, select_group }
 export SourceRole
 
 export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
@@ -100,13 +100,18 @@ func file_suffix(bytes:const SourceBytes in I, first:ByteOffset, past:ByteOffset
         bytes[past - 2:ByteLength] == 111 && bytes[past - 1:ByteLength] == 100
 }
 
+func directory_end(file:const SourceBytes in W) -> ByteOffset ∀[const owner W] {
+    val prefix <- file.size
+    while (0:ByteOffset < prefix && file[prefix - 1:ByteLength] != 47) { prefix <- prefix - 1:ByteLength }
+    return prefix
+}
+
 func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, relative:bool) -> bool ∀[owner O, const owner W, const owner I] {
     val start <- first
     if (relative) {
         start <- first + 2:ByteLength
-        val prefix <- file.size
-        while (0:ByteOffset < prefix && file[prefix - 1:ByteLength] != 47) { prefix <- prefix - 1:ByteLength }
+        val prefix <- directory_end(file)
         # Only an explicit ./ can climb from the selecting directory.
         # Keep the written request for diagnostics and shorten its key.
         while (starts_with(source, start, past, "../")) {
@@ -156,10 +161,22 @@ func obtain(here request_file(ref query:const FileRequest in N) -> void, sources
     return null in D
 }
 
+# Compare the resolved directory including its final slash. A leading
+# ./ may climb first, including into a sibling with a common prefix.
+func parent_entry(file:const SourceBytes in N, target:const SourceBytes in D)
+    -> bool ∀[const owner N, const owner D] {
+    val prefix <- directory_end(file)
+    if (!named(file, prefix, file.size, "__modu__.cod") || target.size < prefix) return false
+    for (i in 0:ByteOffset .. prefix) { if (file[i] != target[i]) return false }
+    return true
+}
+
+# Only the resolver knows both the written path and the completed file
+# it reached. Apply the authority of this one request before returning.
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
+    sources:Sources in D, dest:Bindings in N, file:const SourceBytes in N, role:SourceRole,
     source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr const Bindings in D ∀[const owner D, owner N, const owner I, owner P] {
+    -> void ∀[const owner D, owner N, const owner I, owner P] {
     val first <- request.path.first
     val past <- request.path.past
     val relative <- starts_with(source, first, past, "./")
@@ -191,20 +208,22 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                     issue.custom_failure(first, "cyclic module selection is not yet supported")
                     issue.unexpected_at(source, first, byte_distance(first, past))
                     run.register_diagnostic(issue)
-                    return null in D
+                    return
                 }
                 case item.entries of {
                     null -> {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "usable module")
                         run.register_diagnostic(issue)
                     };
-                    ref entries:const Bindings in D -> { return entries }
+                    ref entries:const Bindings in D -> {
+                        val parent <- relative && package == item.package && parent_entry(file, item.path)
+                        select_group(entries, dest, source, request, parent, run, issue)
+                    }
                 }
-                return null in D
+                return
             }
         }
     }
     issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "module path")
     run.register_diagnostic(issue)
-    return null in D
 }

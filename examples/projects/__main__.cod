@@ -36,6 +36,9 @@ out.append("Main.cod:2:8: error\n  using \\\"low/Math.cod\\\" (⊗)\n  unexpecte
 out.append("Main.cod:6:14: error\n      return a ⊗ b + c\n  unexpected \"⊗\"\n  expected label \"visible infix operator\"\n")
 const ref expected = make String(out)
 reports("broken", "Main.cod", false, expected)
+reports("examples/projects/graph", "__main__.cod", true, "")
+reports("examples/projects/graph", "Private.cod", false,
+    "Private.cod:2:39: error\n  using \\\"./grammar/signatures/Leaf.cod\\\" identify\n  unexpected \"identify\"\n  expected label \"published name\"\n")
 reports("examples/projects/graph", "Loop.cod", false,
     "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:8: error\n  using \\\"Again.cod\\\" (+)\n  unexpected \"Again.cod\"\n  expected label \"usable module\"\n")
 reports("examples/projects/graph", "Relative.cod", false,
@@ -692,7 +695,7 @@ fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
 lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\n")
-lookup.append("const ref scope make Bindings in B{first=null;fresh=null;forwarded=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
 lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
 lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")
@@ -712,7 +715,7 @@ fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text
 
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
-requests.append("discover here request_file(ref query:const FileRequest in N)->void sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> ptr const Bindings in D const owner D owner N const owner I owner P\n")
+requests.append("discover here request_file(ref query:const FileRequest in N)->void sources:Sources in D dest:Bindings in N file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
 const ref discovery_text = make String(requests)
 fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,

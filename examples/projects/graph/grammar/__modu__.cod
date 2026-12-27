@@ -1,0 +1,6 @@
+"""Expose one identity by its grammar spelling."""
+default {}
+
+using "./signatures" signature_id as identify
+using "./signatures/Leaf.cod" identify
+export identify
