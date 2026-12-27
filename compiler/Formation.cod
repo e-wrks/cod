@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SelectionKind, TypeUse, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
@@ -99,8 +99,13 @@ data SymbolMarks { ptr first:SymbolDefault }
 
 # Keep the declaring key even for a cap with no direct requirements.
 # Visibility belongs to this contribution, never to the derived name.
+data CapEdge { const ref base:CapLayer, ptr next:CapEdge }
 data CapLayer {
-    const ref key:const DefinitionKey, ptr members:Requirement, ptr parent:const CapLayer, ptr defaults:SymbolMarks,
+    const ref key:const DefinitionKey, ptr members:Requirement, ptr defaults:SymbolMarks,
+    # Immediate parents and the separate walk of distinct declaring keys.
+    ptr direct:CapEdge, ptr following:CapLayer,
+    # Only while checking an edge between local declarations.
+    ptr visit:CapLayer,
 }
 
 # The only left slot of a diagonal reduction belongs to this binding.
@@ -1544,32 +1549,162 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
 }
 
 # Both owned heads and super-cap edges can name a later selection.
-data PendingCap { const ref head:Binding, name:ByteSpan, ptr next:PendingCap }
-
-func need_cap(pending:PendingUses in N, head:Binding in N, name:ByteSpan) -> void ∀[owner N] {
-    const ref use = make PendingCap in N { head = head; name <- name; next = pending.caps }
-    pending.caps = use
+data PendingCap {
+    const ref head:Binding, ptr rule:const RulePrefix, ptr parents:const CapParent, ptr next:PendingCap,
 }
 
-func reaches(base:const CapLayer in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
-    ptr cursor:const CapLayer in N = base
+# Discovery refuses a dependency still being read. Its completed
+# caps cannot reach a fresh local declaration. Each local declaring
+# key has just one layer until we finish linking its direct parents.
+func local_branch(layer:const CapLayer in N, key:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case layer.direct of { null -> { return false }; _ -> {} }
+    return layer.key.package == key.package && same(layer.key.filename, key.filename)
+}
+
+# Keep processed and waiting layers linked until the check finishes.
+# A link to self marks the last element, including a singleton.
+func enqueue_cap(tail:CapLayer in N, base:CapLayer in N) -> ref CapLayer in N ∀[owner N] {
+    case base.visit of { null -> {}; _ -> { return tail } }
+    if (!local_branch(base, tail.key)) return tail
+    tail.visit = base
+    base.visit = base
+    return base
+}
+
+func search_bases(base:CapLayer in N, key:const DefinitionKey in N) -> bool ∀[owner N] {
+    base.visit = base
+    ptr last:CapLayer in N = base
+    ptr cursor:CapLayer in N = base
+    ptr edges:CapEdge in N = null
     val more <- true
-    while (more) {
+    while (true) {
         case cursor of {
-            null -> { more <- false };
-            ref part:const CapLayer in N -> {
-                if (same_key(part.key, target)) return true
-                cursor = part.parent
+            null -> { return false };
+            ref layer:CapLayer in N -> {
+                edges = layer.direct
+                more <- true
+                while (more) {
+                    case edges of {
+                        null -> { more <- false };
+                        ref edge:CapEdge in N -> {
+                            if (same_key(edge.base.key, key)) return true
+                            case last of {
+                                null -> { assert false };
+                                ref tail:CapLayer in N -> { last = enqueue_cap(tail, edge.base) }
+                            }
+                            edges = edge.next
+                        }
+                    }
+                }
+                cursor = layer.visit
+                case cursor of {
+                    null -> { assert false };
+                    ref next:CapLayer in N -> { if (same_key(layer.key, next.key)) return false }
+                }
             }
         }
     }
     return false
 }
 
-func resolve_cap(use:PendingCap in N, scope:Bindings in N, source:const SourceBytes in I,
+func reaches_cap(base:CapLayer in N, key:const DefinitionKey in N) -> bool ∀[owner N] {
+    if (same_key(base.key, key)) return true
+    if (!local_branch(base, key)) return false
+    val found <- search_bases(base, key)
+    # A hit may leave siblings waiting. Clear the entire queue in
+    # both cases. The self-linked tail leads back to its cleared link.
+    ptr cursor:CapLayer in N = base
+    while (true) {
+        case cursor of {
+            null -> { return found };
+            ref layer:CapLayer in N -> {
+                cursor = layer.visit
+                layer.visit = null
+            }
+        }
+    }
+    return found
+}
+
+func add_base(child:CapLayer in N, parent:CapLayer in N) -> void ∀[owner N] {
+    const ref link = make CapEdge in N { base = parent; next = child.direct }
+    child.direct = link
+}
+
+func connect(child:CapLayer in N, base:CapLayer in N, head:const Binding in N,
+    source:const SourceBytes in I, site:ByteSpan, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    ptr cursor:const CapEdge in N = child.direct
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref edge:const CapEdge in N -> {
+                if (same_key(edge.base.key, base.key)) {
+                    repeated_cap(head, source, site, run, issue)
+                    return
+                }
+                cursor = edge.next
+            }
+        }
+    }
+    if (reaches_cap(base, child.key)) {
+        issue.expected_failure(source, site.first, byte_distance(site.first, site.past), Label:Expectation, "acyclic cap inheritance")
+        run.register_diagnostic(issue)
+        return
+    }
+    add_base(child, base)
+}
+
+func repeated_cap(head:const Binding in N, source:const SourceBytes in I, site:ByteSpan,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    const ref out = make StringBuilder()
+    out.append("repeated direct super-cap ")
+    append(out, head.spelling)
+    out.append(" from ")
+    identify(out, head)
+    const ref message = make String(out)
+    issue.custom_failure(site.first, message)
+    issue.unexpected_at(source, site.first, byte_distance(site.first, site.past))
+    run.register_diagnostic(issue)
+}
+
+func resolve_caps(pending:PendingUses in N, scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    val first <- use.name.first
-    val past <- use.name.past
+    ptr cursor:PendingCap in N = pending.caps
+    ptr parents:const CapParent in N = null
+    val more <- true
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref use:PendingCap in N -> {
+                case use.rule of {
+                    null -> {};
+                    ref rule:const RulePrefix in N -> {
+                        resolve_cap(use.head, rule.cap_name, scope, source, run, issue)
+                    }
+                }
+                parents = use.parents
+                more <- true
+                while (more) {
+                    case parents of {
+                        null -> { more <- false };
+                        ref parent:const CapParent in N -> {
+                            resolve_cap(use.head, parent.name, scope, source, run, issue)
+                            parents = parent.next
+                        }
+                    }
+                }
+                cursor = use.next
+            }
+        }
+    }
+}
+
+func resolve_cap(local:Binding in N, name:ByteSpan, scope:Bindings in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    val first <- name.first
+    val past <- name.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> { issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name") };
@@ -1582,12 +1717,12 @@ func resolve_cap(use:PendingCap in N, scope:Bindings in N, source:const SourceBy
                     const ref label = make String(out)
                     issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
                 };
-                ref base:const CapLayer in N -> {
-                    case use.head.ceiling of {
-                        null -> { use.head.rule_cap = base.key; return };
+                ref base:CapLayer in N -> {
+                    case local.ceiling of {
+                        null -> { local.rule_cap = base.key; return };
                         ref child:CapLayer in N -> {
-                            if (!reaches(base, child.key)) { child.parent = base; return }
-                            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "acyclic cap inheritance")
+                            connect(child, base, head, source, name, run, issue)
+                            return
                         }
                     }
                 }
@@ -2831,7 +2966,7 @@ func add_member(dest:Bindings in W, target:CapLayer in W, member:const Requireme
 func copy_layer(dest:Bindings in W, origin:const CapLayer in O)
     -> ref CapLayer in W ∀[owner W, const owner O] {
     const ref target = make CapLayer in W {
-        key = copy_key(dest, origin.key); members = null; parent = null; defaults = null
+        key = copy_key(dest, origin.key); members = null; direct = null; following = null; visit = null; defaults = null
     }
     ptr cursor:const Requirement in O = origin.members
     val more <- true
@@ -2847,25 +2982,152 @@ func copy_layer(dest:Bindings in W, origin:const CapLayer in O)
     return target
 }
 
-func copy_ceiling(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
+func locate_layer(root:CapLayer in N, key:const DefinitionKey in D)
+    -> ptr CapLayer in N ∀[const owner N, const owner D] {
+    ptr cursor:CapLayer in N = root
+    while (true) {
+        case cursor of {
+            null -> { return null in N };
+            ref current:CapLayer in N -> {
+                if (same_key(current.key, key)) return current
+                cursor = current.following
+            }
+        }
+    }
+    return null in N
+}
+
+# Keep the immediate edges of every layer. The linear walk exposes
+# each declaring key at most once even when parents share an ancestor.
+func share_base(root:CapLayer in N, last:CapLayer in N, base:CapLayer in N)
+    -> ref CapLayer in N ∀[owner N] {
+    ptr known:CapLayer in N = locate_layer(root, base.key)
+    case known of { null -> {}; _ -> { return last } }
+    const ref node = make CapLayer in N {
+        key = base.key; members = base.members; direct = base.direct; following = null; visit = null; defaults = null
+    }
+    last.following = node
+    return node
+}
+
+func complete_ceiling(root:CapLayer in N) -> void ∀[owner N] {
+    case root.direct of { null -> { return }; _ -> {} }
+    case root.following of { null -> {}; _ -> { return } }
+    ptr cursor:CapLayer in N = root
+    ptr last:CapLayer in N = root
+    ptr edges:CapEdge in N = null
+    val more <- true
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref current:CapLayer in N -> {
+                edges = current.direct
+                more <- true
+                while (more) {
+                    case edges of {
+                        null -> { more <- false };
+                        ref edge:CapEdge in N -> {
+                            case last of {
+                                null -> { assert false };
+                                ref tail:CapLayer in N -> { last = share_base(root, tail, edge.base) }
+                            }
+                            edges = edge.next
+                        }
+                    }
+                }
+                cursor = current.following
+            }
+        }
+    }
+}
+
+# Only local derived caps can still lack a complete walk. Published
+# heads need it before passing a read-only world to public_bindings.
+func complete_public_caps(pending:PendingUses in N) -> void ∀[owner N] {
+    ptr cursor:PendingCap in N = pending.caps
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref use:PendingCap in N -> {
+                if (use.head.published) {
+                    case use.head.ceiling of {
+                        null -> {};
+                        ref layer:CapLayer in N -> { complete_ceiling(layer) }
+                    }
+                }
+                cursor = use.next
+            }
+        }
+    }
+}
+
+func copy_edges(root:CapLayer in W, target:CapLayer in W, origin:const CapLayer in O)
     -> void ∀[owner W, const owner O] {
-    ptr cursor:const CapLayer in O = origin.ceiling
-    ptr last:CapLayer in W = null
-    ptr part:CapLayer in W = null
+    ptr found:CapLayer in W = null
+    ptr cursor:const CapEdge in O = origin.direct
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref edge:const CapEdge in O -> {
+                found = locate_layer(root, edge.base.key)
+                case found of {
+                    null -> { assert false };
+                    ref parent:CapLayer in W -> { add_base(target, parent) }
+                }
+                cursor = edge.next
+            }
+        }
+    }
+}
+
+# First copy every declaring key and its private and public contracts
+# once. Reconnect immediate edges only to layers in this destination.
+func copy_layers(dest:Bindings in W, layer:const CapLayer in O)
+    -> ref CapLayer in W ∀[owner W, const owner O] {
+    const ref root = copy_layer(dest, layer)
+    ptr current:CapLayer in W = root
+    ptr cursor:const CapLayer in O = layer.following
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref layer:const CapLayer in O -> {
-                part = copy_layer(dest, layer)
-                case last of {
-                    null -> { target.ceiling = part };
-                    ref previous:CapLayer in W -> { previous.parent = part }
+            ref base:const CapLayer in O -> {
+                case current of {
+                    null -> { assert false };
+                    ref last:CapLayer in W -> {
+                        last.following = copy_layer(dest, base)
+                        current = last.following
+                    }
                 }
-                last = part
-                cursor = layer.parent
+                cursor = base.following
             }
         }
+    }
+    current = root
+    cursor = layer
+    while (true) {
+        case cursor of {
+            null -> { return root };
+            ref base:const CapLayer in O -> {
+                case current of {
+                    null -> { assert false };
+                    ref part:CapLayer in W -> {
+                        copy_edges(root, part, base)
+                        current = part.following
+                    }
+                }
+                cursor = base.following
+            }
+        }
+    }
+    return root
+}
+
+func copy_ceiling(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
+    -> void ∀[owner W, const owner O] {
+    case origin.ceiling of {
+        null -> {};
+        ref layer:const CapLayer in O -> { target.ceiling = copy_layers(dest, layer) }
     }
 }
 
@@ -3203,11 +3465,14 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     const ref key = make DefinitionKey in N {
         package <- package; filename = file; original = head.original
     }
-    const ref layer = make CapLayer in N { key = key; members = null; parent = null; defaults = null }
+    const ref layer = make CapLayer in N { key = key; members = null; direct = null; following = null; visit = null; defaults = null }
     head.ceiling = layer
     case decl.parent of {
         null -> {};
-        ref parent:const SuperCap in N -> { need_cap(pending, head, parent.name) }
+        ref parent:const SuperCap in N -> {
+            const ref needed = make PendingCap in N { head = head; parents = parent.first; rule = null; next = pending.caps }
+            pending.caps = needed
+        }
     }
     ptr cursor:const CapMember in N = decl.members
     val more <- true
@@ -3281,7 +3546,7 @@ func public_member(here accept(ref selector:const SelectedMember in N,
                         }
                     }
                 }
-                cursor = layer.parent
+                cursor = layer.following
             }
         }
     }
@@ -3346,7 +3611,7 @@ func receive_symbol(here bind(ref key:const DefinitionKey in W, ref member:const
                     }
                     return
                 }
-                cursor = layer.parent
+                cursor = layer.following
             }
         }
     }
@@ -3368,7 +3633,7 @@ func earlier_public(head:const Binding in D, stop:const CapLayer in D, name:cons
                     null -> {};
                     ref member:const Requirement in D -> { if (member.published) return true }
                 }
-                cursor = layer.parent
+                cursor = layer.following
             }
         }
     }
@@ -3401,7 +3666,7 @@ func all_symbols(here accept(ref selector:const SelectedMember in N,
                         }
                     }
                 }
-                cursor = layer.parent
+                cursor = layer.following
             }
         }
     }
@@ -3492,7 +3757,7 @@ func qualify_member(head:const Binding in N, file:const SourceBytes in N, packag
                         }
                     }
                 }
-                cursor = layer.parent
+                cursor = layer.following
             }
         }
     }
@@ -3557,16 +3822,16 @@ func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:
     }
 }
 
-func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
+func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[owner N, const owner I, owner P] {
     val first <- use.qualifier.first
     val past <- use.qualifier.past
-    ptr found:const Binding in N = lookup(scope, source, first, past)
+    ptr found:Binding in N = local_entry(scope, source, first, past)
     val call <- use.kind == (NamedCall:QualificationKind) || use.kind == (OperatorCall:QualificationKind)
     case found of {
         null -> {};
-        ref head:const Binding in N -> {
+        ref head:Binding in N -> {
             if (call) {
                 if (head.kind == (Constraint:Head)) {
                     qualify_call(head, file, package, use, source, run, issue)
@@ -3577,7 +3842,13 @@ func qualify(scope:const Bindings in N, file:const SourceBytes in N, package:Pac
             }
             if (head.kind == (Capability:Head)) {
                 # A local action asserts the cap itself. Only a symbol use names a member.
-                if (use.kind == (SymbolAccess:QualificationKind)) { qualify_member(head, file, package, use, source, run, issue) }
+                if (use.kind == (SymbolAccess:QualificationKind)) {
+                    case head.ceiling of {
+                        null -> {};
+                        ref layer:CapLayer in N -> { complete_ceiling(layer) }
+                    }
+                    qualify_member(head, file, package, use, source, run, issue)
+                }
                 return
             }
         }
@@ -3727,9 +3998,9 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
     }
 }
 
-func qualifications(scope:const Bindings in N, file:const SourceBytes in N, package:Package,
+func qualifications(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     first:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[owner N, const owner I, owner P] {
     ptr uses:const Qualification in N = first
     val more <- true
     while (more) {
@@ -4100,9 +4371,9 @@ func publish_operations(scope:Bindings in N) -> void ∀[owner N] {
 }
 
 # A later implementation can publish a slot used by an earlier body.
-func implementation_uses(scope:const Bindings in N, unit:const Unit in N, file:const SourceBytes in N,
+func implementation_uses(scope:Bindings in N, unit:const Unit in N, file:const SourceBytes in N,
     package:Package, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[owner N, const owner I, owner P] {
     ptr heads:const Knowhow in N = unit.heads
     ptr cursor:const KnowhowOperation in N = null
     while (true) {
@@ -4198,7 +4469,10 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             case written.default_export of { null -> {}; _ -> { head.defaulted <- true } }
             case written.prefix of {
                 null -> {};
-                ref prefix:const RulePrefix in N -> { need_cap(pending, head, prefix.cap_name) }
+                ref prefix:const RulePrefix in N -> {
+                    const ref needed = make PendingCap in N { head = head; rule = prefix; parents = null; next = pending.caps }
+                    pending.caps = needed
+                }
             }
             return
         }
@@ -4385,16 +4659,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
             }
         }
     }
-    more <- true
-    while (more) {
-        case pending.caps of {
-            null -> { more <- false };
-            ref use:PendingCap in N -> {
-                resolve_cap(use, scope, source, run, issue)
-                pending.caps = use.next
-            }
-        }
-    }
+    resolve_caps(pending, scope, source, run, issue)
     more <- true
     while (more) {
         case pending.operations of {
@@ -4480,6 +4745,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         }
     }
     mark_exports(unit, scope, source, run, issue)
+    complete_public_caps(pending)
     check_forwarded(scope, source, run, issue)
     publish_operations(scope)
     case unit.uses of {

@@ -500,6 +500,10 @@ installed_client("writers", "Logging.cod", 0, 0, 0,
     "export cap Logging\nexport proc @log(message:String)\n")
 installed_client("writers", "Tracing.cod", 0, 0, 0,
     "export cap Tracing\nexport proc @trace(offset:UInt64)\n")
+installed_client("writers", "TextParser.cod", 0, 0, 0,
+    "export cap TextParser extends Parsing, Tracing\n")
+installed_client("writers", "Trace.cod", 2, 0, 2,
+    "proc @trace offset:UInt64 -> void\n{\n}\nreject -> void\n{\nbehave TextParser::@reject()\n}\n")
 installed_client("writers", "Recorder.cod", 0, 0, 0,
     "export cap Recorder extends Logging\nproc @finish()\n")
 installed_client("writers", "Record.cod", 1, 0, 1,

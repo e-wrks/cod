@@ -1,0 +1,4 @@
+import "./TextParser.cod"
+
+proc @trace(offset:UInt64) -> void {}
+proc reject() -> void { behave TextParser::@reject() }

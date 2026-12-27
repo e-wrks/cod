@@ -2269,15 +2269,31 @@ of the copy. See CoD v0.8.8 [Numeric brands](https://github.com/e-wrks/cod-lang/
 
 A cap can also declare a zero-input `here` returning `⊥`, a
 `val` with a plain type name or a [procedure](#extend-a-procedure-selected-from-a-cap).
-The reader admits one super-cap.
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to
 the ceiling even if the child publishes a different member of the same
-name. Multiple parents, inclusion, further signatures and production
+name. Inclusion, further signatures and production
 supply and invocation checks remain open.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
 and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record).
+
+## Combine Parsing and Tracing
+
+[TextParser.cod](writers/TextParser.cod) extends the installed
+[Parsing](../../bundled/pcl/Parsing.cod) and [Tracing](writers/Tracing.cod).
+Its default group selects `TextParser` and the inherited `@trace`.
+[Trace.cod](writers/Trace.cod) omits the selector on `import`, contributes
+a method to that procedure and calls `TextParser::@reject()`. The
+`@reject` name is available through the cap. The group gives it no
+short binding. Parsing's private `@active` still belongs to the ceiling.
+
+The [project reader](Results.cod) visits both parent names in source
+order. [Formation](../../compiler/Inventory.md) retains their separate
+identities and checks the grant on `@trace`. This comparison stops
+before matching a method, supplying the environment or invoking a handler.
+See CoD v0.8.8 [Cap declarations and parameters](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#cap-declarations-and-parameters)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
 ## Follow a value symbol through a derived cap
 

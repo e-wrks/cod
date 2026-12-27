@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, ValueMember, ProcedureMember, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1190,12 +1190,29 @@ func capability(out:StringBuilder in D, text:const String in S, decl:const Cap i
     case decl.parent of {
         null -> {};
         ref parent:const SuperCap in N -> {
-            assert !decl.short && past < parent.keyword.first && parent.keyword.past < parent.name.first && parent.name.past < decl.past
+            assert !decl.short && past < parent.keyword.first
             out.append(" ")
             append_written(out, text, parent.keyword.first, parent.keyword.past)
-            out.append(" ")
-            append_written(out, text, parent.name.first, parent.name.past)
-            past <- parent.name.past
+            past <- parent.keyword.past
+            ptr names:const CapParent in N = parent.first
+            val more <- true
+            while (more) {
+                case names of {
+                    null -> { more <- false };
+                    ref item:const CapParent in N -> {
+                        assert past < item.name.first && item.name.past < decl.past
+                        if (parent.keyword.past < past) { out.append(",") }
+                        out.append(" ")
+                        append_written(out, text, item.name.first, item.name.past)
+                        past <- item.name.past
+                        names = item.next
+                    }
+                }
+            }
+            case parent.last of {
+                null -> { assert false };
+                ref last:const CapParent in N -> { assert last.name.past == past }
+            }
         }
     }
     if (decl.short) {
