@@ -212,7 +212,7 @@ export data InfixDeclaration {
 }
 
 # An operator member's name covers the inner spelling, as in Selection.
-export enum MemberSelection:UInt8 { AllMembers, NamedMember, OperatorMember }
+export enum MemberSelection:UInt8 { AllMembers, NamedMember, OperatorMember, SymbolMember }
 export data MemberAlias { marker:ByteSpan, name:ByteSpan }
 export data SelectedMember {
     name:ByteSpan, kind:MemberSelection, ptr alias:const MemberAlias, ptr next:SelectedMember,

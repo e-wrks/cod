@@ -1,5 +1,5 @@
-using "./Grammar.cod" { Grammar as P, cut, item }
-using "pcl/Parsing.cod" Parsing as P
+using "./Grammar.cod" { Grammar as P { @reject }, cut, item }
+using "pcl" Parsing as P { @reject }
 
 data Context { label:UInt64 }
 
@@ -8,4 +8,8 @@ export proc rule() -> void {
         cut()
         behave P :: @reject()
     }}
+}
+
+export proc retry() -> void {
+    item() {{ behave @reject() }}
 }

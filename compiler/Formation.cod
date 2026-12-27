@@ -19,7 +19,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, Capability, Constraint }
+enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, CapSymbol, Capability, Constraint }
 export enum Package:UInt8 { Project, Bundled, Builtin }
 
 # A sum constructor or enum member belongs to its original nominal parent.
@@ -90,12 +90,14 @@ data Reduction {
 }
 
 data Binding {
-    # Fresh operation keys include their declaring head's original name.
+    # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
     ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
     ptr ceiling:CapLayer, ptr rule_cap:const DefinitionKey,
+    # A selected cap symbol refers to the requirement on this world's copy.
+    ptr contract:const Requirement,
     kind:Head, nominal_form:NominalForm, ptr parents:Parent,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator, enumeration:bool, defaulted:bool, ptr nested_names:NestedName,
@@ -251,6 +253,10 @@ func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:c
     }
 }
 
+func same_key(left:const DefinitionKey in A, right:const DefinitionKey in B) -> bool ∀[const owner A, const owner B] {
+    return left.package == right.package && same(left.filename, right.filename) && same(left.original, right.original)
+}
+
 func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const owner A, const owner B] {
     if (a.kind != b.kind || a.package != b.package ||
         !same(a.filename, b.filename) || !same(a.original, b.original)) return false
@@ -269,8 +275,7 @@ func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const own
             case b.argument of {
                 null -> {};
                 ref right:const DefinitionKey in B -> {
-                    return left.package == right.package && same(left.filename, right.filename) &&
-                        same(left.original, right.original)
+                    return same_key(left, right)
                 }
             }
         }
@@ -306,6 +311,7 @@ func copy_key(dest:Bindings in W, key:const DefinitionKey in O) -> ref const Def
 
 func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> ref Binding in W ∀[owner W, const owner O] {
+    assert origin.kind != (CapSymbol:Head)
     const ref original = copy(dest, origin.original, 0:ByteOffset, origin.original.size)
     const ref filename = copy(dest, origin.filename, 0:ByteOffset, origin.filename.size)
     ptr fixity:const Operator in W = null
@@ -351,7 +357,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     }
     const ref item = make Binding in W {
         declaring = declaring; operator_name <- origin.operator_name; operations = null
-        rule_cap = rule_cap; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
+        rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
         kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         package <- origin.package; filename = filename; original = original
@@ -597,7 +603,8 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     if (existing.kind != other.kind) {
         out.append("conflicting name ")
     } else {
-        if (existing.kind == (Variable:Head) || existing.kind == (ProcedureSymbol:Head)) { out.append("conflicting symbol ") }
+        if (existing.kind == (Variable:Head) || existing.kind == (ProcedureSymbol:Head) ||
+            existing.kind == (CapSymbol:Head)) { out.append("conflicting symbol ") }
         if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
         if (existing.kind == (Constraint:Head)) { out.append("conflicting knowhow ") }
         if (existing.kind == (Nominal:Head)) { out.append("conflicting type ") }
@@ -613,9 +620,11 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
     identify(out, existing)
     out.append(" and ")
     identify(out, other)
-    case existing.declaring of {
-        null -> {};
-        _ -> { out.append(". Qualify the operation or select distinct aliases.") }
+    if (existing.kind == (Family:Head)) {
+        case existing.declaring of {
+            null -> {};
+            _ -> { out.append(". Qualify the operation or select distinct aliases.") }
+        }
     }
     const ref message = make String(out)
     issue.custom_failure(at, message)
@@ -688,7 +697,10 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
     if (parent.enumeration) { out.append("expected a public enum member of ") }
     else {
         if (parent.kind == (Constraint:Head)) { out.append("expected a public operation of ") }
-        else { out.append("expected a public constructor of ") }
+        else {
+            if (parent.kind == (Capability:Head)) { out.append("expected a public symbol of ") }
+            else { out.append("expected a public constructor of ") }
+        }
     }
     append(out, parent.spelling)
     out.append(" from ")
@@ -776,9 +788,35 @@ func type_denial(label:const String in T, item:const Binding in N, source:const 
     run.register_diagnostic(issue)
 }
 
+# A selected here symbol is neither a procedure family nor a variable.
+# Publication of selected view symbols is also outside this reader.
+func deny_symbol_publication(item:const Binding in D, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, const owner I, owner P] {
+    const ref out = make StringBuilder()
+    case item.contract of {
+        null -> { assert false };
+        ref member:const Requirement in D -> {
+            case member.view_type of {
+                null -> { out.append("expected a free symbol, found here () -> ⊥ from ") };
+                _ -> { out.append("unsupported publication of view symbol from ") }
+            }
+        }
+    }
+    identify(out, item)
+    const ref message = make String(out)
+    issue.custom_failure(first, message)
+    issue.unexpected_at(source, first, byte_distance(first, past))
+    run.register_diagnostic(issue)
+}
+
 func symbol_kind(item:const Binding in D, kind:SelectionKind, publication:bool,
     source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner D, const owner I, owner P] {
+    if (item.kind == (CapSymbol:Head)) {
+        deny_symbol_publication(item, source, first, past, run, issue)
+        return false
+    }
     if (kind == (SymbolFrom:SelectionKind)) return true
     val procedure <- item.kind == (ProcedureSymbol:Head)
     if (procedure) {
@@ -1039,7 +1077,11 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                                 select_operations((member, family) => {
                                     select_member(scope, source, request, member, family, run, issue)
                                 }, entries, item, parent, first, source, run, issue)
-                            } else { check_members(false, parent, first, source, run, issue) }
+                            } else {
+                                if (item.kind == (Capability:Head)) {
+                                    select_symbols(scope, source, request, item, parent, first, run, issue)
+                                } else { check_members(false, parent, first, source, run, issue) }
+                            }
                         }
                     }
                 }
@@ -1286,7 +1328,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
         declaring = null; operator_name <- true; operations = null
-        rule_cap = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
@@ -1313,7 +1355,7 @@ func new_head(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     const ref name = copy(scope, source, first, past)
     const ref item = make Binding in N {
         declaring = null; operator_name <- false; operations = null
-        rule_cap = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
         kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = name; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
         published <- published; extend <- true; next = null
@@ -1365,8 +1407,7 @@ func reaches(base:const CapLayer in N, target:const DefinitionKey in N) -> bool 
         case cursor of {
             null -> { more <- false };
             ref part:const CapLayer in N -> {
-                if (part.key.package == target.package && same(part.key.filename, target.filename) &&
-                    same(part.key.original, target.original)) return true
+                if (same_key(part.key, target)) return true
                 cursor = part.parent
             }
         }
@@ -1858,7 +1899,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     }
     const ref member = make Binding in N {
         declaring = null; operator_name <- false; operations = null
-        rule_cap = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
         kind <- Nominal:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
@@ -2804,6 +2845,123 @@ func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:cons
     issue.custom_failure(first, text)
     issue.unexpected_at(source, first, name.byte_length)
     run.register_diagnostic(issue)
+}
+
+# Resolve the named member on the offering layers before installing a
+# short name. A private homonym contributes to the ceiling only.
+func public_member(head:const Binding in D, source:const SourceBytes in I, name:ByteSpan,
+    run:ParseSession in P, issue:Diagnostic in P) -> ptr const DefinitionKey in D
+    ∀[const owner D, const owner I, owner P] {
+    ptr cursor:const CapLayer in D = head.ceiling
+    ptr selected:const DefinitionKey in D = null
+    ptr found:const Requirement in D = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref layer:const CapLayer in D -> {
+                found = member_named(layer, source, name.first, name.past)
+                case found of {
+                    null -> {};
+                    ref member:const Requirement in D -> {
+                        if (member.published) {
+                            case selected of {
+                                null -> { selected = layer.key };
+                                ref prior:const DefinitionKey in D -> {
+                                    member_conflict(head, prior, layer.key, member.name, name.first, source, run, issue)
+                                    return null in D
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = layer.parent
+            }
+        }
+    }
+    case selected of {
+        null -> { missing_nested(head, source, name.first, name.past, run, issue) };
+        _ -> {}
+    }
+    return selected
+}
+
+func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const Requirement in W,
+    source:const SourceBytes in I, name:ByteSpan, extend:bool, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, owner P] {
+    ptr prior:Binding in W = local_entry(scope, source, name.first, name.past)
+    const ref symbol = new_head(scope, key.filename, key.package,
+        source, name.first, name.past, CapSymbol:Head, false)
+    symbol.declaring = key.original
+    symbol.contract = member
+    symbol.extend <- extend
+    case prior of {
+        null -> {
+            symbol.next = scope.first
+            scope.first = symbol
+        };
+        ref existing:Binding in W -> {
+            if (same_head(existing, symbol)) { existing.extend <- existing.extend || extend }
+            else { conflict(existing, symbol, source, name.first, name.past, run, issue) }
+        }
+    }
+}
+
+# Only the receiving world's copy can supply the contract edge. Start at
+# the declaring layer even if a nearer private declaration has this name.
+func receive_symbol(scope:Bindings in W, parent:const Binding in W, origin:const DefinitionKey in D,
+    source:const SourceBytes in I, name:ByteSpan, extend:bool, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner D, const owner I, owner P] {
+    ptr cursor:const CapLayer in W = parent.ceiling
+    ptr found:const Requirement in W = null
+    while (true) {
+        case cursor of {
+            null -> { assert false; return };
+            ref layer:const CapLayer in W -> {
+                if (same_key(layer.key, origin)) {
+                    found = member_named(layer, source, name.first, name.past)
+                    case found of {
+                        null -> { assert false };
+                        ref member:const Requirement in W -> {
+                            assert member.published
+                            bind_symbol(scope, layer.key, member, source, name, extend, run, issue)
+                        }
+                    }
+                    return
+                }
+                cursor = layer.parent
+            }
+        }
+    }
+}
+
+func select_symbols(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+    head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
+    ptr cursor:const SelectedMember in N = first
+    ptr selected:const DefinitionKey in D = null
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref member:const SelectedMember in N -> {
+                if (request.published || member.kind != (SymbolMember:MemberSelection)) {
+                    issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
+                        Label:Expectation, "named cap symbol on using or import")
+                    run.register_diagnostic(issue)
+                } else {
+                    selected = public_member(head, source, member.name, run, issue)
+                    case selected of {
+                        null -> {};
+                        ref key:const DefinitionKey in D -> {
+                            receive_symbol(scope, parent, key, source, member.name, request.extend, run, issue)
+                        }
+                    }
+                }
+                cursor = member.next
+            }
+        }
+    }
 }
 
 func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, package:Package,

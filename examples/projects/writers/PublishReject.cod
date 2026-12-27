@@ -1,0 +1,2 @@
+using "./Grammar.cod" Grammar as P { @reject }
+export proc @reject;
