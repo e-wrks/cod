@@ -3,42 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" (==)
-using "pcl" { SourceBytes, ByteSpan, ParseSession, ParseRun, Diagnostic, fresh_run, Expectation }
+using "pcl" { ParseSession, ParseRun, Diagnostic, fresh_run }
 using "compiler/Spelling.cod" text_bytes
-using "compiler/TokenReader.cod" { look, new_lexeme }
-using "compiler/Lexer.cod" Lexeme
-
-view Reader[owner I, owner P, owner L] {
-    const ref source:const SourceBytes in I,
-    const ref run:ParseSession in P,
-    const ref issue:Diagnostic in P,
-    const ref token:Lexeme in L,
-}
-
-func reader(source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
-    look(source, run, token)
-    return { source -> source, run -> run, issue -> issue, token -> token }
-}
-
-const func Reader[I,P,L].start() -> ByteOffset
-    ∀[const owner I, const owner P, const owner L] {
-    return self.token.first
-}
-
-const func Reader[I,P,L].retain() -> ref const ByteSpan in P
-    ∀[const owner I, owner P, const owner L] {
-    return make ByteSpan in P { first <- self.token.first; past <- self.token.past }
-}
-
-func Reader[I,P,L].missing(label:const String in S)
-    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
-    val at <- self.start()
-    self.issue.expected_failure(self.source, at, self.token.byte_length, Label:Expectation, label)
-    self.run.register_diagnostic(self.issue)
-    return make ByteSpan { first <- at; past <- at }
-}
+using "compiler/TokenReader.cod" new_lexeme
+using "./reading" { Reader as Cursor, reader }
 
 export func check_reader(width:UInt64) -> void {
     const ref source = text_bytes("# 界\r\n,") where [here -> W]

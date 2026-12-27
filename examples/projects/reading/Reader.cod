@@ -1,0 +1,39 @@
+"""Borrow the current token and register a missing grammar item without advancing."""
+default {}
+
+using "bytes" ByteOffset
+using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
+using "compiler/TokenReader.cod" look
+using "compiler/Lexer.cod" Lexeme
+
+export view Reader[owner I, owner P, owner L] {
+    const ref source:const SourceBytes in I,
+    const ref run:ParseSession in P,
+    const ref issue:Diagnostic in P,
+    const ref token:Lexeme in L,
+}
+
+export func reader(source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> Reader[I,P,L] ∀[const owner I, owner P, const owner L] {
+    look(source, run, token)
+    return { source -> source, run -> run, issue -> issue, token -> token }
+}
+
+const func Reader[I,P,L].start() -> ByteOffset
+    ∀[const owner I, const owner P, const owner L] {
+    return self.token.first
+}
+
+export const func Reader[I,P,L].retain() -> ref const ByteSpan in P
+    ∀[const owner I, owner P, const owner L] {
+    return make ByteSpan in P { first <- self.token.first; past <- self.token.past }
+}
+
+export func Reader[I,P,L].missing(label:const String in S)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    val at <- self.start()
+    self.issue.expected_failure(self.source, at, self.token.byte_length, Label:Expectation, label)
+    self.run.register_diagnostic(self.issue)
+    return make ByteSpan { first <- at; past <- at }
+}
