@@ -1085,7 +1085,7 @@ which members a receiver selected, independently of the receiver's
 own defaults and extension permission. A module with an empty union
 requires an explicit selector. Omission is supported at a terminator,
 end of input or a recognized next item. General statement boundaries,
-module-wide wildcard expansion, checking ordinary name uses,
+checking ordinary name uses,
 alias targets, inferred codes, range and value uniqueness remain open.
 See CoD v0.8.5 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#public-selectors),
 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#typed-enum-domains),
@@ -1189,6 +1189,18 @@ a semicolon or block. See CoD v0.8.5 [nominal declarations and construction](htt
 and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 The project uses the intrinsic type identity of `Utf8BuilderStorage`.
 Conformance checks, dispatch and general inheritance remain open.
+
+## Select the complete string entry
+
+[AllString.cod](types/AllString.cod) selects the installed string
+entry with `using "string" {..}`. The [request visitor](../declarations/Check.cod)
+reads the two dots at [27,29) after the UTF-8 comment. The client can
+publish both `StringBuilder` and `Utf8StreamOut`.
+
+[DefaultString.cod](types/DefaultString.cod) omits the selector. It
+gets `str`, `repr` and `(++)`. Its attempt to publish `StringBuilder`
+fails on line 2 at byte column 8. Both requests survive in their own
+trees. See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
 ## Read the string renderers
 
