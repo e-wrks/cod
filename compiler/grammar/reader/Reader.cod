@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
-using "./../../TokenReader.cod" { look, advance, take, require }
+using "./../../TokenReader.cod" { look, advance, take, require, name, symbol_name }
 using "pcl/Parsing.cod" { separated, FirstItem }
 using "./../../Lexer.cod" { Lexeme, spells }
 
@@ -60,6 +60,14 @@ export proc Reader[I,P,L].expect(text:const String in S)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
     require(text, self.source, self.run, self.issue, self.token)
     return self.take()
+}
+
+export proc Reader[I,P,L].name() -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    return name(self.source, self.run, self.issue, self.token)
+}
+
+export proc Reader[I,P,L].symbol_name() -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    return symbol_name(self.source, self.run, self.issue, self.token)
 }
 
 export proc Reader[I,P,L].commas(here element() -> void,
