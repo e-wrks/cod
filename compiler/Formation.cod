@@ -1936,31 +1936,48 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
     }
 }
 
-# The product spelling supplies the extension grant. The parent only
-# needs to be visible and can be named through a transparent synonym.
+# A selected spelling has its own grant. Local synonyms have not merged
+# yet. Only a synonym of a product defined here shares its authority.
+func product_target(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in N ∀[owner N, const owner I, owner P] {
+    ptr selected:Binding in N = local_entry(scope, source, first, past)
+    case selected of {
+        null -> {};
+        ref target:Binding in N -> {
+            if (target.extend && target.shape == (Plain:ProductShape)) return target
+            type_denial("local or imported plain product", target, source, first, past, run, issue)
+            return null in N
+        }
+    }
+    ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+    case alias of {
+        null -> {
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "local or imported plain product")
+            run.register_diagnostic(issue)
+        };
+        ref original:const Binding in N -> {
+            if (original.shape == (Plain:ProductShape) && original.package == package && same(original.filename, file)) {
+                selected = local_entry(scope, original.original, 0:ByteOffset, original.original.size)
+                case selected of {
+                    null -> {};
+                    ref product:Binding in N -> { if (same_head(product, original)) return product }
+                }
+            }
+            type_denial("local or imported plain product", original, source, first, past, run, issue)
+        }
+    }
+    return null in N
+}
+
+# The parent only needs to be visible and can be named through a synonym.
 func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, parent:const ByteSpan in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    ptr selected:Binding in N = local_entry(scope, source, first, past)
+    ptr selected:Binding in N = product_target(aliases, scope, file, package, source, first, past, run, issue)
     case selected of {
-        null -> {
-            ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
-            case alias of {
-                null -> {
-                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "imported plain product")
-                    run.register_diagnostic(issue)
-                };
-                ref original:const Binding in N -> {
-                    type_denial("imported plain product", original, source, first, past, run, issue)
-                }
-            }
-        };
+        null -> {};
         ref target:Binding in N -> {
-            if (!target.extend || target.shape != (Plain:ProductShape) ||
-                (target.package == package && same(target.filename, file))) {
-                type_denial("imported plain product", target, source, first, past, run, issue)
-                return
-            }
             ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
             case resolved of {
                 null -> {
