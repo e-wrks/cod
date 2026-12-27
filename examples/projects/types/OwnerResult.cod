@@ -1,0 +1,5 @@
+data Compose[owner O] {
+    inner:func(A)-> in O,
+    outer:func(B)->C in O,
+}
+func apply(f:func(A)-> in O, x:A) -> C ∀[owner O] { return 42 }

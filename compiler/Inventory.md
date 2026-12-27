@@ -586,7 +586,9 @@ member or a free symbol. Both function-valued
 [free declaration forms](../examples/projects/README.md#keep-the-function-result-gap-at-the-terminator)
 can retain a missing output at the semicolon. A function type in a
 [formal parameter](../examples/projects/README.md#keep-the-function-result-gap-in-a-parameter-list)
-uses its enclosing comma or closing parenthesis instead.
+uses its enclosing comma or closing parenthesis instead. A
+[written owner suffix](../examples/projects/README.md#keep-the-owner-after-a-missing-function-result)
+can locate the missing output in a field or formal.
 
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents

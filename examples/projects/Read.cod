@@ -1831,6 +1831,19 @@ proc formal_result() -> void {
         "apply f:func(UInt64)->? <parameter> here step(g:func(?)->?)->void count:UInt64 -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc owner_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("OwnerResult.cod:2:21: error\n      inner:func(A)-> in O,\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    messages.append("OwnerResult.cod:5:24: error\n  func apply(f:func(A)-> in O, x:A) -> C ∀[owner O] { return 42 }\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "OwnerResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root, "private data Compose owner O inner:func(A)->? in O outer:func(B)->C in O\n", 2)
+    compiler_routines(tree.root, 1, 0, 1,
+        "apply f:func(A)->? in O x:A -> C owner O\n{\nreturn 42\n}\n")
+}
+
 proc input_gap() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2150,6 +2163,7 @@ export proc missing_signature_parts() -> void {
     result_gaps()
     output_gap()
     input_gap()
+    owner_result()
     formal_result()
     score_result()
     receiver_gaps()

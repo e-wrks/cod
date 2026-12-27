@@ -1777,6 +1777,21 @@ arrow and `void` result, and the next input remains `count:UInt64`.
 A written output can still refer to a later view binder as in
 [ResultNames](types/ResultNames.cod).
 
+## Keep the owner after a missing function result
+
+[OwnerResult](types/OwnerResult.cod) keeps `in O` on both the
+`inner` field and the `f` input. The empty output is at `in`.
+The following field and parameter remain independent. Compare
+CoD v0.8.8 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#callable-selection-and-storage)
+and [Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
+
+After the arrow this recovery requires `in`, an owner name and the
+enclosing comma or close. In `->in in O` and `->in throwing X in O`,
+the first `in` is the result. The second word still introduces its
+own clause when that clause is incomplete. A written result permits
+an owner called `throwing` or `in`. No access check follows from the
+presence of these sites.
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`
