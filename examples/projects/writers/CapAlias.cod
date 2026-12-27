@@ -1,0 +1,5 @@
+using "./DefaultCap.cod" default { @reject as @stop }
+using "pcl" { Parsing as default { @reject as @stop } }
+
+proc reject() -> void { behave default::@reject() }
+export proc @stop;

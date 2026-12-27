@@ -3895,6 +3895,8 @@ func default_group(site:SelectionBoundary, source:const SourceBytes in I, brace:
     const ref next = new_lexeme() where [here -> L]
     scan(source, brace.past, source.size, next)
     if (spells(source, next, "(")) return site != (GroupName:SelectionBoundary)
+    # Only a cap member selector starts with a bare @name here.
+    if (next.kind == (SymbolName:TokenKind)) return false
     if (!identifier(source, next)) {
         # A product named default can have an empty body or a field with a colon.
         return site != (AfterExport:SelectionBoundary) && !spells(source, next, "..")
