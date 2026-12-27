@@ -2598,6 +2598,23 @@ selectors or look through nested parameter types. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
 
+## Read declaration binders after a misplaced where
+
+[Misplaced.cod](types/Misplaced.cod) writes
+`export func identity(x:T) -> T where` and starts the next line with
+`[T]`. The [project reader](Read.cod) requires a finding over the five
+bytes of `where` at 1:32 with the suggested spelling `forall`. The
+retained routine still has its binder T and returns x. The next
+routine has an initializer error at 3:30 and returns 42. Both
+findings prevent publication.
+
+Only the binder position after the result and supported contracts of
+an ordinary named `func` or `proc` with `->` takes this route. The next
+significant token must be `[`. In `-> where[T] forall [T]`, the result
+type already owns `where[T]`. The introducers `forall` and `∀` still
+take the ordinary declaration path. See CoD v0.8.8
+[generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+
 ## Keep the result arrow after a missing parameter list
 
 In the [damaged input](prepare.sh), `export func first` is followed by a

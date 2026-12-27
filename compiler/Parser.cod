@@ -4336,13 +4336,24 @@ proc export_name(unit:Unit in N, pending:Pending in N, first:ByteOffset, source:
     run.state.published <- run.state.published + 1
 }
 
+func quantifier(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "∀") || spells(source, token, "forall")
+}
+
+func misplaced_where(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "where")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "[")
+}
+
 proc binder_clause(site:BinderSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, "∀") || spells(source, token, "forall")) {
-        advance(source, run, token)
-        const ref roles = binder_list(site, source, run, issue, token) where [N -> N]
-        draft.binders = roles.first
-    }
+    advance(source, run, token)
+    const ref roles = binder_list(site, source, run, issue, token) where [N -> N]
+    draft.binders = roles.first
 }
 
 # Leave a standalone publication of const before an ordinary procedure intact.
@@ -4841,7 +4852,9 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val symbol <- symbol_name(source, run, issue, token)
         expect(":", source, run, issue, token)
         const ref target = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
-        if (form == (ByReference:SymbolForm)) { binder_clause(OwnerList:BinderSite, draft, source, run, issue, token) }
+        if (form == (ByReference:SymbolForm) && quantifier(source, token)) {
+            binder_clause(OwnerList:BinderSite, draft, source, run, issue, token)
+        }
         require(";", source, run, issue, token)
         const ref declared = make VariableSymbol in N {
             first <- first; past <- token.past; published <- published; form <- form; mode = mode
@@ -5000,7 +5013,14 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
         val clause <- if ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
             ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }
-        binder_clause(clause, draft, source, run, issue, token)
+        val misplaced <- ordinary && marker_kind == (ResultArrow:ResultMarker) && misplaced_where(source, token)
+        if (misplaced) {
+            issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "forall")
+            run.register_diagnostic(issue)
+        }
+        if (misplaced || quantifier(source, token)) {
+            binder_clause(clause, draft, source, run, issue, token)
+        }
         const ref names = make ContractNames in N { binders = draft.binders; demand = null }
         case inputs.first of {
             null -> {};
