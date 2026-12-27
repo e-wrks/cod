@@ -3448,18 +3448,21 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
 
 data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 
+enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
+
 # Only claim a contextual default before a supported publication head.
-func default_prefix(source:const SourceBytes in I, token:const Lexeme in L)
+func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "default")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "export")) return false
     scan(source, next.past, source.size, next)
+    # After a path, default can select a name before a public view.
+    # A semicolon ends the request before a combined prefix.
+    if (site != (AfterPath:SelectionBoundary) && view_head(source, next, true)) return true
     return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
 }
-
-enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
 
 # An outer group can select a head named default with (==) as a member.
 # After a path or a standalone export that spelling starts a default group.
@@ -3533,7 +3536,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
         return !identifier(source, next) && !spells(source, next, ",") && !spells(source, next, "}")
     }
     if (spells(source, token, "default")) {
-        if (!spells(source, next, "{")) return default_prefix(source, token)
+        if (!spells(source, next, "{")) return default_prefix(site, source, token)
         return default_group(site, source, next)
     }
     return identifier(source, next) || spells(source, next, "(")
@@ -4954,7 +4957,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     if (token.kind == (TripleQuoted:TokenKind)) {
         const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
         advance(source, run, token)
-        if (initial && spells(source, token, "default") && !default_prefix(source, token)) {
+        if (initial && spells(source, token, "default") && !default_prefix(ItemStart:SelectionBoundary, source, token)) {
             defaults(unit, pending, source, run, issue, token)
             unit.doclet = doc
             return
@@ -4963,7 +4966,7 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     val first <- token.first
     val default_past <- first
-    if (default_prefix(source, token)) {
+    if (default_prefix(ItemStart:SelectionBoundary, source, token)) {
         advance(source, run, token)
         default_past <- token.past
     }

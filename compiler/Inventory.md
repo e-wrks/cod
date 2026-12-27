@@ -229,6 +229,15 @@ spelling only.
 See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+[`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
+marks the published type. The reader keeps the combined prefix span
+as it does on an enum. A definition doclet on a view remains unsupported.
+After a path, `using "./N.cod" default export view V {}` still selects
+the name `default` and publishes V without defaulting it. To omit the
+selector before the combined prefix, write `using "./N.cod"; default export view V {}`.
+A closed group also ends an explicit selection. This reader decision
+uses the written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
+
 Revision validates the groups before finishing diagnostics. Discovery
 receives usable entries only after a clean read. A nonempty group in a
 damaged module can therefore keep an unexposed copy until the project

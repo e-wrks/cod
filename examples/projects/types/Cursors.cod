@@ -1,4 +1,4 @@
-export view Cursor[C, owner O] {
+default export view Cursor[C, owner O] {
     const ref source:const C in O,
 }
 

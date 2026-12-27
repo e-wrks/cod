@@ -1,0 +1,11 @@
+import "./CursorAlias.cod";
+using "string" String
+
+func cursor(text:const String in O) -> Scan[String,O] ∀[const owner O] {
+    return { text -> source }
+}
+
+const func Scan[String,O].copy() -> Scan[String,O] ∀[const owner O] {
+    view it:Scan[String,O] := cursor(self.source)
+    return { it.source -> source }
+}
