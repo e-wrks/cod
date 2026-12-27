@@ -1,0 +1,5 @@
+proc parse(
+    here () -> ,
+    here inner(x:UInt64) -> void,
+    here group(first:UInt64, past:UInt64) -> ) -> void {}
+func later() -> UInt64 { val broken <- ; return 42 }

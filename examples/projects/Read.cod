@@ -1674,6 +1674,20 @@ proc misplaced_clause() -> void {
         "identity x:T -> T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc here_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("HereGaps.cod:2:10: error\n      here () -> ,\n  unexpected \"(\"\n  expected label \"identifier\"\n")
+    messages.append("HereGaps.cod:2:16: error\n      here () -> ,\n  unexpected \",\"\n  expected label \"callback result\"\n")
+    messages.append("HereGaps.cod:4:46: error\n      here group(first:UInt64, past:UInt64) -> ) -> void {}\n  unexpected \")\"\n  expected label \"callback result\"\n")
+    messages.append("HereGaps.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "HereGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 4,
+        "parse here <name>()->? here inner(x:UInt64)->void here group(first:UInt64,past:UInt64)->? -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc callback_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -1806,6 +1820,7 @@ export proc missing_signature_parts() -> void {
     parameter_gaps()
     parameter_names()
     callback_gaps()
+    here_gaps()
     binder_gaps()
     symbol_gaps()
     misplaced_clause()

@@ -152,6 +152,8 @@ export data Parameter {
     ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
+# A formal here input can lack its name at the opening parenthesis
+# or its result after the arrow at the next comma or close.
 export data HereInput {
     keyword:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
 }

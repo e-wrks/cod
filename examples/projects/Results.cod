@@ -294,28 +294,16 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
 
 func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    if (item.name.first == item.name.past) {
-        case item.callback of { null -> {}; _ -> { assert false } }
-        case item.contract of { null -> {}; _ -> { assert false } }
-        case item.target of {
-            null -> {
-                assert byte_at(text, item.name.first) == 44
-                out.append("<parameter>")
-                return
-            }
-            ref ty:const TypeUse in N -> {
-                assert byte_at(text, item.name.first) == 58 && item.name.past < ty.type_name.first
-                out.append("<name>")
-            }
-        }
-    }
     case item.callback of {
         null -> {};
         ref callback:const HereInput in N -> {
             assert callback.keyword.past <= item.name.first && item.name.past <= callback.arrow.first
             append_written(out, text, callback.keyword.first, callback.keyword.past)
             out.append(" ")
-            append_written(out, text, item.name.first, item.name.past)
+            if (item.name.first == item.name.past) {
+                assert byte_at(text, item.name.first) == 40
+                out.append("<name>")
+            } else { append_written(out, text, item.name.first, item.name.past) }
             out.append("(")
             ptr cursor:const Parameter in N = callback.inputs
             val more <- true
@@ -331,8 +319,26 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             }
             out.append(")")
             append_written(out, text, callback.arrow.first, callback.arrow.past)
-            append_written(out, text, callback.result.first, callback.result.past)
+            assert callback.arrow.past <= callback.result.first
+            if (callback.result.first == callback.result.past) {
+                assert byte_at(text, callback.result.first) == 44 || byte_at(text, callback.result.first) == 41
+                out.append("?")
+            } else { append_written(out, text, callback.result.first, callback.result.past) }
             return
+        }
+    }
+    if (item.name.first == item.name.past) {
+        case item.contract of { null -> {}; _ -> { assert false } }
+        case item.target of {
+            null -> {
+                assert byte_at(text, item.name.first) == 44
+                out.append("<parameter>")
+                return
+            }
+            ref ty:const TypeUse in N -> {
+                assert byte_at(text, item.name.first) == 58 && item.name.past < ty.type_name.first
+                out.append("<name>")
+            }
         }
     }
     case item.demand of {
