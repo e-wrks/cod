@@ -14,7 +14,7 @@ using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
-using "compiler/Syntax.cod" { Routine, ContractSet }
+using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 
@@ -1442,6 +1442,41 @@ func check_gap(doc:const Document in N, both:bool, second:ByteOffset) -> void âˆ
     }
 }
 
+func check_owner_sites(doc:const Document in N) -> void âˆ€[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            case rev.syntax.types of {
+                null -> { assert false };
+                ref cell:const TypeDeclaration in N -> {
+                    case cell.binders of {
+                        null -> { assert false };
+                        ref role:const Binder in N -> {
+                            assert role.kind == (ConstOwner:BinderKind)
+                            assert role.first == 10:ByteOffset && role.past == 21:ByteOffset
+                            assert role.name.first == 32:ByteOffset && role.name.past == role.name.first
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc unnamed_owner() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("UnnamedOwner.cod:2:5: error\n      ] { val n:UInt64 }\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    messages.append("UnnamedOwner.cod:8:11: error\n  proc Cell[ref X].step() -> T { return Read::@one.n }\n  unexpected \"ref\"\n  expected label \"owner name\"\n")
+    messages.append("UnnamedOwner.cod:8:45: error\n  proc Cell[ref X].step() -> T { return Read::@one.n }\n  no visible member Read::@one from UnnamedOwner.cod Read\n")
+    const ref expected = make String(messages)
+    try { observe("types", "UnnamedOwner.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "export cap Read\nexport view @one:Cell[O] owner O\n(Cell[ref X]).step -> T\n{\nreturn Read::@one.n\n}\n")
+    check_owner_sites(tree.root)
+}
+
 proc view_head_gaps() -> void {
     own region heads:SyntaxTree <- new_tree(32)
     own region caps:SyntaxTree <- new_tree(64)
@@ -1670,6 +1705,7 @@ export proc missing_signature_parts() -> void {
     symbol_gaps()
     misplaced_clause()
     parameter_types(two)
+    unnamed_owner()
     view_head_gaps()
     cursor_roles()
     receiver_arguments()

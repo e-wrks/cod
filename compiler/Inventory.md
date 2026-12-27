@@ -104,7 +104,9 @@ production owns both delimiters, its draft and any missing node.
   gaps. [Lexical record heads](../examples/projects/README.md#distinguish-view-types-and-owners)
   accept plain type parameters and owner roles. A bare `owner` can
   therefore name a type parameter. A [missing entry at a comma](../examples/projects/README.md#keep-a-gap-in-a-view-head)
-  retains its position without a role. An empty list still stops at `]`.
+  retains its position without a role. An [unnamed `const owner`](../examples/projects/types/UnnamedOwner.cod)
+  keeps its role and an empty name at the comma or close. An empty
+  list still stops at `]`.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
@@ -397,8 +399,9 @@ of slot table as a product. Formation uses the table for receivers and
 implementation patterns. Cap view contracts currently represent only
 owner arguments, so [a type position](../examples/projects/types/CursorCap.cod)
 prevents formation even when every written argument names a bound owner.
-A gap also prevents building a cap contract. Formation still checks
-known owner positions without inferring arity from the damaged list.
+A gap or an unnamed owner also prevents building a cap contract.
+Formation still checks known owner positions without inferring arity
+from the damaged list.
 
 [Free `here` symbols](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
 use either declaration order with named inputs or `()`, a written

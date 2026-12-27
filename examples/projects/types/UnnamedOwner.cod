@@ -1,0 +1,8 @@
+view Cell[const owner # 界
+    ] { val n:UInt64 }
+
+export cap Read {
+    export view @one:Cell[O] ∀[owner O],
+}
+
+proc Cell[ref X].step() -> T { return Read::@one.n }
