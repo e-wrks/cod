@@ -1277,7 +1277,23 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> {};
         ref list:const Receipt in N -> {
             assert item.kind == (Reception:StatementKind) && expr.kind == (Call:ExpressionKind)
-            show_receivers(out, text, list)
+            assert list.past <= list.marker.first && list.marker.past <= expr.first
+            case list.outer of {
+                null -> {
+                    assert item.first == list.first
+                    show_receivers(out, text, list)
+                };
+                ref outer:const ByteSpan in N -> {
+                    assert item.first == outer.first && outer.first < list.first
+                    assert list.past < outer.past && outer.past <= list.marker.first
+                    append_written(out, text, outer.first, outer.first + 1:ByteLength)
+                    append_written(out, text, list.first, list.first + 1:ByteLength)
+                    show_receivers(out, text, list)
+                    append_written(out, text, list.past - 1:ByteLength, list.past)
+                    append_written(out, text, outer.past - 1:ByteLength, outer.past)
+                    out.append(" ")
+                }
+            }
             append_written(out, text, list.marker.first, list.marker.past)
             out.append(" ")
         }

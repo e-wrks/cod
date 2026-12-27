@@ -2297,7 +2297,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     if (opens_scope(source, token)) {
         const ref body = group(draft, source, run, issue, token)
         if (spells(source, token, ":=")) {
-            reject(source, run, issue, token, Label:Expectation, "single-brace reception")
+            reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
         }
         const ref literal = make CallbackLiteral in N { head = null; body = body }
         const ref node = make Expression in N {
@@ -2829,15 +2829,14 @@ proc receiver(style:ReceiverStyle, list:Receipt in N, source:const SourceBytes i
     return style
 }
 
-proc receipt(source:const SourceBytes in I, run:ParseSession in P,
+proc receipt(first:ByteOffset, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Receipt in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Receipt in N {
-        first <- token.first; past <- token.past
+        outer = null; first <- first; past <- token.past
         marker <- make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset }
         items = null; last = null
     }
-    advance(source, run, token)
     val style <- Undecided:ReceiverStyle
     comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
         style <- receiver(style, list, source, run, issue, token)
@@ -2855,12 +2854,30 @@ func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "{") && !starts_receipt(source, next)
 }
 
-# After the first brace, a receiving list can also start with a brace.
-# A comma commits to the list. A lone or empty item needs the := marker.
+# The second opening brace is already in next. Only a flat list
+# followed by both closes and := distinguishes a temporary reception
+# from a full scope or a group that starts with an ordinary reception.
+func temporary_list(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    while (identifier(source, next) || spells(source, next, ",") ||
+        spells(source, next, ":") || spells(source, next, "<-") || spells(source, next, "=")) {
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, "}")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "}")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ":=")
+}
+
+# In a group or after a call, a single brace and a first receiver
+# followed by a comma suffice. A lone or empty item needs := too.
 func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    if (spells(source, next, "{")) return temporary_list(source, next)
     val existing <- !spells(source, next, "_") && named_write(source, next)
     val fixed <- !existing && spells(source, next, "const")
     if (fixed) { scan(source, next.past, source.size, next) }
@@ -3021,7 +3038,8 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     ptr fields:Receipt in N = null
     if (!wildcard && !receiving && spells(source, token, "{")) {
-        const ref received = receipt(source, run, issue, token) where [N -> N]
+        val start <- take(source, run, token)
+        const ref received = receipt(start.first, source, run, issue, token) where [N -> N]
         fields = received
     }
     ptr parentheses:const ByteSpan in N = null
@@ -3213,7 +3231,11 @@ func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (throw_head(InStatement:HeadSite, source, token)) return Throw:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
-    if (spells(source, token, "{") && !opens_scope(source, token)) return Reception:StatementKind
+    if (spells(source, token, "{")) {
+        const ref next = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, next)
+        if (!spells(source, next, "{") || temporary_list(source, next)) return Reception:StatementKind
+    }
     if (symbol_statement(source, token, "effect")) return Installation:StatementKind
     if (symbol_statement(source, token, "behave")) return Behavior:StatementKind
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
@@ -3474,7 +3496,20 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         else { expect("=", source, run, issue, token) }
     }
     if (kind == (Reception:StatementKind)) {
-        const ref list = receipt(source, run, issue, token) where [N -> N]
+        advance(source, run, token)
+        val temporary <- spells(source, token, "{")
+        val inner <- first
+        if (temporary) {
+            inner <- token.first
+            advance(source, run, token)
+        }
+        const ref list = receipt(inner, source, run, issue, token) where [N -> N]
+        if (temporary) {
+            val past <- token.past
+            expect("}", source, run, issue, token)
+            const ref span = make ByteSpan in N { first <- first; past <- past }
+            list.outer = span
+        }
         list.marker.first <- token.first
         list.marker.past <- token.past
         expect(":=", source, run, issue, token)

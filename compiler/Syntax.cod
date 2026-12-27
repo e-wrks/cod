@@ -81,7 +81,10 @@ export data Receiver {
     ptr label:const ByteSpan, ptr next:Receiver,
 }
 
+# first and past bound the list itself. Only a temporary reception
+# has outer braces. Its full scope includes the producer.
 export data Receipt {
+    ptr outer:const ByteSpan,
     first:ByteOffset, past:ByteOffset, marker:ByteSpan, ptr items:Receiver, ptr last:Receiver,
 }
 
