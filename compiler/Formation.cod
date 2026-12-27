@@ -4063,8 +4063,8 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                     }
                     qualify_member((key, member) => {}, head, file, package, use, source, run, issue)
                 }
-                return
-            }
+            } else { type_denial("cap name", head, source, first, past, run, issue) }
+            return
         }
     }
     if (call) {

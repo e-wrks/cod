@@ -2700,6 +2700,13 @@ See CoD v0.8.6 [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/
 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#asserting-and-forwarding-a-cap)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#stored-fields).
 
+[CursorQualifier.cod](writers/CursorQualifier.cod) selects ByteOffset
+as Cursor through the bytes entry. Both the local action and the
+qualified symbol need a cap. Each report points to Cursor and names
+the definition in bundled/bytes/Storage.cod. An unknown qualifier
+has no such origin to report. See CoD v0.8.8
+[Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#declaration-identities).
+
 ## Group a default in the declaring world
 
 [Adjust.cod](types/Adjust.cod) declares two defaults. The caller supplies
