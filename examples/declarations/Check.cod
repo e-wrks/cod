@@ -102,6 +102,14 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
             null -> { more <- false };
             ref entry:const Member in N -> {
                 out.append(" ")
+                case entry.doclet of {
+                    null -> {};
+                    ref doc:const ByteSpan in N -> {
+                        assert doc.first < doc.past && doc.past <= entry.first
+                        append(out, source, doc.first, doc.past)
+                        out.append(" ")
+                    }
+                }
                 if (entry.fixed) { out.append("const ") }
                 case entry.raw of {
                     null -> {

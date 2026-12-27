@@ -1062,6 +1062,8 @@ It compares all 128 names and written codes and the five names in
 places the default group first. It preserves a negative code,
 an alias, an omitted code and a later explicit code in that order.
 The tree keeps the equals sign and operand as separate spans.
+`Error` and its alias `Legacy` have separate doclets. Both remain in
+the default group.
 A missing operand at a comma or close has a zero-width span.
 
 The [scanner](types/Scanner.cod) explicitly selects two names from
@@ -2830,7 +2832,13 @@ after the doclet. In [FieldNames.cod](types/FieldNames.cod) the
 description of `Reply` appears once before the sum. The reader takes a
 constructor doclet after `=` or `|` and keeps the name and payload end
 separate. `Absent` and `Some` each have their own description. `Done`
-has none. Field and enum member doclets remain outside this subset.
+has none.
+
+A field doclet precedes the field's first written token. In `Flags`,
+`val` is the field label. In `Some`, `val` introduces a field named
+`ref`, and the description of `previous` precedes its `const ref` mode.
+[Enum members](#read-the-ascii-member-table) use the same attachment
+point before the name.
 
 [Contribution.cod](types/Contribution.cod) starts with a module doclet
 before `default {}`. The later `data Buffer <: Sequence;` adds a
@@ -3630,5 +3638,5 @@ discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 Type arguments in signatures are simple names. Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
-supported on routines, [named types and sum constructors](#locate-a-type-doclet), knowhow
-requirements and their operations.
+supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
+enum members, knowhow requirements and their operations.

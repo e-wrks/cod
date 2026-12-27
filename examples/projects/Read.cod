@@ -2079,7 +2079,7 @@ export proc enum_sources() -> void {
     check_declarations(ordering.root, "default export enum Ordering:Int8 LT=-1 EQ=0 GT=1\ndefault Ordering { .. }\ndefault Comparable\ndefault cmp\n")
     compiler_routines(ordering.root, 0, 0, 0,
         "default export Comparable T\ndefault export proc cmp a:const T in L b:const T in R -> Ordering const owner L const owner R\n")
-    check_declarations(status.root, "enum Status:Int8 Error=-1 Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
+    check_declarations(status.root, "enum Status:Int8 \"\"\"The operation failed.\"\"\" Error=-1 \"\"\"The old spelling for Error.\"\"\" Legacy=alias Error Ready Done=4\ndefault Status { Error Legacy }\n")
     const ref expected = make StringBuilder()
     expected.append("enum ASCII:UInt8")
     expected.append(" NUL=0 SOH=1 STX=2 ETX=3 EOT=4 ENQ=5 ACK=6 BEL=7")

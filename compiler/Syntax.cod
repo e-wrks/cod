@@ -255,7 +255,7 @@ export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 # Enum members have no field type. A missing field type has an empty
 # insertion span where a type name was required.
 export data Member {
-    first:ByteOffset, mode:FieldMode, ptr raw:const RawMode, fixed:bool, readonly:bool,
+    first:ByteOffset, mode:FieldMode, fixed:bool, readonly:bool, ptr doclet:const ByteSpan, ptr raw:const RawMode,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
