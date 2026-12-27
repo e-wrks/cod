@@ -496,6 +496,12 @@ context.append("past_if\nlist_failure\nlist_step here parse()->void -> void\n")
 context.append("separated here element()->void here after_separator()->void separator:Rune close:Rune first:FirstItem -> void\n")
 const ref context_text = make String(context)
 installed_client("streams", "pcl/Parsing.cod", 35, 2, 4, context_text)
+installed_client("writers", "Clock.cod", 0, 0, 0,
+    "export cap Clock\nexport val @now:UInt64\n")
+installed_client("writers", "Service.cod", 0, 0, 0,
+    "export cap Service extends Clock\nval @sequence:UInt64\n")
+in_roots("writers", "TickKind.cod", "bundled", false,
+    "TickKind.cod:2:13: error\n  export proc @tick;\n  expected a procedure symbol, found val symbol from Clock.cod Clock::@now\n")
 installed_client("writers", "Retry.cod", 0, 0, 0,
     "\"\"\"Add cancellation to a parsing rule.\"\"\"\ndefault export cap Retry extends Parsing\n\"\"\"Leave the rule through its cancellation handler.\"\"\"\nexport here @cancel()->⊥\n")
 in_roots("writers", "RetryOnly.cod", "bundled", false,

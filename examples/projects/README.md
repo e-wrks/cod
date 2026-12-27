@@ -2267,16 +2267,31 @@ count on a miss and formation rejects it before copying the contract.
 `Roles[ParameterIndex]:OwnerIndex` keeps that distinction on both sides
 of the copy. See CoD v0.8.8 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands).
 
-The other supported member is a zero-input `here` returning `⊥`.
-The reader also admits one super-cap.
+A cap can also declare a zero-input `here` returning `⊥` or a
+`val` with a plain type name. The reader admits one super-cap.
 When a client qualifies a name, formation considers the visible
 declarations at each level. A private parent member still contributes to
 the ceiling even if the child publishes a different member of the same
-name. Multiple parents, inclusion, short member selections, further
-signatures and production supply and invocation checks remain open.
-See CoD v0.8.5 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-cap-members),
-[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
-and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#borrowing-a-lexical-record).
+name. Multiple parents, inclusion, further signatures and production
+supply and invocation checks remain open.
+See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members),
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#borrowing-a-lexical-record).
+
+## Follow a value symbol through a derived cap
+
+[Clock.cod](writers/Clock.cod) declares `export val @now:UInt64`.
+[Service.cod](writers/Service.cod) extends Clock and adds private
+`val @sequence:UInt64`. Each declaration retains the written `val`
+and type name separately. Both symbols contribute to the ceiling.
+
+[Tick.cod](writers/Tick.cod) forwards Service as Meter and its
+inherited `@now` as `@tick`. [TickKind.cod](writers/TickKind.cod)
+selects only `var @tick`. Its attempted procedure mark identifies a
+`val` symbol from `Clock.cod Clock::@now`. The short binding carries
+the type spelling in the context of that declaring cap. Resolving
+the type, checking its storage category and installing the symbol
+remain separate. See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 
 ## Read the compiler's parser
 

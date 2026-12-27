@@ -1,0 +1,2 @@
+using "./Tick.cod" var @tick
+export proc @tick;
