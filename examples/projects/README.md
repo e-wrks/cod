@@ -1728,6 +1728,27 @@ explains why a checker needs this distinction. This example covers
 reading and grouping. It leaves handler installation, selection and
 execution to later work.
 
+## Select a function value declared on a cap
+
+[Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`
+and `func @scale(UInt64,) -> UInt64`. These are variable symbols.
+The cap also declares a procedure family `@reset`. See CoD v0.8.8
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
+and [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+
+[Evaluation](writers/Evaluation.cod) forwards `@score` as `@points`.
+[EvaluationMethod](writers/EvaluationMethod.cod) imports just this
+variable. Its attempted procedure method fails on the kind of the
+symbol and identifies the original `Evaluators::@score`. The free
+variable in [Score](writers/Score.cod) has a separate identity.
+
+The reader requires both parentheses, an arrow and a plain output
+name. If the arrow is followed by a comma or closing brace, the
+member ends at the arrow and the output site is at the delimiter.
+That declaration supplies no requirement. A complete member may
+still use its spelling. This path leaves receiver-bound values,
+richer signatures and installation open.
+
 ## Read a function-valued variable symbol
 
 [Score.cod](writers/Score.cod) declares `export symbol @score:func() -> UInt64;`.

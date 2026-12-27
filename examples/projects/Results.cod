@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1159,6 +1159,20 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                 assert member.past == use.suffix.past
                 append_written(out, text, use.suffix.first, use.suffix.past)
             }
+            return
+        }
+    }
+    case member.function of {
+        null -> {};
+        ref value:const FunctionMember in N -> {
+            assert member.first <= value.keyword.first && value.keyword.past <= member.name.first
+            append_written(out, text, value.keyword.first, value.keyword.past)
+            out.append(" ")
+            cap_symbol(out, text, member, 40)
+            val past <- value.signature.output.past
+            if (value.signature.output.first == past) { assert member.past == value.signature.arrow.past }
+            else { assert member.past == past }
+            function_signature(out, text, value.signature, member.name.past, past)
             return
         }
     }

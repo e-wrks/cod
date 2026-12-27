@@ -559,8 +559,9 @@ extension permission. The short entry carries the declaring key and
 a copy of its requirement. That copy needs neither the cap nor a link
 to the next member. A [client selecting only the symbol](../examples/projects/writers/ShortOnly.cod)
 can use `symbol from` for any admitted contract. A view, a
-[`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap)
-and a [direct borrowed target](../examples/projects/README.md#declare-a-borrowed-target-on-a-cap)
+[`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap),
+a [direct borrowed target](../examples/projects/README.md#declare-a-borrowed-target-on-a-cap)
+and a [direct function value](../examples/projects/README.md#select-a-function-value-declared-on-a-cap)
 also accept `var`. A `here` symbol accepts neither `var` nor `proc`.
 For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
@@ -577,6 +578,10 @@ type name and one matching lexical owner binder. The original variable
 key, target spelling, nullability, target access and owner restriction
 survive selection. Applied targets, function signatures and
 `in @arena` still lack a borrowed contract for inclusion.
+
+A direct `func` member keeps the keyword and a zero- or one-input
+signature with a plain output name. A gap after the arrow prevents
+a requirement. Importing the member still gives a variable.
 
 A [function variable](../examples/projects/README.md#select-a-function-variable-through-a-cap)
 can supply a cap with a zero- or one-input function value. Its
