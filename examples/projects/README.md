@@ -2784,6 +2784,33 @@ can still enter expression parsing before the reader commits to a
 declaration. The `export proc` and `proc (const V[O,,P] in S)` forms have
 already committed and retain the gap.
 
+## Distinguish view types and owners
+
+[Cursors.cod](types/Cursors.cod) publishes `Cursor[C, owner O]` and
+`Reverse[owner O, C]`. Both views contain a reference to `C` in `O`.
+[CursorRoles.cod](types/CursorRoles.cod) imports the two declarations
+under aliases. The receivers `Forward[String,val]` and `Back[val,String]`
+both use `val` as an owner name. The type positions travel with the
+declarations through selection. Permission to add a method belongs to
+the selected spelling.
+
+[BadCursors.cod](types/BadCursors.cod) puts `ptr` in the type position
+of each receiver. The gap before `ptr` in `Back[,ptr]` must occupy the
+owner position for both errors to surface. In `Back[ref O,String]`
+the diagnostic points to `ref` in the owner position.
+
+The reader admits plain type parameters and owner roles in view heads.
+In `Cell[owner]` the single name is a type parameter. A pack such as
+`Cell[T...]` remains outside this subset. For a view with only owner
+roles, formation needs no type slot table.
+
+[CursorCap.cod](types/CursorCap.cod) tests the limit on cap contracts.
+Mapping both arguments of `Cursor[O,O]` to the same owner would lose
+the first argument's type role. Formation refuses the application
+before building that map. General arity, component and loan checks
+remain open. See CoD v0.8.8 [Lexical records, Owner roles](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#lexical-records)
+and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names).
+
 ## Keep the routine after an unfinished alias
 
 In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
@@ -3078,9 +3105,10 @@ This step forms applied synonyms only for a one-parameter product and
 one plain named product argument, including aliases of either. It
 does not fill defaults. The syntax admits simple names as arguments
 and defaults.
-Lexical records, cap members and reference symbols still accept only
-owner binders. Constraints, nested applications, substitution and
-checking remain open.
+Cap members and reference symbols still accept only owner binders.
+[Lexical records](#distinguish-view-types-and-owners) can mix type
+parameters and owner roles. Constraints, nested applications,
+substitution and checking remain open.
 
 ## Distinguish type names from contracts
 

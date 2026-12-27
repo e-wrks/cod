@@ -1442,6 +1442,26 @@ func check_gap(doc:const Document in N, both:bool, second:ByteOffset) -> void âˆ
     }
 }
 
+proc cursor_roles() -> void {
+    installed_client("types", "CursorRoles.cod", 2, 0, 2,
+        "(Forward[String,val]).first -> void const owner val\n{\n}\n(Back[val,String]).second -> void const owner val\n{\n}\n")
+    own region broken:SyntaxTree <- new_tree(32)
+    own region cap_case:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("BadCursors.cod:2:14: error\n  proc Forward[ptr,val].first() -> void {}\n  unexpected \"ptr\"\n  expected label \"type name\"\n")
+    messages.append("BadCursors.cod:3:11: error\n  proc Back[,ptr].second() -> void {}\n  unexpected \",\"\n  expected label \"application argument\"\n")
+    messages.append("BadCursors.cod:3:12: error\n  proc Back[,ptr].second() -> void {}\n  unexpected \"ptr\"\n  expected label \"type name\"\n")
+    messages.append("BadCursors.cod:4:11: error\n  proc Back[ref O,String].third() -> void {}\n  unexpected \"ref\"\n  expected label \"owner name\"\n")
+    const ref expected = make String(messages)
+    try {
+        observe("types", "BadCursors.cod", "bundled", false, expected, broken.root)
+        observe("types", "CursorCap.cod", "bundled", false,
+            "CursorCap.cod:6:25: error\n      export view @cursor:Cursor[O,O] âˆ€[owner O],\n  unexpected \"Cursor[O,O]\"\n  expected label \"local lexical record with only owner parameters and bound owner arguments\"\n", cap_case.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(broken.root, 3, 0, 3,
+        "(Forward[ptr,val]).first -> void\n{\n}\n(Back[<argument>,ptr]).second -> void\n{\n}\n(Back[ref O,String]).third -> void\n{\n}\n")
+}
+
 proc receiver_arguments() -> void {
     own region broken:SyntaxTree <- new_tree(32)
     own region fixed:SyntaxTree <- new_tree(64)
@@ -1625,6 +1645,7 @@ export proc missing_signature_parts() -> void {
     symbol_gaps()
     misplaced_clause()
     parameter_types(two)
+    cursor_roles()
     receiver_arguments()
     nested_arguments()
     const ref all = make StringBuilder()

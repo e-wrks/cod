@@ -1,0 +1,7 @@
+view Cursor[C, owner O] {
+    const ref source:const C in O,
+}
+
+export cap Read {
+    export view @cursor:Cursor[O,O] ∀[owner O],
+}

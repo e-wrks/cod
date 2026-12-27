@@ -1,0 +1,3 @@
+import "./Cursors.cod" { Cursor as Forward, Reverse as Back }
+proc Forward[String,val].first() -> void ∀[const owner val] {}
+proc Back[val,String].second() -> void ∀[const owner val] {}

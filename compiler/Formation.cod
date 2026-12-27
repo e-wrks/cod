@@ -61,7 +61,7 @@ data Requirement {
 # The admitted native constructor is private. Only this world's head
 # refers to its written declaration.
 data LocalHandle { ptr constructor:const Routine }
-enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, OwnerView }
+enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, ViewFamily }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
@@ -1728,8 +1728,9 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:Byte
     return found
 }
 
-# The narrower callable layout inherits the placement owner. Count the
-# written kind and type slots independently of the owner parameters.
+# Count every binder except owner and const owner, in any order.
+# Narrower callable layouts inherit the placement owner. On a view
+# the only other admitted binder is a plain type parameter.
 func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
     val count <- 0:UInt64
     ptr cursor:const Binder in N = first
@@ -1849,7 +1850,7 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
     run.register_diagnostic(issue)
 }
 
-func product_slots(first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
+func type_slots(first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
     const ref slots = make TypeSlots(role_count(first):ParameterIndex, 0) in N
     ptr cursor:const Binder in N = first
     for (i in 0:ParameterIndex .. slots.size) {
@@ -1892,7 +1893,10 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         if (decl.form == (LexicalRecord:TypeForm)) {
             case decl.binders of {
                 null -> {};
-                _ -> { parent.nominal_form <- OwnerView:NominalForm }
+                ref first:const Binder in N -> {
+                    parent.nominal_form <- ViewFamily:NominalForm
+                    if (member_slots(first) != 0) { parent.type_slots = type_slots(first) }
+                }
             }
         }
         if (decl.form == (Abstract:TypeForm)) {
@@ -1906,7 +1910,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
-                    parent.type_slots = product_slots(parameter)
+                    parent.type_slots = type_slots(parameter)
                     case parameter.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
@@ -2345,8 +2349,31 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
     run.register_diagnostic(issue)
 }
 
-# The admitted abstract families bind types and lexical records bind
-# owners. An explicit element mode already established a type position.
+# An explicit mode has already established a type position.
+func type_argument(arg:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    case arg.mode of {
+        null -> {
+            if (arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
+                check_type_name(source, arg.value.first, arg.value.past, run, issue)
+            }
+        };
+        _ -> {}
+    }
+}
+
+func owner_argument(arg:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    case arg.mode of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "owner name")
+            run.register_diagnostic(issue)
+        }
+    }
+}
+
+# Abstract families and views with only owners need no slot table.
 func family_arguments(owners:bool, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
@@ -2355,17 +2382,8 @@ func family_arguments(owners:bool, first:const Argument in N, source:const Sourc
         case cursor of {
             null -> { more <- false };
             ref arg:const Argument in N -> {
-                case arg.mode of {
-                    null -> {
-                        if (!owners) { check_type_name(source, arg.value.first, arg.value.past, run, issue) }
-                    };
-                    ref mode:const ByteSpan in N -> {
-                        if (owners) {
-                            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "owner name")
-                            run.register_diagnostic(issue)
-                        }
-                    }
-                }
+                if (owners) { owner_argument(arg, source, run, issue) }
+                else { type_argument(arg, source, run, issue) }
                 cursor = arg.next
             }
         }
@@ -2403,22 +2421,18 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
     }
 }
 
-# Check only known type slots. Neither an unmatched argument nor a
-# missing argument establishes an arity decision at this stage.
-func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
+# A non-type slot on a view is an owner. Other families can have
+# further roles. Missing and extra arguments do not establish arity.
+func slot_types(form:NominalForm, slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
             null -> { return };
             ref arg:const Argument in N -> {
-                case arg.mode of {
-                    null -> {
-                        if (slots[i] != 0 && arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
-                            check_type_name(source, arg.value.first, arg.value.past, run, issue)
-                        }
-                    };
-                    _ -> {}
+                if (slots[i] != 0) { type_argument(arg, source, run, issue) }
+                else {
+                    if (form == (ViewFamily:NominalForm)) { owner_argument(arg, source, run, issue) }
                 }
                 cursor = arg.next
             }
@@ -2430,14 +2444,13 @@ func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:co
 # an implementation pattern. Only the receiver needs an extension grant.
 func known_application(item:const Binding in N, arg:const Argument in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
-    val owners <- item.nominal_form == (OwnerView:NominalForm)
-    if (owners || item.nominal_form == (AbstractFamily:NominalForm)) {
-        family_arguments(owners, arg, source, run, issue)
-        return true
-    }
     case item.type_slots of {
-        null -> { return false };
-        ref slots:const TypeSlots in N -> { slot_types(slots, arg, source, run, issue) }
+        null -> {
+            val owners <- item.nominal_form == (ViewFamily:NominalForm)
+            if (!owners && item.nominal_form != (AbstractFamily:NominalForm)) return false
+            family_arguments(owners, arg, source, run, issue)
+        };
+        ref slots:const TypeSlots in N -> { slot_types(item.nominal_form, slots, arg, source, run, issue) }
     }
     return true
 }
@@ -2845,7 +2858,14 @@ func view_contract(scope:Bindings in N, entry:Requirement in N, member:const Cap
     -> bool ∀[owner N, const owner I] {
     val inputs <- 0:ParameterIndex
     val owners <- 0:OwnerIndex
-    case decl.binders of { null -> {}; ref first:const Binder in N -> { inputs <- role_count(first):ParameterIndex } }
+    # A cap contract currently records one borrowed owner per argument.
+    case decl.binders of {
+        null -> {};
+        ref first:const Binder in N -> {
+            if (member_slots(first) != 0) return false
+            inputs <- role_count(first):ParameterIndex
+        }
+    }
     case member.owners of { null -> {}; ref first:const Binder in N -> { owners <- role_count(first):OwnerIndex } }
     const ref roles = make Roles(inputs, 0:OwnerIndex) in N
     if (!bind_roles(roles, owners, member, ty, source)) return false
@@ -2941,7 +2961,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                     }
                 }
                 issue.expected_failure(source, ty.type_name.first, byte_distance(ty.type_name.first, ty.past),
-                    Label:Expectation, "local lexical record with bound owner arguments")
+                    Label:Expectation, "local lexical record with only owner parameters and bound owner arguments")
                 run.register_diagnostic(issue)
                 return
             }
