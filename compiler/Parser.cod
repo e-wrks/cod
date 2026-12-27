@@ -994,6 +994,22 @@ func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> boo
     return spells(source, token, "val") || spells(source, token, "ref")
 }
 
+# Only a written entry can displace an initial mode group.
+func has_written_binder(list:const Binders in N) -> bool ∀[const owner N] {
+    ptr cursor:const Binder in N = list.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Binder in N -> {
+                if (item.kind != (MissingBinder:BinderKind)) return true
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
 proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -1012,6 +1028,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     ptr modes:const ModeChoices in N = null
     val mode_routine <- site == (ModeRoutineClause:BinderSite)
     val routine <- mode_routine || site == (RoutineClause:BinderSite)
+    if (routine && kind == (TypeParameter:BinderKind) && spells(source, token, ",")) { kind <- MissingBinder:BinderKind }
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
         (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
@@ -1027,10 +1044,7 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     val grouped <- (family || mode_routine) && spells(source, token, "(")
     if (kind == (TypeParameter:BinderKind) &&
         (grouped || (family && element_mode(source, token) && followed_by_name(source, token)))) {
-        case list.first of {
-            null -> {};
-            _ -> { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
-        }
+        if (has_written_binder(list)) { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
         if (grouped) {
             advance(source, run, token)
             val context <- ElementFamily:ModeSite
@@ -1051,7 +1065,9 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             advance(source, run, token)
         }
     }
-    val label <- name(source, run, issue, token)
+    val label <- if (kind == (MissingBinder:BinderKind)) {
+        missing_clause_name("declaration binder", source, run, issue, token)
+    } else { name(source, run, issue, token) }
     const ref current = make Binder in N {
         first <- first; past <- label.past; kind <- kind
         name <- make ByteSpan { first <- label.first; past <- label.past }

@@ -91,7 +91,13 @@ production owns both delimiters, its draft and any missing node.
 * [`square_list`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
   It requires a first item. The element rule decides how to handle a gap.
-  An immediate `]` fails in `binder`. In `type_arguments`, `name_argument`
+  An immediate `]` fails in `binder`. In a routine declaration clause a
+  [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
+  at a comma keeps its position without using a slot. This covers
+  `RoutineClause` and `ModeRoutineClause`, including owned callables,
+  receivers and free bracket families. A missing name after `const owner`
+  and gaps in other binder lists can still stop the read.
+  In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
 * For a value bracket, `postfix` supplies `bracket_argument` to `square_list`.
@@ -534,7 +540,7 @@ An initial `[-> S]` gives no such commitment and can still stop the read.
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
-On an ordinary named `func` or `proc` or a free bracket overload with `->`, the first
+On an ordinary named `func` or `proc` or a free bracket overload with `->`, the first written
 [routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
 can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.

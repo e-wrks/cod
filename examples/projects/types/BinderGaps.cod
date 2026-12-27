@@ -1,0 +1,3 @@
+using "cod/operators/Vocabulary.cod" Eq
+export func pick(x:E) -> E forall [,, (val) E, I,, Eq[I],] { return x }
+proc later() -> T { val x <- ; return 42 }

@@ -1457,6 +1457,16 @@ proc routine_after_alias() -> void {
     check_request(tree.root, 362:ByteLength, 6, "using ./ReadResult.cod Missing as func\n")
 }
 
+proc binder_gaps() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "BinderGaps.cod", "bundled", false,
+            "BinderGaps.cod:2:36: error\n  export func pick(x:E) -> E forall [,, (val) E, I,, Eq[I],] { return x }\n  unexpected \",\"\n  expected label \"declaration binder\"\nBinderGaps.cod:2:37: error\n  export func pick(x:E) -> E forall [,, (val) E, I,, Eq[I],] { return x }\n  unexpected \",\"\n  expected label \"declaration binder\"\nBinderGaps.cod:2:50: error\n  export func pick(x:E) -> E forall [,, (val) E, I,, Eq[I],] { return x }\n  unexpected \",\"\n  expected label \"declaration binder\"\nBinderGaps.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "pick x:E -> E ? ? (val) E I ? Eq[I]\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc misplaced_clause() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     own region calls:SyntaxTree <- new_tree(64)
@@ -1544,6 +1554,7 @@ export proc missing_signature_parts() -> void {
     const ref two = make String(later)
     routine_after_alias()
     parameter_lists()
+    binder_gaps()
     misplaced_clause()
     parameter_types(two)
     receiver_arguments()
