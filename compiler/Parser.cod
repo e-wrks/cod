@@ -3861,7 +3861,7 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     # owned callable or symbol. A semicolon ends the request before a prefix.
     if (site != (AfterPath:SelectionBoundary)) {
         if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
-        if (spells(source, next, "proc") && callable_symbol(source, next)) return true
+        if (spells(source, next, "proc")) return callable_symbol(source, next) || symbol_method_head(source, next)
         val start <- symbol_start(source, next, true)
         if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
     }
@@ -5797,10 +5797,11 @@ proc declaration(unit:Unit in N, pending:Pending in N, source:const SourceBytes 
     }
     const ref routine = make Routine in N {
         owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
-        doclet = doclet; published <- published; operator_name <- operator_name
-        symbol_method <- symbol_method; procedure <- procedure; first <- first; past <- past
+        doclet = doclet; published <- published; symbol_method <- symbol_method
+        default_method <- symbol_method && default_past != first; procedure <- procedure
+        first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
-        inputs <- extent; marker_kind <- marker_kind; result_marker <- marker; result <- result
+        inputs <- extent; operator_name <- operator_name; marker_kind <- marker_kind; result_marker <- marker; result <- result
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders

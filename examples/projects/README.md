@@ -4258,10 +4258,20 @@ also selects `@score` from Base under the same spelling. These two
 paths reach one procedure. Other aliases in the publishing module
 keep their own publication marks.
 
-After `X as`, the contextual word `export` still finishes the alias
-before a bare method. A closed selector group or a semicolon ends
-the request before a publication prefix. The reader does not yet
-support `default export` on these methods.
+[DefaultPoints.cod](writers/scoring/DefaultPoints.cod) imports the
+same procedure under two names. The combined prefix on the method
+marks `@points` for publication and default selection. The separate
+mark publishes `@rank` alone. [SelectPoints.cod](writers/scoring/SelectPoints.cod)
+omits the selector. Only its second mark fails, at `@rank`. An
+explicit selector can still request that spelling.
+
+The method starts at `default`, after its doclet. The reader records
+the combined prefix with a flag. It requires the exact result arrow
+after the flat input list. After `X as`, the contextual word
+`export` still finishes the alias before a bare method. Likewise
+`default` can be the selector or alias before an exported method.
+A closed selector group or a semicolon ends the request before a
+combined prefix.
 
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
