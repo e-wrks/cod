@@ -178,6 +178,8 @@ export data Binder {
     ptr demand:const KnowhowNames, ptr next:Binder,
 }
 
+# Coincident empty sites at a comma mark a missing field. With a
+# colon, either name can be empty at its own insertion site.
 export data ResultField { label:ByteSpan, type_name:ByteSpan, ptr next:ResultField }
 
 # An empty result extent on the native constructor candidate records
