@@ -1320,6 +1320,15 @@ comma adds no name. A second name after a cap parameter fails at that
 name. A demand and either list in a relation can use the complete
 reader. Their callers decide which names have a type role.
 
+For [publication prefixes](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
+the declaration decides when `default export` applies. The
+[reader entry](grammar/reader/__modu__.cod) supplies `default_mark`.
+Equal endpoints leave the link null without allocating. A written prefix
+keeps the bytes from the start of `default` through the end of `export`,
+including intervening trivia. A cap reader saves the prefix after taking
+the cap name. When that allocation failed in a cleanup trial, the caller
+still saw the next token. A module's `default {}` uses its own list rule.
+
 A [knowhow doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
 attaches after the head closes. The reader recognizes a cap parameter
 or a bodyless first operation as evidence of a requirement. It still

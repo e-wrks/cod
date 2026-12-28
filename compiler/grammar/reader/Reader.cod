@@ -43,6 +43,11 @@ func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
     return make ByteSpan in N { first <- span.first; past <- span.past }
 }
 
+func default_mark(first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[owner N] {
+    if (first == past) return null in N
+    return saved(make ByteSpan { first <- first; past <- past }) where [N -> N]
+}
+
 func retained(token:const Lexeme in L) -> ref const ByteSpan in N ∀[const owner L, owner N] {
     return saved(make ByteSpan { first <- token.first; past <- token.past }) where [N -> N]
 }
