@@ -277,7 +277,6 @@ using "./Allowed.cod" quit
 using "./OtherReader.cod" bad as other
 using "./Private.cod" bad as again
 END
-# Isolate the policy read and the two paths to its symbol.
 # Ask which level the caller installed, beside the original read.
 {
     sed -n '/^val symbol @level:/p; /^proc current()/p' examples/projects/writers/Replay.cod
@@ -290,6 +289,7 @@ proc next_level() -> void {
 }
 END
 } > "$work/writers/ReplayLevel.cod"
+# Isolate the policy read and the two paths to its symbol.
 path_source=bundled/os/path/__modu__.cod
 {
     sed -n '/^using "std:os-storage"/p; /^export enum RootParentMode:/,/^effect @fs_root_parent/p' "$path_source"
