@@ -5752,7 +5752,13 @@ qualifications only when it closes. The observer checks the two
 `behave @print(rate())` trees, a damaged initializer followed by an
 intact `behave` (also after an unfinished selection), contextual calls
 named `data`, `proc`, `func` and `export` beside declarations and an
-unfinished call after a complete qualified use. In the same example
+unfinished call after a complete qualified use. In `Incomplete.cod`
+the earlier `behave Log::@stop()` survives. The next call,
+`behave Log::@discard(;`, leaves the retained cursor at byte 80,
+with the semicolon and newline still unread. The cursor remains
+available after the project reader releases its run.
+
+In the same example
 `not::cmp("a":Rune, "b":Rune)` calls the operation through the renamed
 `Comparable` head from `ordering`. Only the head was selected. The
 observer checks the named qualification in source order alongside

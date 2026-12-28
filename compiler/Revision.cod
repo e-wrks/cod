@@ -18,7 +18,7 @@ using "pcl/Diagnostics.cod" diagnostic_scratch
 
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
-    const ref syntax:const Unit, errors:UInt64, complete:bool, ptr denied:const DeniedAccess,
+    const ref syntax:const Unit, errors:UInt64, cursor:ByteOffset, complete:bool, ptr denied:const DeniedAccess,
 }
 
 # Paths are relative to the package identified by role. These diagnostic
@@ -68,7 +68,7 @@ func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes i
     -> bool ∀[owner N, const owner P] {
     const ref revision = make Revision in N {
         source = source; lines = lines; syntax = unit
-        errors <- errors
+        errors <- errors; cursor <- run.state.offset
         complete <- complete(run, source); denied = denied
     }
     dest.revision = revision

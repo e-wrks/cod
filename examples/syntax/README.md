@@ -273,7 +273,9 @@ the brace, and repeats with `return f(-,x }`. Both versions keep the
 earlier gap and missing `)` at identical bytes. With the brace, the
 call ends at the insertion and the routine ends after the brace.
 The revision is complete and has errors. At EOF it remains partial
-without the routine.
+without the routine. Both revisions keep the parse cursor at their
+respective byte sizes. Only the one with the closing brace passed the
+grammar's end check.
 
 Missing initializers recover at a semicolon or their closing brace. Failed grouping
 leaves an ungrouped expression with a finding. A bare prefix without an

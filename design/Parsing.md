@@ -397,7 +397,20 @@ request do not decide either failure. The two flags accumulate independently
 for the current installation. Grouping and the default checks finish before the
 only propagation report enters this run. Until then all registrations
 are local. A terminal failure is already local even without a registration.
-This reader still collects through the end or a terminal failure.
+The synchronous reader discovers dependencies after starting the
+requesting file. It continues through the end or a terminal failure.
+Stopping at the first failed child in the [two-client read](../examples/projects/README.md#keep-the-current-parse-session-private)
+would lose the second client's errors and the independent legal use.
+
+[Revision](../compiler/Revision.cod) saves the run's cursor as a byte
+offset in the retained source. A visitor can locate the stop after
+the run retires. A last selection can reach the byte size with a failed
+dependency. A missing brace can also leave the cursor at that size.
+The [grammar](../compiler/Parser.cod) returns normally only through
+`end_of_input`, so `complete` requires success at the byte size.
+A terminal failure there leaves the revision partial. A complete
+revision with a dependency report still fails `parsed_cleanly`.
+The cursor alone cannot establish completion or resume a run.
 
 ## Report a failed dependency
 
