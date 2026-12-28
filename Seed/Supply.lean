@@ -155,6 +155,7 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
       let contract : Option SymbolValue := (slots.find? (·.link == sym.link)).map (·.contract)
       let kind ← match contract with
         | some (.scalar k) => pure (CapturedSlot.scalar k)
+        | some (.reference k _) => pure (.reference k)
         | some .exit => pure .exit
         | none =>
           unless procedures.any (·.link == sym.link) do

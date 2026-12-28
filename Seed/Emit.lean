@@ -719,6 +719,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
 
 private def capturedType (id : Link) : CapturedSlot → String
   | .scalar k => cType k.valueType
+  | .reference k => slotType k
   | .exit => "ReturnSite"
   | .handler => s!"const struct Handler{id.index} *"
 

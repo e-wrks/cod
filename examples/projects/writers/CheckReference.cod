@@ -5,6 +5,8 @@ using "cod/operators" { (==), (+) }
 
 cap Cells { ref @cell:UInt64 in O ∀[owner O] }
 
+symbol @bump:proc() -> UInt64;
+
 data Row { before:UInt64 }
 
 func increment(ref n:UInt64 in O) -> void ∀[owner O] {
@@ -27,7 +29,31 @@ proc update() -> void {
     increment(Cells::@cell)
 }
 
+proc @bump() -> UInt64 {
+    increment(Cells::@cell)
+    return Cells::@cell
+}
+
+proc captured() -> void {
+    val first <- 10:UInt64
+    effect Cells::@cell = first;
+    effect proc @bump;
+    first <- 12
+    {{
+        val second <- 20:UInt64
+        effect Cells::@cell = second;
+        assert (perform @bump()) == 13
+        assert (perform @bump()) == 14
+        assert first == 14
+        assert second == 20
+        assert (behave @bump()) == 21
+        assert second == 21
+    }};
+    assert Cells::@cell == 14
+}
+
 export proc check_reference() -> void {
+    captured()
     val first <- 10:UInt64
     effect Cells::@cell = first;
     {{
