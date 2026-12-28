@@ -143,10 +143,6 @@ printf '\nval later <- ;\n' >> "$work/relations/Imported.cod"
 sed -e '/^export knowhow Eq\[UInt32\]/,$d' -e 's/Comparable, cmp/Comparable, Absent, cmp/' \
     bundled/cod/operators/Vocabulary.cod > "$work/relations/Prerequisite.cod"
 echo 'val later <- ;' >> "$work/relations/Prerequisite.cod"
-# Keep the real exported operation and damage only the import group.
-sed -e 's|\./Vocabulary.cod|ordering/Vocabulary.cod|g' -e '/^import /s/Comparable;/{ Comparable, Absent };/' \
-    bundled/ordering/RuneOrder.cod > "$work/relations/Withheld.cod"
-echo 'val later <- ;' >> "$work/relations/Withheld.cod"
 sed 's/cross_cmp = cmp/= cmp/; s/cross_eq = (==)/cross_eq = ,/' bundled/ordering/Vocabulary.cod > "$work/relations/ordering/Gaps.cod"
 echo 'proc later() -> T { val x <- ; return 42 }' >> "$work/relations/ordering/Gaps.cod"
 mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revisions"
@@ -426,3 +422,7 @@ COD
 # bytes and string sources that the isolated declaration reads use.
 mkdir -p "$work/clients"
 cp "$work/types/"*.cod "$work/clients/"
+# Keep the real exported operation and damage only the import group.
+sed -e 's|\./Vocabulary.cod|ordering/Vocabulary.cod|g' -e '/^import /s/Comparable;/{ Comparable, Absent };/' \
+    bundled/ordering/RuneOrder.cod > "$work/clients/Withheld.cod"
+echo 'val later <- ;' >> "$work/clients/Withheld.cod"
