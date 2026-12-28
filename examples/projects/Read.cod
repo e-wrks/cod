@@ -1280,7 +1280,7 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr next:const ReachedText\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr next:const ReachedText\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 8, 0, 1,
         "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
@@ -2989,6 +2989,12 @@ export proc entry_sources() -> void {
     executable_prefix(command.root, "behave @print(rate())\n", 0, true)
     executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
     executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
+    case unfinished.root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in unfinished -> {
+            assert rev.cursor == 80:ByteOffset && named(rev.source, rev.cursor, rev.source.size, ";\n")
+        }
+    }
     executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
     executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\ncall proc(n).mark(n:UInt64)\ncall func(n).mark(4)\ndiscard proc(n).value:void\nconst ref box make Box{value<-n}\nfunc(box).value<-2\nval observed box.value\n", 0, true)
     compiler_routines(chained.root, 5, 0, 5,

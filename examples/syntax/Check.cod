@@ -88,7 +88,7 @@ func inspect(root:const Document in N, count:UInt64) -> ByteOffset ∀[const own
     case root.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert rev.complete && rev.errors == count
+            assert rev.complete && rev.cursor == rev.source.size && rev.errors == count
             assert parsed_cleanly(rev) == (count == 0)
             return answer(rev.syntax, rev.source, rev.lines, count)
         }
@@ -128,7 +128,7 @@ func partial(unit:const Unit in N, closed:bool) -> void ∀[const owner N] {
 export proc suffix(input:const array[UInt8, UInt64] in B, at:ByteOffset, closed:bool) -> void ∀[const owner B] {
     const ref root = make Document { revision = null; texts = null; conflicts = null }
     read(input, root, 32, 1, at, at)
-    check_partial(root, closed)
+    check_partial(root, closed, at)
 }
 
 func check_call(routine:const Routine in N, stop:ByteOffset) -> void ∀[const owner N] {
@@ -153,13 +153,13 @@ export proc unclosed_call(input:const array[UInt8, UInt64] in B, gap:ByteOffset,
     const ref root = make Document { revision = null; texts = null; conflicts = null }
     read(input, root, 32, 2, gap, stop)
     if (input.size == stop:UInt64) {
-        check_partial(root, false)
+        check_partial(root, false, stop)
         return
     }
     case root.revision of {
         null -> { assert false };
         ref rev:const Revision in here -> {
-            assert rev.complete && rev.errors == 2 && !parsed_cleanly(rev)
+            assert rev.complete && rev.cursor == rev.source.size && rev.errors == 2 && !parsed_cleanly(rev)
             case rev.syntax.first of {
                 null -> { assert false };
                 ref routine:const Routine in here -> {
@@ -170,11 +170,11 @@ export proc unclosed_call(input:const array[UInt8, UInt64] in B, gap:ByteOffset,
     }
 }
 
-func check_partial(root:const Document in N, closed:bool) -> void ∀[const owner N] {
+func check_partial(root:const Document in N, closed:bool, at:ByteOffset) -> void ∀[const owner N] {
     case root.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
-            assert !rev.complete && !parsed_cleanly(rev)
+            assert rev.cursor == at && !rev.complete && !parsed_cleanly(rev)
             partial(rev.syntax, closed)
         }
     }
