@@ -58,7 +58,8 @@ func type_start(source:const SourceBytes in I, token:const Lexeme in L)
 
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) || spells(source, token, "default") ||
+    return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) ||
+        declaration_head(source, token, "transfer") || spells(source, token, "default") ||
         spells(source, token, "symbol") || spells(source, token, "ref") || symbol_definition(source, token) ||
         spells(source, token, "using") || spells(source, token, "import") ||
         spells(source, token, "export") || spells(source, token, "infix") ||

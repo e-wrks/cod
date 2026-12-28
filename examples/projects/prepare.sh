@@ -81,6 +81,9 @@ COD
 # Preserve the logical paths and exact source bytes of the real storage children.
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
+     s/region y = pkg <- source/region y = ;/' \
+    "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"
 mkdir -p "$work/open-default"
 cp "$work/types/Cursors.cod" "$work/types/SelectCursor.cod" "$work/open-default/"
 sed '$s/}$//' "$work/types/CursorAlias.cod" > "$work/open-default/CursorAlias.cod"

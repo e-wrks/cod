@@ -2868,14 +2868,24 @@ capture and eligibility of a particular callable remain open.
 
 ## Retain a borrowed region field
 
-[NestedRegions.cod](types/NestedRegions.cod) takes the schemas and
-products from [assembling a package](https://github.com/e-wrks/cod-lang/blob/v0.10.0/design/NestedRegions.md).
+[NestedRegions.cod](types/NestedRegions.cod) begins with the complete example
+from [assembling a package](https://github.com/e-wrks/cod-lang/blob/v0.10.0/design/NestedRegions.md).
 After the run, the [declaration visitor](../declarations/Check.cod)
 reads `region tree:const Module` followed by `ptr next:Entry`. It uses
 the actual mode and target qualifier spans. The preview fixes its child
 slot with a separate leading `const`. Its ordinary `region:UInt64`
 field keeps the name. The snapshot alternative and the stored field
 with an explicit container exercise the other declaration sites.
+
+The same read keeps `transfer Entry { tree, next }` and
+`transfer Edition { package }` in order. The observer reads the keyword,
+product and each field from their own spans. A policy has no separate
+selection name under CoD v0.10.0 [Source, Transfer declarations](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#transfer-declarations).
+The [prepared edit](prepare.sh) replaces the first closing brace with
+a trailing comma and removes the initializer of `y`. The reader leaves
+`region Package` at 6:1 for its declaration and reports the missing
+initializer at 15:16 too. A qualified path or a semicolon between
+fields still stops this reader before the later declaration.
 
 The [statement visitor](Results.cod) reads the body of `assemble`.
 Each `region x = pkg <- source` retains the keyword, name and binding

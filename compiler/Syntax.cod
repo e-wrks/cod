@@ -428,12 +428,21 @@ export data Knowhow {
     ptr operations:KnowhowOperation, ptr last:KnowhowOperation, ptr next:Knowhow,
 }
 
+# A transfer policy names a product, possibly declared later. Keep the
+# written fields for checking against its stored slots after collection.
+export data TransferField { name:ByteSpan, ptr next:TransferField }
+export data TransferPolicy {
+    # An inserted closing brace has zero width at the next item.
+    keyword:ByteSpan, product:ByteSpan, opening:ByteSpan, closing:ByteSpan,
+    ptr fields:TransferField, ptr next:TransferPolicy,
+}
+
 export data Unit {
     ptr statements:Statement, ptr uses:Qualification,
     ptr heads:Knowhow,
     ptr caps:Cap, ptr symbols:VariableSymbol,
     ptr exports:ExportName,
-    ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration,
+    ptr doclet:const ByteSpan, ptr defaults:DefaultGroup, ptr types:TypeDeclaration, ptr policies:TransferPolicy,
     ptr selections:Request, ptr last_selection:Request,
     ptr first:Routine, ptr last:Routine,
     ptr fixities:InfixDeclaration, ptr last_fixity:InfixDeclaration,
