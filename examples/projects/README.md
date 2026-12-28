@@ -3102,18 +3102,21 @@ inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lan
 ## Read the compiler's parser
 
 [Prepare three projects](prepare.sh) with the same logical entry
-[compiler/Parser.cod](../../compiler/Parser.cod). Its ten direct compiler
-dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
-[Families](../../compiler/Families.cod), Syntax, Spelling, Grouping,
-[formation](../../compiler/formation/__modu__.cod),
+[compiler/Parser.cod](../../compiler/Parser.cod). Parser selects Lexer,
+[TokenReader](../../compiler/TokenReader.cod),
+[Families](../../compiler/Families.cod), Syntax, Spelling and Grouping.
+These files and Parser all select the [installed pcl entry](../../bundled/pcl/__modu__.cod).
+None of the three project roots supplies a local pcl file.
+
+Parser also selects [formation](../../compiler/formation/__modu__.cod),
 [grammar](../../compiler/grammar/__modu__.cod),
-[the contextual probes](../../compiler/grammar/heads/__modu__.cod),
-[the type readers](../../compiler/grammar/types/__modu__.cod),
-[the named target reader](../../compiler/grammar/targets/__modu__.cod) and
-[the action reader](../../compiler/grammar/signatures/actions/__modu__.cod). Parser and the
-first six dependencies select the
-[installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
-three project roots supplies a local pcl file.
+[contextual probes](../../compiler/grammar/heads/__modu__.cod),
+[type readers](../../compiler/grammar/types/__modu__.cod),
+[named targets](../../compiler/grammar/targets/__modu__.cod),
+[action contracts](../../compiler/grammar/signatures/actions/__modu__.cod),
+[delayed spelling checks](../../compiler/grammar/signatures/names/__modu__.cod),
+[formal lists](../../compiler/grammar/signatures/__modu__.cod) and
+[qualified names](../../compiler/grammar/qualifications/__modu__.cod).
 
 [Read.reader_source](Read.cod) retains three revisions of each of
 Parser and TokenReader. In the two edited projects each file selects
