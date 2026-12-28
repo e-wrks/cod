@@ -5406,7 +5406,8 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 
 With the repository as project root and `bundled` as library root,
 the [3bd04c3 survey](../../compiler/Inventory.md#entry-and-installed-reads)
-read all 41 example entries, including the nested predicate entry,
+and the [025a5d6 repeat](../../compiler/Inventory.md#integrated-reader-after-list-recovery)
+each read all 41 example entries, including the nested predicate entry,
 all 62 other modules at `examples/*/*.cod` and all 50 compiler files
 cleanly as separate entries. The [frontend run](../verify.py) translates
 and runs the reader clients. Its roots client reads those 153 source
