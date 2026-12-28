@@ -7,6 +7,10 @@ using "pcl" Parsing
 val symbol @level:UInt64;
 
 data Note { changed:bool, last:UInt64 }
+func Note(changed:bool, last:UInt64) of {
+    (flag:bool, n:UInt64) => { changed <- flag; last <- n }
+}
+
 cap Check { val @note:Note }
 
 proc current() -> UInt64 { return @level }
@@ -16,6 +20,8 @@ proc mark() -> UInt8 {
     Check::@note.changed <- true
     return 17:UInt8
 }
+
+proc record(n:UInt64) -> void { Check::@note.last <- n }
 
 proc prepare(fail:bool) -> UInt64 {
     assert current() == 10
@@ -45,11 +51,16 @@ export proc check_level() -> void {
     effect init Check::@note { changed <- false; last <- source }
     assert Check::@note.last == 99
     {{
+        effect init Check::@note(source -> last, false -> changed)
+        assert Check::@note.last == 99
+        record(mark())
+        assert Check::@note.changed && Check::@note.last == 17
         effect @level <- @level
         effect @level <- 20
         assert current() == 20
     }}
     assert current() == 10
+    assert !Check::@note.changed && Check::@note.last == 99
     assert rejected(false)
     assert current() == 10 && Check::@note.changed && Check::@note.last == 17
     Check::@note.changed <- false

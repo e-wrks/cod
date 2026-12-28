@@ -502,6 +502,25 @@ to fail in the emitted code still observed both evaluations. This
 describes the current array path. A fixed-layout constructor secures
 its destination before evaluating its arguments.
 
+### Prepare a selected value input
+
+A nested `Note` in [Level.cod](../examples/projects/writers/Level.cod)
+takes the same byte under the second constructor label, written first.
+Passing the result of `mark()` to `record` also needs a UInt64 value.
+On return the outer note must still hold 99 with its flag clear.
+
+Under CoD v0.9.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#argument-binding-and-defaults),
+the selected formal gives the destination. Prepare a value argument by
+transfer. Prepare a scalar loan by selecting a place and checking its
+actual type and access. Even an index used to find that place keeps its
+own check. Call selection and incoming family requirements are unchanged.
+
+For the product constructor resolve the label, transfer the operand
+and save the result at that position. Only after all written operands
+succeed can the seed arrange the invocation in formal order. A failure
+in the first written operand skips the second even when its label
+denotes the first formal.
+
 ### Reach one installation through several cap names
 
 [Restoration](../examples/projects/writers/Restoration.cod) selects
