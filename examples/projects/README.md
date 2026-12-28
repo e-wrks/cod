@@ -2772,9 +2772,11 @@ under an independently void contract, belongs to checking. See CoD
 v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
 and [Callable result inference](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/CallableResultInference.md#L132-L156).
 This step leaves ordinary procedures, methods and nested control bodies
-on their previous paths. Full scopes keep their existing limit on
-positional clauses such as `{{ visit() where [N] }}`. Three opening
-braces with an immediate invocation first in a group remain unsupported.
+on their previous paths. In a full scope, `{{ visit() where [N] }}`
+keeps the [clause on the call](#keep-each-clause-on-its-call), as do
+`{{ return visit() where [N] }}` and `{{ x <- visit() where [N] }}`.
+Three opening braces with an immediate invocation first in a group
+remain unsupported.
 
 ## Keep the current parse session private
 
