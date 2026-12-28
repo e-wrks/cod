@@ -346,6 +346,9 @@ inductive Formal where
   | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
   | observer (contract : HereContract)
+  /-- A readonly word receiver also accepts an immutable word value.
+      An ordinary scalar loan always requires a selected place. -/
+  | wordSelf (owner : String)
   | scalarSlot (owner : String) (kind : LentSlot)
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
@@ -409,7 +412,7 @@ abbrev Members := List (String × Signature)
 def Signature.unaryInput (sig : Signature) : Option Layout := do
   guard (sig.single.isNone && sig.fields.isEmpty)
   match sig.params with
-  | [.bits .word] => some .word
+  | [.bits .word] | [.wordSelf _] => some .word
   | [.borrow layout _ false] => some layout
   | _ => none
 

@@ -126,8 +126,8 @@ private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except 
   | .storedSum _ => throw (t.error "stored sum requires a reference")
   | _ => throw (t.error "unsupported scalar result")
 
-private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
-    Except String Formal := do
+private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
+    (receiver := false) : Except String Formal := do
   let owner := fun (o : Token) => do
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
@@ -140,7 +140,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     -- A later actual can edit the selected product before the method reads self.
     if let some (.type ty@(.record _) _) := types.lookup t.text then
       return .borrow ty (← owner o) false
-    if scalarType? types t == some .word then return .bits .word
+    if scalarType? types t == some .word then return .wordSelf (← owner o)
     return .lexical (← applyView types owners t []) false
   | .lexical t roles writable =>
     return .lexical (← applyView types owners t roles) writable
@@ -185,6 +185,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
     match scalarType? types t with
     | some .word =>
+      if receiver && !w then return .wordSelf (← owner o)
       unless explicitRef do throw (t.error "seed expects a ref to a word")
       return .scalarSlot (← owner o) (.word none w)
     | some .boolean => return .scalarSlot (← owner o) (.boolean w)
@@ -1252,7 +1253,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | some (.brand id) => return (label.text, ValueType.brand id)
       | _ => throw (ty.error "expected UInt64 or a numeric brand on UInt64")
     let params ← if fn.demands.isEmpty then
-        ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
+        ofExcept (fn.params.zipIdx.mapM fun ((_, ty), i) =>
+          formal localTypes owners ty (fn.receiver.isSome && i == 0))
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
       if fn.native && (input matches .lexical ..) then

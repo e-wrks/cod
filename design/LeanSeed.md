@@ -397,7 +397,25 @@ export const proc UInt64.observe(done:bool) -> void { behave @print(self.high) }
 With `ref row = make Packet(3, 7)`, the call
 `row.observe(change(row))` must print 9 just like the explicit
 `(const UInt64 in O)` receiver. Copying the fields while preparing
-`self` would print 3. The actual word renderers still take a word.
+`self` would print 3.
+
+For the actual word in [Output.cod](../bundled/string/Output.cod),
+`row.observe(change(row))` has the same obligation when `change` writes
+through a word reference. Both receiver forms take the selected readonly
+word slot. A later argument can edit the target or temporarily install a
+different one over its symbol. A selected managed field keeps its owner
+and relative offset through movement.
+
+The seed currently represents a by-value word parameter such as
+`maximum` in [Limit.cod](../examples/display/Limit.cod) as an immutable
+operand. Its readonly renderer can read that value through a local copy.
+Retain the declaring owner through capture. If `x` and `b` belong to
+`receive`, calling `x.pair(b)` in a full callback can still meet one
+owner binder. Moving the declaration of `b` into the callback breaks
+that agreement. A callback's own inputs take their scope on entry.
+This receiver preparation never supplies an ordinary `ref` argument.
+Making the callee's independent word parameter writable, including
+`x <- 9` and `x.observe(change(x))`, remains a separate seed obligation.
 The seed also resolves the type for
 [construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
 With those two aliases, `make UInt64(3, 7)` uses the UUID constructor

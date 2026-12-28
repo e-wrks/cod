@@ -623,6 +623,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
     | .action .. => s!"Action p{i}"
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
+    | .wordSelf _ => s!"WordSlot p{i}"
     | .scalarSlot _ k => s!"{slotType k} p{i}"
     | .constrained query =>
       s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
