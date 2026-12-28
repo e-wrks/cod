@@ -193,6 +193,21 @@ export proc routines(path:const String in T, expected:const String in E) -> void
     results(tree.root, expected)
 }
 
+export proc rejected_transfer_paths() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("QualifiedFields.cod:5:22: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  A transfer policy requires an unqualified field name.\n")
+    messages.append("QualifiedFields.cod:5:40: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  A transfer policy requires an unqualified field name.\n")
+    messages.append("QualifiedFields.cod:15:16: error\n      region y = ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "QualifiedFields.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    retained_declarations(tree.root,
+        "private region Module number:UInt64\nprivate data Entry region tree:const Module ptr next:Entry\nprivate region Package ptr first:Entry ptr last:Entry\nprivate data Edition region package:const Package\nprivate region Archive ptr current:Edition\ntransfer Entry{!next.tree,tree,!Entry::tree}\ntransfer Edition{package}\n", 3)
+    compiler_routines(tree.root, 1, 0, 1,
+        "assemble region archive:Archive region pkg:Package region source:const Module -> void\n{\nregion x = (pkg<-source)\nregion y = ?\nref last make Entry in pkg{tree=x;next=null}\nref first make Entry in pkg{tree=x;next=last}\npkg.first=first\npkg.last=last\nregion saved = (archive<-pkg)\narchive.current=make Edition in archive{package=saved}\nassert (y.number==x.number)\n}\n")
+}
+
 export proc missing_guard(expected:const String in E) -> void ∀[const owner E] {
     own region broken:SyntaxTree <- new_tree(32)
     try {

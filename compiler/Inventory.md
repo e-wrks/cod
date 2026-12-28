@@ -149,9 +149,11 @@ production owns both delimiters, its draft and any missing node.
   product, opening and closing brace sites and the written field names.
   `Reader.through_close` admits a trailing comma and leaves an enclosing
   item at its own token after a field or comma. Missing fields and an
-  inserted close have empty spans. An invalid path like `tree.next`
-  still stops at the dot. A semicolon used as a separator also stops
-  the read there. Linking a policy to a local product, checking
+  inserted close have empty spans. Only `FieldName` supplies a name.
+  A rejected path such as `next.tree` keeps its whole spelling when
+  followed by a comma or closing brace. An incomplete path, a missing
+  boundary or a semicolon in place of a comma still stops the read.
+  Linking a policy to a local product, checking
   field eligibility and conflicts and carrying it with a selected type
   remain open. See [the assembly](../examples/projects/README.md#retain-a-borrowed-region-field).
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
