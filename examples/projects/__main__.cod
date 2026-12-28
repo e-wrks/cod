@@ -683,6 +683,8 @@ const ref bare_word_text = make String(bare_word)
 word_guards(bare_word_text, damaged_word_text)
 default_arguments()
 keyword_operands()
+source_routines("Upload.cod", 2, 1, 2,
+    "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
 control_source("Retry.cod", 342:ByteOffset, "send_job try64{68-88 catch93(99:100-101:102-119)120{121-339 fresh214-219 forward315-321\n")
 control_source("Suffix.cod", 615:ByteOffset, "suffix trailing{{489-607 trailing{525-595\n")
 control_source("pcl/Checkpoint.cod", 2865:ByteOffset, "attempt 902;\nlook_ahead 2144;\nsucceed\n")

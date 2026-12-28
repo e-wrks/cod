@@ -575,6 +575,49 @@ func throws_clause(out:StringBuilder in D, text:const String in S, routine:const
     }
 }
 
+func written_result(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    if (routine.marker_kind == (NoMarker:ResultMarker)) {
+        assert routine.inputs.past == routine.result_marker.first && routine.inputs.past == routine.result_marker.past
+        assert routine.inputs.past == routine.result.first && routine.result.first == routine.result.past
+        case routine.result_type of { null -> {}; _ -> { assert false } }
+        case routine.fields of { null -> {}; _ -> { assert false } }
+        case routine.block of { null -> { assert false }; _ -> {} }
+        return
+    }
+    out.append(" ")
+    append_written(out, text, routine.result_marker.first, routine.result_marker.past)
+    out.append(" ")
+    case routine.result_mode of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            case routine.result_raw of {
+                null -> { assert routine.result.first == mode.first };
+                ref word:const ByteSpan in N -> {
+                    assert routine.result.first == word.first && word.past < mode.first
+                    append_written(out, text, word.first, word.past)
+                    out.append(" ")
+                }
+            }
+            append_written(out, text, mode.first, mode.past)
+            out.append(" ")
+        }
+    }
+    case routine.result_type of {
+        null -> { fields(out, text, routine) };
+        ref ty:const TypeUse in N -> {
+            assert routine.result.past == ty.past
+            if (routine.result.first == routine.result.past) {
+                case routine.symbol of { null -> { assert false }; _ -> {} }
+                assert routine.marker_kind == (ResultArrow:ResultMarker)
+                assert ty.type_name.first == ty.past && ty.type_name.past == ty.past
+                assert byte_at(text, ty.past) == 59 && ty.past + 1:ByteLength == routine.past
+                out.append("?")
+            } else { target(out, text, ty) }
+        }
+    }
+}
+
 func signature(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
     -> void ∀[owner D, const owner S, const owner N] {
     case routine.doclet of {
@@ -689,12 +732,11 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
         append_written(out, text, routine.first, routine.first + 7:ByteLength)
         out.append(" ")
     }
-    if (routine.default_family || routine.marker_kind == (Yields:ResultMarker)) {
+    if (routine.default_family || routine.marker_kind != (ResultArrow:ResultMarker)) {
         if (routine.published) { out.append("export ") }
         if (routine.procedure) { out.append("proc ") } else { out.append("func ") }
     }
-    if (routine.marker_kind != (Yields:ResultMarker)) {
-        assert routine.marker_kind == (ResultArrow:ResultMarker)
+    if (routine.marker_kind == (ResultArrow:ResultMarker)) {
         assert routine.result_marker.past == routine.result_marker.first + 2:ByteLength
         assert byte_at(text, routine.result_marker.first) == 45 && byte_at(text, routine.result_marker.first + 1:ByteLength) == 62
     }
@@ -771,37 +813,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
         }
     }
-    out.append(" ")
-    append_written(out, text, routine.result_marker.first, routine.result_marker.past)
-    out.append(" ")
-    case routine.result_mode of {
-        null -> {};
-        ref mode:const ByteSpan in N -> {
-            case routine.result_raw of {
-                null -> { assert routine.result.first == mode.first };
-                ref word:const ByteSpan in N -> {
-                    assert routine.result.first == word.first && word.past < mode.first
-                    append_written(out, text, word.first, word.past)
-                    out.append(" ")
-                }
-            }
-            append_written(out, text, mode.first, mode.past)
-            out.append(" ")
-        }
-    }
-    case routine.result_type of {
-        null -> { fields(out, text, routine) };
-        ref ty:const TypeUse in N -> {
-            assert routine.result.past == ty.past
-            if (routine.result.first == routine.result.past) {
-                case routine.symbol of { null -> { assert false }; _ -> {} }
-                assert routine.marker_kind == (ResultArrow:ResultMarker)
-                assert ty.type_name.first == ty.past && ty.type_name.past == ty.past
-                assert byte_at(text, ty.past) == 59 && ty.past + 1:ByteLength == routine.past
-                out.append("?")
-            } else { target(out, text, ty) }
-        }
-    }
+    written_result(out, text, routine)
     throws_clause(out, text, routine)
     val past <- routine.result.past
     case routine.exits of {
@@ -1618,7 +1630,10 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                             }
                         }
                     }
-                } else { assert expr.kind == (Field:ExpressionKind) || expr.kind == (Integer:ExpressionKind) }
+                } else {
+                    assert expr.kind == (Field:ExpressionKind) || expr.kind == (Integer:ExpressionKind) ||
+                        expr.kind == (Name:ExpressionKind)
+                }
                 case item.next of { null -> {}; _ -> { assert false } }
                 assert item.first == expr.first && expr.past <= item.past
                 out.append("tail ")

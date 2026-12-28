@@ -422,6 +422,22 @@ for project in parameters parameters-fixed; do
 done
 
 printf 'adjust(5, -> # 界\r\n, 3)\nproc later() -> T { val x <- ; return 42 }\n' > "$work/types/RequestGap.cod"
+sed 's/-> T where/where/' examples/projects/types/Misplaced.cod > "$work/types/Implicit.cod"
+cat > "$work/types/Upload.cod" <<'END'
+proc send_job(id:u64) throws UploadInterrupted {
+    try { upload_parts(); }
+    catch (e:UploadInterrupted) {
+        ref plan:RetryPlan in e = make RetryPlan in e {
+            job_id <- id;
+            upload_id <- e.upload_id;
+            receipts = e.receipts;
+        };
+        e.plan = plan;
+        throw;
+    }
+}
+func pick(u64:UInt64) { val n <- 10u64; }
+END
 cat > "$work/types/Retry.cod" <<'END'
 proc send_job(id:UInt64) -> void throws UploadInterrupted {
     try { upload_parts(id) }

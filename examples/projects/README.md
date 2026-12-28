@@ -5277,12 +5277,14 @@ retained routine still has its binder T and returns x. The next
 routine has an initializer error at 3:30 and returns 42. Both
 findings prevent publication.
 
-Only the binder position after the result and supported contracts of
-an ordinary named `func` or `proc` with `->` takes this route. The next
+Removing `-> T` in the prepared `Implicit.cod` moves the first finding
+to 1:27. The same binder, body and later initializer survive. In an
+ordinary named `func` or `proc`, this recovery applies at the binder
+position after any arrow result and supported contracts. The next
 significant token must be `[`. In `-> where[T] forall [T]`, the result
 type already owns `where[T]`. The introducers `forall` and `∀` still
-take the ordinary declaration path. See CoD v0.8.8
-[generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+take the ordinary declaration path. See CoD v0.11.0
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
 
 ## Keep routine binders after empty entries
 
@@ -5536,11 +5538,24 @@ including its terminator, at [315,321). A bare `rethrow;` would
 construct a wrapper and remains separate.
 
 This caller uses an explicit `-> void` and `UInt64` for the job ID.
-The [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)
-omits its result, which the reader still requires before `throws`.
 The reader retains the propagation request. Later checking must
 establish that the catch still owns the incoming exception.
 See CoD v0.11.0 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+
+## Keep an omitted routine result
+
+In `Upload.cod`, the [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)
+goes straight from `send_job(id:u64)` to `throws UploadInterrupted`.
+The [signature visitor](Results.cod) checks the empty marker and result
+at the end of the inputs and the absence of a written result type.
+The procedure can finish normally after the upload. Checking must establish
+its void result and determine whether the written name `u64` resolves.
+
+The next definition, `func pick(u64:UInt64) { val n <- 10u64; }`, also
+omits its result. The visitor sees the initializer `10` and the separate
+tail `u64`. The absence of an arrow cannot decide that this function
+returns void or turn the tail into a retired suffix. See CoD v0.11.0
+[Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
 ## Locate a typed catch
 
