@@ -29,6 +29,12 @@ using "string/Builder.cod" StringBuilder as Builder
 export Builder
 export StringBuilder
 EOF
+cat > "$work/failed/Short.cod" <<'EOF'
+using "string/Builder.cod" { C { @s as @slot }, H { op as mapped }, E { A } }
+export var @slot
+export mapped
+export A
+EOF
 echo 'using "string/Builder.cod" Local' > "$work/local/First.cod"
 echo 'using "writers/Facade.cod" Output' >> "$work/local/First.cod"
 echo 'using "writers/Facade.cod" Output' > "$work/local/Reverse.cod"

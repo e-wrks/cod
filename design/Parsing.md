@@ -445,10 +445,14 @@ See CoD v0.9.0 Modules, [Public selectors](https://github.com/e-wrks/cod-lang/bl
 
 The [request comparison](../compiler/formation/Requests.cod) suppresses
 that one missing-name finding. It creates no entry and confers no access.
-Real conflicts and kind errors remain visible. This first comparison
-covers the outer selector only. A member check can succeed without
-introducing a short name. A later comparison must distinguish these
-checks from actual local bindings before suppressing member diagnostics.
+Real conflicts and kind errors remain visible. For nested selections, a cap symbol
+can supply the written short name. Either role is possible until the
+contract is known. An explicit member alias can bind a knowhow operation
+under the receiving spelling. Without an alias a named or operator member
+could instead be a type member check that binds no free name. Preserve
+that independent miss. See CoD v0.9.0 Modules,
+[Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-method-families)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-cap-members).
 
 Give each module read its own installation of diagnostic progress.
 A dependency failure sets `dependency_failed`. Only finding a cause in
