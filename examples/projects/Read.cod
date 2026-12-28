@@ -1209,7 +1209,7 @@ export proc grouping_source(expected:const String in E) -> void ∀[const owner 
     const ref fits = make BodyRange { first <- 16; past <- 17; next = null }
     const ref rank = make BodyRange { first <- 11; past <- 12; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 21, arguments, expected)
+    selected_routines(tree.root, 22, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -2919,13 +2919,17 @@ export proc missing_signature_parts() -> void {
 }
 
 proc point_transfer() -> void {
+    own region relay:SyntaxTree <- new_tree(32)
     own region clean:SyntaxTree <- new_tree(32)
     own region damaged:SyntaxTree <- new_tree(32)
     try {
+        observe("types", "RelayPoint.cod", "bundled", true, "", relay.root)
         observe("types", "Point.cod", "bundled", true, "", clean.root)
         observe("types", "MissingPoint.cod", "bundled", false,
             "MissingPoint.cod:5:19: error\n      return out <- ;\n  unexpected \";\"\n  expected label \"operand\"\nMissingPoint.cod:11:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(relay.root, 1, 0, 1,
+        "relay out:Point in D middle:Point in D input:const Point in S -> void owner D const owner S\n{\nbinary (out<+>(middle<-input))\nreturn\n}\n")
     compiler_routines(clean.root, 2, 0, 2,
         "update out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn (out<-input)\n}\nstore out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nout<-input\nreturn out\n}\n")
     compiler_routines(damaged.root, 2, 0, 2,

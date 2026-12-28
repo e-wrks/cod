@@ -1419,6 +1419,14 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    return expression(draft, source, run, issue, token, edge, host, null in N)
+}
+
+# Only the statement's own chain can reconsider a provisional split.
+# A nested call argument can finish a different chain in the meantime.
+proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge, ptr statement:Statement in N)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
@@ -1433,7 +1441,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
-        edge <- edge; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
+        edge <- edge; split = null; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
     }
     draft.latest = chain
     case initial of {
@@ -1475,8 +1483,9 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (admits_tail(edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
-    if (chain.edge == (Destination:Edge) && !transfer_marker(source, token)) {
-        chain.edge <- Standalone:Edge
+    if (chain.edge == (Destination:Edge)) {
+        if (spells(source, token, "<-")) { chain.split = statement }
+        else { if (!transfer_marker(source, token)) { chain.edge <- Standalone:Edge } }
     }
     return result
 }
@@ -2317,7 +2326,6 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     ptr receivers:const Receipt in N = null
     ptr borrow:const RegionBorrow in N = null
     ptr placement:const ActionPlacement in N = null
-    ptr transfer:const Transfer in N = null
     ptr ty:const TypeUse in N = null
     val bits <- value_binding(kind)
     val owned <- kind == (OwnedHandle:StatementKind) || kind == (OwnedRegion:StatementKind)
@@ -2437,24 +2445,26 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             return bare
         }
     }
+    const ref current = make Statement in N {
+        kind <- kind; first <- first; past <- first; binding = binding; value = null
+        target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; borrow = borrow; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
+    }
     if (kind == (ValueTransfer:StatementKind)) {
         # An indexed where following a call cannot begin at byte zero.
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- statement_edge(context)
         val host <- if (site == (Destination:Edge)) { payload_edge(context, false) } else { site }
-        const ref dest = expression(draft, source, run, issue, token, site, host)
+        const ref dest = expression(draft, source, run, issue, token, site, host, current)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
             case dest.literal of {
                 null -> { assert false };
                 ref literal:const CallbackLiteral in N -> {
-                    const ref scope = make Statement in N {
-                        kind <- Scoped:StatementKind; first <- first; past <- dest.past; group = literal.body
-                        binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; placement = null
-                        qualification = null; alternative = null; arms = null; handler = null; next = null
-                    }
-                    return scope
+                    current.kind <- Scoped:StatementKind
+                    current.past <- dest.past
+                    current.group = literal.body
+                    return current
                 }
             }
         }
@@ -2462,11 +2472,10 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             if (indexed) {
                 reject_span(source, run, issue, first, past, "call clause or indexed transfer")
             }
-            const ref standalone = make Statement in N {
-                kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest
-                binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; placement = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null
-            }
-            return standalone
+            current.kind <- ExpressionStatement:StatementKind
+            current.past <- dest.past
+            current.value = dest
+            return current
         }
         const ref target = make Transfer in N {
             destination = dest
@@ -2477,14 +2486,13 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if (spells(source, token, "=")) { kind <- ReferenceAssignment:StatementKind }
         advance(source, run, token)
-        transfer = target
+        current.transfer = target
+        current.kind <- kind
     }
     val rhs <- kind == (ReferenceAssignment:StatementKind) || kind == (ValueTransfer:StatementKind) || kind == (RegionBinding:StatementKind)
     const ref expr = payload(kind, context, payload_edge(context, rhs), draft, source, run, issue, token)
-    const ref current = make Statement in N {
-        kind <- kind; first <- first; past <- expr.past; binding = binding; value = expr
-        target = ty; receipt = receivers; raw = raw; transfer = transfer; installation = installation; borrow = borrow; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; next = null
-    }
+    current.value = expr
+    current.past <- expr.past
     return current
 }
 
