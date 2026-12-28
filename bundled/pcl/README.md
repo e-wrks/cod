@@ -55,7 +55,7 @@ A brand alone cannot distinguish the two buffers.
 | `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../examples/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
 | `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../examples/display/README.md) on overflow. The [manifest header](../../examples/choice/README.md) checks both. |
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
-| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, `choose`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [setting reader](../../examples/results/README.md) exercises `begin_result`, `combine_result` and `continue_result` through live Boolean and UInt64 returns, a restored grammar mark and a committed failure. |
 | `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [frame reader](../../examples/actions/README.md) invokes stored actions with the `Parsing` cap under nested installations of `during` and `item`. |
@@ -99,6 +99,23 @@ The entry selects those same declarations through Expressions.
 [ExpressionSlots.cod](ExpressionSlots.cod) holds the single definition of
 `ResultSlot[T]`. Its move from [Expressions.cod](Expressions.cod) also
 changes its unreleased defining key. Both sources and the entry publish it.
+
+## Choose a reference
+
+Select `choose` directly from [pcl/Parsing.cod](Parsing.cod) under
+`during`. This is a production compiler proposal alongside `combine`.
+The [v0.8.8 API](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
+and the `pcl` entry stay unchanged.
+
+Both producers return `ref T in O`. Supply the target and owner on
+the outer call, for example `where [ByteSpan -> T, P -> O]` in
+[the digit reader](../../examples/context/Grammar.cod). Each producer
+is responsible for its own placement. O supplies no allocation grant.
+The [choice checkpoint](Choice.cod) decides retry, including when
+the first producer returns a target alongside a failed outcome.
+A cut inside that choice can prevent retry. A checked departure
+propagates. Only normal success delivers a target to the caller.
+Keep tentative writes local to their arm until success.
 
 ## Read a separated list
 

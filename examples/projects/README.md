@@ -2656,7 +2656,9 @@ The [project observer](__main__.cod) reads the routines of
 [Parsing.cod](../../bundled/pcl/Parsing.cod) from the same `streams`
 layout. It checks the private `view @active`, public `here @reject`,
 the `var cuts -> Parsing::@active.run.cuts` alias and the qualified read
-in `offset`. The tree retains each qualification's name, separator and
+in `offset`. It also checks both required reference producers on
+`choose`, their common target T and the nonallocating role O.
+The tree retains each qualification's name, separator and
 symbol spans. An installation retains its target separately from its
 supplied expression.
 

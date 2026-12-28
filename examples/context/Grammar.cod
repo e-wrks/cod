@@ -9,7 +9,7 @@ using "pcl" {
     Diagnostic, Expectation, ExpectedItem, Parsing, during, cut,
 }
 using "pcl/Parsing.cod" {
-    item, combine, separated, FirstItem, token, lexeme, optional_token, initial, following, symbol, offset, space,
+    item, combine, choose, separated, FirstItem, token, lexeme, optional_token, initial, following, symbol, offset, space,
     identifier, keyword, byte_count, bytes, end_line,
 }
 
@@ -48,6 +48,34 @@ proc digit(spelling:const String in S) -> ref ByteSpan in P ∀[const owner S, o
     val first <- offset()
     token(spelling)
     return make ByteSpan in P { first <- first; past <- offset() }
+}
+
+# The inner item catches the rejection. Its producer still returns
+# a span, so the outcome must decide whether a retry supplies the answer.
+proc choose_digit(run:ParseSession in P, commit:bool) -> void ∀[owner P] {
+    run.move_cursor(8:ByteOffset)
+    ptr selected:const ByteSpan in P = make ByteSpan in P { first <- 7:ByteOffset; past <- 8:ByteOffset }
+    item() {{
+        selected = choose(() => {{
+            if (commit) { cut() }
+            item() {{ token("4") }}
+            return make ByteSpan in P { first <- 8:ByteOffset; past <- 8:ByteOffset }
+        }}, () => {{
+            assert !commit
+            return digit("3") where [P -> P]
+        }}) where [ByteSpan -> T, P -> O]
+        assert !commit
+    }}
+    case selected of {
+        null -> { assert false };
+        ref span:const ByteSpan in P -> {
+            if (commit) {
+                assert span.first == 7:ByteOffset && span.past == 8:ByteOffset
+            } else {
+                assert span.first == 8:ByteOffset && span.past == 9:ByteOffset
+            }
+        }
+    }
 }
 
 proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[owner P] {
@@ -106,6 +134,11 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[own
             assert count.first == 8:ByteOffset && count.past == 9:ByteOffset
         }
     }
+    choose_digit(run, true)
+    assert run.outcome == (EmptyFailure:ParseOutcome)
+    assert run.cuts == 1 && issue.offset == 8:ByteOffset && offset() == 8:ByteOffset
+    choose_digit(run, false)
+    assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9:ByteOffset
     # At the colon a missing suffix and the required name both explain
     # the failure. Neither expectation belongs to the next item.
     item() {{
@@ -135,7 +168,7 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[own
         assert false
     }}
     assert run.outcome == (EmptyFailure:ParseOutcome)
-    assert run.cuts == 1 && issue.offset == 9:ByteOffset && offset() == 9:ByteOffset
+    assert run.cuts == 2 && issue.offset == 9:ByteOffset && offset() == 9:ByteOffset
     return offset()
 }
 

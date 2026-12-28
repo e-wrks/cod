@@ -90,6 +90,18 @@ export proc combine(here first() -> void, here second() -> void) -> void {
     if (failed()) { behave Parsing::@reject() }
 }
 
+# Keep a selection local to this choice. A producer can return a
+# target with a failed outcome. Only the successful arm may supply it.
+export proc choose(here first() -> ref T in O, here second() -> ref T in O)
+    -> ref T in O ∀[T, const owner O] {
+    ptr selected:T in O = null
+    combine(() => {{ selected = first() }}, () => {{ selected = second() }})
+    case selected of {
+        null -> { behave Parsing::@reject() };
+        ref value:T in O -> { return value }
+    }
+}
+
 export proc advance(here first() -> void, here next() -> void) -> void {
     sequence_with_diagnostics(() => {{ child(next) }}, Parsing::@active.run, Parsing::@active.issue) {{
         child(first)
