@@ -120,7 +120,7 @@ used ordinary `make`. A failed reservation skipped both calls, a failed
 first input skipped the second and neither reached a field write.
 Forcing the backing to move during preparation preserved both writes.
 The same cut keeps the existing String, builder and array operations.
-Preparing and publishing a dynamic binding remains a separate step.
+The same arm can initialize a [new dynamic binding](#install-progress-for-one-read).
 
 ## Represent a formed requirement
 
@@ -334,9 +334,48 @@ Even pure byte arithmetic is frequent here. The separate run with direct
 saves and the signature distinction above measured 163–164 ms beside
 165–167 ms for the previous seed, with the same backing peaks and
 allocation counts. These are reader CPU observations on one host.
-The evidence covers writers, lexical views and rejection destinations.
-Installed bits, reference symbols and procedure-handler replay need
-their own execution checks.
+That comparison covers writers, lexical views and rejection destinations.
+
+### Install progress for one read
+
+[Progress.cod](../examples/projects/writers/Progress.cod) needs one live
+pair of flags. A helper writes both. A child supplies its own pair and
+leaves the parent's edits intact. CoD v0.8.9
+[Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol)
+and [Writing a field of an installed bits value](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#writing-a-field-of-an-installed-bits-value)
+separate the destination being initialized from the current installation.
+
+[Formation](../Seed/Form.lean) associates the product layout with the
+cap member's defining link. The [selector](../Seed/Select.lean) reserves
+fresh storage in the executing frame, including for a full callback.
+The live actor table holds the frame and offset. Helpers reach the same
+fields across backing movement. A field selection supplies no allocator
+or permission to replace the binding. Writes respect
+[both const positions](#preserve-scalar-field-access).
+
+Prepare the block's transfers in written order or pass the destination
+to the [selected constructor](#call-a-product-constructor-in-its-destination).
+Both routes check symbolic uses against the preceding supplies. Only
+after success does the installation add a supply and save and replace
+one table entry. The frame retains the hidden payload. Restore its
+selection on every exit after the installing scope's cleanup.
+
+[Restoration.cod](../examples/projects/writers/Restoration.cod) checks
+three entries on a cap literally named `init`. An item changes module
+progress and its deferred helper observes the item before it disappears.
+Both normal return and rejection preserve those module edits and leave
+the outsider alone. The next installation's first written argument edits
+the previous item. Its second observes the edit and rejects. The old
+item still carries that edit. Without the earlier supply either a direct
+read or an incoming requirement from a helper must fail.
+
+This step supports qualified `val` members with nongeneric scalar-field
+products. A block writes each field once in straight-line statements.
+It may reorder fields and call helpers in operands. General control flow
+and deferred actions inside the initializer remain open. The seed still
+needs independent coverage of free symbols, bits transfer, renamed caps,
+reference installations and procedure-handler replay. The grammar's own
+recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
 
 ## Preserve real source locations
 

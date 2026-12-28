@@ -988,6 +988,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | _ => localSlots
     for (sym, publicName, decl) in head.members, symbol in head.direct.ceiling do
       let contract ← match decl with
+        | .bits ty => do
+          let .record shape ← ofExcept (layout types ty) | throw (ty.error "expected a bits product")
+          unless shape.arguments.isEmpty && !shape.ownerParameterized &&
+              shape.fields.all (·.kind matches .bits ..) do
+            throw (ty.error "seed needs a bits product with scalar fields")
+          pure (CapValue.bits shape)
         | .exit => pure CapValue.exit
         | .lexical ty roles owners => do
           ofExcept (unique (owners.map Prod.fst))

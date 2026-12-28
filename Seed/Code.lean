@@ -440,6 +440,7 @@ structure TypeView where
   contracts : List Link := []
 
 inductive CapValue where
+  | bits (shape : RecordShape)
   | lexical (shape : LexicalRecord) (grants : List String)
   | exit
 
@@ -604,6 +605,8 @@ structure Value where
   deriving Inhabited
 
 inductive Owner where
+  /-- A selected payload grants field access only. -/
+  | payload (receipt : Nat)
   /-- Repeated use proves sharing only for this very slot. Separate paths
       need not be disjoint. Neither the text nor the source owns the slot. -/
   | slot (place : ViewPlace) (index : Nat)
@@ -617,6 +620,7 @@ inductive Owner where
 
 -- Compare actual owners only. Keep the original path for allocation checks.
 def Owner.shares : Owner → Owner → Bool
+  | .payload i, .payload j => i == j
   | .restricted a, b => a.shares b
   | a, .restricted b => a.shares b
   | .slot a i, .slot b j => a == b && i == j
@@ -798,6 +802,8 @@ inductive Step where
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
   | installRecord (symbol : Link) (components : List Loan)
+  | installBits (symbol : Link) (dest : Operand)
+  | readBits (id : Nat) (symbol : Link)
   | installExit (symbol : Link) (value : Bool)
   | exit (symbol : Link)
   | readComponent (id : Nat) (symbol : Link) (index : Nat)

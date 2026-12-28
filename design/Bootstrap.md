@@ -96,9 +96,9 @@ four results separately.
 | Independent builds | Rebuild the seed twice from the pinned toolchain, compare the results and identify which production clients ran. Building both commands from their trusted sources and dependencies remains the bootstrap criterion. |
 
 The [syntax delivery](https://github.com/e-wrks/cod/pull/625) establishes
-the first row. Executing a constructor through ordinary `make` alone
-would still leave dynamic installation, helper writes, restoration and
-the consuming grammar to demonstrate.
+the first row. [Read.progress](../examples/projects/Read.cod) now also
+runs the same source through the [seed's live table](LeanSeed.md#install-progress-for-one-read).
+The compiler grammar still needs its own installation per module read.
 
 ## What the seed needs
 
