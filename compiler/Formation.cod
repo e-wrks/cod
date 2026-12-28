@@ -3264,18 +3264,49 @@ func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const So
     }
 }
 
+# The local implementation may use another spelling of the head.
+# Its admission associates any binding of the same family, even
+# before a publication mark has made the slot visible.
+func supplies_operation(scope:const Bindings in N, head:const Binding in N, family:const Binding in N)
+    -> bool ∀[const owner N] {
+    ptr cursor:const LocalOperation in N = scope.fresh
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref entry:const LocalOperation in N -> {
+                if (entry.family.operator_name == family.operator_name &&
+                    same_head(entry.head, head) && same_head(entry.family, family)) return true
+                cursor = entry.next
+            }
+        }
+    }
+    return false
+}
+
+func requested_operation(member:const SelectedMember in N, family:const Binding in N,
+    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    if (family.kind != (Family:Head)) return false
+    if (member.kind == (AllMembers:MemberSelection)) return true
+    return family.operator_name == (member.kind == (OperatorMember:MemberSelection)) &&
+        matches(family.spelling, source, member.name.first, member.name.past)
+}
+
 # The current world may have an unmarked requirement or a body for
 # this head. An ordinary binding needs a matching, visible slot as well.
 # A qualified call alone supplies no short spelling to publish.
 func publishable_operations(here offer(ref family:Binding in N) -> void,
-    scope:Bindings in N, head:Binding in N, local:bool) -> void ∀[const owner N] {
+    scope:Bindings in N, head:Binding in N, local:bool, member:const SelectedMember in N,
+    source:const SourceBytes in I) -> void ∀[const owner N, const owner I] {
     ptr fresh:LocalOperation in N = scope.fresh
     val more <- true
     while (more) {
         case fresh of {
             null -> { more <- false };
             ref entry:LocalOperation in N -> {
-                if (same_head(head, entry.head)) { offer(entry.family) }
+                if (requested_operation(member, entry.family, source) && same_head(head, entry.head)) {
+                    offer(entry.family)
+                }
                 fresh = entry.next
             }
         }
@@ -3285,7 +3316,10 @@ func publishable_operations(here offer(ref family:Binding in N) -> void,
         case cursor of {
             null -> { return };
             ref item:Binding in N -> {
-                if (offers_operation(head, item, local)) { offer(item) }
+                if (requested_operation(member, item, source) &&
+                    (supplies_operation(scope, head, item) || offers_operation(head, item, local))) {
+                    offer(item)
+                }
                 cursor = item.next
             }
         }
@@ -3312,26 +3346,25 @@ func mark_operation(scope:Bindings in N, head:Binding in N, local:bool, member:c
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     if (member.kind == (AllMembers:MemberSelection)) {
-        publishable_operations((family) => { publish_operation(head, family) }, scope, head, local)
+        publishable_operations((family) => {
+            publish_operation(head, family)
+        }, scope, head, local, member, source)
         return
     }
     val first <- member.name.first
     val past <- member.name.past
-    val symbolic <- member.kind == (OperatorMember:MemberSelection)
     ptr found:Binding in N = null
     publishable_operations((family) => {
-        if (family.operator_name == symbolic && matches(family.spelling, source, first, past)) {
-            case found of {
-                null -> { found = family };
-                ref prior:Binding in N -> {
-                    if (!same_head(prior, family)) {
-                        conflict(prior, family, source, first, past, run, issue)
-                        return
-                    }
+        case found of {
+            null -> { found = family };
+            ref prior:Binding in N -> {
+                if (!same_head(prior, family)) {
+                    conflict(prior, family, source, first, past, run, issue)
+                    return
                 }
             }
         }
-    }, scope, head, local)
+    }, scope, head, local, member, source)
     case found of {
         null -> {
             const ref out = make StringBuilder()

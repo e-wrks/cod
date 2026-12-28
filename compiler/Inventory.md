@@ -1116,7 +1116,9 @@ Formation matches the declaring head and operation key. This reader
 can publish a local requirement, a local implementation's family or
 a separately bound spelling of an associated visible operation. The
 last case includes a renamed operation and an explicitly shared free
-operator. Selecting just a head can permit qualified calls. In this
+operator. An admitted implementation associates independently bound
+aliases of the same family with its head before any mark is applied.
+An alias-only mark publishes only that spelling. Selecting just a head can permit qualified calls. In this
 subset it contributes no short spelling for a local mark. A wildcard
 with no eligible operations still publishes the head. Publication
 does not add a bare local binding. This covers knowhow families,
