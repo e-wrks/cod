@@ -844,7 +844,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then throw (name.error "publish the concrete type separately")
         conformances := (name, parent) :: conformances
         continue
-      | .contract name => pure (name, Layout.contract (← fresh next))
+      | .contract name none => pure (name, Layout.contract (← fresh next))
+      | .contract name (some _) =>
+        if (types.lookup name.text).isSome then throw (name.error "duplicate type")
+        if d.published then publish := name :: publish
+        types := (name.text, .unaryContract (← fresh next)) :: types
+        continue
       | .record name (some parent) _ fields =>
         if d.published then publish := name :: publish
         builders := (name, parent, fields) :: builders
@@ -1330,7 +1335,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- A selected record already carries the available surface.
   let accessible : Bindings := bindings.filterMap fun (key, fact) =>
     match fact with
-    | .family _ => some (key, fact)
+    | .family _ | .unaryContract _ => some (key, fact)
     | .type ty surface => do
       guard (namedType ty)
       -- A private constructor or call operator belongs only to this body environment,
@@ -1364,6 +1369,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .template a _, .template b _ => a.map Prod.fst == b.map Prod.fst
   | .viewHead a, .viewHead b => a.head == b.head
   | .knowhow a, .knowhow b | .operation a, .operation b => a.head == b.head
+  | .unaryContract a, .unaryContract b => a == b
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x _, .lexical _ y _ => x.link == y.link
@@ -1458,7 +1464,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         | .procedure symbol, none => Fact.procedure { symbol with method := none }
         | _, _ => fact
       let named := match fact with
-        | .lexical .. => true
+        | .lexical .. | .unaryContract .. => true
         | .type ty _ => namedType ty
         | _ => false
       if named then
