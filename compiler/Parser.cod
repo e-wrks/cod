@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, target_follows, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
-using "./grammar/heads/callables" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, flat_indices, empty_method, declaration_after_as }
+using "./grammar/heads/callables" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, flat_indices, chained_call, declaration_after_as }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
@@ -4349,7 +4349,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
         if (!spells(source, next, ")")) return true
         scan(source, next.past, source.size, next)
         if (!spells(source, next, ".")) return true
-        return empty_method(source, next) && !spells(source, next, "->")
+        return chained_call(source, next)
     }
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }

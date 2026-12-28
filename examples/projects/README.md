@@ -5172,13 +5172,18 @@ symbol forms, initialization scheduling, execution and command
 delivery remain open.
 
 [Chained.cod](types/Chained.cod) calls two functions named `proc` and
-`func`. Each result receives a call to `mark()`. The observer reads
-both module statements and all three routines, including the following
-`proc (Box).mark() -> void {}`. For this empty named list the complete
-`->` token distinguishes a receiver declaration. A missing result or
-body after the arrow still fails there. The [member dot](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#dot-tokens)
-alone cannot decide between the two readings. The reader still takes
-`proc(n).mark(x)` and `proc(n).field` as declaration starts.
+`func`. The observer checks `mark()` on each result, the annotated
+argument in `proc(n).mark(n:UInt64)` and the literal in
+`func(n).mark(4)`. It also checks both following `(Box).mark`
+declarations with and without an input.
+
+The [member dot](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#dot-tokens)
+alone cannot decide between these readings. The reader matches the
+whole list before checking for an exact `->`. With that arrow the
+[receiver declaration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers)
+owns the parameters, result and body, including any damage there.
+An unmatched list also stays on that diagnostic path. The reader
+still takes `proc(n).field` as a declaration start.
 
 See CoD v0.8.5 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#entry-and-lifetime),
 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#project-roots-and-entry-files)
