@@ -1422,7 +1422,7 @@ inner arms and their separators leave the following length write and
 Expression and statement cases share the pattern reader. The closing
 parenthesis precedes any guard. Short patterns have no outer span.
 `(_)` retains its wildcard. The released empty head `()` still receives
-a located limitation. See CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
+a located limitation. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
 The module privately selects `(+)` for the two pushes and `(-)` for
 the two pops. Clients must select their own infix families. See
@@ -5625,14 +5625,20 @@ arm of `is_custom` leaves a missing result at the closing brace.
 In the next case, `null | ready && -> ;` has a missing operand at
 the arrow and a missing result at the semicolon. The arm
 `_ | -> ! }` has a missing guard at its arrow and a missing operand
-at the brace. All five missing nodes have zero width. The sixth
-finding belongs to a later initializer, and `return 42` survives.
+at the brace. All five missing nodes have zero width.
+
+In `update`, `case active <- of of { ... }` copies the parameter
+named `of` and tests the new value. Delete just the first `of`.
+At 6:27 the remaining `of` and the next significant token `{` introduce
+the arms. The [visitor](Read.cod) finds the missing operand at that
+word and both Boolean alternatives. The seventh finding belongs to
+a later initializer, and `return 42` survives.
 
 The arrow and delimiters remain available to the enclosing case.
 Only a direct result of a case expression receives a missing result
 at a semicolon or closing brace. A written block keeps its own
 statements. A statement case implies no required result here. See
-CoD v0.8.6 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#case-heads-and-control).
+CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
 ## Group Boolean words at the operator site
 

@@ -1887,9 +1887,12 @@ statement. Interpreting a bracket head as a type or a value is separate.
 [ChoosePoint](../examples/projects/README.md#return-a-transferred-point)
 uses a transfer directly in `if` branches and direct case arms. The
 same expression positions as for positional call clauses admit it,
-including defaults, control tests and case subjects. A subject ending
-in `<- of {` can still stop the read. The word `of` can itself be the
-source of the transfer.
+including defaults, control tests and case subjects.
+In [a case subject](../examples/projects/README.md#distinguish-guard-operand-and-result-gaps),
+an operator can leave its operand missing at `of {`. The two significant
+tokens belong to the enclosing case. The word `of` can itself supply the
+operand in `active <- of of {`. Deleting the whole subject can still
+stop the read.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner

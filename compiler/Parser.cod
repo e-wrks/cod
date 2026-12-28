@@ -429,7 +429,7 @@ func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in 
 # destination cannot start in any of these expression slots.
 func single_value(edge:Edge) -> bool {
     return expression_list(edge) || edge == (ControlTest:Edge) ||
-        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge) ||
+        edge == (SingleExpression:Edge) || edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge) ||
         edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge)
 }
 
@@ -1185,7 +1185,7 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
     }
     if (case_head(source, token)) {
         advance(source, run, token)
-        const ref subject = expression(draft, source, run, issue, token, SingleExpression:Edge)
+        const ref subject = expression(draft, source, run, issue, token, CaseSubject:Edge)
         const ref list = make Arms in N { site <- TailStatement:StatementSite; first = null; last = null }
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
@@ -1530,6 +1530,13 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (BeforeBrace:Edge)) return spells(source, token, "}")
+    if (edge == (CaseSubject:Edge) && spells(source, token, "of")) {
+        # Only the arm opener ends the subject here. In x <- of of {
+        # the first of supplies the value.
+        const ref next = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, next)
+        return spells(source, next, "{")
+    }
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
@@ -2042,7 +2049,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    const ref subject = expression(draft, source, run, issue, token, SingleExpression:Edge)
+    const ref subject = expression(draft, source, run, issue, token, CaseSubject:Edge)
     const ref list = make Arms in N { site <- GroupItem:StatementSite; first = null; last = null }
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
