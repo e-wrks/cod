@@ -15,6 +15,7 @@ inductive Use where
 structure Library where
   uses : List Use
   declarations : List Declaration
+  calls : List Command
 
 private abbrev Bindings := List (String × Fact)
 private abbrev Build (σ : Type) := ExceptT String (ST σ)
@@ -1555,7 +1556,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   for lib in libraries do
     let (selected, forwarded) ← ofExcept (merge output earlier lib.uses)
     let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations
-    work := work.push localBodies
+    work := work.push (localBodies, lib.calls)
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
       if let .procedure symbol := fact then
@@ -1575,10 +1576,17 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     earlier := earlier.push (← ofExcept (publish published forwarded), accessible)
   -- Keep the defining environments live while checking their consumers.
   let mut definitions := []
-  for localBodies in work do
-    let bodies ← withWorld localBodies.bindings fun view =>
-      localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
+  let mut initializers := #[]
+  let mut needs := []
+  for (localBodies, calls) in work do
+    let (bodies, steps, demands) ← withWorld localBodies.bindings fun view => do
+      let bodies ← localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
+      return (bodies, ← Select.entry view calls)
     definitions := definitions ++ bodies
+    if !steps.isEmpty then
+      initializers := initializers.push (Step.scope .empty steps)
+    -- Selection prepends demands. Supply checks the reverse list.
+    needs := demands ++ needs
   let (entryScope, forwarded) ← ofExcept (merge output earlier uses)
   -- Libraries apply export import marks during declaration collection. An
   -- entry has no declarations, so its marks select directly from local scope.
@@ -1590,8 +1598,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     | .procedure symbol => some symbol
     | _ => none
   let (actions, plans, startup) ← ofExcept
-    (checkSupply definitions output variables (procedures.map (·.toSymbolRef)) slots selected demands)
-  let entry := (startup.map Step.activate).toArray ++ entry
+    (checkSupply definitions output variables (procedures.map (·.toSymbolRef)) slots selected (demands ++ needs))
+  let entry := (startup.map Step.activate).toArray ++ initializers ++ entry
   let handlers := procedures.filterMap fun s => match s.contract with
     | .niladicWord => some (s.link, plans.lookup s.link)
     | .openPair .. => none
