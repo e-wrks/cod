@@ -412,6 +412,26 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "case") && followed_by_name(source, token)
 }
 
+# The word alone can supply a subject or operand, as in x <- of of {.
+# Leave both significant tokens for read_arms.
+func arm_opener(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "of")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "{")
+}
+
+proc case_subject(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (arm_opener(source, token)) {
+        const ref gap = missing_expression(MissingSubject:ExpressionKind, "case subject", source, run, issue, token) where [N -> N]
+        return gap
+    }
+    return expression(draft, source, run, issue, token, CaseSubject:Edge)
+}
+
 # The same destination can occur at module level or inside a CodeBlock.
 # Standalone behave also borrows its enclosing statement's terminator.
 func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in L)
@@ -1185,7 +1205,7 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
     }
     if (case_head(source, token)) {
         advance(source, run, token)
-        const ref subject = expression(draft, source, run, issue, token, CaseSubject:Edge)
+        const ref subject = case_subject(draft, source, run, issue, token)
         const ref list = make Arms in N { site <- TailStatement:StatementSite; first = null; last = null }
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
@@ -1530,13 +1550,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (BeforeBrace:Edge)) return spells(source, token, "}")
-    if (edge == (CaseSubject:Edge) && spells(source, token, "of")) {
-        # Only the arm opener ends the subject here. In x <- of of {
-        # the first of supplies the value.
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        return spells(source, next, "{")
-    }
+    if (edge == (CaseSubject:Edge)) return arm_opener(source, token)
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
@@ -2049,7 +2063,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    const ref subject = expression(draft, source, run, issue, token, CaseSubject:Edge)
+    const ref subject = case_subject(draft, source, run, issue, token)
     const ref list = make Arms in N { site <- GroupItem:StatementSite; first = null; last = null }
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {

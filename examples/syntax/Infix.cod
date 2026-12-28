@@ -615,6 +615,12 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append("<argument>")
         return
     }
+    if (kind == (MissingSubject:ExpressionKind)) {
+        assert value.first == value.past
+        assert byte_at(text, value.first) == 111 && byte_at(text, value.first + 1:ByteLength) == 102
+        out.append("<subject>")
+        return
+    }
     if (kind == (MissingOperand:ExpressionKind)) {
         assert value.first == value.past
         val close <- byte_at(text, value.first)
