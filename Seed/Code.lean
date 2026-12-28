@@ -103,7 +103,7 @@ mutual
   inductive FieldKind where
     | action (shape : ActionType)
     | mapper (input result : ValueType)
-    | bits (kind : Element)
+    | bits (kind : Element) (writable : Bool)
     | edge (target : Target) (mode : EdgeMode) (array : Option ArrayShape)
     | embedded (shape : RecordShape)
     deriving Inhabited
@@ -151,7 +151,7 @@ def RecordShape.flatStorage? (shape : RecordShape) :
     Option (ValueType × List (Element × Measure)) := do
   let kind ← shape.valueType?
   let slots ← shape.fields.mapM fun field => do
-    let .bits k := field.kind | none
+    let .bits k _ := field.kind | none
     guard (k matches .word | .brand _ | .enumeration _)
     return (k, field.offset)
   return (kind, slots)
@@ -172,7 +172,7 @@ def ArrayElement.stride : ArrayElement → Measure
 
 def FieldKind.width : FieldKind → Measure
   | .action _ | .mapper .. => ⟨12, 16⟩
-  | .bits k => .fixed k.width
+  | .bits k _ => .fixed k.width
   | .edge .. => ⟨4, 8⟩
   | .embedded shape => shape.size
 
@@ -196,7 +196,7 @@ def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordS
   -- with this field, including when the caller cannot name that type.
   let product := placed.mapM fun field => do
     let kind ← match field.kind with
-      | .bits k => if k matches .word | .brand _ | .boolean | .enumeration _ then some k.valueType else none
+      | .bits k _ => if k matches .word | .brand _ | .boolean | .enumeration _ then some k.valueType else none
       | .embedded child => child.valueType?
       | _ => none
     return ProductField.mk field.name kind field.offset

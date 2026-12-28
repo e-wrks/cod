@@ -249,8 +249,8 @@ private def member (base : Loan) (name : Token) : Build Field := do
 
 private def field (base : Loan) (name : Token) : Build Place := do
   let f ← member base name
-  let .bits kind := f.kind | throw (name.error "expected a bits field")
-  return ⟨kind, base, .field f.offset⟩
+  let .bits kind writable := f.kind | throw (name.error "expected a bits field")
+  return ⟨kind, { base with writable := base.writable && writable }, .field f.offset⟩
 
 private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let f ← member base name
@@ -364,7 +364,7 @@ private def readField (view : View X) (base : Loan) (name : Token)
         unless ty.sameType base.layout do throw (name.error "incompatible receiver type")
         return .loan { base with writable := false }
   match f.kind with
-  | .bits kind => load ⟨kind, base, .field f.offset⟩
+  | .bits kind _ => load ⟨kind, base, .field f.offset⟩
   | .embedded shape => readProduct (← embedded base shape f.offset) shape name
   | .action shape => throw (actionMismatch view name expected shape)
   | _ => throw (name.error "expected a bits field")
@@ -1294,10 +1294,10 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
     let action ← rule.plan.prepare owner
     let value ← read actual kind.valueType
     let fields := factory.fields.map fun (label, role) =>
-      (label, if role == .target then FieldKind.action action.shape else .bits kind)
+      (label, if role == .target then FieldKind.action action.shape else .bits kind true)
     let row := RecordShape.place factory.receiver fields
     let some slot := row.fields.find? (·.kind matches .action _) | throw (op.error "missing target")
-    let some saved := row.fields.find? (·.kind matches .bits _) | throw (op.error "missing saved input")
+    let some saved := row.fields.find? (·.kind matches .bits ..) | throw (op.error "missing saved input")
     let receiver ← reserveRecord op row owner
     for role in factory.writes do
       match role with
@@ -1854,14 +1854,14 @@ private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) 
     let .construct name fields := fill | throw ((exprSite fill).error "expected an inline record fill")
     checkRecord view name shape
     (← initializers shape.fields (·.name) name fields).mapM fun (label, f, e) => do
-      let .bits k := f.kind | throw (label.error "expected a scalar field")
+      let .bits k _ := f.kind | throw (label.error "expected a scalar field")
       return ⟨k, f.offset, ← value view env e (some k.valueType)⟩
 
 private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
     (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
   for (label, f, e) in ← initializers shape.fields (·.name) ty fields do
     match f.kind, e with
-    | .bits kind, .transfer arg =>
+    | .bits kind _, .transfer arg =>
       let p := Place.mk kind l (.field f.offset)
       emit (.store p (← value view env arg (some kind.valueType)))
     | .embedded child, .transfer (.construct name args) =>

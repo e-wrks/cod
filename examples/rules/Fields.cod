@@ -9,7 +9,7 @@ using "pcl" { Parsing, during, cut, SourceBytes, SourceLines, ParseSession, Pars
 using "pcl/Parsing.cod" { item, offset, token, end_line }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 
-data Quota { maximum:UInt64, permitted:bool }
+data Quota { const maximum:UInt64, permitted:const bool }
 data Legacy { amount:UInt64, permitted:bool }
 data Check { expected:UInt64 }
 data DefaultQuota { value:UInt64 }

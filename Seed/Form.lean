@@ -217,16 +217,18 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
       | .action input qualifier => do
         let some cap := ceilings.lookup qualifier.text | throw (qualifier.error "expected a cap")
         pure (.action (← actionType types cap input (direct ty)))
-      | .bits => do
+      | .bits writable => do
         match ty.text with
-        | "bool" => pure (FieldKind.bits .boolean)
-        | "UInt8" => pure (FieldKind.bits .byte)
-        | "UInt64" => pure (.bits .word)
+        | "bool" => pure (FieldKind.bits .boolean writable)
+        | "UInt8" => pure (FieldKind.bits .byte writable)
+        | "UInt64" => pure (.bits .word writable)
         | _ =>
           match ← layout types (direct ty) with
-          | .brand link => pure (.bits (.brand link))
-          | .record shape => pure (.embedded shape)
-          | .enumeration link _ => pure (.bits (.enumeration link))
+          | .brand link => pure (.bits (.brand link) writable)
+          | .record shape =>
+            unless writable do throw (ty.error "seed expects a scalar readonly field")
+            pure (.embedded shape)
+          | .enumeration link _ => pure (.bits (.enumeration link) writable)
           | _ => throw (ty.error "unsupported record field type")
       | .edge access => do
         let target := direct ty
@@ -330,7 +332,7 @@ private def arrayElement (types : Bindings) (element : Token) : Except String Ar
     | .brand id => return .scalar (.brand id)
     | .enumeration id _ => return .scalar (.enumeration id)
     | .record shape =>
-      unless shape.fields.all (fun f => f.kind matches .bits _) do
+      unless shape.fields.all (fun f => f.kind matches .bits ..) do
         throw (element.error "seed expects scalar fields in an inline row")
       return .record shape
     | _ => throw (element.error "expected a numeric brand, enum or record element")
@@ -914,7 +916,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   for (name, parent, fields) in builders do
     conformances := (name, parent) :: conformances
-    let [(_, .bits, field)] := fields | throw (name.error "unsupported conforming record")
+    let [(_, .bits true, field)] := fields | throw (name.error "unsupported conforming record")
     let some .builderStorage := types.lookup field.text | throw (field.error "expected builder storage")
     types ← ofExcept (addType types name (.builder (← fresh next)))
 
@@ -1059,7 +1061,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       let ty ← ofExcept (layout types fn.name)
       let .record shape := ty | throw (fn.name.error "expected a product")
       unless namedType ty && records.any (fun (_, id, _, _, _) => id == shape.link) &&
-          shape.fields.all (·.kind matches .bits _) do
+          shape.fields.all (·.kind matches .bits ..) do
         throw (fn.name.error "expected a local product with scalar fields")
       let ctor ← ofExcept (productConstructor types ty (← fresh next) fn header)
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
