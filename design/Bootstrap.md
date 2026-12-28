@@ -81,7 +81,7 @@ interface and the seed's coverage.
 
 The first milestone includes parsing the compiler's sources with [pcl](Parsing.md) and running independent clients. Parsing alone cannot establish self-hosting.
 
-After independent self-hosting, retain the limited Lean seed permanently. A maintainer must still be able to rebuild it from source. Check what a generated CoD program needs to run. The program must have no permanent dependency on the Lean runtime.
+After independent self-hosting, retain the Lean seed permanently. A maintainer must still be able to rebuild it from source. Check what a generated CoD program needs to run. The program must have no permanent dependency on the Lean runtime.
 
 Follow [the idiomatic workload through acceptance](https://github.com/e-wrks/cod-lang/blob/43cf08bd2a89561d7bafda1bbf17fffe2459d73c/design/ProductionCompilerRoadmap.md#accounting-for-seed-work-and-acceptance).
 A newly exposed gap changes the estimate within this build. For the

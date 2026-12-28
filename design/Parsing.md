@@ -379,10 +379,12 @@ a propagation note cannot make the parent an origin.
   path. Replace the recorded path when a shorter one is observed.
   No enumeration or global minimization is required. Parallel schedules
   can differ in the work started and additional findings reached.
-- For a known inaccessible declaration, link the initiating use and the
-  definition in their [respective revisions](CompilerState.md#keep-a-request-connected-to-the-revision-it-read).
-  Show the use spelling and canonical name under CoD v0.8.9
-  [Modules](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Modules.md#visibility-and-family-identity).
+- For a known inaccessible declaration, issue a located error at the
+  initiating use and a located error at the definition. Each points to
+  the other in its [own revision](CompilerState.md#keep-a-request-connected-to-the-revision-it-read).
+  Show the written spelling and canonical qualified origin under CoD
+  v0.8.9 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Modules.md#declaration-identities).
+  For methods follow [Method identities in error reports](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Modules.md#method-identities-in-error-reports).
   Keep the project error prominent even for a widely used bundled
   definition. The definition can say
   “Not exported, conflicting with public access requested from Private.cod:1:38.” An unresolved name
