@@ -951,6 +951,26 @@ export func retained_declarations(doc:const Document in N, expected:const String
     compare(out, expected)
 }
 
+func transfer_fields(out:StringBuilder in D, source:const SourceBytes in N, policy:const TransferPolicy in N)
+    -> void ∀[owner D, const owner N] {
+    val past <- policy.opening.past
+    ptr field:const TransferField in N = policy.fields
+    val reading <- true
+    while (reading) {
+        case field of {
+            null -> { reading <- false };
+            ref item:const TransferField in N -> {
+                assert past <= item.name.first && item.name.past <= policy.closing.first
+                if (item.name.first == item.name.past) { out.append("?") }
+                else { append(out, source, item.name.first, item.name.past) }
+                past <- item.name.past
+                field = item.next
+                case field of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+}
+
 func policies(out:StringBuilder in D, source:const SourceBytes in N, ptr cursor:const TransferPolicy in N)
     -> void ∀[owner D, const owner N] {
     val past <- 0:ByteOffset
@@ -965,22 +985,7 @@ func policies(out:StringBuilder in D, source:const SourceBytes in N, ptr cursor:
                 out.append(" ")
                 append(out, source, policy.product.first, policy.product.past)
                 append(out, source, policy.opening.first, policy.opening.past)
-                past <- policy.opening.past
-                ptr field:const TransferField in N = policy.fields
-                val reading <- true
-                while (reading) {
-                    case field of {
-                        null -> { reading <- false };
-                        ref item:const TransferField in N -> {
-                            assert past <= item.name.first && item.name.past <= policy.closing.first
-                            if (item.name.first == item.name.past) { out.append("?") }
-                            else { append(out, source, item.name.first, item.name.past) }
-                            past <- item.name.past
-                            field = item.next
-                            case field of { null -> {}; _ -> { out.append(",") } }
-                        }
-                    }
-                }
+                transfer_fields(out, source, policy)
                 if (policy.closing.first == policy.closing.past) { out.append("?") }
                 else { append(out, source, policy.closing.first, policy.closing.past) }
                 past <- policy.closing.past
