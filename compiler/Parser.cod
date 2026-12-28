@@ -1160,7 +1160,7 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
     view r := current_reader(source, run, issue, token)
-    val extent <- r.squares() {{
+    val extent <- r.squares(RequireFirst:FirstItem) {{
         binder(site, list, source, run, issue, token)
     }}
     list.past <- extent.past
@@ -1357,7 +1357,7 @@ proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceB
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
-    return r.squares() {{
+    return r.squares(RequireFirst:FirstItem) {{
         name_argument(site, args, source, run, issue, token)
     }}
 }
@@ -1597,7 +1597,7 @@ proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const 
     advance(source, run, token)
     const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
     view r := current_reader(source, run, issue, token)
-    val brackets <- r.squares() {{
+    val brackets <- r.squares(RequireFirst:FirstItem) {{
         clause_actual(clause, source, run, issue, token)
     }}
     if (spells(source, token, "where") && claim_clause(edge, draft, source, token)) {
@@ -1903,7 +1903,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         return
     }
     view r := current_reader(source, run, issue, token)
-    val span <- r.squares() {{
+    # Only resolution can tell a typed array from indexing or application.
+    # Keep the head and the complete brackets, including an empty list.
+    val span <- r.squares(AllowEmpty:FirstItem) {{
         bracket_argument(args, draft, source, run, issue, token)
     }}
     append_postfix(chain, kind, first, span.past, args)

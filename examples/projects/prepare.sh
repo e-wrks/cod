@@ -263,6 +263,7 @@ sed '/^    view a:A/c\
 cat > "$work/types/Brackets.cod" <<'END'
 using "cod/operators" (+)
 proc first() -> T { return source[at + ,g(i),token.first + ] }
+proc feed() -> void { for (word in String[]) {} }
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'

@@ -880,7 +880,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 if (call_kind(kind)) { out.append("(") }
                 else {
                     if (kind == (Annotation:ExpressionKind)) { out.append("<") }
-                    else { out.append("[") }
+                    else {
+                        assert child.past < value.past && byte_at(text, value.past - 1:ByteLength) == 93
+                        out.append("[")
+                    }
                 }
                 ptr cursor:const Argument in N = value.arguments
                 val more <- true

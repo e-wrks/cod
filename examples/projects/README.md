@@ -4061,10 +4061,12 @@ tree with a live repair containing `-1` and `a + 2`.
 
 In `source[at + ,g(i),token.first + ]` the two missing operands
 leave the first comma and the closing bracket for the list. The middle
-call, a later initializer finding and `return 42` survive. The same
-bracket syntax can denote a static literal or an index. This recovery
-makes no choice between them. An empty slot or a type argument follows
-its own grammar.
+call, a later initializer finding and `return 42` survive. Between them
+the same retained revision has `for (word in String[]) {}`. Its
+`Brackets` node keeps the `String` child and ends after the real `]`.
+It has no argument. A comma at the first position still needs an
+expression. See CoD v0.8.8 [Array iteration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#array-iteration)
+and [Direct iteration over an iterable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#direct-iteration-over-an-iterable).
 
 Only an operand after an operator gets this recovery, at the separator
 or close of a parenthesized argument list or value bracket list, or
@@ -4154,13 +4156,15 @@ argument reader supplies the element rule for a flat or nested list.
 
 ```cod
 view r := current_reader(source, run, issue, token)
-return r.squares() {{
+return r.squares(RequireFirst:FirstItem) {{
     name_argument(site, args, source, run, issue, token)
 }}
 ```
 
-The rule reads both brackets. It passes `RequireFirst` and `"]"` to
-`Reader.commas`. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+The rule reads both brackets. It passes the first-item policy and `"]"`
+to `Reader.commas`. Binders, type arguments and call clauses require a
+first item. The expression suffix accepts an empty list so that a later
+consumer can resolve the head. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
 adds no item. The element decides how to handle a gap. The list makes
 no cut. Its returned `ByteSpan` ends just after the written `]`, even

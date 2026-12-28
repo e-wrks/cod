@@ -146,8 +146,8 @@ production owns both delimiters, its draft and any missing node.
 * [`Reader.squares`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
   The binder, type argument, call clause and value bracket readers each
-  borrow the current token at `[`. The list requires a first item. The
-  element rule decides how to handle a gap.
+  borrow the current token at `[`. The first three require a first item.
+  The element rule decides how to handle a gap.
   An immediate `]` fails in `binder`. In a routine declaration clause a
   [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
   at a comma keeps its position without using a slot. This covers
@@ -168,10 +168,24 @@ production owns both delimiters, its draft and any missing node.
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
 * For a value bracket, `postfix` supplies `bracket_argument` to `Reader.squares`.
+  It allows a zero-item suffix. In `String[]` the grouped expression
+  retains the head as its child and ends after `]` with no argument.
+  A first or intervening comma still requires an expression. Only head
+  resolution can distinguish typed arrays, applications and indexed
+  reads. See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals).
+  This covers a postfix only. A bare array such as `["Jo", "Lin"]`
+  still stops at the opening bracket in operand position.
   An index and a static element both need the operand in `a[i + ]`. That
   finding belongs to the bracket even inside a rejected callback header.
   For both value and annotation brackets, `postfix` attaches the suffix
   only after a successful close.
+  At a statement boundary `g() where []` supplies no actual for a
+  [call clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+  The possible indexed statement now reaches the missing-transfer check
+  at `where`. With `= h` or `<- h` it retains the call without a clause
+  and a separate transfer to `where[]`. Selection of an applicable
+  [indexed operation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal)
+  remains open.
 * `fields` chooses `RequireFirst` for an enum and `AllowEmpty` for a product.
   Only the required path delivers an immediate close to the item, where
   the reader reports “enum member”. The same decision preserves the
