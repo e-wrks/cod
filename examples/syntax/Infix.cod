@@ -49,8 +49,7 @@ func root(unit:const Unit in N) -> ByteOffset ∀[const owner N] {
 proc parse(unit:Unit in N, bytes:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, expected:UInt64, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner N, const owner I, owner P] {
-    parse_unit(unit, bytes, lines, run, issue)
-    const ref reports = run.finish_diagnostics(issue)
+    const ref reports = parse_unit(unit, bytes, lines, run, issue)
     assert reports.size == expected
     reports.visit() (failure) => {
         assert failure.offset == first && failure.unexpected_past == past

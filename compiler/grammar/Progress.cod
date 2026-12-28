@@ -1,0 +1,40 @@
+"""Keep the current module's progress across parser checkpoints and nested reads."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { Parsing, ParseOutcome }
+using "pcl/Parsing.cod" has_registered_diagnostics
+
+data DiagnosticProgress {
+    dependency_failed:bool,
+    reported_here:bool,
+}
+
+func DiagnosticProgress(failed:bool, local:bool) of {
+    (has_failure:bool, is_origin:bool) => {
+        dependency_failed <- has_failure
+        reported_here <- is_origin
+    }
+}
+
+cap Grammar extends Parsing {
+    val @diag_progress_state:DiagnosticProgress,
+}
+
+proc with_progress(here read() -> ref const T in O) -> ref const T in O ∀[T, const owner O] {
+    effect init Grammar::@diag_progress_state(false, false)
+    return read()
+}
+
+# After the outer item, both retained registrations and a terminal
+# rejection belong to this module. Dependency notes come later.
+proc note_syntax(outcome:ParseOutcome) -> void {
+    if (has_registered_diagnostics() || outcome == (EmptyFailure:ParseOutcome) ||
+        outcome == (ConsumedFailure:ParseOutcome)) {
+        Grammar::@diag_progress_state.reported_here <- true
+    }
+}
+
+proc reported_here() -> bool {
+    return Grammar::@diag_progress_state.reported_here
+}

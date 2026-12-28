@@ -9,7 +9,8 @@ using "os/file/Storage.cod" FileBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Spelling.cod" { starts_with, text_bytes, named }
-using "compiler/Parser.cod" { Outline, read_outline }
+using "compiler/Parser.cod" { Outline, read_outline, new_unit, collect }
+using "compiler/grammar" { with_progress, reported_here }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
@@ -594,7 +595,39 @@ proc entry_reports(reports:const DiagnosticBundle in P, at:ByteOffset, past:Byte
     }
 }
 
+# Observe collection before formation. Each nested outline is a new read.
+proc collected(source:const SourceBytes in N, lines:const SourceLines in N, session:ParseSession in P,
+    issue:Diagnostic in P, local:bool) -> ref const Unit in N ∀[owner N, owner P] {
+    return with_progress() where [Unit -> T, N -> O] {{
+        assert !reported_here()
+        const ref unit = new_unit() where [N -> N]
+        collect(unit, source, lines, session, issue):void
+        assert reported_here() == local
+        entry_outcome(")", EmptyFailure:ParseOutcome, 0:ByteOffset)
+        assert reported_here() == local
+        entry_outcome("", EmptySuccess:ParseOutcome, 0:ByteOffset)
+        assert reported_here() == local
+        return unit
+    }}
+}
+
+proc progress(text:const String in T, local:bool, registered:UInt64, errors:UInt64)
+    -> void ∀[const owner T] {
+    const ref source = text_bytes(text) where [here -> W]
+    const ref lines = source_lines(source) where [here -> B]
+    own region run:ParseRun <- fresh_run(32)
+    const ref unit = collected(source, lines, run.session, run.issue, local)
+    assert run.session.state.registered == registered
+    const ref reports = run.session.finish_diagnostics(run.issue)
+    assert reports.size == errors
+}
+
 export proc entry_outcomes() -> void {
+    progress("export Missing", false, 0, 0)
+    progress(")", true, 0, 1)
+    progress("# 界\r\n)", true, 0, 1)
+    progress("val x <- ;", true, 1, 1)
+    progress("val x <- ; )", true, 1, 2)
     entry_outcome("", EmptySuccess:ParseOutcome, 0:ByteOffset)
     entry_outcome("# 界\r\n", ConsumedSuccess:ParseOutcome, 7:ByteOffset)
     entry_outcome(")", EmptyFailure:ParseOutcome, 0:ByteOffset)
