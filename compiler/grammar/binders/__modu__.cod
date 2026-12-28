@@ -1,0 +1,8 @@
+"""Read declaration binders in their head or clause and distinguish three-mode families."""
+default {}
+
+using "./Binders.cod" { BinderSite, Binders, binder_list, three_modes }
+export BinderSite
+export Binders
+export binder_list
+export three_modes
