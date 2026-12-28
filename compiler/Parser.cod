@@ -1427,6 +1427,15 @@ proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const Source
     argument(args, value)
 }
 
+proc value_brackets(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    view r := current_reader(source, run, issue, token)
+    return r.squares(AllowEmpty:FirstItem) {{
+        bracket_argument(args, draft, source, run, issue, token)
+    }}
+}
+
 proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1902,12 +1911,8 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         append_postfix(chain, kind, first, span.past, args)
         return
     }
-    view r := current_reader(source, run, issue, token)
     # Only resolution can tell a typed array from indexing or application.
-    # Keep the head and the complete brackets, including an empty list.
-    val span <- r.squares(AllowEmpty:FirstItem) {{
-        bracket_argument(args, draft, source, run, issue, token)
-    }}
+    val span <- value_brackets(args, draft, source, run, issue, token)
     append_postfix(chain, kind, first, span.past, args)
 }
 
@@ -2217,6 +2222,15 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     val past <- token.past
+    if (spells(source, token, "[")) {
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+        val span <- value_brackets(args, draft, source, run, issue, token)
+        return make Expression in N {
+            kind <- ArrayLiteral:ExpressionKind; first <- span.first; past <- span.past; arguments = args.first
+            label = null; placement = null; manager = null; access = null; child = null; clause = null
+            operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        }
+    }
     if (opens_scope(source, token)) {
         const ref body = group(draft, source, run, issue, token)
         if (spells(source, token, ":=")) {
@@ -5954,7 +5968,8 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
 func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (token.kind != (Word:TokenKind)) {
-        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") || spells(source, token, "(")
+        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") ||
+            spells(source, token, "(") || spells(source, token, "[")
     }
     val form <- name_form(source, token)
     if (owned_rule(form)) return false
