@@ -1794,8 +1794,12 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind == (Throw:StatementKind)) {
-        val ty <- type_name(source, run, issue, token)
-        const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
+        val word <- name(source, run, issue, token)
+        if (!spells(source, token, "(") && !spells(source, token, "{")) {
+            return leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
+        }
+        check_type_name(source, word.first, word.past, run, issue)
+        const ref head = make ByteSpan in N { first <- word.first; past <- word.past }
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         val form <- ExceptionConstruction:ExpressionKind
         val past <- token.past
@@ -1816,7 +1820,7 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
             expect("}", source, run, issue, token)
         }
         const ref exception = make Expression in N {
-            kind <- form; first <- ty.first; past <- past
+            kind <- form; first <- word.first; past <- past
             label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
             alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
         }
