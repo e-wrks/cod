@@ -144,7 +144,7 @@ second column keep their helpers private.
 | `grammar/signatures/actions` | [Action.cod](../compiler/grammar/signatures/actions/Action.cod) reads nested action inputs and results together, using targets and types | `action_contract` takes the enclosing `ClauseSite` from types |
 | `grammar/signatures/names` | [Names.cod](../compiler/grammar/signatures/names/Names.cod) checks delayed spellings against the actual binders, using the targets entry | Checks for method inputs, action fields, knowhow operations and routine signatures |
 | `grammar/signatures` | [Parameters.cod](../compiler/grammar/signatures/Parameters.cod) reads formals, nested callbacks and type-oriented exits | `Parameters`, `parameter`, `parameter_list`, `exit_inputs` and `method_inputs` |
-| `grammar` | [Caps.cod](../compiler/grammar/Caps.cod) completes a detached declaration. Request assembly still lives in Parser | `cap_declaration` and the shared reader operations |
+| `grammar` | [Caps.cod](../compiler/grammar/Caps.cod) completes a detached declaration. [Selections.cod](../compiler/grammar/Selections.cod) reads requests, defaults and standalone marks | `cap_declaration`, `read_request`, `defaults`, `export_name` and the shared reader operations |
 | `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
 | `formation` | Resolve names, form requirements and combine contributions in dependency order | Narrow world operations as the representation permits |
 
@@ -214,10 +214,15 @@ local mark use `separate_braces` on the real opening. `single_receipt`
 and `temporary_list` advance only scratch, starting inside the first
 opening and on the second opening respectively. Parser keeps the
 earlier comma decision in `starts_receipt` for groups and calls.
-Parser selects [publication](../compiler/grammar/heads/publication/__modu__.cod)
-at the selection and declaration boundaries. That entry can use both
-bindings and callables without depending on the readers it serves.
-Keep the selection and declaration paths independent of `compiler/grammar`. Use a module doclet and
+Parser and Selections select [publication](../compiler/grammar/heads/publication/__modu__.cod)
+directly. That entry uses bindings and callables without depending on
+the readers it serves. Selections reaches the reader through `./reader`,
+so its parent can assemble the three committed readers without a cycle.
+Only `read_request` needs the unit. It sees the outcome of committed
+recovery and links a surviving request. Parser keeps its pending tails
+when appending a completed default group or standalone mark.
+
+Use a module doclet and
 an intentional default group at each interface. Availability through
 an internal namespace does not add a name to `"compiler"`.
 

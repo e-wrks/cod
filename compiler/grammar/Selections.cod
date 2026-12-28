@@ -1,0 +1,377 @@
+"""Read committed requests, default groups and standalone publication marks.
+Link a request only after recovery has decided whether it survived.
+Return other completed entries to the unit reader for publication.
+"""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation, cut, GrammarMark }
+using "pcl/Parsing.cod" { recover_committed, choose, described, FirstItem }
+using "pcl/Diagnostics.cod" diagnostic_scratch
+using "./../Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./../TokenReader.cod" { new_lexeme, look, advance, fail_at, reject, require, identifier, symbol_name }
+using "./../Families.cod" { NameSite, family_name }
+using "./../Syntax.cod" {
+    Unit, Selection, SelectionKind, MemberSelection, SelectedMember, MemberAlias,
+    Request, publication_only, DefaultGroup, DefaultEntry, ExportName,
+}
+using "./reader" Reader
+using "./heads/bindings" separate_braces
+using "./heads/publication" {
+    SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind,
+}
+
+data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
+
+# Which list is open if this request stops at the current token?
+enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
+
+func append_member(list:SelectedMembers in N, item:SelectedMember in N) -> void ∀[owner N] {
+    case list.last of {
+        null -> { list.first = item };
+        ref previous:SelectedMember in N -> { previous.next = item }
+    }
+    list.last = item
+}
+
+func member_kind(source:const SourceBytes in I, token:const Lexeme in L)
+    -> MemberSelection ∀[const owner I, const owner L] {
+    if (token.kind == (SymbolName:TokenKind)) return SymbolMember:MemberSelection
+    if (spells(source, token, "(")) return OperatorMember:MemberSelection
+    return NamedMember:MemberSelection
+}
+
+proc member_name(view r:Reader[I,P,L], kind:MemberSelection)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (kind == (SymbolMember:MemberSelection)) { return r.symbol_name() }
+    return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
+}
+
+proc explicit_member(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    val site <- if (aliases) { MemberName:SelectionBoundary } else { ItemStart:SelectionBoundary }
+    if (r.at("}") || following_item(r.source, r.token, site)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "member name")
+    }
+    val kind <- member_kind(r.source, r.token)
+    val original <- member_name(r, kind)
+    ptr alias:const MemberAlias in N = null
+    if (aliases && r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
+        val marker <- r.take()
+        if (kind != member_kind(r.source, r.token) || following_item(r.source, r.token, ItemStart:SelectionBoundary)) {
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "alias of the same name form")
+        }
+        val local <- member_name(r, kind)
+        alias = make MemberAlias in N { marker <- marker; name <- local }
+    }
+    return make SelectedMember in N {
+        name <- original; kind <- kind; alias = alias; next = null
+    }
+}
+
+proc require_wildcard(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    described("") {{ require("..", r.source, r.run, r.issue, r.token) }}
+    return r.take()
+}
+
+proc member_list(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMembers in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
+    r.expect("{")
+    const ref members = choose(
+        () => {{
+            val dots <- require_wildcard(r)
+            const ref all = make SelectedMember in N {
+                name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
+            }
+            return make SelectedMembers in N { first = all; last = all }
+        }},
+        () => {{
+            const ref list = make SelectedMembers in N { first = null; last = null }
+            r.commas("}", RequireFirst:FirstItem) {{
+                append_member(list, explicit_member(r, aliases) where [N -> N])
+            }}
+            return list
+        }}
+    ) where [SelectedMembers -> T, N -> O]
+    r.expect("}")
+    return members
+}
+
+func take_selector_kind(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> SelectionKind ∀[const owner I, const owner P, const owner L] {
+    val kind <- selector_kind(source, token)
+    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) { advance(source, run, token) }
+    return kind
+}
+
+proc selected_name(kind:SelectionKind, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind) || kind == (SymbolFrom:SelectionKind)) {
+        return symbol_name(source, run, issue, token)
+    }
+    return family_name(FreeFamily:NameSite, source, run, issue, token)
+}
+
+enum SelectorSite:UInt8 { SingleSelector, GroupedSelector, SymbolSelector }
+
+func new_request(path:ByteSpan, extend:bool, published:bool) -> ref Request in N ∀[owner N] {
+    return make Request in N {
+        path <- path; extend <- extend; published <- published
+        first = null; last = null; next = null; shadow = null
+    }
+}
+
+func new_selection(kind:SelectionKind, original:ByteSpan, local:ByteSpan) -> ref Selection in N ∀[owner N] {
+    return make Selection in N {
+        kind <- kind; original <- original; local <- local; members = null; next = null
+    }
+}
+
+func append_selection(list:Request in N, selected:Selection in N) -> void ∀[owner N] {
+    case list.last of {
+        null -> { list.first = selected };
+        ref last:Selection in N -> { last.next = selected }
+    }
+    list.last = selected
+}
+
+proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
+    -> ref Selection in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    val grouped <- site == (GroupedSelector:SelectorSite)
+    if (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "selector")
+    }
+    val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind }
+        else { take_selector_kind(r.source, r.run, r.token) }
+    val original <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    val local <- original
+    if (r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
+        r.advance()
+        val interrupted <- !grouped && interrupted_alias(r.source, r.token)
+        if (interrupted) { cut() }
+        if (interrupted || (kind == (OperatorName:SelectionKind)) != r.at("(") ||
+            (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary))) {
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "alias of the same name form")
+        }
+        local <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    }
+    const ref selected = new_selection(kind, original, local) where [N -> N]
+    if (kind == (Ordinary:SelectionKind) && r.at("{") &&
+        (grouped || !separate_braces(r.source, r.token))) {
+        val enclosing <- level
+        level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
+        if (!grouped) { cut() }
+        const ref members = member_list(r, true) where [N -> N]
+        level <- enclosing
+        selected.members = members.first
+    }
+    return selected
+}
+
+proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
+    -> ref Request in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
+    val identity <- r.at("symbol")
+    val extend <- r.at("import")
+    if (published && !extend && !r.at("from")) { fail_at(r.run, r.issue, r.token.first, "expected import after export") }
+    r.advance()
+    if (identity) { r.expect("from") }
+    if (r.token.kind != (Quoted:TokenKind)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "quoted module path")
+    }
+    const val path <- make ByteSpan { first <- r.token.first + 1:ByteLength; past <- r.token.past - 1:ByteLength }
+    r.advance()
+    # Only a selector opening commits the request. Leave a following
+    # receipt or full scope intact for the next statement.
+    val brace <- !identity && r.at("{")
+    if (brace && !separate_braces(r.source, r.token)) {
+        r.advance()
+        level <- OuterSelectors:SelectionLevel
+        cut()
+        # The cut commits the request. The following choice can still retry.
+        const ref group = choose(
+            () => {{
+                val dots <- require_wildcard(r)
+                const ref all = new_request(path, extend, published) where [N -> N]
+                append_selection(all, new_selection(AllEntries:SelectionKind, dots, dots) where [N -> N])
+                return all
+            }},
+            () => {{
+                const ref list = new_request(path, extend, published) where [N -> N]
+                r.commas("}", RequireFirst:FirstItem) {{
+                    append_selection(list, selector(r, GroupedSelector:SelectorSite, level) where [N -> N])
+                }}
+                return list
+            }}
+        ) where [Request -> T, N -> O]
+        r.expect("}")
+        return group
+    }
+    const ref list = new_request(path, extend, published) where [N -> N]
+    if (identity || (!brace && !omitted(r.source, r.token))) {
+        val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
+        append_selection(list, selector(r, site, level) where [N -> N])
+    } else {
+        if (publication_only(list)) {
+            cut()
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "explicit public selector")
+        }
+    }
+    return list
+}
+
+proc default_entry(view r:Reader[I,P,L], group:DefaultGroup in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val kind <- take_selector_kind(r.source, r.run, r.token)
+    val label <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    ptr first:SelectedMember in N = null
+    if (kind == (Ordinary:SelectionKind) && r.at("{")) {
+        const ref members = member_list(r, false) where [N -> N]
+        first = members.first
+    }
+    const ref entry = make DefaultEntry in N {
+        kind <- kind; name <- make ByteSpan { first <- label.first; past <- label.past }
+        members = first; next = null
+    }
+    case group.last of {
+        null -> { group.entries = entry };
+        ref last:DefaultEntry in N -> { last.next = entry }
+    }
+    group.last = entry
+}
+
+proc defaults(view r:Reader[I,P,L])
+    -> ref DefaultGroup in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- r.expect("default").first
+    r.expect("{")
+    const ref group = make DefaultGroup in N {
+        first <- first; past <- first; entries = null; last = null; next = null
+    }
+    r.commas("}", AllowEmpty:FirstItem) {{ default_entry(r, group) }}
+    group.past <- r.expect("}").past
+    return group
+}
+
+func report_malformed(run:ParseSession in P, issue:const Diagnostic in P, at:ByteOffset)
+    -> void ∀[owner P] {
+    const ref finding = diagnostic_scratch(issue)
+    finding.custom_failure(at, "malformed UTF-8")
+    run.register_diagnostic(finding)
+}
+
+# Consume the separator and any closing braces. A comma just after the
+# member close still belongs to the outer group. Leave it for the scan.
+func recover_separator(source:const SourceBytes in I, run:ParseSession in P,
+    token:Lexeme in L, in_members:bool) -> bool ∀[const owner I, const owner P, const owner L] {
+    advance(source, run, token)
+    if (in_members && spells(source, token, "}")) {
+        advance(source, run, token)
+        if (spells(source, token, ",")) return false
+    }
+    if (spells(source, token, "}")) { advance(source, run, token) }
+    return true
+}
+
+# A raw brace inside a discarded group cannot establish a member list.
+# Leave the comma alone on a miss. On success stop at the witnessed brace.
+func sibling_members(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> bool ∀[const owner I, const owner P, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || following_item(source, next, GroupName:SelectionBoundary)) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "as")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next) || following_item(source, next, GroupName:SelectionBoundary)) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, "{")) return false
+    run.move_cursor(next.first)
+    look(source, run, token)
+    return true
+}
+
+# Synchronize only a committed selection. Leave a following item
+# for its own rule. A quoted token or comment cannot close this group.
+func recover_selection(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLevel)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
+    val current <- level
+    val depth <- if (current == (NestedMembers:SelectionLevel)) { 1:UInt64 } else { 0:UInt64 }
+    val site <- ItemStart:SelectionBoundary
+    while (r.token.kind != (End:TokenKind)) {
+        if (depth == 0 || (depth == 1 && current == (NestedMembers:SelectionLevel))) {
+            if (following_item(r.source, r.token, site)) {
+                return true
+            }
+            if (r.at(";")) {
+                if (recover_separator(r.source, r.run, r.token, depth != 0)) {
+                    return true
+                }
+                depth <- 0
+            }
+        }
+        if (depth == 0 && r.accept("}")) return true
+        if (r.token.kind == (Malformed:TokenKind) && r.token.first != original_at) {
+            report_malformed(r.run, r.issue, r.token.first)
+        }
+        # Either a plain close or a separator can return to the outer list.
+        if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
+        site <- ItemStart:SelectionBoundary
+        if (r.at(",")) {
+            site <- GroupName:SelectionBoundary
+            if (depth == 0 && current == (OuterSelectors:SelectionLevel)) {
+                if (sibling_members(r.source, r.run, r.token)) { current <- NestedMembers:SelectionLevel }
+                else { site <- AfterGroupComma:SelectionBoundary }
+            }
+            if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
+                site <- MemberName:SelectionBoundary
+            }
+        } else {
+            if (depth == 0 && r.at("as")) { site <- GroupName:SelectionBoundary }
+        }
+        if (r.at("{")) { depth <- depth + 1 }
+        if (r.at("}")) { depth <- depth - 1 }
+        r.advance()
+    }
+    return false
+}
+
+proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    val level <- BeforeList:SelectionLevel
+    ptr accepted:Request in N = recover_committed(
+        () => {{ return selection(r, published, level) where [N -> N] }},
+        (original_at) => {{ return recover_selection(r, original_at, level) }}
+    ) where [Request -> T, N -> O]
+    case accepted of {
+        null -> {};
+        ref list:Request in N -> {
+            # No rejection or enclosing retry can discard this item now.
+            # Restoring a pcl mark would not undo an ordinary link on Unit.
+            case unit.last_selection of {
+                null -> { unit.selections = list };
+                ref last:Request in N -> { last.next = list }
+            }
+            unit.last_selection = list
+            r.run.state.visible <- (r.run.state.visible:UInt64 + 1):GrammarMark
+            r.run.state.published <- r.run.state.published + 1
+        }
+    }
+}
+
+proc export_name(view r:Reader[I,P,L], first:ByteOffset)
+    -> ref ExportName in N ∀[owner N, const owner I, owner P, const owner L] {
+    val kind <- take_selector_kind(r.source, r.run, r.token)
+    val label <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    ptr selected:SelectedMember in N = null
+    if (kind == (Ordinary:SelectionKind) && r.at("{") && !separate_braces(r.source, r.token)) {
+        const ref members = member_list(r, false) where [N -> N]
+        selected = members.first
+    }
+    return make ExportName in N {
+        first <- first; kind <- kind; name <- label; members = selected; next = null
+    }
+}

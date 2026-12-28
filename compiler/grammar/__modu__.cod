@@ -1,6 +1,10 @@
-"""Supply the current reader and a complete cap declaration to the unit reader."""
+"""Supply the shared reader, cap declarations and module selections to the unit reader."""
 default {}
 
 export from "./reader" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark }
 using "./Caps.cod" cap_declaration
+using "./Selections.cod" { read_request, defaults, export_name }
 export cap_declaration
+export read_request
+export defaults
+export export_name

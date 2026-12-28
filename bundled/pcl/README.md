@@ -111,7 +111,7 @@ Both producers return `ref T in O`. Supply the target and owner on
 the outer call, for example `where [ByteSpan -> T, P -> O]` in
 [the digit reader](../../examples/context/Grammar.cod) or
 `where [Request -> T, N -> O]` in the
-[outer selector group](../../compiler/Parser.cod). The nested member
+[outer selector group](../../compiler/grammar/Selections.cod). The nested member
 choice in the same reader uses `SelectedMembers` as its target type
 for both a request and a default. Each producer
 is responsible for its own placement. O supplies no allocation grant.
@@ -137,7 +137,7 @@ additional reports and return null. An uncommitted or unrecovered failure
 rejects. As in [choice](#choose-a-reference), ordinary mutations in a
 callback remain the caller's responsibility. [The context client](../../examples/context/README.md#recover-a-committed-item)
 checks the distinction with a pre-existing report and target.
-In the [compiler](../../compiler/Parser.cod), `read_request` owns
+In the [compiler](../../compiler/grammar/Selections.cod), `read_request` owns
 publication. Its synchronizer receives the original offset even when
 the recovery cursor points at a different token. See the
 [retained requests](../../examples/worlds/README.md#recover-a-selection-before-formation).

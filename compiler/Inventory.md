@@ -307,14 +307,15 @@ exponents at the numeral. See the [grouping examples](../examples/syntax/README.
 
 ## Choose a member list
 
-[Parser](Parser.cod) gives [choose](../bundled/pcl/Parsing.cod) two
+[Selections](grammar/Selections.cod) gives [choose](../bundled/pcl/Parsing.cod) two
 producers of `SelectedMembers`. The first checks the whole `..` lexeme.
 `described("")` hides this tentative expectation so an empty list
 reports `member name`. On success [take](TokenReader.cod) saves the accepted token's
 `ByteSpan` and advances through trivia. Ordinary names, symbol names and
 operators share this operation.
 Each arm builds its own list and leaves the close to `member_list`.
-Requests allow member aliases. A default entry disables them. Its
+Requests allow member aliases. A standalone mark and a default entry
+disable them. The default entry’s
 enclosing group can be empty, but a written member list needs a
 first member. Only a complete outer close supplies the group end and
 allows publication. See the [failed request](../examples/worlds/README.md) with `X, ..`.
@@ -478,13 +479,19 @@ On re-entry after a retry in the same source, refresh the token if the
 session cursor moved. Restoring a checkpoint leaves ordinary writes to
 the lexeme and member list intact.
 
-[Parser.cod](Parser.cod) uses the installed
+[Selections.cod](grammar/Selections.cod) uses the installed
 [`recover_committed`](../bundled/pcl/README.md#recover-a-committed-item)
 for each dependency request. The producer has no link to the unit.
 Only a present result reaches the append and both publication counters.
 The synchronizer uses the original offset to avoid duplicating a malformed
 byte report and resumes at the session's recovery cursor. Failure at
 end of input leaves the earlier requests intact.
+
+[Parser](Parser.cod) selects `read_request`, `defaults` and `export_name`
+through [grammar](grammar/__modu__.cod). The last two return detached
+entries. Parser links them through its pending tails and advances
+`published` once. Only a completed initial default group can receive
+the unit doclet.
 
 After a group opens, `cut` commits the item. [`choose`](../bundled/pcl/README.md#choose-a-reference)
 then tries the quiet wildcard and the named list. Each produces a
