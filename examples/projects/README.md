@@ -4109,7 +4109,7 @@ precedes the later initializer error. The [trailing comma](https://github.com/e-
 adds no argument. A constructor can report the gap immediately because
 its closing parenthesis cannot introduce a callback. For a type named
 `region`, a positional first argument establishes ordinary construction.
-A leading gap leaves the choice between construction and options unresolved.
+A leading gap leaves the choice between construction and options open.
 
 The second routine reverses the [UUID](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module)
 labels. In `make UUID(7 and -> low, f(-> n) -> high)` the operand
@@ -4117,6 +4117,15 @@ finding covers both bytes of the arrow before `low`. The constructor
 keeps that label and the next argument. Only the nested call requests
 a default. [Read.cod](Read.cod) checks the two damaged constructions
 and the later routine together.
+
+[RegionGaps.cod](types/RegionGaps.cod) puts a gap before the first
+[region option](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#region-construction-options)
+and another after it. Both belong to the written options list before
+the roots. Neither has an arrow or a label. The first written value in
+`make region(,n,)` instead establishes a positional list. The observer
+checks both trees after subsequent reads and all three comma findings
+before the missing initializer. An empty list and a trailing comma after
+a written option add no missing entry.
 
 In `f(-,g(a + ),z)` both operators have an empty operand. The first
 insertion is at the outer comma and the second at the inner close.

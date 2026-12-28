@@ -126,7 +126,7 @@ construction. Both calls and ordinary construction use `supplied`
 for a value with an optional label. Braced field writes put the name
 before the value. Handle acquisition still needs `()`.
 
-The reader treats a labeled first argument after `make region(` as
+The reader treats a label on the first written value after `make region(` as
 the start of [region options](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#region-construction-options)
 and requires a root block. Consequently it cannot yet read a labeled
 first argument on a product named `region` without roots. This is a
@@ -134,6 +134,10 @@ reader limitation. An initial positional argument establishes an ordinary
 construction and allows later labels, as in `make region(3, 7 -> low)`.
 Both `make region(3)` and `make region()` without a root block keep
 their ordinary constructor reading.
+A [gap at a comma](../projects/README.md#keep-the-missing-argument-in-its-slot)
+does not make that decision. The visitor checks the empty site and
+absent arrow and label on a missing entry. It still requires both
+written spans on every real option.
 
 ## Group after reading the declarations
 
