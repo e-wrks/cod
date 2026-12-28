@@ -587,8 +587,16 @@ A separate [edit](prepare.sh) cuts the earlier receipt at
 `source_position(low, lines[low;`. The index and call end at byte 1358.
 The final bundle reports `)` and then `]` at 37:74. The statement ends
 after the semicolon at byte 1359. The [observer](Results.cod) sees both
-writes, now at [1364,1383) and [1388,1421). It reads all four trees
-after their sessions end. Restoring either close leaves just one finding.
+writes, now at [1364,1383) and [1388,1421). Restoring either close
+leaves just one finding.
+
+In `Midpoint.cod` the line search moves the update into
+`lines[middle <- low + (high - low) / 2]`. The index contains the
+transfer with the arithmetic on its right. The comparison with
+`offset` remains outside the brackets. Both branches still read
+`middle`. The [caller](__main__.cod) checks all five trees after their
+sessions end. See CoD v0.11.0 [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#indexed-storage-and-traversal)
+and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
 
 The call and index pass on the enclosing expression's position to
 `list_boundary` in [Parser](../../compiler/Parser.cod). Only the

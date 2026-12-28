@@ -1374,7 +1374,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # Only a source with an outer marker also owes its rank check.
         # A statement destination still ends before its marker.
         if (spells(source, token, "<-")) {
-            return transfer_source(edge) || round_item(edge) || edge == (BeforeArrow:Edge) ||
+            return transfer_source(edge) || expression_list(edge) || edge == (BeforeArrow:Edge) ||
                 edge == (GroupValue:Edge) || edge == (TailValue:Edge) ||
                 edge == (CodeItem:Edge) || edge == (ModuleItem:Edge)
         }

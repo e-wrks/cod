@@ -444,14 +444,16 @@ export proc missing_history(expected:const String in E) -> void ∀[const owner 
 }
 
 export proc position_results(original:const String in O, damaged:const String in D,
-    interrupted:const String in I, expected:const String in E)
-    -> void ∀[const owner O, const owner D, const owner I, const owner E] {
+    interrupted:const String in I, expected:const String in E, midpoint:const String in M)
+    -> void ∀[const owner O, const owner D, const owner I, const owner E, const owner M] {
+    own region nested:SyntaxTree <- new_tree(32)
     own region source:SyntaxTree <- new_tree(64)
     own region cut:SyntaxTree <- new_tree(32)
     own region broken:SyntaxTree <- new_tree(32)
     own region tree:SyntaxTree <- new_tree(32)
     try {
         read("types", "pcl/SourceStorage.cod", source.root)
+        read("types", "pcl/Midpoint.cod", nested.root)
         observe("types", "pcl/Damaged.cod", "installed", false,
             "pcl/Damaged.cod:38:20: error\n      result.line <- ;\n  unexpected \";\"\n  expected label \"transfer source\"\n",
             broken.root)
@@ -461,6 +463,7 @@ export proc position_results(original:const String in O, damaged:const String in
         read("types", "pcl/Position.cod", tree.root)
     } catch (failure:const IOException) { assert false }
     results(tree.root, expected)
+    results(nested.root, midpoint)
     results(cut.root, interrupted)
     check_locator(broken.root, true)
     results(broken.root, damaged)

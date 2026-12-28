@@ -1876,8 +1876,11 @@ The argument in [ReadPoint](../examples/projects/README.md#return-a-transferred-
 can supply a transfer with or without a label. A leading arrow still
 requests a default. An arrow after `out <-` follows a missing operand
 in a supplied expression. This also preserves the ordinary checks on
-a callback header after a call. A transfer directly inside an index
-or typed element list still needs parentheses.
+a callback header after a call. A value bracket takes the expression
+directly too. In [Midpoint](../examples/projects/README.md#keep-a-transfer-after-a-missing-source),
+the transfer is the index of `lines`. When the bracket itself is a
+destination, any following assignment marker belongs to the surrounding
+statement. Interpreting a bracket head as a type or a value is separate.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
