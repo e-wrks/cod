@@ -109,7 +109,9 @@ and the `pcl` entry stay unchanged.
 
 Both producers return `ref T in O`. Supply the target and owner on
 the outer call, for example `where [ByteSpan -> T, P -> O]` in
-[the digit reader](../../examples/context/Grammar.cod). Each producer
+[the digit reader](../../examples/context/Grammar.cod) or
+`where [Request -> T, N -> O]` in the
+[outer selector group](../../compiler/Parser.cod). Each producer
 is responsible for its own placement. O supplies no allocation grant.
 The [choice checkpoint](Choice.cod) decides retry, including when
 the first producer returns a target alongside a failed outcome.
