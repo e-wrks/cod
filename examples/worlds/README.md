@@ -45,6 +45,8 @@ receives an ordinary pcl table with no lookup path.
 - Relative lookup cannot fall back. A logical request after a relative
   request still records the project shadow of the bundled path, once for
   the group. A failed project source blocks fallback and publishes no entries.
+  Each dependent reports the project path at [0,0), even when the bundled
+  catalog offers the requested operator.
 
 ## Recover a selection before formation
 
