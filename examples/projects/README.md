@@ -3256,6 +3256,9 @@ These are distinct caps with the same parent. The edited Selections file selects
 `Grammar::functor cursor() -> ByteOffset { return offset() }` rule.
 In TokenReader, `fail_at` uses `not::@reject` directly and `reject`
 uses `Grammar::@reject` twice. Both names identify the parent's symbol.
+The seed can now translate the repaired reader with both aliases in place.
+The [native scope caller](writers/Restoration.cod) installs the exit on
+an alias and invokes it through the child. See the [two cap tables](../../design/LeanSeed.md#reach-one-installation-through-several-cap-names).
 
 Only TokenReader changes between damage and repair. Replacing the
 three references with `@active` cannot make this private name visible

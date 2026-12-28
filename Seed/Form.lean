@@ -1352,12 +1352,16 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         | _ => false
       if named then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
+      else if fact matches .cap .. then
+        -- The public member table travels with the original ceiling.
+        -- Changing the receiving spelling introduces no new symbols.
+        unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
-          throw (item.binding.error "seed renames only ordinary routine families, enums, plain products and lexical records")
+          throw (item.binding.error "seed renames only caps, ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .family _ | .viewHead _) do
-          throw (t.error "seed forwards only ordinary routines, view operation heads, enums, plain products and lexical records")
+        unless named || (fact matches .cap .. | .family _ | .viewHead _) do
+          throw (t.error "seed forwards only caps, ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports

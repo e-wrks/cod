@@ -1,7 +1,7 @@
 """Keep progress on the enclosing read when an item ends or rejects."""
 default {}
 
-using "pcl" Parsing
+using "pcl" Parsing as Parent
 using "cod/operators" (==)
 
 data Progress { changed:bool, closed:bool }
@@ -13,14 +13,14 @@ func Progress(changed:bool, closed:bool) of {
     }
 }
 
-cap init {
+cap init extends Parent {
     val @module:Progress,
     val @item:Progress,
     val @outside:Progress,
 }
 
 proc attempt(here read() -> void) -> bool {
-    effect Parsing::@reject = () => { return false }
+    effect Parent::@reject = () => { return false }
     read()
     return true
 }
@@ -39,7 +39,7 @@ proc item(reject:bool) -> void {
     effect init init::@item { closed <- false; changed <- true }
     defer { close_item() }
     change()
-    if (reject) { behave Parsing::@reject() }
+    if (reject) { behave init::@reject() }
 }
 
 proc check_item(reject:bool) -> void {
@@ -59,7 +59,7 @@ proc prepare() -> bool {
 
 proc stop() -> bool {
     assert init::@item.changed
-    behave Parsing::@reject()
+    behave init::@reject()
 }
 
 proc interrupted() -> void {
