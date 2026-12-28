@@ -330,8 +330,17 @@ authority for that loan. Its field writes use the same completion checks
 as ordinary field initialization. The [reservation](Construction.md#preserve-the-reservation)
 survives growth during argument preparation.
 
-The seed currently supports one private function arm on a local,
-nongeneric product with scalar fields and scalar parameters. The body
+A marked constructor travels with the published type. For example,
+CoD v0.11.0 [UUID § Public module](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/UUID.md#public-module)
+requires the same result from `make UUID(7 -> low, 3 -> high)` and
+`make UUID(3, 7)`. A second selection through a forwarder must preserve
+that operation for both ordinary construction and direct installation.
+Filter private constructor and call operator links before the type
+leaves the defining body environment. A constructor mark publishes
+neither a free family nor the type itself. See [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity).
+
+The seed currently supports one function arm on a local, nongeneric
+product with scalar fields and scalar parameters. The body
 initializes each field once by direct transfer. The comparison above
 used ordinary `make`. A failed reservation skipped both calls, a failed
 first input skipped the second and neither reached a field write.

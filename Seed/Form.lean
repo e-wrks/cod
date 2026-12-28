@@ -1164,13 +1164,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let owners := fn.owners.map Prod.fst
     ofExcept (unique (fn.params.map Prod.fst))
     if let some header := fn.constructorHeader then
-      if publicHead then throw (fn.name.error "seed supports private product constructors")
       let ty ← ofExcept (layout types fn.name)
       let .record shape := ty | throw (fn.name.error "expected a product")
       unless namedType ty && records.any (fun (_, id, _, _, _) => id == shape.link) &&
           shape.fields.all (·.kind matches .bits ..) do
         throw (fn.name.error "expected a local product with scalar fields")
       let ctor ← ofExcept (productConstructor types ty (← fresh next) fn header)
+      if !publicHead then privateCalls := ctor.signature.link :: privateCalls
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .type other members := fact then
           if other.sameType ty then
@@ -1378,7 +1378,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       -- A private constructor or call operator belongs only to this body environment,
       -- including when the parent selects a second spelling of the type.
       let methods := surface.methods.filter fun (_, head) => !privateCalls.contains head.link
-      return (key, .type ty { surface with methods, ctor := none })
+      let ctor := surface.ctor.filter fun c => !privateCalls.contains c.signature.link
+      return (key, .type ty { surface with methods, ctor })
     | .lexical roles shape methods =>
       let members := if views.any (fun (n, _, _) => n.text == key) then
           methods.filter fun (label, _) => publicMethods.contains (shape.link, label)
@@ -1459,7 +1460,12 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
   let mut heads := prior.methods
   for (name, sig) in additions.methods do
     heads ← addMethod t name sig heads
-  let merged : TypeView := { methods := heads, contracts := (prior.contracts ++ additions.contracts).eraseDups }
+  -- Only the declaring product contributes a constructor in this subset.
+  let merged : TypeView := {
+    ctor := prior.ctor <|> additions.ctor
+    methods := heads
+    contracts := (prior.contracts ++ additions.contracts).eraseDups
+  }
   return rows.map fun (key, row) => match row with
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)
