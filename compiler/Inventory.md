@@ -393,6 +393,15 @@ also looks for the written owner. In `const in in @arena` the first
 both the target and the introducer. The publication can still end at
 `ptr` before a separate symbol declaration.
 
+[Names.cod](grammar/heads/Names.cod) now defines `ActionHead`,
+`action_head`, `NameForm`, `name_form`, `owned_rule`, `following_symbol`
+and `behavior_head` for that entry. The rule probe needs a name before
+the opening parenthesis in `using::functor read(`. The same qualifier
+can precede a call to `functor(`. In `M::([])(` the second opening
+parenthesis supplies the call evidence. For `behave M::@go()` the
+prefix reader looks past the symbol left in scratch by
+`following_symbol`. A miss leaves the current token in place.
+
 The heads entry also supplies `symbolic_head`, `symbolic_suffix`
 and `target_follows`. Their defining path moved from `Parser.cod` to
 `grammar/heads/Heads.cod` within the compiler project. The receiver
