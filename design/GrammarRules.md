@@ -662,12 +662,14 @@ proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLe
         if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
         site <- ItemStart:SelectionBoundary
         if (r.at(",")) {
-            if (depth == 0 && current == (OuterSelectors:SelectionLevel) && sibling_members(r)) {
-                current <- NestedMembers:SelectionLevel
+            site <- GroupName:SelectionBoundary
+            if (depth == 0 && current == (OuterSelectors:SelectionLevel)) {
+                if (sibling_members(r)) { current <- NestedMembers:SelectionLevel }
+                else { site <- AfterGroupComma:SelectionBoundary }
             }
-            site <- if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
-                MemberName:SelectionBoundary
-            } else { GroupName:SelectionBoundary }
+            if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
+                site <- MemberName:SelectionBoundary
+            }
         } else {
             if (depth == 0 && r.at("as")) { site <- GroupName:SelectionBoundary }
         }
@@ -701,6 +703,15 @@ also keeps the before-list case distinct. In
 there was no opening selector brace. Opening Missing here would
 manufacture a dependency. The seed still lends Boolean slots, including
 the managed `previous` in [choice](../bundled/pcl/Choice.cod).
+
+At an outer comma in recovery, keep `func as x` and `default { (==) }`
+as selector readings. A new declaration can itself be named `as`.
+Use a positive witness such as `enum as:`, `data as {`, `func as() ->`
+or a first formal as in [Interrupted.cod](../examples/projects/types/Interrupted.cod).
+An operator such as `(==)` or `([])` supplies no formal. The semicolon
+in `type as ; }` can synchronize a missing alias. This extra lookahead
+only helps resume a failed group. Ordinary selection still follows
+CoD v0.8.8 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module).
 
 A semicolon can precede both closes. When an inner close leaves an
 outer comma, continue that group. At such a comma `sibling_members`

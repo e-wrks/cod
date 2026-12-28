@@ -311,7 +311,10 @@ continues through that group, preserving the next declaration or request.
 At a member comma, `data as selected` can still be an alias and
 `func as() -> void {}` starts a declaration. Inside a discarded outer
 group, a comma and an ordinary head such as `F as G {` establish another
-member boundary. An unrelated brace after an operator or a symbol stays
+member boundary. At the same outer comma, recovery can recognize a
+[declaration named `as`](../examples/projects/types/Interrupted.cod)
+from a type suffix, first formal or empty parentheses and result arrow.
+A separator alone can still finish a damaged alias. An unrelated brace after an operator or a symbol stays
 opaque. See [the recovery rule](../design/GrammarRules.md#recover-once-and-publish-once).
 
 ### Select an operation through its head
