@@ -4821,6 +4821,12 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   and a separate write through the two indices.
 * `build(); where[i].p <- second` explicitly ends the call.
 * `(build() where [N]).p <- third` takes the field of the invocation.
+* In the initializer for `branch`, `where [Request, B]` belongs to
+  `maybe`. The next statement begins with `case branch`. That pair
+  cannot continue an indexed destination, and the index cannot be
+  the final value with another statement following it. The same
+  distinction applies at module level, in a full scope and in a
+  CodeBlock. A call spelled `case(x)` supplies no such evidence.
 
 Line breaks have the same effect as spaces under CoD v0.8.8
 [delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).
