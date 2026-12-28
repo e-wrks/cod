@@ -648,6 +648,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .incoming .. => throw (site.error "expected a named allocation owner")
   | .slot .. => throw (site.error "view slot does not grant allocation")
   | .image => throw (site.error "cannot allocate in the image")
+  | .handle _ => throw (site.error "a handle supplies no allocation backing")
 
 -- Only lending an automatic word needs the backing of its lexical owner.
 -- Captured and forwarded receipts already carry it.
@@ -970,10 +971,11 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
         let (record, roles) ← borrowView env name shape writable owners
         owners := roles
         pure (.lexical record.place)
-      | .handle identity _ => do
+      | .handle identity role => do
         let .atom name := e | throw ((exprSite e).error "expected a handle")
         let some (.handle actual id) ← localBinding env name | throw (name.error "expected an owning handle")
         unless identity == actual do throw (name.error "wrong native handle type")
+        owners ← bindOwner owners role (.handle id) e
         pure (Argument.handle id)
       | .observer _ => throw (callee.error "expected a here argument")
       | .action shape role => do

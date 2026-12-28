@@ -575,6 +575,7 @@ inductive Owner where
   | incoming (depth : Nat) (symbol : Link) (role : String)
   | scope (index : Nat)
   | region (index : Nat)
+  | handle (acquisition : Nat)
   | image | frame | parameter (binder : String)
   deriving Inhabited
 
@@ -584,7 +585,7 @@ def Owner.shares : Owner → Owner → Bool
   | a, .restricted b => a.shares b
   | .slot a i, .slot b j => a == b && i == j
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
-  | .scope i, .scope j | .region i, .region j => i == j
+  | .scope i, .scope j | .region i, .region j | .handle i, .handle j => i == j
   | .parameter a, .parameter b => a == b
   | .image, .image | .frame, .frame => true
   | _, _ => false
