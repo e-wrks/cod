@@ -26,7 +26,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data CaseGuard bar:ByteSpan const ref test:const Expression\n")
     expected.append("data IntegerAnnotation colon:ByteSpan type_name:ByteSpan\n")
     expected.append("data IntegerPattern digits:ByteSpan ptr annotation:const IntegerAnnotation\n")
-    expected.append("data CaseArm ptr parentheses:const ByteSpan ptr raw:const ByteSpan head:ByteSpan ptr integer:const IntegerPattern ptr binding:const ByteSpan ptr target:const TypeUse arrow:ByteSpan ptr receipt:const Receipt ptr guard:const CaseGuard ptr body:const Block ptr value:const Expression ptr next:CaseArm\n")
+    expected.append("data CaseArm ptr prefix:const ByteSpan ptr parentheses:const ByteSpan ptr raw:const ByteSpan head:ByteSpan ptr integer:const IntegerPattern ptr binding:const ByteSpan ptr target:const TypeUse arrow:ByteSpan ptr receipt:const Receipt ptr guard:const CaseGuard ptr body:const Block ptr value:const Expression ptr terminator:const ByteSpan ptr next:CaseArm\n")
     expected.append("data CatchClause keyword:ByteSpan input:ByteSpan name:ByteSpan const ref target:const TypeUse const ref body:const Block\n")
     expected.append("enum StatementKind:UInt8 ValueBinding FixedValue Return Reception ViewBinding Assertion Installation ProcedureInstallation MethodInstallation Behavior PlaceAlias Loop Iteration Branch Match Deferred Scoped ValueTransfer ReferenceAssignment ExpressionStatement FixedReference ReferenceBinding FixedPointer PointerBinding OwnedHandle OwnedRegion Try Throw ActionBinding FunctionBinding UnlessOption DirectInstallation RegionBinding\n")
     expected.append("data RegionBorrow keyword:ByteSpan marker:ByteSpan\n")
