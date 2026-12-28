@@ -1,0 +1,5 @@
+data (·)[I] { value:I }
+data (<$>)[I] { slot:I }
+
+proc ((·)[I]).(())(x:I) -> I ∀[I] { return x }
+func (const (<$>)[UInt64] in O).get() -> UInt64 ∀[const owner O] { return self.slot }

@@ -800,6 +800,8 @@ missing_local_types()
 missing_parent()
 missing_signature_parts()
 monad_source()
+installed_client("types", "SymbolicReceivers.cod", 2, 0, 2,
+    "proc ((·)[I]).(()) x:I -> I I\n{\nreturn x\n}\nfunc (const (<$>)[UInt64] in O).get -> UInt64 const owner O\n{\nreturn self.slot\n}\n")
 installed_client(".", "examples/projects/types/Mapping.cod", 4, 0, 4,
     "forward -> T\n{\nreturn ((mapper<$>source)<&>finish)\n}\nreverse -> T\n{\nreturn (source<&>(mapper<$>next))\n}\nchain -> T\n{\nreturn ((f·(g·h))<$>input)\n}\nbind -> T\n{\nreturn (f$((g·((h\\i)\\j))$k))\n}\n")
 installed_client(".", "examples/projects/types/RuleNames.cod", 1, 0, 1, "compose -> T\n{\nreturn ((on<|>off)⊞amount)\n}\n")

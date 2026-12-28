@@ -4689,6 +4689,19 @@ of the two infix declarations. The product's written publication mark
 stays in the syntax. Selecting a symbolic product as a type in another
 world and resolving constructors remain open.
 
+[SymbolicReceivers.cod](types/SymbolicReceivers.cod) declares two
+local products. The observer checks the call operator on `((·)[I])`
+and the named method on `(const (<$>)[UInt64] in O)`. The opening
+bracket after the symbolic name distinguishes the type from a call
+such as `(+)(x)`. The receiver keeps the inner operator spelling,
+arguments and any written owner. See CoD v0.8.8
+[Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
+
+With only `export data (·)[I]` in a provider, selecting `(·)` still
+reports a missing published operator. Adding a ranked free family of
+that name permits its selection and infix use. Neither route grants
+the consumer permission to add a method to the symbolic product.
+
 [Mapping.cod](types/Mapping.cod) selects the two operator families.
 In both orders `<$>` at 700 binds more tightly than `<&>` at 500.
 Only the selected family supplies an infix spelling. See CoD v0.8.5

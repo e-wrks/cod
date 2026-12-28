@@ -221,8 +221,11 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
         if (spells(source, next, "const") && target_follows(NestedTypes:NameRun, source, next)) {
             scan(source, next.past, source.size, next)
         }
-        if (!identifier(source, next)) return false
-        scan(source, next.past, source.size, next)
+        if (identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+        } else {
+            if (!symbolic_suffix(source, next, false, next)) return false
+        }
         if (!receiver_arguments(source, next)) return false
         if (spells(source, next, "in")) {
             scan(source, next.past, source.size, next)
