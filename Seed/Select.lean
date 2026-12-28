@@ -2865,6 +2865,11 @@ end
 private def body (view : View X) (sig : Signature) (fn : Function) : Build (List Value) := do
   let mut env := []
   for (p, _) in fn.params, formal in sig.params, i in [:sig.params.length] do
+    -- A by-value word belongs to this invocation. A later use can edit
+    -- or lend the local just like a val initialized from the same input.
+    if formal matches .bits .word then
+      env ← bindVal env p ⟨.word, .parameter i⟩
+      continue
     let arg ← match formal with
       | .constrained query => pure (Binding.constrained query i)
       | .lexical shape writable =>

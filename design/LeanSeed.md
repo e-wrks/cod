@@ -406,16 +406,24 @@ word slot. A later argument can edit the target or temporarily install a
 different one over its symbol. A selected managed field keeps its owner
 and relative offset through movement.
 
-The seed currently represents a by-value word parameter such as
-`maximum` in [Limit.cod](../examples/display/Limit.cod) as an immutable
-operand. Its readonly renderer can read that value through a local copy.
-Retain the declaring owner through capture. If `x` and `b` belong to
-`receive`, calling `x.pair(b)` in a full callback can still meet one
-owner binder. Moving the declaration of `b` into the callback breaks
-that agreement. A callback's own inputs take their scope on entry.
-This receiver preparation never supplies an ordinary `ref` argument.
-Making the callee's independent word parameter writable, including
-`x <- 9` and `x.observe(change(x))`, remains a separate seed obligation.
+An ordinary word input such as `maximum` in
+[Limit.cod](../examples/display/Limit.cod) initializes a local slot in
+the callee. Under CoD v0.11.0
+[Independent binding and target qualifiers](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#independent-binding-and-target-qualifiers),
+`receive(x:UInt64)` may lend its own copy to `change`. For an original
+of 3, `x.observe(change(x))` sees the edited 9 and the caller retains 3.
+An earlier by-value actual still delivers 3. A callback capturing the
+slot observes later writes. If `x` and `b` belong to `receive`, calling
+`x.pair(b)` inside a full callback can still meet one owner binder.
+Moving the declaration of `b` into the callback breaks that agreement.
+
+The readonly receiver path can also prepare an immutable word operand
+such as a loop index. This preparation cannot supply an ordinary `ref`
+argument. Literal and grouped scalar loans remain unsupported, as do
+explicitly const by-value word parameters. The seed continues to
+distinguish readonly `self` and declared loans from ordinary word inputs.
+Here inputs keep their separate callback contract.
+
 The seed also resolves the type for
 [construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
 With those two aliases, `make UInt64(3, 7)` uses the UUID constructor
