@@ -110,7 +110,10 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding }
+# A local region borrow uses Statement.binding and the optional target.
+# Its marker is separate from any transfer in the initializer.
+export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
 export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 # A payload keeps = or <- and a name-only installation keeps proc.
 # Only a local method can omit proc. Its body is on Statement.group.
@@ -122,7 +125,7 @@ export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const Lo
 export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
-    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement,
+    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow,
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
 }
 

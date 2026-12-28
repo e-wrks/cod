@@ -134,9 +134,16 @@ production owns both delimiters, its draft and any missing node.
   `const` and optional container. `Member.readonly` now holds the
   qualifier span for all field modes. A missing target qualifier leaves
   the schema for the field reader. Of the [two v0.9.0 cases](https://github.com/e-wrks/cod-lang/issues/198#issuecomment-8147786977),
-  `data Entry { region child:const Module }` now reads. The local
-  `region child:const Module = pkg <- source` still stops at the name.
-  Transfer declarations and nested contents transfer remain open. See
+  both the field and the local `region child:const Module = pkg <- source`
+  now read. A `RegionBinding` keeps the keyword and binding marker in
+  `RegionBorrow`, the local name and optional target in `Statement` and
+  the transfer in its value. A field assignment and an explicit field
+  initializer after `=` also admit the exact `<-` in their source. The
+  module world groups it at rank 100, rightward. At a semicolon or
+  group close the missing initializer after `=` and missing operand
+  after `<-` are distinct. At bare module EOF both still stop at
+  the terminal expression error. Transfer policy
+  declarations and checking the destination mode remain open. See
   CoD v0.10.0 [Source, Borrowed nested regions](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#borrowed-nested-regions).
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
   `receipt` carries the positional or labeled style from the first
