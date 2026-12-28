@@ -1,6 +1,7 @@
 """Construct, parse and display UUID values."""
 default { UUID, InvalidUUIDException, parse_uuid, uuid4, Eq { (==) } }
 
+export import "cod/lang" UUID
 using "std:text-storage" { utf8_byte, utf8_size, utf8_slice }
 using "std:exceptions" { Exception, IOException }
 using "std:os-storage" raise_lookup_io as fail_io
@@ -9,15 +10,6 @@ using "containers/interfaces" Hashable
 using "string" { DisplayRenderable, emit }
 import "cod/operators/Vocabulary.cod" Eq { (==) }
 using "cod/operators" { (+), (-), (*), (/), (%), (<), (<=), (>=) }
-
-export data UUID { high:UInt64, low:UInt64 }
-
-func UUID(high:UInt64, low:UInt64) of {
-    (hi:UInt64, lo:UInt64) => {
-        high <- hi
-        low <- lo
-    }
-}
 
 data UUID <: Hashable;
 data UUID <: DisplayRenderable;

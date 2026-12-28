@@ -2148,6 +2148,8 @@ func constructor(out:StringBuilder in D, text:const String in S, routine:const R
     assert arm.keyword.past < arm.opening.first && arm.opening.past < arm.inputs.first
     assert arm.inputs.past < arm.arrow.first && arm.arrow.past < arm.body.first
     assert arm.body.past < arm.closing.first && arm.closing.past == routine.past
+    assert routine.published == starts_with(text, routine.first, text.size, "export ")
+    if (routine.published) { out.append("export ") }
     append_written(out, text, routine.name.first, routine.name.past)
     case routine.parameters of {
         null -> { assert false };
@@ -2397,7 +2399,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     }
     case cursor of { null -> {}; _ -> { assert false } }
     if (past < last_head) { past <- last_head }
-    # cod/lang ends in the Iterable declaration after the @reuse signature.
+    # A trailing type can follow the last routine.
     ptr types:const TypeDeclaration in N = rev.syntax.types
     pending <- true
     while (pending) {

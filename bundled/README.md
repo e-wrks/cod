@@ -6,8 +6,8 @@ for what the independent Lean seed can build. A file in this directory can
 still need language features, exports or host operations beyond that coverage.
 
 The starting inventory is the [CoD library tree at d501a477](https://github.com/e-wrks/cod-seed/tree/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/library).
-Production owns the sources here. Builds use this tree directly. The language
-contract is [CoD v0.8.5](https://github.com/e-wrks/cod-lang/tree/v0.8.5/spec).
+Production owns the sources here. Builds use this tree directly. The current
+language contract is [CoD v0.11.0](https://github.com/e-wrks/cod-lang/tree/v0.11.0/spec).
 
 | Area | What to follow in the source |
 | --- | --- |
@@ -18,7 +18,7 @@ contract is [CoD v0.8.5](https://github.com/e-wrks/cod-lang/tree/v0.8.5/spec).
 | [string](string/__modu__.cod) and [ASCII](ASCII/__modu__.cod) | The [builder child](string/Builder.cod) supplies the writer contract and concrete builder to the [message client](../examples/builder/README.md). The [output child](string/Output.cod) supplies scoped writing and [UInt64 and String rendering](../examples/display/README.md). Collectors, traversal and `++` still need the complete entry. ASCII names denote byte values. The [storage operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md) need compiler support. |
 | [monad](monad/__modu__.cod) | [Monad and Alternative](monad/Operations.cod) own the operation identities for bind and choice. [Parser rules](pcl/Rules.cod) supply implementations. |
 | [os/file](os/file/Input.cod) | [Read a regular file](../examples/files/README.md) using a private handle and the [POSIX provider](os/file/InputPosix.c). Only an absent candidate yields null. |
-| [os/path](os/path/__modu__.cod) and [uuid](uuid/__modu__.cod) | Path joining extends the selected division family. Path lookup and UUID generation require [path](os/path/PathPrimitives.cod) and [random byte](uuid/Entropy.cod) host operations. |
+| [os/path](os/path/__modu__.cod) and [uuid](uuid/__modu__.cod) | [cod/lang](cod/lang/__modu__.cod) declares UUID and its constructor. The library re-exports that type and contributes equality, hashing and display. Path joining extends the selected division family. Path lookup and UUID generation require [path](os/path/PathPrimitives.cod) and [random byte](uuid/Entropy.cod) host operations. |
 | [os](os/__modu__.cod) and [runtime](runtime/__modu__.cod) | These entries mark [host facilities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/BuiltinModules.md#host-modules). They contain no host implementations. |
 
 The private named array `SourceOctets` in `pcl/SourceStorage.cod` was

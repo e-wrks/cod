@@ -69,11 +69,12 @@ now reads independently of deciding whether the backing is bits.
 1. Build the actual compiler caller and its selected library dependencies
    with the seed. Exercise default and explicit selection. Publish the
    grouped UUID constructor explicitly alongside the product in
-   `cod/lang`. Preserve both through the library re-export. The current
-   `uuid` source still defines the product and marks only the product
-   at that site. The reader retains the group separately
-   and `collect_routine` excludes it from free families. Formation still
-   needs its public constructor contract. Keep a private constructor
+   `cod/lang`. The [projects caller](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
+   now executes both argument orders through that direct selection.
+   The reader follows the library re-export, retains the group separately
+   and excludes it from free families in `collect_routine`. Native seed
+   translation of the complete library and production checking of the
+   public constructor contract remain open. Keep a private constructor
    inaccessible through a public type, an alias and a brand.
 2. Exercise [bits product brands](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-brands-of-bits-products)
    and [derived methods](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#methods-of-a-nominal-brand).
