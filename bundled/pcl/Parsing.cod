@@ -4,12 +4,12 @@ default {}
 using "bytes" { ByteOffset, ByteLength, byte_distance }
 using "cod/operators" { (+), (==), (>) }
 using "./IndexedSource.cod" { SourceBytes, SourceLines, ByteSpan, try_line_past }
-using "./Session.cod" { ParseOutcome, ParseSession }
+using "./Session.cod" { ParseOutcome, ParseSession, RegisteredDiagnostic }
 using "./Diagnostics.cod" { Diagnostic, Expectation }
 using "./Characters.cod" { initial, following, symbol }
 using "./RuneInput.cod" { read_rune, RuneRead { Decoded }, rune_end }
 using "./Choice.cod" {
-    continue_with, optional, OptionalMatch,
+    with_recovery, continue_with, optional, OptionalMatch,
     resume_result, RuleReturn, ordered_result, ordered_choice, sequence_with_diagnostics, label, repeat_to_end, succeed, end_of_input,
 }
 using "./ByteInput.cod" reject_with_hints
@@ -149,6 +149,42 @@ export proc continue_result(here step() -> void, entry:ByteOffset, pending:RuleR
 export proc item(here parse() -> void) -> void {
     succeed(Parsing::@active.run)
     child(parse)
+}
+
+# Give the installed pair one name for its owner. Its diagnostic
+# snapshots never cross the synchronization callback's interface.
+proc recover_one(here produce() -> ref T in O, here synchronize(original:ByteOffset) -> bool,
+    run:ParseSession in P, issue:Diagnostic in P) -> ptr T in O ∀[T, const owner O, owner P] {
+    val registered <- run.state.registered
+    ptr history:const RegisteredDiagnostic in P = run.history
+    ptr selected:T in O = null
+    with_recovery(() => {{
+        item() {{ selected = produce() }}
+        if (failed()) {
+            # A failed outcome can accompany a normally returned target.
+            selected = null
+            # Roll back before with_recovery saves the failure state.
+            # A failed synchronization must not revive speculative reports.
+            if (run.cuts != 0) {
+                run.state.registered <- registered
+                run.history = history
+            }
+        }
+    }}, (original) => {{
+        item() {{
+            if (run.cuts == 0 || !synchronize(original.offset)) { behave Parsing::@reject() }
+        }}
+        if (!failed()) { run.register_diagnostic(original) }
+    }}, run, issue)
+    if (failed()) { behave Parsing::@reject() }
+    return selected
+}
+
+# At the committed item boundary, null means recovery succeeded.
+# Rejection leaves the caller's receiving slot unchanged.
+export proc recover_committed(here produce() -> ref T in O, here synchronize(original:ByteOffset) -> bool)
+    -> ptr T in O ∀[T, const owner O] {
+    return recover_one(produce, synchronize, Parsing::@active.run, Parsing::@active.issue) where [T -> T, O -> O]
 }
 
 export proc described(here parse() -> void, name:const String in T) -> void ∀[const owner T] {

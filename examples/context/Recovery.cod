@@ -1,0 +1,85 @@
+"""Observe reference delivery and report history at a committed item boundary."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" { (==), (+), (*) }
+using "compiler/SourcePosition.cod" { copy_source, index_lines }
+using "pcl" {
+    SourceBytes, SourceLines, ByteSpan, ParseRun, ParseSession, ParseOutcome, Diagnostic,
+    DiagnosticBundle, fresh_run, during, cut,
+}
+using "pcl/Parsing.cod" { item, offset, recover_committed }
+
+func report(run:ParseSession in P, issue:Diagnostic in P, at:ByteOffset) -> void ∀[owner P] {
+    issue.custom_failure(at, "additional finding")
+    run.register_diagnostic(issue)
+}
+
+proc read_item(run:ParseSession in P, issue:Diagnostic in P, prior:ByteSpan in N, draft:ByteSpan in N, accept:bool)
+    -> void ∀[owner P, const owner N] {
+    report(run, issue, 1:ByteOffset)
+    cut()
+    ptr selected:ByteSpan in N = null
+    item() {{
+        selected = recover_committed(() => {{ return prior }}, (original) => {{
+            assert false
+            return false
+        }}) where [ByteSpan -> T, N -> O]
+    }}
+    case selected of {
+        null -> { assert false };
+        ref first:ByteSpan in N -> { assert first.first == 0:ByteOffset }
+    }
+    val visits <- 0:UInt64
+    item() {{
+        selected = recover_committed(() => {{
+            cut()
+            report(run, issue, 2:ByteOffset)
+            issue.custom_failure(3:ByteOffset, "original")
+            run.finish_error(0:UInt8, 2:ByteOffset)
+            run.error.recovery <- 4:ByteOffset
+            run.outcome <- EmptyFailure:ParseOutcome
+            return draft
+        }}, (original) => {{
+            visits <- visits + 1
+            assert original == 3:ByteOffset && offset() == 4:ByteOffset
+            assert run.state.registered == 1
+            report(run, issue, 5:ByteOffset)
+            run.move_cursor(6:ByteOffset)
+            return accept
+        }}) where [ByteSpan -> T, N -> O]
+        assert accept
+    }}
+    assert visits == 1 && run.cuts == 1 && issue.offset == 3:ByteOffset
+    const ref bundle = run.finish_diagnostics(issue)
+    val order <- 0:UInt64
+    bundle.visit() (finding) => {{
+        order <- order * 10 + finding.offset:UInt64
+    }}
+    if (accept) {
+        case selected of { null -> {}; _ -> { assert false } }
+        assert offset() == 6:ByteOffset && run.outcome == (ConsumedSuccess:ParseOutcome)
+        assert bundle.size == 3 && order == 135
+    } else {
+        case selected of {
+            null -> { assert false };
+            ref saved:ByteSpan in N -> { assert saved.first == 0:ByteOffset }
+        }
+        assert offset() == 2:ByteOffset && run.error.recovery == 4:ByteOffset
+        assert run.outcome == (ConsumedFailure:ParseOutcome)
+        assert bundle.size == 2 && order == 13
+    }
+}
+
+export proc committed(input:const array[UInt8, UInt64] in B, accept:bool) -> void ∀[const owner B] {
+    const ref source = make SourceBytes(input.size:ByteOffset, 0)
+    { val count <- } := copy_source(input, source)
+    const ref lines = make SourceLines(count, 0:ByteOffset)
+    index_lines(source, lines)
+    own region run:ParseRun <- fresh_run(32)
+    const ref prior = make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
+    const ref draft = make ByteSpan { first <- 1:ByteOffset; past <- 2:ByteOffset }
+    during(source, lines, run.session, run.issue) {{
+        read_item(run.session, run.issue, prior, draft, accept)
+    }}
+}
