@@ -1931,6 +1931,14 @@ range checks belong to later checking. If an unterminated direct arm
 result precedes `-1 ->`, the reader can consume the minus as subtraction
 and stop at the arrow. A semicolon or braced result separates the arms.
 
+The [case expression client](../examples/syntax/__main__.cod) distinguishes
+the first arm's optional semicolon in each case, including nested cases.
+Under CoD v0.11.0 [Short case heads and arm separators](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#short-case-heads-and-arm-separators),
+one written semicolon between arms is both the earlier arm's terminator
+and the next arm's prefix. The two fields refer to the same span. With
+two tokens the fields have distinct spans. A trailing semicolon belongs
+only to the last arm. Direct non-arm items still need separate recovery.
+
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.

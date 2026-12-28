@@ -2091,9 +2091,26 @@ proc integer_head(source:const SourceBytes in I, run:ParseSession in P, issue:Di
     return take(source, run, token)
 }
 
+proc arm_separator(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> ptr const ByteSpan in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (!spells(source, token, ";")) { return null in N }
+    val written <- take(source, run, token)
+    return make ByteSpan in N { first <- written.first; past <- written.past }
+}
+
 proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    ptr prefix:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
+    case prefix of {
+        null -> {
+            case list.last of {
+                null -> {};
+                ref previous:CaseArm in N -> { prefix = previous.terminator }
+            }
+        };
+        _ -> {}
+    }
     val enclosed <- spells(source, token, "(")
     val opening <- token.first
     if (enclosed) {
@@ -2187,19 +2204,20 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             value = expression(draft, source, run, issue, token, BracedItem:Edge)
         }
     }
+    ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {
-        parentheses = parentheses
+        prefix = prefix; parentheses = parentheses
         raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer
         binding = binding; target = ty
         arrow <- make ByteSpan { first <- first; past <- past }
-        receipt = fields; guard = guard; body = body; value = value; next = null
+        receipt = fields; guard = guard; body = body; value = value
+        terminator = terminator; next = null
     }
     case list.last of {
         null -> { list.first = arm };
         ref previous:CaseArm in N -> { previous.next = arm }
     }
     list.last = arm
-    if (spells(source, token, ";")) { advance(source, run, token) }
 }
 
 proc read_arms(list:Arms in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,

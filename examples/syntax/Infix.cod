@@ -871,6 +871,19 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     case cursor of {
                         null -> { more <- false };
                         ref arm:const CaseArm in N -> {
+                            case arm.prefix of {
+                                null -> {};
+                                ref prefix:const ByteSpan in N -> {
+                                    assert prefix.past == prefix.first + 1:ByteLength
+                                    assert byte_at(text, prefix.first) == 59
+                                    # A shared semicolon was just printed with the previous result.
+                                    if (prefix.past != past) {
+                                        assert past <= prefix.first
+                                        append_written(out, text, prefix.first, prefix.past)
+                                        past <- prefix.past
+                                    }
+                                }
+                            }
                             show_arm_prefix(out, text, arm, past)
                             case arm.binding of {
                                 null -> {};
@@ -913,8 +926,17 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                     past <- result.past
                                 }
                             }
+                            case arm.terminator of {
+                                # Keep adjacent results distinct in this compact outline.
+                                null -> { case arm.next of { null -> {}; _ -> { out.append(";") } } };
+                                ref end:const ByteSpan in N -> {
+                                    assert past <= end.first && end.past < value.past
+                                    assert end.past == end.first + 1:ByteLength && byte_at(text, end.first) == 59
+                                    append_written(out, text, end.first, end.past)
+                                    past <- end.past
+                                }
+                            }
                             cursor = arm.next
-                            case cursor of { null -> {}; _ -> { out.append(";") } }
                         }
                     }
                 }

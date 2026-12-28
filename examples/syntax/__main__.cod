@@ -275,4 +275,7 @@ rejected_at("func f()->T { return make T { one, two } }", 35:ByteOffset, 38:Byte
 
 mixed("1500", "case x of { Both { val lo, _, } -> lo; Neither -> 0 }", "case(x){Both{val lo _ }->lo;Neither->0}")
 mixed("1500", "case x of { Both { val lo:Int64, _, } -> lo; Neither -> 0 }", "case(x){Both{val lo:Int64 _ }->lo;Neither->0}")
+# The first direct arm selects the separator style of its own case.
+mixed("1500", "case code of { ; 0 -> 10; -1 -> 20; _ -> code }", "case(code){;0->10;-1->20;_->code}")
+mixed("1500", "case code of { 0 -> 10; ; (-1) -> case x of { ; _ -> 20 }; _ -> code; }", "case(code){0->10;;(-1)->case(x){;_->20};_->code;}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")
