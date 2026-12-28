@@ -1726,6 +1726,9 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             assert item.kind == (Reception:StatementKind)
             assert call_kind(expr.kind) || expr.kind == (Name:ExpressionKind)
             assert list.past <= list.marker.first && list.marker.past <= expr.first
+            if (expr.past < (utf8_size(text):ByteOffset) && byte_at(text, expr.past) == 59) {
+                assert item.past == expr.past + 1:ByteLength
+            }
             case list.outer of {
                 null -> {
                     assert item.first == list.first

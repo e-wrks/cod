@@ -457,7 +457,21 @@ In both files the observer requires the first top-level transfer in
 a missing source at [1388,1388) and a diagnostic on the semicolon at
 line 38, byte column 20. The next transfer starts at 1394 and still writes
 `byte_column` to `result.byte_column`. The project fails with that one
-finding. All three trees remain readable after their sessions end.
+finding.
+
+A separate [edit](prepare.sh) cuts the earlier receipt at
+`source_position(low, lines[low;`. The index and call end at byte 1358.
+The final bundle reports `)` and then `]` at 37:74. The statement ends
+after the semicolon at byte 1359. The [observer](Results.cod) sees both
+writes, now at [1364,1383) and [1388,1421). It reads all four trees
+after their sessions end. Restoring either close leaves just one finding.
+
+The call and index pass on the enclosing expression's position to
+`list_boundary` in [Parser](../../compiler/Parser.cod). Only the
+semicolon decision needs it. Each element still uses its own position
+for operands, clauses and a nearer `)` or `]`. An explicit group or
+constructor input starts a new expression. A callback body has its own
+statements and separators.
 
 See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses)
 and [loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Iteration.md#loop-body-scope).

@@ -143,6 +143,7 @@ sed '/^export proc match_keyword(/,/^}/ {
 # The consumer and edit use separate files. Keep the original intact.
 cat bundled/pcl/SourceStorage.cod examples/projects/Receive.cod > "$work/types/pcl/Position.cod"
 sed 's/result.line <- line/result.line <- ;/' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Damaged.cod"
+sed 's/lines\[low\], offset)/lines[low;/' bundled/pcl/SourceStorage.cod > "$work/types/pcl/Interrupted.cod"
 
 # Same declaration text under a different original filename.
 cp bundled/pcl/SourceStorage.cod "$work/types/pcl/OtherStorage.cod"
