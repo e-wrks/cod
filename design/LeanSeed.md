@@ -129,6 +129,26 @@ neither that controller nor the one in the next call on `inner`. Relay
 each through the supplier chain until the controller is declared in
 the executing function.
 
+The same relay applies to an owned region. In [Scoped.cod](../examples/projects/writers/Scoped.cod)
+the outer procedure owns `store`. The nested supplier can read
+`store.root.n` through its captured reference. The result of
+`empty(store.root.n)` is null, so `take` needs the actual controller for
+that region too. Emitting a use of the declaring function's C variable
+inside the callback would leave it out of scope. Capture the controller
+through each intervening supplier when allocation needs it. Independent
+regions with the same schema still have distinct controllers.
+
+[Check.acquire](../examples/declarations/Check.cod) uses
+`where [tree -> W]` to keep the source bytes with its document, then
+checks an expected item `in run` during a visit. An owning declaration
+identifies the region for placement. An ordinary use lends its root.
+A loan into the region does not make the loan's name an owner argument.
+The seed admits owning declarations at callable scope only. Its existing
+sequence of temporary identities spans the callable and its observers.
+Owner parameters still need the corresponding grant for allocation.
+Forwarded lexical placement through `there` remains separate.
+[CoD v0.9.0 declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#declaration-and-call-clauses)
+
 An explicit `here` can require backing even if there are no scalar locals.
 In the module reader, checking a default group needs a table in the
 full callback's own scope while the finished diagnostic bundle belongs

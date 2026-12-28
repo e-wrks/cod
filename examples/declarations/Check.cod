@@ -624,44 +624,51 @@ proc progress(text:const String in T, local:bool, registered:UInt64, errors:UInt
 
 # Both lookups miss. Neither lookup note belongs to the syntax seen
 # by the next callback. Only the intervening initializer fails there.
-proc acquire(dest:Document in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, owner P] {
-    const ref source = text_bytes("using \"./A.cod\" X; val x <- ; using \"./B.cod\" Y; )") where [N -> W]
-    const ref lines = source_lines(source) where [N -> B]
+proc acquire() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    const ref source = text_bytes("using \"./A.cod\" X; val x <- ; using \"./B.cod\" Y; )") where [tree -> W]
+    const ref lines = source_lines(source) where [tree -> B]
     const ref project = make Sources { first = null }
     val count <- 0:UInt64
     const ref reports = read_module((query) => {
         assert reported_here() == (count == 1)
-        assert run.state.registered == count
+        assert run.session.state.registered == count
         if (count == 0) {
             assert named(query.path, 0:ByteOffset, query.path.size, "A.cod")
             note_source(project, "A.cod", query.demand, false)
-            assert run.state.published == 1 && run.state.visible:UInt64 == 1
+            assert run.session.state.published == 1 && run.session.state.visible:UInt64 == 1
         } else {
             assert named(query.path, 0:ByteOffset, query.path.size, "B.cod")
             note_source(project, "B.cod", query.demand, false)
-            assert run.state.published == 3 && run.state.visible:UInt64 == 2
+            assert run.session.state.published == 3 && run.session.state.visible:UInt64 == 2
         }
         count <- count + 1
-    }, dest, source, lines, run, issue, project, "Parent.cod", ProjectFile:SourceRole)
+    }, tree.root, source, lines, run.session, run.issue, project, "Parent.cod", ProjectFile:SourceRole)
     assert count == 2 && reports.size == 4
-    assert run.state.registered == 3 && run.outcome == (ConsumedFailure:ParseOutcome)
-    assert run.state.offset == 49:ByteOffset
+    assert run.session.state.registered == 3 && run.session.outcome == (ConsumedFailure:ParseOutcome)
+    assert run.session.state.offset == 49:ByteOffset
     val position <- 0:UInt64
     reports.visit() (error) => {
         if (position == 0) { assert error.offset == 7:ByteOffset && error.unexpected_past == 14:ByteOffset }
         if (position == 1) { assert error.offset == 28:ByteOffset && error.unexpected_past == 29:ByteOffset }
         if (position == 2) { assert error.offset == 37:ByteOffset && error.unexpected_past == 44:ByteOffset }
-        if (position == 3) { assert error.offset == 49:ByteOffset && error.unexpected_past == 50:ByteOffset }
+        if (position == 3) {
+            assert error.offset == 49:ByteOffset && error.unexpected_past == 50:ByteOffset
+            case error.expected of {
+                null -> { assert false };
+                ref item:const ExpectedItem in run -> {
+                    assert named(item.bytes, 0:ByteOffset, item.bytes.size, "routine declaration")
+                }
+            }
+        }
         position <- position + 1
     }
     assert position == 4
 }
 
 export proc entry_outcomes() -> void {
-    own region tree:SyntaxTree <- new_tree(32)
-    own region run:ParseRun <- fresh_run(64)
-    acquire(tree.root, run.session, run.issue)
+    acquire()
     progress("export Missing", false, 0, 0)
     progress(")", true, 0, 1)
     progress("# 界\r\n)", true, 0, 1)

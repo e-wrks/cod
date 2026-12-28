@@ -41,6 +41,7 @@ private def ViewLoan.field (record : ViewLoan) (i : Nat) (t : ViewTarget Owner) 
   ⟨t.layout, t.owner, t.writable, .viewField record.place i⟩
 
 private inductive Binding where
+  | ownedRegion (controller : Nat) (roots : RecordShape) (root : Nat)
   | handle (identity : Link) (id : Nat)
   | caught
   | action (value : Action)
@@ -182,7 +183,13 @@ private def saveIndex (n : Token) : Build Nat := do
 
 /-- Keep live automatic slots distinct from stable owner-relative targets. -/
 private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
-  let binding := env.lookup n.text
+  -- An ordinary use of the region selects its root. Capturing that
+  -- reference and capturing the allocation controller are independent.
+  let binding ← match env.lookup n.text with
+    | some (.ownedRegion controller roots id) => do
+      let root : Loan := ⟨.record roots, .region controller, true, .temporary id⟩
+      pure (some (if (← get).inObserver then Binding.outerLoan root else Binding.loan root))
+    | other => pure other
   if binding matches some .caught then throw (n.error "seed does not inspect exception objects")
   if binding matches some .unsupportedCapture then
     throw (n.error "unsupported capture in here body")
@@ -713,8 +720,10 @@ private def borrowView (env : Env) (source : Token) (shape : LexicalRecord) (wri
     roles ← bindOwner roles t.owner l.owner (.atom source)
   return (record, roles)
 
-private def placementOwner (actual : Token) : Build Owner := do
+private def placementOwner (env : Env) (actual : Token) : Build Owner := do
   if actual.text != "here" then
+    if let some (.ownedRegion controller ..) := env.lookup actual.text then
+      return .region controller
     unless (← get).ownerParameters.any (·.1.text == actual.text) do
       throw (actual.error "undeclared owner")
     return .parameter actual.text
@@ -745,7 +754,9 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => captureBacking .frame .here
-  | .region i => return .region i
+  -- Read admits owning bindings only at callable scope. Even a full
+  -- observer must reach the controller through its immediate supplier.
+  | .region i => captureBacking owner (.region i)
   | .scope id => captureBacking owner (.scope id)
   | .reference _ _ id => captureBacking owner (.selected id)
   | .payload _ => throw (site.error "a symbol payload supplies no allocation backing")
@@ -768,7 +779,7 @@ private def lendSlot (target : Slot) : Build Slot := do
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
   match owner with
-  | .incoming .. | .reference .. | .frame | .scope _ => pure ()
+  | .incoming .. | .reference .. | .frame | .scope _ | .region _ => pure ()
   | .parameter binder => discard (allocator site binder)
   | _ => discard (backing site owner)
 
@@ -1078,7 +1089,7 @@ private def prepareCall (view : View X) (env : Env)
         -- Read the selection now, before another argument can rebind it.
         let src ← stored e
         if let .nullAt _ role := e then
-          owners ← bindOwner owners binder (← placementOwner role) e
+          owners ← bindOwner owners binder (← placementOwner env role) e
         if let some ref := src then
           unless target.arguments.length == ref.target.arguments.length do throw (site.error "wrong pointer target")
           equations ← matchIdentity site flexible equations target.head ref.target.head
@@ -1141,7 +1152,7 @@ private def prepareCall (view : View X) (env : Env)
     | .viewParameter key =>
       equations ← matchIdentity actual flexible equations key (← explicitView view actual)
     | .owner =>
-      owners ← bindOwner owners name (← placementOwner actual) (.atom actual)
+      owners ← bindOwner owners name (← placementOwner env actual) (.atom actual)
   let mut destination := none
   for (binder, input) in sig.allocators do
     let some actual := owners.lookup binder | throw (callee.error "unbound allocating owner")
@@ -1265,7 +1276,7 @@ private def presence (view : View X) (env : Env) (subject : Expr) (binding : Opt
   let layout ← localType view p.ty p.arguments
   unless layout.target? == some target.target && (!p.writable || target.writable) do
     throw (p.ty.error "expected a matching pointer target and access")
-  unless target.owner.shares (← placementOwner p.owner) do throw (p.owner.error "expected the pointer owner")
+  unless target.owner.shares (← placementOwner env p.owner) do throw (p.owner.error "expected the pointer owner")
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
@@ -1484,7 +1495,7 @@ private def compose (view : View X) (env : Env) (e : Expr) (placement : Option T
     (read : Expr → ValueType → Build Value) : Build Action := do
   let plan ← planAction view env read e
   if let some site := placement then
-    let owner ← placementOwner site
+    let owner ← placementOwner env site
     if let some prior := plan.owner then
       unless prior.shares owner do throw (site.error "expected the same action owner")
     return ← plan.prepare owner
@@ -1890,7 +1901,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
 private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build CaseSubject := do
   match e with
   | .atom n =>
-    if env.lookup n.text matches some (.loan _) | some (.outerLoan _) then
+    if env.lookup n.text matches some (.loan _) | some (.outerLoan _) | some (.ownedRegion ..) then
       return .stored (← loan env n)
   | .field parent label =>
     if let some v ← localValue? view env e (fun arg => value view env arg) then return .value v
@@ -1988,7 +1999,7 @@ private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : 
   let some src ← storedSource view env e | do
     unless nullable do throw ((exprSite e).error "required reference cannot be null")
     if let .nullAt _ role := e then
-      unless owner.shares (← placementOwner role) do throw (role.error "wrong null owner")
+      unless owner.shares (← placementOwner env role) do throw (role.error "wrong null owner")
     return none
   unless src.owner.shares owner && src.target == target && (!src.nullable || nullable) &&
       (!writable || src.writable) do
@@ -2068,7 +2079,7 @@ private partial def runConstructor (view : View X) (env : Env) (ty : Token) (des
 
 private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
     (args : List (Expr × Option Token)) (placement : Option Token) : Build Loan := do
-  let owner := (← placement.mapM placementOwner).getD .frame
+  let owner := (← placement.mapM (placementOwner env)).getD .frame
   let (layout, surface) ← ofExcept (concreteType (lookup view) ty)
   match layout with
   | .text =>
@@ -2098,7 +2109,7 @@ private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
 
 private partial def makeRecord (view : View X) (env : Env) (ty : Token) (args : List Token)
     (placement : Option Token) (fields : List (Token × Initializer)) : Build Loan := do
-  let owner := (← placement.mapM placementOwner).getD .frame
+  let owner := (← placement.mapM (placementOwner env)).getD .frame
   if let some (.storedConstructor shape tag) := lookup view ty.text then
     unless args.isEmpty do throw (ty.error "unexpected constructor arguments")
     let fields ← initializers shape.variants[tag]!.2.toList Prod.fst ty fields
@@ -2459,7 +2470,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless roots.link == actual.link do throw (schema.error "different region schema")
       let (_, region, _) ← invoke view env callee sig actuals
       let id ← fresh fun i => .receiveRegion i region
-      env ← bind env n (.loan ⟨.record roots, .region region, true, .temporary id⟩)
+      env ← bind env n (.ownedRegion region roots id)
     | .returnRegion site width initializers =>
       let some (.region roots) := result | throw (site.error "expected an owning region return")
       constructRegion view env site width roots initializers
@@ -2473,7 +2484,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .pointer p init =>
       let layout ← localType view p.ty p.arguments
       let some id := layout.target? | throw (p.ty.error "expected a stored target")
-      let owner ← placementOwner p.owner
+      let owner ← placementOwner env p.owner
       let src ← linkSource view env init id owner true p.writable
       let slot ← fresh fun i => .pointer i src
       env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩ false)
@@ -2490,7 +2501,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .finish site => finishVoid site
     | .returnNull token owner =>
       let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
-      unless role.shares (.parameter owner.text) do throw (owner.error "wrong null owner")
+      unless role.shares (← placementOwner env owner) do throw (owner.error "wrong null owner")
       emit (.deliverPointer none)
     | .returnView site items =>
       let some (.lexical shape) := result | throw (site.error "expected a view result")
@@ -2647,7 +2658,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let outer := env.map fun (key, arg) => match arg with
     | .action v => (key, Binding.outerAction v)
     | .lexical record => (key, Binding.outerView record)
-    | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
+    | .ownedRegion .. | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
     | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.lent (.enumeration id target.writable)) target)
     | .slot .word target => (key, Binding.outer (.lent (.word none target.writable)) target)
