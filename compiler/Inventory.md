@@ -1940,6 +1940,8 @@ In a [case receiver](../examples/projects/README.md#receive-a-tally-slot-and-a-b
 sites, with or without parentheses. Either word alone can still name
 a pattern. A written colon retains the type use, including an empty
 type at the arrow, guard bar or closing parenthesis during recovery.
+At the same boundaries, a missing owner after `in` has its own empty
+name span. The type ends at `in`, before any following trivia.
 `raw ptr candi` keeps the separate `raw` and `ptr` sites. Checking the
 type test and the access available in the guard and body remains open.
 
