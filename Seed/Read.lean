@@ -439,9 +439,6 @@ private def parameter : Parser (Token × ParamType) := do
   let n ← identifier
   expect ":"
   if !byRef then
-    if ← accept "UInt64" then return (n, .number)
-    if ← accept "UInt8" then return (n, .byte)
-    if ← accept "Rune" then return (n, .rune)
     if ← accept "func" then
       expect "("
       let input ← name
@@ -1215,7 +1212,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
       clause := .receiverOwner role :: clause
       params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
     else if readonly && ty.text == "UInt64" && args.isEmpty then
-      params := (⟨ty.site, "self"⟩, ParamType.number) :: params
+      params := (⟨ty.site, "self"⟩, ParamType.named ty) :: params
     else
       params := (⟨ty.site, "self"⟩, .lexical ty args (!readonly)) :: params
   expect "{"

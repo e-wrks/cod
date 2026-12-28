@@ -113,11 +113,23 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
     return (name, .fixed { target with owner := role.text })
   return { shape with components }
 
+-- A product selected as UInt64 remains a product. Only an unbound
+-- spelling falls back to the intrinsic scalar.
+private def scalarType? (types : Bindings) (t : Token) : Option ValueType :=
+  match types.lookup t.text with
+  | some (.type .word _) => some .word
+  | some (.type (.brand id) _) => some (.brand id)
+  | some (.type (.enumeration id _) _) => some (.enumeration id)
+  | some _ => none
+  | none => match t.text with
+    | "UInt64" => some .word
+    | "UInt8" => some .byte
+    | "Rune" => some .rune
+    | "bool" => some .boolean
+    | _ => none
+
 private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String (Single String) := do
-  if t.text == "Rune" then return .bits .rune
-  if t.text == "UInt8" then return .bits .byte
-  if t.text == "UInt64" then return .bits .word
-  if t.text == "bool" then return .bits .boolean
+  if let some k := scalarType? types t then return .bits k
   match ← layout types t with
   | .record row =>
     let some kind := row.valueType? | throw (t.error "expected a bits product result")
@@ -125,8 +137,6 @@ private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except 
     return .bits kind
   | .sum shape => return .bits (.sum shape.link)
   | .storedSum _ => throw (t.error "stored sum requires a reference")
-  | .brand id => return .bits (.brand id)
-  | .enumeration id _ => return .bits (.enumeration id)
   | _ => throw (t.error "unsupported scalar result")
 
 private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
@@ -147,20 +157,14 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .action input result qualifier role =>
     let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
     return .action (← actionType types cap input result) (← owner role)
-  | .number => return .bits .word
-  | .byte => return .bits .byte
-  | .rune => return .bits .rune
   | .predicate t =>
     match t.text with
     | "Rune" => return .predicate .rune
     | "UInt8" => return .predicate .byte
     | _ => throw (t.error "seed supports Rune or UInt8 predicates")
   | .named t =>
-    if t.text == "bool" then return .bits .boolean
+    if let some k := scalarType? types t then return .bits k
     match ← layout types t with
-    | .word => return .bits .word
-    | .brand id => return .bits (.brand id)
-    | .enumeration id _ => return .bits (.enumeration id)
     | .record row =>
       let some kind := row.flatProduct? | throw (t.error "expected a flat product of UInt64, branded words or enum tags")
       return .bits kind
@@ -186,8 +190,12 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
-    if explicitRef && t.text == "UInt64" then return .scalarSlot (← owner o) (.word none w)
-    if t.text == "bool" then return .scalarSlot (← owner o) (.boolean w)
+    match scalarType? types t with
+    | some .word =>
+      unless explicitRef do throw (t.error "seed expects a ref to a word")
+      return .scalarSlot (← owner o) (.word none w)
+    | some .boolean => return .scalarSlot (← owner o) (.boolean w)
+    | _ => pure ()
     let (target, _) ← concreteType (fun key => types.lookup key) t
     if target matches .text then
       if w then throw (t.error "expected a readonly String")
@@ -408,8 +416,9 @@ private def viewContract (types : Bindings) (arg : Token) (fn : Function) (roles
     throw (fn.name.error "expected a nonthrowing void operation")
   unique (fn.params.map Prod.fst)
   let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
-  let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [] _)), (_, .number)] := fn.params
+  let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [] _)), (_, .named count)] := fn.params
     | throw (fn.name.error "expected a view, a named borrowed input and a UInt64")
+  unless scalarType? types count == some .word do throw (count.error "expected a UInt64")
   unless q.text == arg.text && args.map Token.text == roles.map Token.text do
     throw (q.error "expected the head argument")
   unique (owner :: roles)
@@ -901,11 +910,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         pure (name, Layout.sum shape)
       | .brand name backing =>
         let id ← fresh next
-        let numeric := match types.lookup backing.text with
-          | some (.type .word _) => true
-          | none => backing.text == "UInt64"
-          | _ => false
-        if numeric then
+        if scalarType? types backing == some .word then
           pure (name, Layout.brand id)
         else
           ofExcept (checkTypeSpelling name)
@@ -1246,10 +1251,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let localTypes := withParameters types parameters
     ofExcept (unique (fn.fields.map Prod.fst))
     let fields ← fn.fields.mapM fun (label, ty) => do
-      if ty.text == "UInt64" then return (label.text, ValueType.word)
-      let some (.type (.brand id) _) := localTypes.lookup ty.text
-        | throw (ty.error "expected UInt64 or a numeric brand on UInt64")
-      return (label.text, ValueType.brand id)
+      match scalarType? localTypes ty with
+      | some .word => return (label.text, ValueType.word)
+      | some (.brand id) => return (label.text, ValueType.brand id)
+      | _ => throw (ty.error "expected UInt64 or a numeric brand on UInt64")
     let params ← if fn.demands.isEmpty then
         ofExcept (fn.params.mapM fun p => formal localTypes owners p.2)
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]

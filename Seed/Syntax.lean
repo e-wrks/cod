@@ -211,7 +211,7 @@ inductive ParamType where
   | lexical (ty : Token) (roles : List Token) (writable : Bool)
   | handle (ty role : Token)
   | action (input : Option Token) (result cap owner : Token)
-  | number | byte | rune | predicate (input : Token)
+  | predicate (input : Token)
   | named (ty : Token)
   | observer (inputs : List ((Token × Token) ⊕ Pattern)) (result : HereResult Token Token)
   | bytes (owner : Token)
