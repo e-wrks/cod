@@ -858,7 +858,7 @@ installed_client("types", "Logic.cod", 2, 0, 2,
     "and b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
 constructor_source()
 equality_source()
-reports("relations", "Imported.cod", false,
+in_roots("relations", "Imported.cod", "bundled", false,
     "Imported.cod:3:45: error\n  import \\\"cod/operators/Vocabulary.cod\\\" { Eq, Absent }\n  unexpected \"Absent\"\n  expected label \"published name\"\nImported.cod:4:9: error\n  knowhow Eq[T] defaults via Comparable[T] ∀[T] {\n  unexpected \"Eq\"\n  expected label \"local type knowhow without a previous fallback\"\nImported.cod:11:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 ordering_source()
 rune_order()
