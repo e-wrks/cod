@@ -1,0 +1,36 @@
+"""Read one detached qualification. Its caller owns the ordinary use
+chain or the enclosing cap member.
+"""
+default {}
+
+using "cod/operators" (==)
+using "./../../Families.cod" call_spelling
+using "./../../Syntax.cod" { Qualification, QualificationKind }
+using "./../reader" Reader
+using "./../heads" member_delimiter
+
+enum QualificationSite:UInt8 { OrdinaryUse, CapInclusion }
+
+proc qualified_name(view r:Reader[I,P,L], site:QualificationSite, kind:QualificationKind)
+    -> ref Qualification in N ∀[owner N, const owner I, owner P, const owner L] {
+    val qualifier <- r.name()
+    val separator <- r.expect("::")
+    # Keep the inner spelling as the key. The enclosing primary owns
+    # the close and records the full callee up to and including it.
+    val operator <- kind == (NamedCall:QualificationKind) && r.accept("(")
+    val suffix <- if (operator) {
+        call_spelling(r.source, r.run, r.issue, r.token)
+    } else {
+        if (site == (CapInclusion:QualificationSite) && member_delimiter(r.source, r.token)) {
+            r.missing("symbol name")
+        } else {
+            if (kind == (SymbolAccess:QualificationKind)) { r.symbol_name() }
+            else { r.name() }
+        }
+    }
+    return make Qualification in N {
+        qualifier <- qualifier; separator <- separator; suffix <- suffix
+        kind <- if (operator) { OperatorCall:QualificationKind } else { kind }
+        next = null
+    }
+}

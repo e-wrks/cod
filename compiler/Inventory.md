@@ -972,6 +972,14 @@ name. See CoD v0.8.8
 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-knowhow-implementations)
 and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#knowhow-operation-identity-and-calls).
 
+[Qualifications.cod](grammar/qualifications/Qualifications.cod) reads
+one detached use through the [qualifications entry](grammar/qualifications/__modu__.cod).
+Parser links ordinary uses in source order for expression heads, action
+assertions and installations. A [cap inclusion](../examples/projects/writers/CapIncludes.cod)
+keeps its own qualification outside that chain. A missing symbol at the
+member delimiter leaves the member end at the written end of `::`
+and the empty suffix at the delimiter after trivia.
+
 In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)
 the `QualifiedName` ends just after the closing parenthesis of `(>>=)`.
 The `OperatorCall` qualification retains `M`, `::` and the inner `>>=`

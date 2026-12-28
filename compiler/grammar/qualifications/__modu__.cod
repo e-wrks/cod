@@ -1,0 +1,6 @@
+"""Read the two names and separator of a committed qualification."""
+default {}
+
+using "./Qualifications.cod" { QualificationSite, qualified_name }
+export QualificationSite
+export qualified_name

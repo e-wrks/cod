@@ -1121,6 +1121,16 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/signatures/__modu__.cod:7:8: error\n  export parameter_list\n  unexpected \"parameter_list\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/signatures/__modu__.cod:8:8: error\n  export exit_inputs\n  unexpected \"exit_inputs\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/signatures/__modu__.cod:9:8: error\n  export method_inputs\n  unexpected \"method_inputs\"\n  expected label \"bound export name\"\n")
+    failures.append("compiler/grammar/qualifications/Qualifications.cod:7:8: error\n  using \\\"./../../Families.cod\\\" call_spelling\n")
+    failures.append("  unexpected \"./../../Families.cod\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/grammar/qualifications/Qualifications.cod:9:8: error\n  using \\\"./../reader\\\" Reader\n")
+    failures.append("  unexpected \"./../reader\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/grammar/qualifications/Qualifications.cod:10:8: error\n  using \\\"./../heads\\\" member_delimiter\n")
+    failures.append("  unexpected \"./../heads\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/grammar/qualifications/__modu__.cod:4:8: error\n  using \\\"./Qualifications.cod\\\" { QualificationSite, qualified_name }\n")
+    failures.append("  unexpected \"./Qualifications.cod\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/grammar/qualifications/__modu__.cod:5:8: error\n  export QualificationSite\n  unexpected \"QualificationSite\"\n  expected label \"bound export name\"\n")
+    failures.append("compiler/grammar/qualifications/__modu__.cod:6:8: error\n  export qualified_name\n  unexpected \"qualified_name\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/Parser.cod:12:8: error\n  using \\\"./TokenReader.cod\\\" {\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span, operator_call, call_spelling }\n")
@@ -1139,10 +1149,12 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./grammar/signatures/names\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:24:8: error\n  using \\\"./grammar/signatures\\\" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }\n")
     failures.append("  unexpected \"./grammar/signatures\"\n  expected label \"usable module\"\n")
+    failures.append("compiler/Parser.cod:25:8: error\n  using \\\"./grammar/qualifications\\\" { QualificationSite, qualified_name }\n")
+    failures.append("  unexpected \"./grammar/qualifications\"\n  expected label \"usable module\"\n")
 }
 
 # The damaged parser reports all child findings but records only the
-# nine failed selections on its own revision. Keep both entry triples live.
+# ten failed selections on its own revision. Keep both entry triples live.
 export proc reader_source() -> void {
     const ref failures = make StringBuilder()
     token_findings(failures)
@@ -1164,7 +1176,7 @@ export proc reader_source() -> void {
         observe("repaired-reader", "compiler/Parser.cod", "bundled", true, "", after.root)
     } catch (failure:const IOException) { assert false }
     check_parser(after.root, 0, true)
-    check_parser(damage.root, 9, true)
+    check_parser(damage.root, 10, true)
     check_parser(before.root, 0, false)
     check_tokens(repaired_tokens.root, 0, true, "not::@reject")
     check_tokens(damaged_tokens.root, 3, true, "not::@active")

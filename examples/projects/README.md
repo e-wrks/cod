@@ -3149,8 +3149,10 @@ or publish `action_contract`. [Names](../../compiler/grammar/signatures/names/Na
 loses the targets entry, so the names entry cannot assemble its four checks.
 [Parameters](../../compiler/grammar/signatures/Parameters.cod)
 loses the five dependencies of Action and both the actions and names
-entries. The signatures entry loses its selection and all five names. Only the final
-nine failed requests belong to the Parser revision. Restoring
+entries. The signatures entry loses its selection and all five names.
+[Qualifications](../../compiler/grammar/qualifications/Qualifications.cod)
+loses Families, reader and heads. Its entry loses the reader and its
+site type. Only the final ten failed requests belong to the Parser revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
