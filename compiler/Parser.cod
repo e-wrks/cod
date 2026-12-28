@@ -1420,6 +1420,11 @@ func report_operand(value:const Expression in N, width:ByteLength, source:const 
 proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, ",")) {
+        const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
+        argument(args, gap)
+        return
+    }
     # An index and a static element both own this operand, even when
     # the surrounding call later turns out to be a callback header.
     const ref value = expression(draft, source, run, issue, token, BracketItem:Edge)

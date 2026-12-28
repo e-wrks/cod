@@ -4109,7 +4109,15 @@ Neither trailing comma adds an element. See CoD v0.8.8
 An empty `[]` is also a literal. Its element type must come from
 independent evidence during checking.
 
-Only an operand after an operator gets this recovery, at the separator
+In `m[[,],i,,j,]` both lists have a missing expression. The literal
+contains one empty argument at its comma. The outer list contains that
+literal, `i`, an empty argument at the second comma after `i` and `j`.
+The final comma adds nothing. Each finding covers the actual comma,
+while the corresponding `MissingArgument` is empty at its start.
+The later initializer still has its own finding. See CoD v0.8.8
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
+
+Only an operand after an operator gets operand recovery, at the separator
 or close of a parenthesized argument list or value bracket list, or
 the close of an explicit group. The same role decision applies to directly missing operands.
 A rejected callback header reports its binding name. A conditional
