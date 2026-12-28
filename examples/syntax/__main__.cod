@@ -44,8 +44,10 @@ rejected_at("proc test() -> T { return if(a + ,b) {x} else {y} }", 37:ByteOffset
 rejected_at("proc test() -> T { return if(-) {x} else {y} }", 30:ByteOffset, 31:ByteOffset)
 # proc g() -> T { return f(a,,x }
 unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32,125], 27:ByteOffset, 30:ByteOffset)
+unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,97,44,44,120,32], 27:ByteOffset, 30:ByteOffset)
 # proc g() -> T { return f(-,x }
 unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,45,44,120,32,125], 26:ByteOffset, 29:ByteOffset)
+unclosed_call(UInt8[112,114,111,99,32,103,40,41,32,45,62,32,84,32,123,32,114,101,116,117,114,110,32,102,40,45,44,120,32], 26:ByteOffset, 29:ByteOffset)
 assert trailing == grouped
 behave @print(first:UInt64)
 behave @print(one:UInt64)

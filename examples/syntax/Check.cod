@@ -131,11 +131,43 @@ export proc suffix(input:const array[UInt8, UInt64] in B, at:ByteOffset, closed:
     check_partial(root, closed)
 }
 
+func check_call(routine:const Routine in N, stop:ByteOffset) -> void ∀[const owner N] {
+    assert routine.past == stop + 1:ByteLength
+    ptr first:const Statement in N = first_statement(routine)
+    case first of {
+        null -> { assert false };
+        ref stmt:const Statement in N -> {
+            assert stmt.kind == (Return:StatementKind)
+            case stmt.value of {
+                null -> { assert false };
+                ref call:const Expression in N -> {
+                    assert call.kind == (Call:ExpressionKind) && call.past == stop
+                }
+            }
+        }
+    }
+}
+
 export proc unclosed_call(input:const array[UInt8, UInt64] in B, gap:ByteOffset, stop:ByteOffset)
     -> void ∀[const owner B] {
     const ref root = make Document { revision = null }
     read(input, root, 32, 2, gap, stop)
-    check_partial(root, false)
+    if (input.size == stop:UInt64) {
+        check_partial(root, false)
+        return
+    }
+    case root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in here -> {
+            assert rev.complete && rev.errors == 2 && !parsed_cleanly(rev)
+            case rev.syntax.first of {
+                null -> { assert false };
+                ref routine:const Routine in here -> {
+                    check_call(routine, stop)
+                }
+            }
+        }
+    }
 }
 
 func check_partial(root:const Document in N, closed:bool) -> void ∀[const owner N] {

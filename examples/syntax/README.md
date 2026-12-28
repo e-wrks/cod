@@ -268,6 +268,13 @@ The [CoD v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/S
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
+[Check](Check.cod) compares `return f(a,,x }` with a cut just before
+the brace, and repeats with `return f(-,x }`. Both versions keep the
+earlier gap and missing `)` at identical bytes. With the brace, the
+call ends at the insertion and the routine ends after the brace.
+The revision is complete and has errors. At EOF it remains partial
+without the routine.
+
 Missing initializers recover at a semicolon or their closing brace. Failed grouping
 leaves an ungrouped expression with a finding. A bare prefix without an
 operand stops at the missing expression. Postfixes include calls, fields,

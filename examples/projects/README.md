@@ -4299,13 +4299,23 @@ the close of an explicit group. The same role decision applies to directly missi
 A rejected callback header reports its binding name. A conditional
 keeps the operand finding for a single condition. A nested call
 keeps its own findings in either case.
-An empty slot still belongs to the list. A missing closing
-parenthesis still prevents publication of the routine.
+An empty slot still belongs to the list.
+
+The [postfix reader](../../compiler/Parser.cod) also uses `value_list`
+for ordinary calls. In `index`, `m[g(x,]` keeps one argument on `g`.
+The missing `)` is at the start of the `]` and the index ends after it.
+In `tied`, `g([x,}` leaves both lists at the start of the routine's
+closing brace. The inner list registers its missing `]` first. At
+equal offsets the later registration comes first in the finished
+bundle, so the observer expects `)` then `]` and still reaches the
+later initializer. In `g(}` and `g(x + }` a required expression still
+fails before the reader can insert a close.
 
 A closing brace after a local initializer marker, transfer or reference
 assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
-also checks that an unclosed call cannot publish the routine.
+compares the same unclosed calls before a routine brace and at EOF.
+Only the former finish the routine. Both reads fail.
 
 ## Keep the supplied value and arrow
 
@@ -4379,8 +4389,8 @@ In `make Box[T](x,)` one reader visits the type arguments and then
 the positional inputs. An option like `width -> ptr_bits` on a region
 belongs to the element reader. A type named `region` can still take
 ordinary inputs. Handle acquisition requires exactly `()` and keeps
-`empty_parentheses`. In a call, the element reader keeps a gap until
-the suffix decides which rule should report it.
+`empty_parentheses`. In an ordinary call, `value_list` owns the parentheses
+and the element reader keeps a gap until the suffix decides which rule should report it.
 
 The [grammar](../../compiler/Parser.cod) shares
 [Reader.squares](../../compiler/grammar/reader/Reader.cod) across binder

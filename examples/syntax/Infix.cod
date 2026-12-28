@@ -467,7 +467,11 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
             case arg.label of {
                 null -> { assert false };
                 ref name:const ByteSpan in N -> {
-                    assert arrow.past <= name.first && name.past < value.past
+                    assert arrow.past <= name.first && name.past <= value.past
+                    if (name.past == value.past) {
+                        assert call_kind(value.kind)
+                        assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 93
+                    }
                     if (request) {
                         assert call_kind(value.kind) && arg.value.first == arrow.first
                         if (name.first == name.past) { assert arg.value.past == arrow.past }
@@ -543,6 +547,18 @@ func show_brackets(out:StringBuilder in D, text:const String in T, value:const E
         assert byte_at(text, value.past) == 125
         out.append("<missing ]>")
     }
+}
+
+# A clause or trailing supplier already required a written close.
+# Otherwise the final argument can itself end in a right parenthesis.
+func call_closed(value:const Expression in N, text:const String in T, last:ByteOffset)
+    -> bool ∀[const owner N, const owner T] {
+    case value.clause of { null -> {}; _ -> { return true } }
+    case value.literal of { null -> {}; _ -> { return true } }
+    assert last <= value.past
+    if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 41) return true
+    assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 93
+    return false
 }
 
 # Print each binary node in parentheses, each explicit group in brackets,
@@ -950,9 +966,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
                 if (call_kind(kind)) { out.append("(") }
                 else { assert kind == (Annotation:ExpressionKind) out.append("<") }
-                show_arguments(out, text, value):void
+                val last <- show_arguments(out, text, value)
                 if (call_kind(kind)) {
-                    out.append(")")
+                    if (call_closed(value, text, last)) { out.append(")") }
+                    else { out.append("<missing )>") }
                     val suffix <- child.past
                     case value.clause of {
                         null -> {};
