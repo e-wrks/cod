@@ -422,6 +422,10 @@ COD
 # bytes and string sources that the isolated declaration reads use.
 mkdir -p "$work/clients"
 cp "$work/types/"*.cod "$work/clients/"
+# The rejected group still identifies the enum named in this default.
+sed -e 's/default { Ordering {\.\.}/default { Ordering { LT, Bad }/' -e 's/Comparable, cmp };/Comparable, cmp, Absent };/' \
+    bundled/ordering/Vocabulary.cod > "$work/clients/EnumDefault.cod"
+echo 'val later <- ;' >> "$work/clients/EnumDefault.cod"
 # Keep the real exported operation and damage only the import group.
 sed -e 's|\./Vocabulary.cod|ordering/Vocabulary.cod|g' -e '/^import /s/Comparable;/{ Comparable, Absent };/' \
     bundled/ordering/RuneOrder.cod > "$work/clients/Withheld.cod"

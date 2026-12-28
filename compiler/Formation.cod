@@ -627,7 +627,7 @@ export func public_bindings(scope:const Bindings in W, usable:bool, unit:const U
     const ref entries = bindings() where [B -> B]
     if (usable || has_defaults(unit)) {
         publish(entries, scope, usable)
-        check_defaults(unit, entries, scope.blocked, source, run, issue)
+        check_defaults(unit, entries, scope, source, run, issue)
     }
     return entries
 }
@@ -899,23 +899,25 @@ func check_members(here keep(ref name:NestedName in D) -> void, parent:Binding i
             }
         }
     }
+    check_names((member) => {
+        case nested(parent, source, member.name.first, member.name.past) of {
+            null -> { missing_nested(parent, source, member.name.first, member.name.past, run, issue) };
+            ref arm:NestedName in D -> { keep(arm) }
+        }
+    }, first, source, run, issue)
+}
+
+func check_names(here check(ref member:const SelectedMember in N) -> void, first:const SelectedMember in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const SelectedMember in N = first
-    ptr found:NestedName in D = null
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref member:const SelectedMember in N -> {
                 case member.alias of {
-                    null -> {
-                        found = nested(parent, source, member.name.first, member.name.past)
-                        case found of {
-                            null -> { missing_nested(parent, source, member.name.first, member.name.past, run, issue) };
-                            ref arm:NestedName in D -> {
-                                keep(arm)
-                            }
-                        }
-                    };
+                    null -> { check(member) };
                     ref alias:const MemberAlias in N -> {
                         issue.expected_failure(source, alias.marker.first,
                             byte_distance(alias.marker.first, alias.marker.past), Label:Expectation, "unrenamed member")
@@ -3557,13 +3559,55 @@ func publication_blocked(ptr blocked:const BlockedPublication in W, entry:const 
     return false
 }
 
-func check_default(entries:Bindings in D, entry:const DefaultEntry in N, ptr blocked:const BlockedPublication in W,
+# A rejected group can still identify the complete enum. Read its
+# names without taking any member into scope or setting a default.
+func check_withheld_enum(scope:const Bindings in W, entry:const DefaultEntry in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner W, const owner I, owner P] {
+    case entry.members of {
+        null -> { return };
+        ref first:const SelectedMember in N -> {
+            if (first.kind == (AllMembers:MemberSelection)) return;
+            case withheld(scope, source, entry.name) of {
+                null -> {};
+                ref parent:const Binding in W -> {
+                    if (!parent.enumeration) return;
+                    check_names((member) => {
+                        if (!has_arm(parent, member, source)) {
+                            missing_nested(parent, source, member.name.first, member.name.past, run, issue)
+                        }
+                    }, first, source, run, issue)
+                }
+            }
+        }
+    }
+}
+
+func has_arm(parent:const Binding in W, member:const SelectedMember in N, source:const SourceBytes in I)
+    -> bool ∀[const owner W, const owner N, const owner I] {
+    ptr cursor:const NestedName in W = parent.nested_names
+    while (true) {
+        case cursor of {
+            null -> { return false };
+            ref arm:const NestedName in W -> {
+                if (matches(arm.name, source, member.name.first, member.name.past)) return true;
+                cursor = arm.next
+            }
+        }
+    }
+    return false
+}
+
+func check_default(entries:Bindings in D, entry:const DefaultEntry in N, scope:const Bindings in W,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner D, const owner N, const owner W, const owner I, owner P] {
     ptr found:Binding in D = local_entry(entries, source, entry.name.first, entry.name.past)
     case found of {
         null -> {
-            if (publication_blocked(blocked, entry, source)) return;
+            if (publication_blocked(scope.blocked, entry, source)) {
+                check_withheld_enum(scope, entry, source, run, issue)
+                return
+            }
             issue.expected_failure(source, entry.name.first, byte_distance(entry.name.first, entry.name.past),
                 Label:Expectation, "published name")
             run.register_diagnostic(issue)
@@ -3612,7 +3656,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, ptr blo
     }
 }
 
-func check_defaults(unit:const Unit in N, entries:Bindings in D, ptr blocked:const BlockedPublication in W,
+func check_defaults(unit:const Unit in N, entries:Bindings in D, scope:const Bindings in W,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner D, const owner N, const owner W, const owner I, owner P] {
     ptr groups:const DefaultGroup in N = unit.defaults
@@ -3630,7 +3674,7 @@ func check_defaults(unit:const Unit in N, entries:Bindings in D, ptr blocked:con
                 }
             };
             ref entry:const DefaultEntry in N -> {
-                check_default(entries, entry, blocked, source, run, issue)
+                check_default(entries, entry, scope, source, run, issue)
                 cursor = entry.next
             }
         }

@@ -4361,6 +4361,14 @@ explain a missing default without adding an implementation or making
 a private requirement callable. For a separate export mark, the
 withheld candidate must pass the same kind check as an admitted name.
 
+In `EnumDefault.cod`, the rejected Scalar selection still identifies
+a single Ordering declaration. Its complete list includes `LT` and
+excludes `Bad`. Fixing `Absent` leaves that typo, so the reader reports
+2:26 even before the 4:63 selection error and retains the 35:14
+initializer. An absent provider or competing definitions give no
+such evidence. A later admitted definition supplies its own list.
+These checks read the withheld enum without exposing or defaulting a member.
+
 The [equality fallback](../../bundled/cod/operators/Vocabulary.cod)
 and the reductions above need visible right heads. An explicit request
 for the missing head under its receiving spelling explains that absence.

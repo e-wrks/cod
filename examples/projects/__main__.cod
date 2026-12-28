@@ -862,6 +862,8 @@ in_roots("relations", "Imported.cod", "bundled", false,
     "Imported.cod:3:45: error\n  import \\\"cod/operators/Vocabulary.cod\\\" { Eq, Absent }\n  unexpected \"Absent\"\n  expected label \"published name\"\nImported.cod:4:9: error\n  knowhow Eq[T] defaults via Comparable[T] ∀[T] {\n  unexpected \"Eq\"\n  expected label \"local type knowhow without a previous fallback\"\nImported.cod:11:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("relations", "Prerequisite.cod", "bundled", false,
     "Prerequisite.cod:4:58: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, Absent, cmp }\n  unexpected \"Absent\"\n  expected label \"published name\"\nPrerequisite.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("clients", "EnumDefault.cod", "bundled", false,
+    "EnumDefault.cod:2:26: error\n  default { Ordering { LT, Bad }, Comparable, cmp, CrossComparable, cross_cmp, CrossEq, cross_eq }\n  expected a public enum member of Ordering from bundled/ordering/Scalar.cod Ordering\nEnumDefault.cod:4:63: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp, Absent };\n  unexpected \"Absent\"\n  expected label \"published name\"\nEnumDefault.cod:35:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("clients", "Withheld.cod", "bundled", false,
     "Withheld.cod:3:48: error\n  import \\\"ordering/Vocabulary.cod\\\" { Comparable, Absent };\n  unexpected \"Absent\"\n  expected label \"published name\"\nWithheld.cod:18:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("ordering-edit", "Use.cod", "bundled", false,
