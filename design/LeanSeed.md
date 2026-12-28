@@ -361,6 +361,11 @@ Local and applied backings, conversions, product patterns, sum fields
 and further derived behavior remain separate steps. The seed's
 builtin spelling guard also applies to the new product brand and its
 aliases so a formal cannot silently acquire a scalar representation.
+The numeric path still accepts `UInt64` selected from
+[string/Output.cod](../bundled/string/Output.cod). A different product
+selected under that spelling supplies its own layout. Renaming the
+builtin word itself and writing a constructor call directly as a value
+argument remain separate seed limits.
 
 The seed currently supports one function arm on a local, nongeneric
 product with scalar fields and scalar parameters. The body

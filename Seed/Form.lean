@@ -901,7 +901,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         pure (name, Layout.sum shape)
       | .brand name backing =>
         let id ← fresh next
-        if backing.text == "UInt64" && (types.lookup backing.text).isNone then
+        let numeric := match types.lookup backing.text with
+          | some (.type .word _) => true
+          | none => backing.text == "UInt64"
+          | _ => false
+        if numeric then
           pure (name, Layout.brand id)
         else
           ofExcept (checkTypeSpelling name)
