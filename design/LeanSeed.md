@@ -102,8 +102,38 @@ to a word or a branded word. Boolean and enum slots already carry that
 distinction. The loan needs the exact scalar type even when an independent
 value could widen. See CoD v0.9.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#stored-fields)
 and [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#numeric-conversions).
-Lending fields of a dynamic installation also needs evidence of which
-installation the earlier loan selected.
+
+### Keep a loan on its selected installation
+
+In [Prior.cod](../examples/projects/writers/Prior.cod), two fields of
+`@pair` supply a single owner. Preparing the middle argument temporarily
+replaces that binding. The first loan still reaches the original field
+and the third argument selects its neighbor after restoration.
+
+Under CoD v0.9.0 [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#declared-place-aliases),
+`var prior -> @pair.low` selects a place once. Reuse the managed
+scalar slot, with its actual owner, relative location and access, through
+forwarding and callback capture. The seed takes these aliases on writable
+UInt64 fields. It does not alias the binding. Each fresh field selection
+still reads the live row.
+
+[Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#specificity-of-input-owner-equalities)
+requires evidence for the repeated owner. A fresh receipt for every
+load would fail even for two fields of one installation. A symbol link
+alone would continue to match after a replacement. Associate the
+destination with the slot on successful publication. Nested exit
+restores the earlier association. At entry, reads of the same incoming
+binding agree within that invocation. A callback or deferred action
+starts with fresh incoming evidence. Captured aliases keep the evidence
+from their own selections. A failure to establish equality does not
+prove disjointness. Neither kind of payload evidence supplies allocation
+authority.
+
+Under [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution),
+the deferred action writes 71 to the earlier field and 42 to the
+current high field. If publication never happened, both writes reach
+the caller. Otherwise the caller sees 71 alongside the earlier high
+field's 6, whether the replacement ended normally or by rejection.
 
 ### Call a product constructor in its destination
 
