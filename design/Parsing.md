@@ -377,11 +377,26 @@ a diagnostic.
 
 A [two-request read](../examples/declarations/Check.cod) starts clean.
 Only the second acquisition sees the missing initializer between them.
-Both missing-path reports wait for formation. Its final report count
-cannot establish origin. Before using progress to control continuation,
-separate propagation from local causes through formation. `dependency_failed`
-remains clear at this step. Existing publication and completion rules
-still apply.
+Both missing-path reports wait for formation. The first absence already
+sets `reported_here` before the second request.
+
+[Discovery](../compiler/Discovery.cod) distinguishes two outcomes at the
+committed request, after routing. The [coordinator](../compiler/Revision.cod)
+supplies an operation for each, keeping grammar state out of the resolver.
+
+* A final path failure is local. So is the edge back to a reading ancestor
+  in this synchronous traversal. In-progress status alone would not prove
+  a cycle under concurrent acquisition. Presence without a supplied read
+  also gives the specialist caller a local failure.
+* A completed read without usable entries sets `dependency_failed`.
+  Keep `reported_here` unchanged. A completed clean read with an empty
+  table can still fail later when the client requests a particular name.
+
+A project miss followed by bundled success, a shadow probe and a resource
+request do not decide either failure. The two flags accumulate independently
+for the current installation. The final count in formation still mixes
+local causes and propagation. Separate them before using progress to stop.
+Existing publication and completion rules still apply.
 
 ## Report a failed dependency
 

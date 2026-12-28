@@ -1792,6 +1792,11 @@ The [observer](Results.cod) compares two distinct fixture trees.
 * In [Discovery](../../compiler/Discovery.cod), `obtain` and `discover`
   take `here request_file(ref query:const FileRequest in N) -> void`.
   The project driver answers the query with a read or presence check.
+  In `discover`, `invalid()` reports a local lookup decision and
+  `dependency_failed()` signals a completed read with no usable table.
+  [Revision](../../compiler/Revision.cod) supplies these two operations
+  from the [current module's progress](../../design/Parsing.md#keep-progress-for-one-module).
+  Neither operation registers a parser diagnostic.
 * In [Formation](../../compiler/Formation.cod), `form` takes
   `here from_file(ref dest:Bindings in N, ref request:Request in N) -> void`.
   It supplies the receiving bindings and written request. [Revision](../../compiler/Revision.cod)

@@ -26,15 +26,27 @@ proc with_progress(here read() -> ref const T in O) -> ref const T in O ∀[T, c
     return read()
 }
 
+proc note_local() -> void {
+    Grammar::@diag_progress_state.reported_here <- true
+}
+
+proc note_dependency_failure() -> void {
+    Grammar::@diag_progress_state.dependency_failed <- true
+}
+
 # Observe retained registrations before each committed request and the
 # final outcome after the outer item. Dependency notes come later.
 proc note_syntax(outcome:ParseOutcome) -> void {
     if (has_registered_diagnostics() || outcome == (EmptyFailure:ParseOutcome) ||
         outcome == (ConsumedFailure:ParseOutcome)) {
-        Grammar::@diag_progress_state.reported_here <- true
+        note_local()
     }
 }
 
 proc reported_here() -> bool {
     return Grammar::@diag_progress_state.reported_here
+}
+
+proc dependency_failed() -> bool {
+    return Grammar::@diag_progress_state.dependency_failed
 }

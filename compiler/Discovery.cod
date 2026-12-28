@@ -184,6 +184,7 @@ data Resolution {
 export data Resolutions { ptr first:Resolution, ptr last:Resolution }
 
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
+    here invalid() -> void, here dependency_failed() -> void,
     pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
     source:const SourceBytes in I, request:Request in N)
     -> void ∀[owner D, owner N, const owner I] {
@@ -226,10 +227,21 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
             ref item:const Publication in D -> {
                 answer.state <- item.state
                 answer.entries = item.entries
-                answer.parent <- relative && package == item.package && parent_entry(file, item.path)
+                case item.entries of {
+                    null -> {
+                        # Only a completed provider can supply a failure.
+                        # An edge to a synchronous ancestor closes a cycle
+                        # here. Presence alone also lacks a child result.
+                        if (item.state == (Complete:Availability)) { dependency_failed() }
+                        else { invalid() }
+                    }
+                    _ -> { answer.parent <- relative && package == item.package && parent_entry(file, item.path) }
+                }
+                return
             }
         }
     }
+    invalid()
 }
 
 # Formation consumes each observed answer once, at the original selection site.

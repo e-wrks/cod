@@ -113,6 +113,13 @@ visitor checks the last expectation in the separate `run` region.
 Both use [the owning declaration](../../design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
 to name the actual owner.
 
+[Check.origin](Check.cod) reads a broken child whose own tree and run
+retire before the first supplier returns. The parent is still clean in
+that supplier. At the next request it has `dependency_failed()` alone.
+The missing path adds a local cause. At the last request both flags hold
+and the parent's parse history still has no registrations. All three
+request findings arrive during formation.
+
 `entry_outcome` receives the bundle from
 `run.session.finish_diagnostics(run.issue)`. Only the readonly result
 goes to `entry_reports`. The [seed](../../Seed/Select.lean) uses the declared

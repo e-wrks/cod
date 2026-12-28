@@ -10,7 +10,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" source_lines
 using "compiler/Spelling.cod" { starts_with, text_bytes, named }
 using "compiler/Parser.cod" { Outline, read_outline, new_unit, collect }
-using "compiler/grammar" { with_progress, reported_here }
+using "compiler/grammar" { with_progress, reported_here, dependency_failed }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
@@ -622,8 +622,8 @@ proc progress(text:const String in T, local:bool, registered:UInt64, errors:UInt
     assert reports.size == errors
 }
 
-# Both lookups miss. Neither lookup note belongs to the syntax seen
-# by the next callback. Only the intervening initializer fails there.
+# The first absence is local, but its report waits for formation.
+# Only the intervening initializer is registered at the second lookup.
 proc acquire() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     own region run:ParseRun <- fresh_run(64)
@@ -633,7 +633,7 @@ proc acquire() -> void {
     val count <- 0:UInt64
     const ref reports = read_module((query) => {
         assert reported_here() == (count == 1)
-        assert run.session.state.registered == count
+        assert !dependency_failed() && run.session.state.registered == count
         if (count == 0) {
             assert named(query.path, 0:ByteOffset, query.path.size, "A.cod")
             note_source(project, "A.cod", query.demand, false)
@@ -667,8 +667,44 @@ proc acquire() -> void {
     assert position == 4
 }
 
+proc broken_child(project:Sources in D) -> void ∀[owner D] {
+    own region child:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    const ref source = text_bytes("val x <- ;") where [child -> W]
+    const ref lines = source_lines(source) where [child -> B]
+    const ref reports = read_module((query) => { assert false },
+        child.root, source, lines, run.session, run.issue, project, "Broken.cod", ProjectFile:SourceRole)
+    assert reports.size == 1
+}
+
+# The child reports its own cause. Only after the supplier returns
+# does the parent receive failure. Its next missing path is local.
+proc origin() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region run:ParseRun <- fresh_run(64)
+    const ref source = text_bytes("using \"./Broken.cod\" X; using \"./Missing.cod\" Y; using \"./Last.cod\" Z") where [tree -> W]
+    const ref lines = source_lines(source) where [tree -> B]
+    const ref project = make Sources { first = null }
+    val count <- 0:UInt64
+    const ref reports = read_module((query) => {
+        if (count == 0) {
+            assert named(query.path, 0:ByteOffset, query.path.size, "Broken.cod")
+            broken_child(project)
+            assert !dependency_failed() && !reported_here()
+        } else {
+            assert dependency_failed() && reported_here() == (count == 2)
+            if (count == 1) { assert named(query.path, 0:ByteOffset, query.path.size, "Missing.cod") }
+            else { assert named(query.path, 0:ByteOffset, query.path.size, "Last.cod") }
+        }
+        assert run.session.state.registered == 0
+        count <- count + 1
+    }, tree.root, source, lines, run.session, run.issue, project, "Parent.cod", ProjectFile:SourceRole)
+    assert count == 3 && reports.size == 3
+}
+
 export proc entry_outcomes() -> void {
     acquire()
+    origin()
     progress("export Missing", false, 0, 0)
     progress(")", true, 0, 1)
     progress("# 界\r\n)", true, 0, 1)
