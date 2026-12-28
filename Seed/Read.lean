@@ -1754,7 +1754,12 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .enumeration n (← commaList "{" "}" identifier)
   if ← accept "type" then
     let n ← typeName
-    if (← peek).text == ";" then return .contract n
+    if (← peek).text == ";" then return .contract n none
+    if (← peek).text == "[" then
+      let [parameter] ← commaList "[" "]" typeName
+        | throw (n.error "seed expects one abstract type parameter")
+      unless (← peek).text == ";" do throw ((← peek).error "expected ';' after abstract type")
+      return .contract n (some parameter)
     if ← accept "=:" then
       expect "UInt64"
       return .brand n

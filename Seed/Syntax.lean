@@ -343,7 +343,7 @@ inductive Item where
   | procSymbol (symbol result : Token)
   | symbolMark (symbol : Token) (kind : SymbolKind)
   | conformance (name parent : Token)
-  | contract (name : Token)
+  | contract (name : Token) (parameter : Option Token)
   | publication (name : Token)
   | function (fn : Function)
   | array (name axis element : Token)

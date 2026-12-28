@@ -744,6 +744,27 @@ loan path (UInt64, its numeric brands, Boolean and UInt8 enum tags).
 Byte loans and nullable symbols remain outside this path. A constant bits expression cannot
 supply an existing writable slot.
 
+### Select an unapplied abstract type
+
+[The collection interfaces](../bundled/containers/interfaces/__modu__.cod)
+forward `Iterable[T]` from [cod/lang](../bundled/cod/lang/__modu__.cod).
+Their client can also select that declaration directly. Keep one
+nominal head through both routes, including a rename. A lookalike
+declared in another file conflicts under the same receiving name.
+See CoD v0.11.0 [Intrinsic dependencies](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies).
+
+The reader retains one ordinary type parameter. Formation gives the
+unapplied head an identity and no layout. In particular it cannot be
+used as a plain writer contract by omitting the argument. The seed
+recognizes several builtins by spelling, including `UInt64` in a
+formal. It refuses to introduce or receive a unary abstract head
+under these spellings, even through a forwarding alias. This is a
+seed restriction. The first
+native selection check isolates the declaration and both forwarding
+lines. The full catalog also needs the open `@reuse` contract. Checking
+applications, the required `.iter()` member and array traversal remains
+separate from selecting the head.
+
 ### Call a procedure symbol lexically
 
 In [Replay.cod](../examples/projects/writers/Replay.cod), `@read()` needs

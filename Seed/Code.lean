@@ -538,6 +538,8 @@ inductive Fact where
   | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
+  /-- An unapplied abstract head has identity but no storage layout. -/
+  | unaryContract (head : Link)
   | schema (shape : RecordShape) (defaults : List (Option Link))
   | cap (contract : Capability) (members : List (String × SymbolSlot))
   | lexical (roles : List String) (record : LexicalRecord) (methods : Members)
