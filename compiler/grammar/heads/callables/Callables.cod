@@ -139,18 +139,15 @@ func flat_indices(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[c
     return true
 }
 
-# On success leave lookahead just past .name(). Only an exact result
-# arrow there distinguishes proc(box).mark() from a call chain.
-func empty_method(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+# At module entry proc(box).mark(x) can be a call chain, even with
+# an annotated argument. Only the arrow after the matching close
+# witnesses a declaration. Leave incomplete heads to the routine reader.
+func chained_call(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
     if (!spells(source, next, ".")) return false
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    if (!spells(source, next, "(")) return false
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, ")")) return false
-    scan(source, next.past, source.size, next)
-    return true
+    return spells(source, next, "(") && past_inputs(source, next) && !spells(source, next, "->")
 }
 
 # A selector or alias can precede a direct call with annotated arguments.
