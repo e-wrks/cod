@@ -410,8 +410,9 @@ accept a following `(` as well as `[`. A symbolic type needs `[`.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
-application reader. Only formals and case arms there use the nested
-form. At a borrowed symbol or direct cap borrow, `borrow_target_follows`
+application reader. Formals, case arms and both receiver sites use
+the nested form. A catch type keeps the plain, flat reading.
+At a borrowed symbol or direct cap borrow, `borrow_target_follows`
 also recognizes `in` followed by a symbol after a target named `in`,
 `throws`, `throwing` or `from`. It leaves a single `in @arena` after
 `const` as the owner clause of a damaged target. The ordinary result
@@ -454,7 +455,8 @@ uses it directly. Only a nested list admits an applied argument. Its
 `AppliedType` keeps the head spelling and ends at the inner close.
 An interrupted list can leave earlier arguments allocated. A gap and
 a wrong close each keep their own finding, but the wrong close still
-stops this reader. Binder reading remains in Parser.
+stops this reader. [Binders](grammar/binders/Binders.cod) reads the
+bound using `type_arguments`.
 
 At a call argument, `forward_name` first checks a bare name, exact
 `...` and a following comma or closing parenthesis without advancing.
@@ -1171,7 +1173,7 @@ the shared declaration, receiver and method probes. Their definitions
 moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).
 That file selects the heads entry for name runs, symbolic suffixes and
 callable symbols. Its `receiver_suffix` and `past_inputs` stay private.
-On a successful `flat_indices` probe, scratch still holds the follower
+After `receiver_arguments`, scratch still holds the follower
 if there was no bracket. At a module statement, `named_continuation` looks
 past a selected name and any parenthesized list. An exact result arrow
 there leaves the head for the declaration reader, even when the list
@@ -1193,8 +1195,10 @@ still decide the meaning of those heads. After an unfinished alias,
 a [short or explicit receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers)
 can precede a named method, `(())`, `([])`, `([]<-)` or `([]=)`.
 The probe requires the method's complete input list and exact result
-arrow. Receiver applications here are flat. The committed reader
-checks operator adjacency and [type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names),
+arrow. At both the alias and module boundary,
+`receiver_arguments` looks past [nested applications](../examples/projects/README.md#distinguish-view-types-and-owners)
+and leaves any gaps for the committed reader. That reader also checks
+operator adjacency and [type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names),
 including a forbidden `const` target.
 
 `past_inputs` scans significant tokens on scratch. It matches nested

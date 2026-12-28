@@ -129,12 +129,12 @@ func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
     return false
 }
 
-# After a lone name, skip only a flat list like [A,B]. The receiver
-# and the indexed argument use the same spelling. Advance lookahead only.
-func flat_indices(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+# Look past a possible receiver application on scratch. An indexed
+# argument can have the same spelling. Check the follower at each use.
+func receiver_arguments(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
     if (!spells(source, next, "[")) return true
     const ref word = new_lexeme() where [here -> L]
-    if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+    if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
     scan(source, next.past, source.size, next)
     return true
 }
@@ -216,14 +216,14 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
             scan(source, next.past, source.size, next)
             if (!spells(source, next, ")")) return false
             scan(source, next.past, source.size, next)
-            return spells(source, next, "[") && flat_indices(source, next) && receiver_method(source, next)
+            return spells(source, next, "[") && receiver_arguments(source, next) && receiver_method(source, next)
         }
-        if (spells(source, next, "const") && target_follows(FlatTypes:NameRun, source, next)) {
+        if (spells(source, next, "const") && target_follows(NestedTypes:NameRun, source, next)) {
             scan(source, next.past, source.size, next)
         }
         if (!identifier(source, next)) return false
         scan(source, next.past, source.size, next)
-        if (!flat_indices(source, next)) return false
+        if (!receiver_arguments(source, next)) return false
         if (spells(source, next, "in")) {
             scan(source, next.past, source.size, next)
             if (!identifier(source, next)) return false
@@ -236,7 +236,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     if (mark || !identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     if (spells(source, next, ".") || spells(source, next, "[")) {
-        return flat_indices(source, next) && receiver_method(source, next)
+        return receiver_arguments(source, next) && receiver_method(source, next)
     }
     if (!spells(source, next, "(")) return spells(source, next, "->")
     if (!past_inputs(source, next)) return false
