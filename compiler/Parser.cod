@@ -407,16 +407,18 @@ func expression_list(edge:Edge) -> bool {
     return round_item(edge) || bracket_item(edge)
 }
 
-func case_head(source:const SourceBytes in I, token:const Lexeme in L)
+proc case_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "case")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (identifier(source, next)) return true
     # A symbol can start a separate statement after a value named case.
-    # Require the arm opener after a direct symbol read.
+    # Require the opener after the symbol or its ordinary continuation.
     if (next.kind != (SymbolName:TokenKind)) return false
     scan(source, next.past, source.size, next)
+    if (continues(source, next, CaseSubject:Edge) &&
+        !past_suffix(Subjects::@input.endings, source, next)) return false
     return arm_opener(source, next)
 }
 
@@ -450,8 +452,8 @@ func past_arms(source:const SourceBytes in I, next:Lexeme in L)
     return true
 }
 
-# Only the ordinary continuation after a balanced arm list is shared.
-# The enclosing grammar counts lists and owns any recovered subject.
+# Share only the end of the ordinary CaseSubject continuation.
+# The caller still recognizes any opener and counts required lists.
 data SuffixEnd { span:ByteSpan, ptr next:const SuffixEnd }
 data Endings { ptr first:const SuffixEnd }
 view Boundaries[owner B] { const ref endings:Endings in B }
@@ -463,8 +465,8 @@ func boundaries(ends:Endings in B) -> Boundaries[B] ∀[owner B] {
     return { ends -> endings }
 }
 
-# An inner case result can continue in an enclosing subject. Use the
-# ordinary suffix grammar starting strictly after the ambiguous list.
+# Start strictly after the symbol or the ambiguous arm list. In both
+# positions the same suffix grammar leaves the first spare opener.
 # This private chain will never be grouped or published.
 proc after_result(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -568,7 +570,7 @@ func single_value(edge:Edge) -> bool {
 # Inside an expression list the next statement cannot start here.
 # In an ordinary group a dot or call can extend an indexed destination.
 # In a value block even a bare index can supply the final expression.
-func positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
+proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (single_value(edge)) return true
     # A named case can start the next statement after an ordinary call.
@@ -605,7 +607,7 @@ func positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
 
 # The bracket contents may instead start an indexed destination.
 # Leave them to the statement reader once, at this exact byte.
-func claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
+proc claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
     val written <- spells(source, token, "where")
     if (!written && !quantifier(source, token)) return false
@@ -2267,7 +2269,7 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
     return words
 }
 
-func statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
+proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     # A dotted or qualified operand can begin with a contextual word.
     val form <- name_form(source, token)
