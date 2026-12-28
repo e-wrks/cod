@@ -3792,6 +3792,9 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
 
 data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 
+# Which list is open if this request stops at the current token?
+enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
+
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
 
 func default_mark(first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[owner N] {
@@ -4153,7 +4156,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
 }
 
 proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, ref nested:bool in R)
+    issue:Diagnostic in P, token:Lexeme in L, ref level:SelectionLevel in R)
     -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
     if (grouped && following_item(source, token, GroupName:SelectionBoundary)) {
@@ -4189,9 +4192,11 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         members = null; next = null
     }
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
-        if (grouped) { nested <- true } else { cut() }
+        val enclosing <- level
+        level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
+        if (!grouped) { cut() }
         const ref members = member_list(true, source, run, issue, token) where [N -> N]
-        nested <- false
+        level <- enclosing
         selected.members = members.first
     }
     case list.last of {
@@ -4253,7 +4258,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:bool in R) -> void
+    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref level:SelectionLevel in R) -> void
     ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (token.first != run.state.offset) { look(source, run, token) }
     val identity <- spells(source, token, "symbol")
@@ -4270,20 +4275,21 @@ proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession i
     }
     advance(source, run, token)
     if (!identity && spells(source, token, "{")) {
+        level <- OuterSelectors:SelectionLevel
         advance(source, run, token)
         cut()
         combine(() => {{
             module_wildcard(list, source, run, issue, token)
         }}, () => {{
             comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-                selector(GroupedSelector:SelectorSite, list, source, run, issue, token, nested)
+                selector(GroupedSelector:SelectorSite, list, source, run, issue, token, level)
             }}
         }})
         expect("}", source, run, issue, token)
     } else {
         if (identity || !omitted(source, token)) {
             val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-            selector(site, list, source, run, issue, token, nested)
+            selector(site, list, source, run, issue, token, level)
         } else {
             if (publication_only(list)) {
                 cut()
@@ -5002,20 +5008,39 @@ func recover_separator(source:const SourceBytes in I, run:ParseSession in P,
     return true
 }
 
+# A raw brace inside a discarded group cannot establish a member list.
+# Leave the comma alone on a miss. On success stop at the witnessed brace.
+func sibling_members(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
+    -> bool ∀[const owner I, const owner P, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || following_item(source, next, GroupName:SelectionBoundary)) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "as")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next) || following_item(source, next, GroupName:SelectionBoundary)) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, "{")) return false
+    run.move_cursor(next.first)
+    look(source, run, token)
+    return true
+}
+
 # Synchronize only a committed selection. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
 func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
-    original:const Diagnostic in P, token:Lexeme in L, nested:bool) -> void ∀[const owner I, owner P, const owner L] {
+    original:const Diagnostic in P, token:Lexeme in L, level:SelectionLevel) -> void ∀[const owner I, owner P, const owner L] {
     if (run.cuts == 0) {
         run.outcome <- EmptyFailure:ParseOutcome
         return
     }
     if (token.first != run.state.offset) { look(source, run, token) }
-    val initial <- if (nested) { 1:UInt64 } else { 0:UInt64 }
-    val depth <- initial
+    val current <- level
+    val depth <- if (current == (NestedMembers:SelectionLevel)) { 1:UInt64 } else { 0:UInt64 }
     val site <- ItemStart:SelectionBoundary
     while (token.kind != (End:TokenKind)) {
-        if (depth == 0 || depth == initial) {
+        if (depth == 0 || (depth == 1 && current == (NestedMembers:SelectionLevel))) {
             if (following_item(source, token, site)) {
                 run.register_diagnostic(original)
                 return
@@ -5036,11 +5061,18 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
         if (token.kind == (Malformed:TokenKind) && token.first != original.offset) {
             report_malformed(run, original, token.first)
         }
-        # A missing selector and a damaged inner list can both leave
-        # a comma before a contextual name in the outer group.
+        # Either a plain close or a separator can return to the outer list.
+        if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
         site <- ItemStart:SelectionBoundary
-        if (depth == 0 && (spells(source, token, ",") || spells(source, token, "as"))) {
-            site <- GroupName:SelectionBoundary
+        if (spells(source, token, ",")) {
+            if (depth == 0 && current == (OuterSelectors:SelectionLevel) && sibling_members(source, run, token)) {
+                current <- NestedMembers:SelectionLevel
+            }
+            site <- if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
+                MemberName:SelectionBoundary
+            } else { GroupName:SelectionBoundary }
+        } else {
+            if (depth == 0 && spells(source, token, "as")) { site <- GroupName:SelectionBoundary }
         }
         if (spells(source, token, "{")) { depth <- depth + 1 }
         if (spells(source, token, "}")) { depth <- depth - 1 }
@@ -5621,11 +5653,11 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         return
     }
     if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
-        # Only the recovery arm for this invocation needs the extra open brace.
-        val nested <- false
+        # Only the recovery arm for this request needs its open list.
+        val level <- BeforeList:SelectionLevel
         with_recovery(
-            () => {{ item() {{ selection(unit, r.source, r.run, r.issue, r.token, published, nested) }} }},
-            (original) => {{ item() {{ recover_selection(r.source, r.run, original, r.token, nested) }} }},
+            () => {{ item() {{ selection(unit, r.source, r.run, r.issue, r.token, published, level) }} }},
+            (original) => {{ item() {{ recover_selection(r.source, r.run, original, r.token, level) }} }},
             r.run, r.issue
         )
         if (r.run.outcome == (ConsumedFailure:ParseOutcome) || r.run.outcome == (EmptyFailure:ParseOutcome)) {

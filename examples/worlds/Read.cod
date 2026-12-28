@@ -79,7 +79,7 @@ export proc rejected(sources:Sources in D, path:const String in T, text:const St
 proc damaged(sources:Sources in D, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner D, owner N, owner P] {
     const ref reports = read_text(sources, "Damaged.cod", ProjectFile:SourceRole,
-        "using \"cod/operators\" (+)\nusing \"low/Math.cod\" { (⊗) as (⊙), (⊗), , (⊗) }\nusing \"./Missing.cod\" { E { ..; }, func as renamed, default { X }, }\nusing \"high/Math.cod\" (⊗)\nfunc score(a:T,b:T,c:T)->T { return a ⊗ b + c }\nfunc lost(a:T,b:T)->T { return a ⊙ b }",
+        "using \"cod/operators\" (+)\nusing \"low/Math.cod\" { (⊗) as (⊙), (⊗), , (⊗) }\nusing \"./Missing.cod\" { E { ..; }, F { func as x }, default { X }, }\nusing \"high/Math.cod\" (⊗)\nfunc score(a:T,b:T,c:T)->T { return a ⊗ b + c }\nfunc lost(a:T,b:T)->T { return a ⊙ b }",
         doc, run, issue)
     assert run.state.visible:UInt64 == 2 && run.state.published == 4
     assert run.cuts == 0 && reports.size == 3

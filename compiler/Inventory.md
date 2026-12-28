@@ -308,6 +308,11 @@ In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
 member list. The comma after its close belongs to the enclosing group.
 [Recovery](../examples/worlds/README.md#recover-a-selection-before-formation)
 continues through that group, preserving the next declaration or request.
+At a member comma, `data as selected` can still be an alias and
+`func as() -> void {}` starts a declaration. Inside a discarded outer
+group, a comma and an ordinary head such as `F as G {` establish another
+member boundary. An unrelated brace after an operator or a symbol stays
+opaque. See [the recovery rule](../design/GrammarRules.md#recover-once-and-publish-once).
 
 ### Select an operation through its head
 
