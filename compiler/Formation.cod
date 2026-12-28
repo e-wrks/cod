@@ -5714,6 +5714,11 @@ func require_local_head(out:StringBuilder in B, rule:const KnowhowRelation in N)
     }
 }
 
+func matches_requirement(head:const Binding in N, rule:const KnowhowRelation in R)
+    -> bool ∀[const owner N, const owner R] {
+    return head.kind == (Constraint:Head) && !head.cap_parameter && head.binary == has_second(rule.arguments)
+}
+
 func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
     source:const SourceBytes in I, file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
@@ -5756,9 +5761,16 @@ func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Bindi
     }
     ptr target:Binding in N = local_entry(scope, source, rule.head.first, rule.head.past)
     case target of {
-        null -> { if (blocked_type(failed, rule.head, source)) return false };
+        null -> {
+            # A rejected selection can explain the missing prerequisite
+            # but cannot provide a key or a reduction mapping.
+            case withheld(scope, source, rule.head) of {
+                null -> { if (blocked_type(failed, rule.head, source)) return false };
+                ref refused:const Binding in N -> { if (matches_requirement(refused, rule)) return false }
+            }
+        };
         ref right:Binding in N -> {
-            if (right.kind == (Constraint:Head) && !right.cap_parameter && right.binary == has_second(rule.arguments)) {
+            if (matches_requirement(right, rule)) {
                 const ref key = make DefinitionKey in N {
                     package <- right.package; filename = right.filename; original = right.original
                 }

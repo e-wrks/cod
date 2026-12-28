@@ -4349,6 +4349,12 @@ wrong kind or lacks permission. A relation still requires a local left
 head. In the prepared `Imported.cod`, fixing `Absent` in the import
 of `{ Eq, Absent }` cannot make Eq local. The reader reports the
 selector at 3:45, the fallback at 4:9 and the initializer at 11:14.
+In `Prerequisite.cod`, Eq is local and the rejected group contains
+a checked unary type knowhow Comparable. Fixing `Absent` would restore
+that prerequisite. The reader keeps 4:58 and 19:14. A different alias,
+two competing definitions or the binary CrossComparable under that
+name still leave the author a separate problem at 12:28. A withheld
+head supplies no relation or operation mapping.
 See CoD v0.11.0 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-knowhow-implementations)
 and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publishing-knowhow-relations).
 
