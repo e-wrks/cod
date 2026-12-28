@@ -5699,6 +5699,13 @@ at the arrow, 21:58. The name and the result survive. The unannotated
 `ref count` has no colon and needs no repair. See CoD v0.11.0
 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
+The last routine is [`merge_custom_messages`](../../bundled/pcl/WorkingDiagnostics.cod).
+Its inner hit receives `ref messages:const CustomMessage in P`.
+Deleting only `P` leaves a type ending at the written `in` and an empty
+owner name at the arrow, 29:53. The outer receiver still names `P`.
+The visitor checks both cases and the call to `union_messages` in the
+innermost arm after the repair.
+
 ## Group Boolean words at the operator site
 
 [Logic.cod](types/Logic.cod) declares a function named `and`. The
