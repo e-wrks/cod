@@ -755,7 +755,11 @@ See CoD v0.11.0 [Intrinsic dependencies](https://github.com/e-wrks/cod-lang/blob
 
 The reader retains one ordinary type parameter. Formation gives the
 unapplied head an identity and no layout. In particular it cannot be
-used as a plain writer contract by omitting the argument. The first
+used as a plain writer contract by omitting the argument. The seed
+recognizes several builtins by spelling, including `UInt64` in a
+formal. It refuses to introduce or receive a unary abstract head
+under these spellings, even through a forwarding alias. This is a
+seed restriction. The first
 native selection check isolates the declaration and both forwarding
 lines. The full catalog also needs the open `@reuse` contract. Checking
 applications, the required `.iter()` member and array traversal remains
