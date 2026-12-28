@@ -3134,7 +3134,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all four publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its fourteen names.
+also loses its selection. All its publication marks lack a binding.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and
 [Applications](../../compiler/grammar/types/Applications.cod) each need
 TokenReader, heads and the reader entry. All three requests fail in each
