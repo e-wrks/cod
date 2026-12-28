@@ -137,6 +137,17 @@ func copy_spelling(init val var out:String in D, input:const String in S) -> voi
         <- )(out, input)
 }
 COD
+cat > "$work/adapter/PathText.cod" <<'COD'
+import "./Published.cod";
+data PathText { const ref spelling:String }
+export func (<-)(init val var out:PathText in D, input:const PathText in S) -> void
+    ∀[owner D, const owner S] {
+    out = make PathText in D { spelling = make String(input.spelling) in D }
+    return
+}
+COD
+sed '1s/^import/using/' "$work/adapter/PathText.cod" > "$work/adapter/Denied.cod"
+printf 'using "./PathText.cod" (<-);\nusing "./Published.cod";\n' > "$work/adapter/Both.cod"
 sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
      s/val reason <- self.reason;/val reason <- ;/' \
     bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"

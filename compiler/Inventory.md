@@ -689,7 +689,11 @@ An admitted overload can mark a local or imported operator family.
 An indexed family can acquire the mark on its first or a later overload
 without a fixity. The prefix supplies no rank or extension permission.
 The [transfer family](../bundled/os/path/PathComponents.cod) can also
-take the prefix and keeps the fixed transfer rank. Receiver methods
+take the prefix and keeps the fixed transfer rank. A transfer body
+joins an imported family under the same grant check as an indexed
+overload. Only the first body without a received family starts a new
+one. [PathText](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+exercises the two paths to the resulting publication. Receiver methods
 and native heads remain outside this prefix subset. A grouped
 constructor or a recognized product operation has no such free family.
 The reader reports the unsupported prefix there at `default`.

@@ -3705,6 +3705,13 @@ a comment before the arrow. The [observer](Read.cod) checks both
 arguments in order after the read. See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
 
+The same adapter adds a transfer for `PathText` by importing the
+published family. `Both.cod` selects the result and the original
+together. Both reach the family defined in `Published.cod`. Changing
+only `import` to `using` leaves the name visible but denies the new
+overload at `Denied.cod:3:14`. See CoD v0.11.0
+[Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity).
+
 This slice also covers direct selection of `(<-)`, a separate publication
 mark and the braced throw without a cause. Transfer renaming, other
 exception operands, checking and overload resolution for transfer remain
