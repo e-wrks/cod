@@ -418,9 +418,10 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
 # In a value block even a bare index can supply the final expression.
 func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # An argument, test, case subject or result here is a single expression.
-    # There is no place for an independent indexed statement.
-    if (expression_list(edge) || edge == (ControlTest:Edge) || edge == (SingleExpression:Edge)) return true
+    # The caller requires one expression. In particular a guard or
+    # named return still needs its own arrow after the clause.
+    if (expression_list(edge) || edge == (ControlTest:Edge) ||
+        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge)) return true
     # A named case starts the next statement. The index cannot
     # continue as a transfer destination or end the block here.
     if (edge == (Destination:Edge) ||

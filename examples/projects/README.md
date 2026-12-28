@@ -5284,6 +5284,12 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   Each of these five sites requires a single expression. A
   callback header requires names. In `(a,g() where [T]) => {}` the
   binding error still covers `g()` alone.
+* In `guarded`, `test(x) where [T]` and `valid() where [B]` end
+  before their respective case arrows. The named return delivers
+  `pair(y) where [T]` to `first`. In `next() where [N -> O] -> second`
+  the first arrow labels a clause actual and the second delivers
+  the result. A missing label before `]` leaves the delivery arrow
+  available. Removing the delivery arrow itself still fails.
 * In `build() where [N] { val total:UInt64 <- count } := inspect()`,
   the brace cannot continue an indexed destination. The call ends at
   `]` and a separate statement receives `count`. Without `:=` the

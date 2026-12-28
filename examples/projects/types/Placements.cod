@@ -39,3 +39,9 @@ proc select() -> T {
         _ -> if (ok) { read() where [A] } else { other() where [C] }
     }
 }
+
+func guarded(x:T) -> { first:T, second:T } {
+    case x of { A | test(x) where [T] -> { visit(x) }; _ -> {} }
+    val y <- case x of { B | valid() where [B] -> x; _ -> other }
+    return { pair(y) where [T] -> first, next() where [N -> O] -> second }
+}
