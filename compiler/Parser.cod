@@ -7,7 +7,7 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, end_of_input,
 }
-using "pcl/Parsing.cod" { item, recover_committed, combine, choose, described, separated, FirstItem, offset }
+using "pcl/Parsing.cod" { item, recover_committed, choose, described, separated, FirstItem }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
@@ -4008,69 +4008,60 @@ func member_kind(source:const SourceBytes in I, token:const Lexeme in L)
     return NamedMember:MemberSelection
 }
 
-proc member_name(kind:MemberSelection, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (kind == (SymbolMember:MemberSelection)) { return symbol_name(source, run, issue, token) }
-    return family_name(OrdinaryName:NameSite, source, run, issue, token)
+proc member_name(view r:Reader[I,P,L], kind:MemberSelection)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (kind == (SymbolMember:MemberSelection)) { return r.symbol_name() }
+    return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
 }
 
-proc explicit_member(members:SelectedMembers in N, aliases:bool, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void
-    ∀[owner N, const owner I, owner P, const owner L] {
+proc explicit_member(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMember in N ∀[owner N, const owner I, owner P, const owner L] {
     val site <- if (aliases) { MemberName:SelectionBoundary } else { ItemStart:SelectionBoundary }
-    if (spells(source, token, "}") || following_item(source, token, site)) {
-        reject(source, run, issue, token, Label:Expectation, "member name")
+    if (r.at("}") || following_item(r.source, r.token, site)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "member name")
     }
-    val kind <- member_kind(source, token)
-    val original <- member_name(kind, source, run, issue, token)
+    val kind <- member_kind(r.source, r.token)
+    val original <- member_name(r, kind)
     ptr alias:const MemberAlias in N = null
-    if (aliases && spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
-        val marker <- take(source, run, token)
-        if (kind != member_kind(source, token) || following_item(source, token, ItemStart:SelectionBoundary)) {
-            reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
+    if (aliases && r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
+        val marker <- r.take()
+        if (kind != member_kind(r.source, r.token) || following_item(r.source, r.token, ItemStart:SelectionBoundary)) {
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "alias of the same name form")
         }
-        val local <- member_name(kind, source, run, issue, token)
-        const ref written = make MemberAlias in N { marker <- marker; name <- local }
-        alias = written
+        val local <- member_name(r, kind)
+        alias = make MemberAlias in N { marker <- marker; name <- local }
     }
-    const ref item = make SelectedMember in N {
+    return make SelectedMember in N {
         name <- original; kind <- kind; alias = alias; next = null
     }
-    append_member(members, item)
 }
 
-proc require_wildcard(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[const owner I, owner P, const owner L] {
-    described("") {{ require("..", source, run, issue, token) }}
+proc require_wildcard(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    described("") {{ require("..", r.source, r.run, r.issue, r.token) }}
+    return r.take()
 }
 
-proc member_wildcard(members:SelectedMembers in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    require_wildcard(source, run, issue, token)
-    val dots <- take(source, run, token)
-    const ref item = make SelectedMember in N {
-        name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
-    }
-    append_member(members, item)
-}
-
-proc member_list(aliases:bool, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref SelectedMembers in N
-    ∀[owner N, const owner I, owner P, const owner L] {
-    if (token.first != offset()) { look(source, run, token) }
-    expect("{", source, run, issue, token)
-    const ref members = make SelectedMembers in N { first = null; last = null }
-    # A trailing block fills the first slot, so write both arms explicitly.
-    # Try the wildcard first. It can fail only before advancing or appending.
-    # Choice restores the cursor but leaves the lexeme and list as written.
-    combine(() => {{
-        member_wildcard(members, source, run, issue, token)
-    }}, () => {{
-        comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-            explicit_member(members, aliases, source, run, issue, token)
+proc member_list(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMembers in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
+    r.expect("{")
+    const ref members = choose(
+        () => {{
+            val dots <- require_wildcard(r)
+            const ref all = make SelectedMember in N {
+                name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
+            }
+            return make SelectedMembers in N { first = all; last = all }
+        }},
+        () => {{
+            const ref list = make SelectedMembers in N { first = null; last = null }
+            r.commas("}", RequireFirst:FirstItem) {{
+                append_member(list, explicit_member(r, aliases) where [N -> N])
+            }}
+            return list
         }}
-    }})
-    expect("}", source, run, issue, token)
+    ) where [SelectedMembers -> T, N -> O]
+    r.expect("}")
     return members
 }
 
@@ -4267,7 +4258,7 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
         val enclosing <- level
         level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
         if (!grouped) { cut() }
-        const ref members = member_list(true, r.source, r.run, r.issue, r.token) where [N -> N]
+        const ref members = member_list(r, true) where [N -> N]
         level <- enclosing
         selected.members = members.first
     }
@@ -4333,8 +4324,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
         # The cut commits the request. The following choice can still retry.
         const ref group = choose(
             () => {{
-                require_wildcard(r.source, r.run, r.issue, r.token)
-                val dots <- r.take()
+                val dots <- require_wildcard(r)
                 const ref all = new_request(path, extend, published) where [N -> N]
                 append_selection(all, new_selection(AllEntries:SelectionKind, dots, dots) where [N -> N])
                 return all
@@ -4363,13 +4353,13 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
     return list
 }
 
-proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val kind <- take_selector_kind(source, run, token)
-    val label <- selected_name(kind, source, run, issue, token)
+proc default_entry(view r:Reader[I,P,L], group:DefaultGroup in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val kind <- take_selector_kind(r.source, r.run, r.token)
+    val label <- selected_name(kind, r.source, r.run, r.issue, r.token)
     ptr first:SelectedMember in N = null
-    if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
-        const ref members = member_list(false, source, run, issue, token) where [N -> N]
+    if (kind == (Ordinary:SelectionKind) && r.at("{")) {
+        const ref members = member_list(r, false) where [N -> N]
         first = members.first
     }
     const ref entry = make DefaultEntry in N {
@@ -4383,26 +4373,21 @@ proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:P
     group.last = entry
 }
 
-proc defaults(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc defaults(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- token.first
-    expect("default", source, run, issue, token)
-    expect("{", source, run, issue, token)
+    val first <- r.expect("default").first
+    r.expect("{")
     const ref group = make DefaultGroup in N {
         first <- first; past <- first; entries = null; last = null; next = null
     }
-    comma_list(AllowEmpty:FirstItem, "}":Rune, source, run, token) {{
-        default_entry(group, source, run, issue, token)
-    }}
-    group.past <- token.past
-    expect("}", source, run, issue, token)
+    r.commas("}", AllowEmpty:FirstItem) {{ default_entry(r, group) }}
+    group.past <- r.expect("}").past
     case pending.last_default of {
         null -> { unit.defaults = group };
         ref previous:DefaultGroup in N -> { previous.next = group }
     }
     pending.last_default = group
-    run.state.published <- run.state.published + 1
+    r.run.state.published <- r.run.state.published + 1
 }
 
 data Members { form:TypeForm, ptr binders:const Binder, ptr first:Member, ptr last:Member }
@@ -5695,7 +5680,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
     if (default_list) {
         # Only a completed initial default { ... } owns the module doclet.
         # A cap spelled default has already supplied its owned head.
-        defaults(unit, pending, r.source, r.run, r.issue, r.token)
+        defaults(r, unit, pending)
         if (initial) { unit.doclet = doclet }
         return
     }
