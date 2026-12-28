@@ -486,7 +486,10 @@ private def placedRecord : Command → Bool
 private partial def restrictedStatement (callback : Bool) : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
   | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
-  | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView .. | .bindView _ (.invocation ..) => callback
+  | .presence _ _ absent present =>
+    callback && absent.all (restrictedStatement true) && present.all (restrictedStatement true)
+  | .rebind .. | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView ..
+  | .bindView _ (.invocation ..) => callback
   | cmd => callback && placedRecord cmd
 
 -- A label belongs to a clause. Without one, leave a following
