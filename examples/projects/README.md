@@ -1421,8 +1421,11 @@ inner arms and their separators leave the following length write and
 
 Expression and statement cases share the pattern reader. The closing
 parenthesis precedes any guard. Short patterns have no outer span.
-`(_)` retains its wildcard. The released empty head `()` still receives
-a located limitation. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+The [expression client](../syntax/__main__.cod) contrasts `(_)` with
+`()` in the same case. Both accept any subject. In `(_)` the head
+spans the underscore. In `()` it is empty at the closing parenthesis.
+The outer span includes both delimiters and any intervening trivia,
+even after a prefixed semicolon. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
 The module privately selects `(+)` for the two pushes and `(-)` for
 the two pops. Clients must select their own infix families. See

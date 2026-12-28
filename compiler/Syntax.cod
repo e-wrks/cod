@@ -109,7 +109,8 @@ export data CaseArm {
     # A single semicolon between arms serves both roles. A second
     # semicolon gives the following arm a distinct prefix.
     ptr prefix:const ByteSpan,
-    # The optional outer pair stops before any guard.
+    # The optional outer pair stops before any guard. In (), head
+    # is empty at the closing parenthesis. In (_), it spans the underscore.
     ptr parentheses:const ByteSpan,
     # A literal head includes an adjacent minus. Its digits and any
     # written numeric type remain individually addressable.

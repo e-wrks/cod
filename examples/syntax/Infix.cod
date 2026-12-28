@@ -86,9 +86,12 @@ export proc rejected_at(text:const String in T, first:ByteOffset, past:ByteOffse
 export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:ByteOffset)
     -> void ∀[owner D, const owner T, const owner N] {
     case arm.parentheses of {
-        null -> {};
+        null -> { assert arm.head.first < arm.head.past };
         ref pair:const ByteSpan in N -> {
             assert past <= pair.first && pair.first < arm.head.first
+            if (arm.head.first == arm.head.past) {
+                assert arm.head.first + 1:ByteLength == pair.past
+            }
             assert arm.head.past < pair.past && pair.past <= arm.arrow.first
             assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
             case arm.raw of { null -> {}; ref word:const ByteSpan in N -> { assert pair.first < word.first } }
