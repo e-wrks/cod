@@ -297,10 +297,7 @@ proc value_list(here element() -> void, view r:Reader[I,P,L],
     close:const String in S, here outside() -> bool)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
     val first <- r.take().first
-    if (!r.at(close)) {
-        r.commas(element, () => {{ return r.at(close) || outside() }}, RequireFirst:FirstItem)
-    }
-    val end <- if (outside()) { r.missing_token(close) } else { r.expect(close) }
+    val end <- if (r.at(close)) { r.take() } else { r.through_close(element, close, outside) }
     return make ByteSpan { first <- first; past <- end.past }
 }
 

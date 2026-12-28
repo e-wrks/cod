@@ -183,8 +183,8 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
                 null -> { assert false };
                 ref span:const ByteSpan in N -> {
                     assert ty.type_name.past <= span.first && span.first < first.value.first
-                    assert byte_at(text, span.first) == 91 && byte_at(text, span.past - 1:ByteLength) == 93
-                    show_types(out, text, first, span.past - 1:ByteLength)
+                    assert byte_at(text, span.first) == 91
+                    show_types(out, text, first, span.past)
                     case ty.owner_name of {
                         null -> { assert span.past == ty.past };
                         ref owner:const ByteSpan in N -> { assert span.past < owner.first }
@@ -928,7 +928,7 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                                     null -> { assert false };
                                     ref first_arg:const Argument in N -> {
                                         assert span.first < first_arg.value.first
-                                        show_types(out, text, first_arg, span.past - 1:ByteLength)
+                                        show_types(out, text, first_arg, span.past)
                                     }
                                 }
                             }
@@ -1059,7 +1059,7 @@ func requirements(out:StringBuilder in D, text:const String in S, head:const Kno
                 null -> { assert false };
                 ref first:const Argument in N -> {
                     assert pattern.brackets.first < first.value.first
-                    show_types(out, text, first, pattern.brackets.past - 1:ByteLength)
+                    show_types(out, text, first, pattern.brackets.past)
                 }
             }
             assert byte_at(text, pattern.clause.past - 1:ByteLength) == 93

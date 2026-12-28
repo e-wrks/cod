@@ -202,7 +202,8 @@ production owns both delimiters, its draft and any missing node.
   a comma in place of a binding leaves an empty name there. The header
   still requires `=>` and a body. A non-name expression remains terminal.
 * [`Reader.squares`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
-  reads both brackets and returns their span through the written `]`.
+  reads the opening bracket and returns the span through the written
+  `]` or up to the insertion site.
   The binder, type argument and call clause readers each borrow the
   current token at `[`. The shared rule requires a first item, even at
   an immediate close. The element rule decides how to handle a gap.
@@ -230,10 +231,18 @@ production owns both delimiters, its draft and any missing node.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
+  At a [formal parameter](../examples/projects/types/FormalCloses.cod)
+  `FormalArgument` keeps the nested application rules and leaves a
+  current `)` for the parameter list after an element or separator.
+  Each missing `]` ends its own list at that byte. A leading `Box[)`
+  still needs its first argument. Other application sites, binder
+  lists and call clauses still require the written close.
 * For value brackets, `value_brackets` supplies `bracket_argument` and
   the outside observation to the same `value_list`. That rule takes
-  the current opener, uses `Reader.commas` and owns the close.
-  It allows a zero-item suffix. In `String[]` the grouped expression
+  the current opener and handles an immediate written close. Otherwise
+  it shares `Reader.through_close` with `squares`. That method uses
+  `Reader.commas` and gives the written close priority over insertion.
+  A value list allows a zero-item suffix. In `String[]` the grouped expression
   retains the head as its child and ends after `]` with no argument.
   At a leading or repeated comma the element reader registers an
   expression finding and supplies a zero-width `MissingArgument`.
@@ -501,10 +510,11 @@ all three. Parser borrows the current reader at each application. A
 named type, binder bound or field saves the bracket span in N. An
 annotation, construction, type declaration or implementation pattern
 uses it directly. Only a nested list admits an applied argument. Its
-`AppliedType` keeps the head spelling and ends at the inner close.
-An interrupted list can leave earlier arguments allocated. A gap and
-a wrong close each keep their own finding, but the wrong close still
-stops this reader. [Binders](grammar/binders/Binders.cod) reads the
+`AppliedType` keeps the head spelling and ends at the inner close
+or its insertion site. An interrupted list can leave earlier arguments
+allocated. A gap and a wrong close each keep their own finding. Only
+`FormalArgument` recognizes an enclosing `)` after an element or
+separator. Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod) reads the
 bound using `type_arguments`.
 
 At a call argument, `forward_name` first checks a bare name, exact
@@ -1351,6 +1361,19 @@ apostrophe or checks the parameters. The probe holds the current
 opening locally and reuses one link per additional open level in
 its own lexical owner. This limits storage to simultaneous nesting.
 It does not bound recursion in the subsequent grammar.
+
+These decisions can precede recovery inside a routine. In
+[RoutineAfterAs](../examples/projects/types/RoutineAfterAs.cod),
+replace `keep(f());` with `keep(f(x;`. With a live
+`using "./ReadResult.cod" Missing as name` on line 19, with or without
+a semicolon, the declaration reader reports both missing closes at
+20:60 and reaches 25:30. With the original dangling `N as`, even
+`keep(f(x);` prevents the probe from reaching the outer arrow. The
+reader takes `proc` as the alias, opens the absent path at 19:8 and
+stops at `pick` at 20:18. A real separator after a live `Missing as proc`
+also leaves `nested(here pick…` to the call reader. By contrast,
+`nested(here:UInt64)` and `nested(here(x:T) -> T)` both work as calls
+after that alias with or without a separator.
 See CoD v0.8.8 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module).
 
 The same check shares the module statement's bracket probe.
@@ -1723,7 +1746,9 @@ It does not isolate the cost of inserting a close.
 These observations are pinned to 025a5d6. The subsequent
 [nested list change](#change-a-list-rule) handles the first pair.
 The [routine binder change](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
-also preserves the next declaration after `forall[]`.
+and [formal application change](../examples/projects/types/FormalCloses.cod)
+also preserve the next declaration after `forall[]` and `Box[Box[T])`
+respectively.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other

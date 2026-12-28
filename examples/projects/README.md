@@ -228,7 +228,7 @@ The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
-`name`, `type_name`, `symbol_name`, `commas`, `round` and `squares`. Only its
+`name`, `type_name`, `symbol_name`, `commas`, `through_close`, `round` and `squares`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type, both factories, `saved` and `type_name` directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) forwards those names
@@ -4450,14 +4450,17 @@ lists, type arguments and call clauses. Each caller borrows the current
 receives that borrow and passes it on at each nested application.
 
 ```cod
-return r.squares() {{
+return r.squares(() => {{ return site == (FormalArgument:ArgumentSite) && r.at(")") }}) {{
     name_argument(r, site, args)
 }}
 ```
 
-The rule owns both brackets. It passes a closing token observer and
-`RequireFirst` to `Reader.commas`. The ordinary one-input form requires
-the written `]`. Once a caller enters this rule, the element reader
+The rule owns both brackets. After the opening, `Reader.through_close`
+passes a closing token observer and `RequireFirst` to `Reader.commas`.
+Both internal entries, `grammar/reader` and `grammar`, supply
+`through_close` on `Reader`.
+The one-input `squares` for binders and call clauses requires the
+written `]`. Once a caller enters either form, the element reader
 sees even an immediate close. The earlier decision about whether a
 `where` starts a clause stays with the call reader.
 For example, `Box[]` in a type requires an argument.
@@ -4466,8 +4469,8 @@ token for `squares`.
 
 Value brackets accept an empty list both at the start of
 a literal and after a head. Their reader checks for an immediate `]`
-and otherwise requires an element. It supplies the other `commas`
-method with a test for the written `]` or a delimiter owned by the
+and otherwise calls `through_close`. Its observer tests for the written
+`]` or a delimiter owned by the
 [enclosing rule](#keep-the-missing-argument-in-its-slot) after a separator.
 [pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
@@ -4488,7 +4491,7 @@ The routine still ends in `return 42`.
 
 Once a name is known to introduce a type application, a missing
 entry has its own zero-width `MissingTypeArgument` at the comma or the
-closing bracket of an empty list. The [reader](../../compiler/Parser.cod)
+closing bracket of an empty list. The [reader](../../compiler/grammar/types/Applications.cod)
 leaves that delimiter for the list. A final comma after an actual name
 adds no slot. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
@@ -4503,6 +4506,17 @@ can still stop collection. At module level `proc (V[O,,P] in S).step()`
 can still enter expression parsing before the reader commits to a
 declaration. The `export proc` and `proc (const V[O,,P] in S)` forms have
 already committed and retain the gap.
+
+In [FormalCloses.cod](types/FormalCloses.cod) the sole written `]` in
+`Parcel[Box[UInt64])` closes only `Box`. The end of the last argument
+equals the insertion site for the outer list. In the named `here`
+input both closes are missing at 2:46. The observer checks both
+findings, both expression ends, the `ptr` mode, the callback result,
+the following parameter and the later initializer. Neither application
+consumes the parameter list's `)`. A trailing comma before it adds no
+argument. Without a first element or separator, `Box[)` still stops.
+The caller has already committed to a formal. Tentative declaration
+probes still require matching delimiters.
 
 ## Locate a type doclet
 

@@ -11,12 +11,14 @@ using "./../../Spelling.cod" check_type_name
 using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
 
-enum ArgumentSite:UInt8 { FlatArgument, NestedArgument }
+# A formal admits nested applications. Its parameter list still owns
+# the current ) at every depth.
+enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, FormalArgument }
 
 proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
     -> ref const Expression in N ∀[const owner I, owner P, const owner L, owner N] {
     val ty <- r.name()
-    val applied <- site == (NestedArgument:ArgumentSite) && r.at("[")
+    val applied <- site != (FlatArgument:ArgumentSite) && r.at("[")
     if (marked || applied) { check_type_name(r.source, ty.first, ty.past, r.run, r.issue) }
     if (!applied) return leaf(Name:ExpressionKind, ty.first, ty.past) where [N -> N]
 
@@ -37,7 +39,7 @@ proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
         args.append_value(leaf(MissingTypeArgument:ExpressionKind, at.first, at.past) where [N -> N])
         return
     }
-    val pointer <- site == (NestedArgument:ArgumentSite) && r.at("ptr")
+    val pointer <- site != (FlatArgument:ArgumentSite) && r.at("ptr")
     val marked <- (pointer || element_mode(r.source, r.token)) && followed_by_name(r.source, r.token)
     ptr mode:const ByteSpan in N = null
     if (marked) { mode = saved(r.take()) where [N -> N] }
@@ -47,7 +49,7 @@ proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
 
 proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
-    return r.squares() {{
+    return r.squares(() => {{ return site == (FormalArgument:ArgumentSite) && r.at(")") }}) {{
         name_argument(r, site, args)
     }}
 }
