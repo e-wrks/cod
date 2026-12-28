@@ -93,10 +93,11 @@ gives 10. Its original tree still gives 14.
 * Two missing initializers in the shared dependency give byte columns
   14 and 25 on line 5. They appear once. Its two consumers retain their
   own failed selections and ungrouped expressions. No tentative fixity
-  escapes a failed file. The existing missing-operator reports still
-  count as local causes. Main keeps the first tied route through
-  `low/__modu__.cod`. Distinguishing a missing fixity caused solely by
-  the failed selection remains separate.
+  escapes a failed file. In `low/__modu__.cod`, the failed selection
+  would have supplied `⊙`. In Main it would have supplied `⊗`. Neither
+  missing spelling adds a local cause. Main first sees the route through
+  `low/__modu__.cod`, then keeps the shorter path to `low/Math.cod`.
+  Each dependent reports one failure at its own file top.
 * An active cycle gives a located limitation at the back edge. Relative
   lookup cannot reuse the catalog even after a logical lookup of the same
   file. A grouped selection of two project operators shadowing the catalog

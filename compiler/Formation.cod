@@ -230,6 +230,22 @@ export func selected_operator(scope:const Bindings in N, source:const SourceByte
     }
 }
 
+# A real family without a rank still owes a fixity. A failed request
+# can explain a missing spelling only when the binding itself is absent.
+export func blocked_operator(scope:const Bindings in N, ptr failed:const FailedRequest in N,
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner N, const owner I] {
+    case failed of { null -> { return false }; _ -> {} }
+    ptr found:const Binding in N = lookup(scope, source, first, past)
+    case found of {
+        null -> {};
+        ref item:const Binding in N -> {
+            if (item.kind == (Family:Head) && item.operator_name) return false
+        }
+    }
+    val word <- make ByteSpan { first <- first; past <- past }
+    return blocked_name(failed, OperatorName:SelectionKind, word, source)
+}
+
 func operator_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, digits:const SourceBytes in W,
     direction:Associativity) -> ref const Operator in W ∀[owner W] {
     const ref row = make Operator in W {
@@ -3399,7 +3415,7 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
     case item of {
         null -> {
             item = fresh_family(scope, source, first, past, run, issue,
-                !blocked_name(failed, mark, source), "bound export name")
+                !blocked_name(failed, mark.kind, mark.name, source), "bound export name")
         };
         _ -> {}
     }
