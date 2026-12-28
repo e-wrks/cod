@@ -619,8 +619,7 @@ A record with a familiar name cannot acquire either contract by spelling.
 
 These paths cover one owner binder and targets supported by the scalar
 loan path (UInt64, its numeric brands, Boolean and UInt8 enum tags).
-Byte loans, nullable symbols and
-handler snapshots are separate work. A constant bits expression cannot
+Byte loans and nullable symbols remain outside this path. A constant bits expression cannot
 supply an existing writable slot.
 
 ### Call a procedure symbol lexically
@@ -683,8 +682,25 @@ retains its actual supplying activation. With two live suppliers of one
 niladic exit, replay reaches the earlier one and `behave` the current
 one. The record and its prerequisites stay on the synchronous chain
 through cleanup. There is no escaping exit or direct replay of a here
-symbol. This step admits scalar values, handlers and those exits in
-the capture. Product snapshots and retained reference targets are
+symbol.
+
+A [reference installation](#rebind-a-scalar-reference-in-a-cap)
+contributes its existing typed loan. In
+[CheckReference.cod](../examples/projects/writers/CheckReference.cod)
+the target changes from 10 to 12 after handler activation. Two
+invocations under replay must observe both that change and each
+other's writes, yielding 13 and 14. Saving the bits would lose those
+edits. Looking up the live symbol again would instead reach the second
+target. Only `behave` increments that word to 21. See CoD v0.9.0
+[Symbolic storage and regional provenance](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#symbolic-storage-and-regional-provenance).
+
+The method checks access and allocation authority against the declared
+role. The loan carries the actual controller and either a direct slot
+or a relative location. In the managed comparison the captured flag
+and word both survive relocation. At both regional widths an allocating
+helper still receives the selected word's original controller and
+offset after growth. A departure keeps the edit and restores the
+caller's selection before its drain. Editable product snapshots remain
 separate work.
 
 ### Install eligible entry families

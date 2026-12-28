@@ -2083,6 +2083,9 @@ Each write reaches the original slot.
 in `Cells`. The helper allocates through the incoming owner even
 when `empty` returns null. It writes 21 to the inner word through the temporary
 binding. After restoration a direct transfer writes 11 to the outer word.
+A separate `@bump` handler retains the first target through an edit to 12.
+Two `perform` calls increment it to 13 and 14 while the second word
+remains 20. Then `behave` increments the second to 21.
 [FreeReference.cod](writers/FreeReference.cod) keeps both words in the
 outer scope. The snapshot of `(@cell)` stays at 10 after both writes.
 The [independent check](../positions/check.sh) changes only the first

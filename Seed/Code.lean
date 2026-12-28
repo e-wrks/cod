@@ -970,6 +970,7 @@ structure ActionDispatch where
 
 inductive CapturedSlot where
   | scalar (kind : Element)
+  | reference (kind : LentSlot)
   | exit
   | handler
 
