@@ -1,0 +1,32 @@
+"""Read one or two names after the opening bracket. A declaration can
+continue the first name with an application instead of closing this list.
+"""
+default {}
+
+using "pcl" Expectation
+using "./../../../TokenReader.cod" reject
+using "./../../../Syntax.cod" KnowhowNames
+using "./../../reader" { Reader, saved }
+
+proc first_name(view r:Reader[I,P,L])
+    -> ref KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
+    val first <- r.name()
+    return make KnowhowNames in N { first <- first; second = null; past <- first.past }
+}
+
+proc finish_names(view r:Reader[I,P,L], list:KnowhowNames in N, cap_parameter:bool)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.accept(",") && !r.at("]")) {
+        if (cap_parameter) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "single cap parameter") }
+        list.second = saved(r.name()) where [N -> N]
+        r.accept(",")
+    }
+    list.past <- r.expect("]").past
+}
+
+proc knowhow_names(view r:Reader[I,P,L])
+    -> ref const KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref list = first_name(r) where [N -> N]
+    finish_names(r, list, false)
+    return list
+}

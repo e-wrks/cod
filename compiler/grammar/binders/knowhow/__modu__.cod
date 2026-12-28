@@ -1,0 +1,7 @@
+"""Read knowhow names, leaving the applied head decision to the declaration."""
+default {}
+
+using "./Names.cod" { first_name, finish_names, knowhow_names }
+export first_name
+export finish_names
+export knowhow_names

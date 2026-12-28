@@ -3115,8 +3115,9 @@ Parser also selects [formation](../../compiler/formation/__modu__.cod),
 [named targets](../../compiler/grammar/targets/__modu__.cod),
 [action contracts](../../compiler/grammar/signatures/actions/__modu__.cod),
 [delayed spelling checks](../../compiler/grammar/signatures/names/__modu__.cod),
-[formal lists](../../compiler/grammar/signatures/__modu__.cod) and
-[qualified names](../../compiler/grammar/qualifications/__modu__.cod).
+[formal lists](../../compiler/grammar/signatures/__modu__.cod),
+[qualified names](../../compiler/grammar/qualifications/__modu__.cod) and
+[knowhow names](../../compiler/grammar/binders/knowhow/__modu__.cod).
 
 [Read.reader_source](Read.cod) retains three revisions of each of
 Parser and TokenReader. In the original pair only TokenReader selects
@@ -3160,7 +3161,10 @@ loses the five dependencies of Action and both the actions and names
 entries. The signatures entry loses its selection and all five names.
 [Qualifications](../../compiler/grammar/qualifications/Qualifications.cod)
 loses Families, reader and heads. Its entry loses the reader and its
-site type. Only the final ten failed requests belong to the Parser revision. Restoring
+site type. The [knowhow names reader](../../compiler/grammar/binders/knowhow/Names.cod)
+loses TokenReader and the reader entry. Its interface loses the selection
+and all three names. Only the failed requests in Parser itself count
+toward that revision's findings. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
