@@ -344,11 +344,11 @@ inductive Formal where
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
-/-- A synchronous body and a Rune cannot fill the same position.
+/-- A Rune or a String loan cannot supply a synchronous body.
     Other formals give no evidence for this particular distinction. -/
 def Formal.expectsHere : Formal → Option Bool
   | .observer _ => some true
-  | .bits .rune => some false
+  | .bits .rune | .borrow .text .. => some false
   | _ => none
 
 inductive Single (Role : Type) where
