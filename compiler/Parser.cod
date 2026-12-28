@@ -2357,7 +2357,7 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "{") && !starts_receipt(source, next)
 }
 
-proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc catch_clause(context:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const CatchClause in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -2377,7 +2377,7 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     }
     val closing <- token.past
     expect(")", source, run, issue, token)
-    const ref body = group(draft, source, run, issue, token)
+    const ref body = read_group(control_site(context, source, token), draft, source, run, issue, token)
     const ref clause = make CatchClause in N {
         keyword <- make ByteSpan { first <- first; past <- past }
         input <- make ByteSpan { first <- opening; past <- closing }
@@ -2537,14 +2537,16 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (Deferred:StatementKind) || kind == (Try:StatementKind)) {
         val start <- token.first
         advance(source, run, token)
-        const ref body = group(draft, source, run, issue, token)
+        val site <- if (kind == (Try:StatementKind)) { control_site(context, source, token) }
+            else { GroupItem:StatementSite }
+        const ref body = read_group(site, draft, source, run, issue, token)
         const ref nested = make Statement in N {
             kind <- kind; first <- start; past <- body.past; group = body
             binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; placement = null
             qualification = null; alternative = null; arms = null; handler = null; next = null
         }
         if (kind == (Try:StatementKind)) {
-            const ref handler = catch_clause(draft, source, run, issue, token)
+            const ref handler = catch_clause(context, draft, source, run, issue, token)
             nested.handler = handler
             nested.past <- handler.body.past
         }
