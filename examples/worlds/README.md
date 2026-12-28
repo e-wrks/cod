@@ -53,7 +53,7 @@ The [damaged project](Read.cod) supplies this unit with LF between lines.
 ```cod
 using "cod/operators" (+)
 using "low/Math.cod" { (⊗) as (⊙), (⊗), , (⊗) }
-using "./Missing.cod" { E { ..; }, func as renamed, default { X }, }
+using "./Missing.cod" { E { ..; }, F { func as x }, default { X }, }
 using "high/Math.cod" (⊗)
 func score(a:T,b:T,c:T)->T { return a ⊗ b + c }
 func lost(a:T,b:T)->T { return a ⊙ b }
@@ -61,8 +61,12 @@ func lost(a:T,b:T)->T { return a ⊙ b }
 
 The second comma at [72,73) rejects the first group. The semicolon at
 [112,113) interrupts the next member list. Recovery consumes its close
-and uses the comma to resume scanning the outer group. The alias and
-`default` member selection belong to that discarded request.
+and uses the comma to resume scanning the outer group. The sibling head
+`F` opens another member list. Here `func as x` selects an operation.
+Treating it as a routine declaration loses the high-precedence import.
+The earlier example placed that alias directly in the outer list.
+The `default` selection still exercises that outer boundary. Neither
+member list supplies a binding.
 
 The earlier addition survives. The selection from high supplies the only
 `⊗`, so the [observer](Score.cod) gets 10. The tentative alias `⊙` remains

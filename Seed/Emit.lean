@@ -37,22 +37,24 @@ private inductive Access where
 private def slotType : LentSlot → String
   | .word _ => "WordSlot"
   | .boolean _ => "BoolSlot"
+  | .enumeration .. => "TagSlot"
+
+private def slotField : LentSlot → String
+  | .word _ => "word"
+  | .boolean _ => "boolean"
+  | .enumeration .. => "tag"
 
 private def slot : Slot → Access
   | .localVal i _ | .scoped i _ => .direct s!"v{i}"
-  | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
   | .managed i k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
   | .forwarded i _ k => .receipt k s!"p{i}"
-  | .captured i (.lent k) _ =>
-    let field := match k with | .word _ => "word" | .boolean _ => "boolean"
-    .receipt k s!"self->slots[{i}].{field}"
+  | .captured i (.lent k) _ => .receipt k s!"self->slots[{i}].{slotField k}"
 
 private def readSlot (target : Slot) : String :=
   match slot target with
   | .direct place => place
-  | .receipt (.word _) t => s!"load_word({t})"
-  | .receipt (.boolean _) t => s!"load_bool({t})"
+  | .receipt k t => s!"load_{slotField k}({t})"
 
 private def controller : Backing → String
   | .destination => "destination"
@@ -245,9 +247,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         | .enclosing => "self->supplier"
         | .unavailable => "NULL"
       let slotArgs := slots.map fun (k, t) => match k with
-        | .lent k@(.word _) => s!"\{ .word = {slotTarget t k} }"
-        | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
-        | .lent k@(.boolean _) => s!"\{ .boolean = {slotTarget t k} }"
+        | .lent k => s!"\{ .{slotField k} = {slotTarget t k} }"
         | .rune => s!"\{ .rune = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
@@ -440,8 +440,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .readSlot i k target => s!"{cType k} v{i} = {readSlot target};\n"
       | .assign target v => match slot target with
         | .direct place => s!"{place} = {scalar v};\n"
-        | .receipt (.boolean _) t => s!"store_bool({t}, {scalar v});\n"
-        | .receipt (.word _) t => s!"store_word({t}, {scalar v});\n"
+        | .receipt k t => s!"store_{slotField k}({t}, {scalar v});\n"
       | .image i bytes => image i bytes
       | .slice i site storage text first past =>
         let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
@@ -681,15 +680,24 @@ static inline void store_word(WordSlot slot, uint64_t value) {
 }
 
 typedef struct { bool *direct; Ref relative; } BoolSlot;
-static inline bool load_bool(BoolSlot slot) {
+static inline bool load_boolean(BoolSlot slot) {
     return slot.direct ? *slot.direct : read8(slot.relative, 0) != 0;
 }
-static inline void store_bool(BoolSlot slot, bool value) {
+static inline void store_boolean(BoolSlot slot, bool value) {
     if (slot.direct) *slot.direct = value;
     else write8(slot.relative, 0, value);
 }
 
-typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; uint8_t *tag; } Slot;
+typedef struct { uint8_t *direct; Ref relative; } TagSlot;
+static inline uint8_t load_tag(TagSlot slot) {
+    return slot.direct ? *slot.direct : read8(slot.relative, 0);
+}
+static inline void store_tag(TagSlot slot, uint8_t value) {
+    if (slot.direct) *slot.direct = value;
+    else write8(slot.relative, 0, value);
+}
+
+typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; TagSlot tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;

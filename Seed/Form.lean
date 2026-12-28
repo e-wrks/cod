@@ -191,6 +191,8 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
       if w then throw (t.error "expected a readonly String")
       return .borrow .text (← owner o) false
     let target ← layout types t
+    if let .enumeration id _ := target then
+      if explicitRef then return .scalarSlot (← owner o) (.enumeration id w)
     if let .brand id := target then
       unless explicitRef && w do throw (t.error "seed expects a writable ref to a branded word")
       return .scalarSlot (← owner o) (.word (some id))

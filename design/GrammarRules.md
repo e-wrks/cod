@@ -456,12 +456,14 @@ The caller below runs at the outer item boundary, where no enclosing
 choice can undo a successful item.
 
 ```cod
+enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
+
 proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
-    val nested <- false
+    val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
-        () => {{ return selection(r, published, nested) where [N -> N] }},
-        (original_at) => {{ return synchronize(r, original_at, nested) }}
+        () => {{ return selection(r, published, level) where [N -> N] }},
+        (original_at) => {{ return synchronize(r, original_at, level) }}
     ) where [Request -> T, N -> O]
     case accepted of {
         null -> {};
@@ -472,7 +474,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
     }
 }
 
-proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
+proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
     -> ref Request in N ∀[const owner I, owner P, const owner L, owner N, const owner R] {
     val identity <- r.at("symbol")
     val extend <- r.at("import")
@@ -485,6 +487,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
     if (identity) { r.expect("from") }
     val path <- r.quoted_path()
     if (!identity && r.accept("{")) {
+        level <- OuterSelectors:SelectionLevel
         cut()
         const ref group = choose(
             () => {{
@@ -496,7 +499,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
             () => {{
                 const ref list = new_request(path, extend, published) where [N -> N]
                 r.commas("}", RequireFirst:FirstItem) {{
-                    list.append(selector(r, GroupedSelector:SelectorSite, nested) where [N -> N])
+                    list.append(selector(r, GroupedSelector:SelectorSite, level) where [N -> N])
                 }}
                 return list
             }}
@@ -508,7 +511,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref nested:bool in R)
     const ref request = new_request(path, extend, published) where [N -> N]
     if (identity || !omitted(r)) {
         val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-        request.append(selector(r, site, nested) where [N -> N])
+        request.append(selector(r, site, level) where [N -> N])
     } else {
         if (publication_only(request)) {
             cut()
@@ -543,7 +546,7 @@ distinct until formation.
 ### Names and nested members
 
 ```cod
-proc selector(view r:Reader[I,P,L], site:SelectorSite, ref nested:bool in R)
+proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
     -> ref Selection in N ∀[const owner I, owner P, const owner L, owner N, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
     if (grouped && following_item(r, GroupName:SelectionBoundary)) {
@@ -568,9 +571,11 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref nested:bool in R)
     }
     const ref item = new_selection(kind, original, local) where [N -> N]
     if (kind == (Ordinary:SelectionKind) && r.at("{")) {
-        if (grouped) { nested <- true } else { cut() }
+        val enclosing <- level
+        level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
+        if (!grouped) { cut() }
         const ref list = member_list(r) where [N -> N]
-        nested <- false
+        level <- enclosing
         item.members = list.first
     }
     return item
@@ -632,14 +637,14 @@ name a member. Before a quoted path it starts a new request.
 ### Recover once and publish once
 
 ```cod
-proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, nested:bool)
+proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLevel)
     -> bool ∀[const owner I, owner P, const owner L] {
     if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
-    val initial <- if (nested) { 1:UInt64 } else { 0:UInt64 }
-    val depth <- initial
+    val current <- level
+    val depth <- if (current == (NestedMembers:SelectionLevel)) { 1:UInt64 } else { 0:UInt64 }
     val site <- ItemStart:SelectionBoundary
     while (!r.end()) {
-        if (depth == 0 || depth == initial) {
+        if (depth == 0 || (depth == 1 && current == (NestedMembers:SelectionLevel))) {
             if (following_item(r, site)) return true
             if (r.accept(";")) {
                 if (depth != 0 && r.accept("}") && r.at(",")) {
@@ -654,9 +659,17 @@ proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, nested:bool)
         if (r.malformed() && r.token.first != original_at) {
             report_malformed(r.run, r.issue, r.token.first)
         }
+        if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
         site <- ItemStart:SelectionBoundary
-        if (depth == 0 && (r.at(",") || r.at("as"))) {
-            site <- GroupName:SelectionBoundary
+        if (r.at(",")) {
+            if (depth == 0 && current == (OuterSelectors:SelectionLevel) && sibling_members(r)) {
+                current <- NestedMembers:SelectionLevel
+            }
+            site <- if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
+                MemberName:SelectionBoundary
+            } else { GroupName:SelectionBoundary }
+        } else {
+            if (depth == 0 && r.at("as")) { site <- GroupName:SelectionBoundary }
         }
         if (r.at("{")) { depth <- depth + 1 }
         if (r.at("}")) { depth <- depth - 1 }
@@ -673,13 +686,32 @@ only for avoiding a duplicate malformed-byte report. Use the reader's
 working issue to allocate separate diagnostic scratch in P.
 
 Scan significant tokens. Braces in comments and strings have no
-effect. The recovery cursor can still be inside a member list in an
-outer group. `nested` records this one lexical fact on the final named
-arm. It is local to the item and never used to decide retry. An
-interrupted singleton member list has only one close to consume.
-A semicolon can precede both closes. After the inner close and an
-outer comma, continue scanning that group. Report additional malformed
-bytes once. Reaching end without synchronization propagates the failure.
+effect. [SelectionLevel](../compiler/Parser.cod) records the list the
+grammar actually entered. Save the enclosing level and restore it only
+on a successful member close. This local fact survives a failed named
+arm and has no part in deciding retry.
+
+A Boolean sufficed to count the extra close. It could not say which
+names can follow a comma. In a singleton member list, `default { (==) }`
+begins a default group. In an outer selector list it can select from
+a head named `default`. At a member boundary `func as x` selects a member
+but `func as() -> void {}` begins a declaration. A single enum loan
+also keeps the before-list case distinct. In
+`export from "./Live.cod" @, F { using "./Missing.cod" Y } }`
+there was no opening selector brace. Opening Missing here would
+manufacture a dependency. The seed still lends Boolean slots, including
+the managed `previous` in [choice](../bundled/pcl/Choice.cod).
+
+A semicolon can precede both closes. When an inner close leaves an
+outer comma, continue that group. At such a comma `sibling_members`
+checks an ordinary name, optional ordinary alias and opening brace on
+independent lookahead. It leaves the comma on a miss and stops on the
+brace on a hit. That witness restores the member boundary for the next
+list. Inside it a quoted path after `using` starts a following request,
+even if closes appear later. A raw brace or a brace after an operator
+or symbol confers no such boundary. Count deeper braces without
+selecting a new item inside them. Report additional malformed bytes
+once. Reaching end without synchronization propagates the failure.
 
 `recover_committed` registers the original finding once on accepted
 recovery. Only a successful parse delivers a request. The append and
