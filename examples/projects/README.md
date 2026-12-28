@@ -2018,6 +2018,24 @@ installation and lifetime checking remain open. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
 
+## Read a direct bits installation
+
+[Progress.cod](writers/Progress.cod) makes `read_parent` callable in
+the [released parser example](https://github.com/e-wrks/cod-lang/blob/v0.8.9/design/SymbolicDynamicScope.md#keeping-diagnostic-progress-across-parser-calls).
+[Read.progress](Read.cod) opens the project with the bundled pcl.
+[Results](Results.cod) checks the retained routines after the read.
+The constructor's header uses `failed` and `local`. Its arm reads
+`has_failure` and `is_origin`. The parent installation owns a block
+with two transfers. The child installation keeps the parentheses
+and the two Boolean arguments in order. Both keep the written
+`init` and the qualified target. The writes in `report_failure`
+use ordinary field destinations.
+
+This checks [syntax and location](../../design/GrammarRules.md#direct-symbol-initialization).
+The [rules for installation and field access](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol)
+also require checking storage, access and scope and executing the
+constructor or block. Those are separate from this read.
+
 ## Keep the invocation mode on a symbol call
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the

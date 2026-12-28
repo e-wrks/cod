@@ -27,7 +27,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -2193,7 +2193,7 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    const ref site = make InstallationSite in N { marker = null; signature = null }
+    const ref site = make InstallationSite in N { marker = null; signature = null; inputs = null }
     if (spells(source, token, "proc")) {
         val word <- take(source, run, token)
         const ref marker = make ByteSpan in N { first <- word.first; past <- word.past }
@@ -2217,6 +2217,42 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
         const ref body = group(draft, source, run, issue, token)
         selected.group = body
         selected.past <- body.past
+    }
+    return selected
+}
+
+# Unlike a postfix list this cannot become a callback header. Finish
+# its own gaps here even when a later argument or the close rejects.
+proc installation_inputs(view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
+    val gaps <- false
+    defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
+    val input <- ConstructorArgument:Edge
+    val span <- r.round() {{
+        if (call_argument(input, input, args, draft, r.source, r.run, r.issue, r.token)) { gaps <- true }
+    }}
+    site.inputs = make InstallationInputs in N { parentheses <- span; first = args.first }
+    selected.past <- span.past
+}
+
+# The symbol supplies the type. The braces enclose statements, while
+# parentheses supply ordinary arguments to the selected constructor.
+proc direct_installation(view r:Reader[I,P,L], draft:Draft in N, first:ByteOffset, site:InstallationSite in N,
+    ptr binding:const ByteSpan in N, ptr qualification:const Qualification in N)
+    -> ref Statement in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref selected = make Statement in N {
+        kind <- DirectInstallation:StatementKind; first <- first; past <- first
+        binding = binding; qualification = qualification; installation = site
+        value = null; group = null; target = null; receipt = null; raw = null; transfer = null
+        placement = null; alternative = null; arms = null; handler = null; next = null
+    }
+    if (r.at("{")) {
+        const ref body = group(draft, r.source, r.run, r.issue, r.token)
+        selected.group = body
+        selected.past <- body.past
+    } else {
+        installation_inputs(r, draft, selected, site)
     }
     return selected
 }
@@ -2316,21 +2352,26 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (ProcedureInstallation:StatementKind) || kind == (MethodInstallation:StatementKind)) {
         return installed_procedure(kind, draft, source, run, issue, token)
     }
-    if (kind == (Installation:StatementKind)) {
-        advance(source, run, token)
+    if (kind == (Installation:StatementKind) || kind == (DirectInstallation:StatementKind)) {
+        view r := current_reader(source, run, issue, token)
+        r.advance()
+        ptr keyword:const ByteSpan in N = null
+        if (kind == (DirectInstallation:StatementKind)) {
+            keyword = saved(r.take()) where [N -> N]
+        }
         if (identifier(source, token)) {
-            const ref use = qualify(SymbolAccess:QualificationKind, draft, source, run, issue, token)
-            qualification = use
+            qualification = qualify(SymbolAccess:QualificationKind, draft, source, run, issue, token)
         } else {
-            val label <- symbol_name(source, run, issue, token)
-            const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-            binding = span
+            binding = saved(r.symbol_name()) where [N -> N]
+        }
+        if (kind == (DirectInstallation:StatementKind)) {
+            const ref site = make InstallationSite in N { marker = keyword; signature = null; inputs = null }
+            return direct_installation(r, draft, first, site, binding, qualification)
         }
         const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
-        const ref site = make InstallationSite in N { marker = marker; signature = null }
+        const ref site = make InstallationSite in N { marker = marker; signature = null; inputs = null }
         installation = site
-        if (spells(source, token, "<-")) { advance(source, run, token) }
-        else { expect("=", source, run, issue, token) }
+        if (!r.accept("<-")) { r.expect("="):void }
     }
     if (kind == (Reception:StatementKind)) {
         advance(source, run, token)

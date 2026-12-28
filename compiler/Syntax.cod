@@ -110,12 +110,15 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation }
 export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 # A payload keeps = or <- and a name-only installation keeps proc.
 # Only a local method can omit proc. Its body is on Statement.group.
+# A direct installation keeps init and either an executable group there
+# or a parenthesized list here, even for the empty constructor call.
 export data LocalMethod { inputs:ByteSpan, ptr parameters:const Parameter, arrow:ByteSpan, result:ByteSpan }
-export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const LocalMethod }
+export data InstallationInputs { parentheses:ByteSpan, ptr first:const Argument }
+export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const LocalMethod, ptr inputs:const InstallationInputs }
 export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,

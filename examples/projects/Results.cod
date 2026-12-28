@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1756,6 +1756,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         null -> { assert item.kind != (Installation:StatementKind) };
         ref site:const InstallationSite in N -> {
             assert item.kind == (Installation:StatementKind)
+            case site.inputs of { null -> {}; _ -> { assert false } }
             case site.signature of { null -> {}; _ -> { assert false } }
             case site.marker of {
                 null -> { assert false };
@@ -1820,10 +1821,36 @@ func method_inputs(out:StringBuilder in D, text:const String in S, method:const 
     append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
 }
 
-func installed_procedure(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+func show_installation_inputs(out:StringBuilder in D, text:const String in S, inputs:const InstallationInputs in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    val extent <- inputs.parentheses
+    assert byte_at(text, extent.first) == 40 && byte_at(text, extent.past - 1:ByteLength) == 41
+    out.append("(")
+    ptr cursor:const Argument in N = inputs.first
+    val past <- extent.first
+    while (true) {
+        case cursor of {
+            null -> { out.append(")"); return };
+            ref arg:const Argument in N -> {
+                assert past < arg.value.first && arg.value.past < extent.past
+                case arg.marker of { null -> {}; _ -> { assert false } }
+                case arg.label of { null -> {}; _ -> { assert false } }
+                case arg.ellipsis of { null -> {}; _ -> { assert false } }
+                if (past != extent.first) { out.append(",") }
+                show(out, text, arg.value)
+                past <- arg.value.past
+                cursor = arg.next
+            }
+        }
+    }
+}
+
+func show_installation(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
     val local <- item.kind == (MethodInstallation:StatementKind)
-    assert local || item.kind == (ProcedureInstallation:StatementKind)
+    val direct <- item.kind == (DirectInstallation:StatementKind)
+    val body <- false
+    assert local || direct || item.kind == (ProcedureInstallation:StatementKind)
     val past <- item.first + 6:ByteLength
     append_written(out, text, item.first, past)
     case item.installation of {
@@ -1839,12 +1866,32 @@ func installed_procedure(out:StringBuilder in D, text:const String in S, item:co
                 }
             }
             case item.binding of {
-                null -> { assert false };
+                null -> {
+                    assert direct
+                    case item.qualification of {
+                        null -> { assert false };
+                        ref use:const Qualification in N -> {
+                            assert use.kind == (SymbolAccess:QualificationKind) && past < use.qualifier.first
+                            out.append(" ")
+                            show_use(out, text, use)
+                            past <- use.suffix.past
+                        }
+                    }
+                };
                 ref symbol:const ByteSpan in N -> {
+                    case item.qualification of { null -> {}; _ -> { assert false } }
                     assert past <= symbol.first
                     out.append(" ")
                     append_written(out, text, symbol.first, symbol.past)
                     past <- symbol.past
+                }
+            }
+            case site.inputs of {
+                null -> { body <- local || direct };
+                ref inputs:const InstallationInputs in N -> {
+                    assert direct && past <= inputs.parentheses.first
+                    show_installation_inputs(out, text, inputs)
+                    past <- inputs.parentheses.past
                 }
             }
             case site.signature of {
@@ -1863,9 +1910,9 @@ func installed_procedure(out:StringBuilder in D, text:const String in S, item:co
         }
     }
     case item.group of {
-        null -> { assert !local };
+        null -> { assert !body };
         ref block:const Block in N -> {
-            assert local && past <= block.first
+            assert body && past <= block.first
             out.append("\n")
             statements(out, text, block)
             past <- block.past
@@ -1876,7 +1923,7 @@ func installed_procedure(out:StringBuilder in D, text:const String in S, item:co
         assert byte_at(text, item.past - 1:ByteLength) == 59
         out.append(";")
     }
-    if (!local || past < item.past) { out.append("\n") }
+    if (!body || past < item.past) { out.append("\n") }
 }
 
 func statements(out:StringBuilder in D, text:const String in S, block:const Block in N)
@@ -1908,7 +1955,7 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
                             if (item.kind == (Return:StatementKind)) {
                                 append_written(out, text, item.first, item.past)
                                 out.append("\n")
-                            } else { installed_procedure(out, text, item) }
+                            } else { show_installation(out, text, item) }
                         }
                     };
                     ref expr:const Expression in N -> { inspect(out, text, item, expr) }
@@ -1948,14 +1995,19 @@ func describe(out:StringBuilder in D, rev:const Revision in N) -> void ∀[owner
         case cursor of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
-                signature(out, text, routine)
-                case routine.block of {
+                case routine.methods of {
                     null -> {
-                        assert byte_at(text, routine.past - 1:ByteLength) == 59
-                        if (routine.procedure) { out.append("proc;\n") }
-                        else { out.append("func;\n") }
+                        signature(out, text, routine)
+                        case routine.block of {
+                            null -> {
+                                assert byte_at(text, routine.past - 1:ByteLength) == 59
+                                if (routine.procedure) { out.append("proc;\n") }
+                                else { out.append("func;\n") }
+                            };
+                            ref block:const Block in N -> { statements(out, text, block) }
+                        }
                     };
-                    ref block:const Block in N -> { statements(out, text, block) }
+                    ref arm:const MethodGroup in N -> { constructor(out, text, routine, arm) }
                 }
                 cursor = routine.next
             }
@@ -2568,7 +2620,7 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                     ref item:const Statement in N -> {
                         assert past <= item.first && item.first < item.past && item.past <= rev.source.size
                         case item.value of {
-                            null -> { installed_procedure(out, text, item) };
+                            null -> { show_installation(out, text, item) };
                             ref expr:const Expression in N -> {
                                 assert item.first <= expr.first && expr.past <= item.past
                                 if (item.past != expr.past) {
