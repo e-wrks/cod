@@ -9,6 +9,7 @@ inductive Use where
   | earlier (step : Nat) (names : List Selector) (mode : SelectionMode) (parent : Bool)
   | textStorage (names : List Selector)
   | exceptions (names : List Selector)
+  | output (names : List Selector)
   deriving Inhabited
 
 structure Library where
@@ -685,7 +686,7 @@ private def procedureResult (types : Bindings) (result : Token) : Except String 
 
 private def checkSymbolKind (name : Token) (kind : SymbolKind) (fact : Fact) : Except String Unit :=
   match kind, fact with
-  | .procedure, .procedure _ | .variable, .variable _ | .variable, .writer _ => pure ()
+  | .procedure, .procedure _ | .procedure, .hostPrint _ | .variable, .variable _ | .variable, .writer _ => pure ()
   | .procedure, _ => throw (name.error "expected a procedure symbol")
   | .variable, _ => throw (name.error "expected a variable symbol")
 
@@ -1374,6 +1375,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .type t _, .type u _ => t.sameType u
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .storedConstructor a i, .storedConstructor b j => a.link == b.link && i == j
+  | .hostPrint x, .hostPrint y => x.link == y.link
   | .ioException, .ioException => true
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
@@ -1420,7 +1422,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
 
 -- Only local selections are input to declaration formation. Direct
 -- publications travel separately to the completed public table.
-private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) :
+private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings)) (uses : List Use) :
     Except String (Selections × List (Token × Fact)) := do
   let mut visible : Bindings := []
   let mut imports := []
@@ -1433,6 +1435,7 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         let some (facts, bindings) := earlier[step]? | throw "missing preceding publication"
         let scope := if parent && mode != .exportFrom then bindings else []
         pure (facts, names, mode, scope)
+      | .output names => pure (Publication.mk [(output.name, Fact.hostPrint output)] [], names, .use, [])
       | .exceptions names => pure (Publication.mk [("IOException", Fact.ioException)] [], names, .use, [])
       | .textStorage names =>
         pure (Publication.mk [("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
@@ -1465,10 +1468,10 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .family _ | .procedure _ | .variable _ | .writer _ do
+        unless fact matches .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
           throw (item.binding.error "seed renames only symbols, caps, ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .procedure _ | .variable _ | .writer _ | .cap .. | .family _ | .viewHead _) do
+        unless named || (fact matches .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
           throw (t.error "seed forwards only symbols, caps, ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
@@ -1499,6 +1502,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     (cmds : List Command) :
     Build σ Program := do
   let next ← ST.mkRef 0
+  let output : SymbolRef := ⟨← fresh next, "@print"⟩
   let mut writers : List Writer := []
   let mut slots : List SymbolSlot := []
   let mut records : List LexicalRecord := []
@@ -1508,7 +1512,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut work := #[]
   let mut procedures := []
   for lib in libraries do
-    let (selected, forwarded) ← ofExcept (merge earlier lib.uses)
+    let (selected, forwarded) ← ofExcept (merge output earlier lib.uses)
     let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     products := products ++ localBodies.products
@@ -1534,14 +1538,14 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     let bodies ← withWorld localBodies.bindings fun view =>
       localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
     definitions := definitions ++ bodies
-  let (entryScope, forwarded) ← ofExcept (merge earlier uses)
+  let (entryScope, forwarded) ← ofExcept (merge output earlier uses)
   -- Libraries apply export import marks during declaration collection. An
   -- entry has no declarations, so its marks select directly from local scope.
   let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let variables := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
-  let (actions, plans) ← ofExcept (checkSupply definitions variables procedures slots demands)
+  let (actions, plans) ← ofExcept (checkSupply definitions output variables procedures slots demands)
   let handlers := procedures.map fun s => (s.link, plans.lookup s.link)
   return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry⟩
 

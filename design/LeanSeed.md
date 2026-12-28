@@ -687,6 +687,27 @@ symbol. This step admits scalar values, handlers and those exits in
 the capture. Entry installation, product snapshots and retained
 reference targets are separate work.
 
+### Select host output with the other symbols
+
+In the [output entry](../examples/output/__main__.cod), select the
+[writer](../examples/output/Field.cod) as `@print` just before
+`symbol from "std:io" @print`. Treating the host selection as a Boolean
+let both identities occupy one spelling and the program still printed
+13, 6 and 1. The [positions check](../examples/positions/check.sh)
+requires a conflict at the second selector even without a use of the
+writer alias. See CoD v0.9.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#public-selectors)
+and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/BuiltinModules.md#standard-exceptions-and-output).
+
+[Formation](../Seed/Form.lean) gives the host declaration one link for
+the build. Apply the ordinary selection, spelling and publication rules
+in each world. A user procedure named `@print` keeps its own signature.
+Only the resolved host operation accepts the supported one-word output
+call. A direct use or a helper call needs that binding, including when
+checking an unused action against its cap. Discharge the host supply at
+entry, after those checks. The seed cannot rebind the host operation,
+so an installed handler retains the requirement without saving a mutable
+row for it.
+
 ### Transfer into a selected destination
 
 In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8

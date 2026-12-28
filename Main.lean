@@ -130,6 +130,9 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
         uses := Form.Use.catalog item family s.mode :: uses
         ops := (name.text, op) :: ops
       continue
+    if s.path.text == "std:io" then
+      uses := Form.Use.output s.names :: uses
+      continue
     if s.path.text == "std:exceptions" then
       uses := Form.Use.exceptions s.names :: uses
       continue

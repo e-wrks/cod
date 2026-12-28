@@ -2291,7 +2291,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.activate symbol.link)
       modify fun s => { s with supplied := symbol.link :: s.supplied,
                                demands := .capture name symbol.link method :: s.demands }
-    | .handler mode sym => discard (callHandler view sym mode)
+    | .handler mode sym args =>
+      match mode, args with
+      | _, [] => discard (callHandler view sym mode)
+      | .behave, [arg] =>
+        unless (← get).caller == .procedure do throw (sym.error "symbol use requires a procedure")
+        let .hostPrint output ← ofExcept (resolve view sym) | throw (sym.error "expected the host output symbol")
+        requireSymbol sym output
+        emit (.print (← requireKind arg (← value view env arg) (some .word)))
+      | _, _ => throw (sym.error "unsupported handler arguments")
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view cap sym
@@ -2406,7 +2414,6 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         { sig with family := [sig.link] } args)
     | .invoke receiver callee args clause =>
       voidCall view env receiver callee args clause .statement
-    | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       env ← bindVal env n (← value view env e)
     | .bindView n e => env ← bind env n (← viewSource view env n e)

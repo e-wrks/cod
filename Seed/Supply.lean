@@ -20,10 +20,10 @@ private inductive Need where
 /-- Each missing symbol can reach a call directly or through invocation of
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
-def checkSupply (definitions : List Definition) (variables procedures : List SymbolRef)
-    (slots : List SymbolSlot) (entry : List Demand) :
+def checkSupply (definitions : List Definition) (output : SymbolRef)
+    (variables procedures : List SymbolRef) (slots : List SymbolSlot) (entry : List Demand) :
     Except String (ActionDispatch × List (Link × HandlerPlan)) := do
-  let symbols := variables ++ procedures
+  let symbols := output :: variables ++ procedures
   let mut captures := []
   let mut dispatch := []
   let mut presentations := []
@@ -113,18 +113,21 @@ def checkSupply (definitions : List Definition) (variables procedures : List Sym
                      input := body.signature.params.any (· matches .bits _), result : ActionEntry }
       actions := (target, entry) :: actions
 
+  -- Only the entry has the host supply by default. Even an unused action
+  -- above must cover its output requirement through a helper.
   for use in entry.reverse do
     match use with
     | .capture source symbol method => captures := (source, symbol, method) :: captures
     | .dispatch product => dispatch := product :: dispatch
     | .receiver site call => presented := (site, call) :: presented
     | .present .. => pure ()
-    | .read site sym => throw (site.error s!"no active binding for {sym.name}")
+    | .read site sym =>
+      unless sym.link == output.link do throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
     | .call site family supplied _ =>
       for target in family do
         for sym in symbols do
-          unless supplied.contains sym.link do
+          unless sym.link == output.link || supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
   -- Read the family's own requirements before subtracting anything
@@ -135,7 +138,9 @@ def checkSupply (definitions : List Definition) (variables procedures : List Sym
       unless prior.method == method.link do throw (site.error "expected one handler implementation")
       continue
     let mut saved := []
-    for sym in symbols do
+    -- The host output operation cannot be rebound in the seed. Its
+    -- demand reaches the installer, but there is no mutable row to copy.
+    for sym in variables ++ procedures do
       unless method.family.any (fun head =>
           (known.getD (⟨head.index, none⟩, sym.link.index) []).contains .read) do continue
       let contract : Option SymbolValue := (slots.find? (·.link == sym.link)).map (·.contract)

@@ -334,6 +334,15 @@ printf "%s\n" "$output:8:15: call needs an active binding for @sout, found 'forw
 diff -u "$work/expected" "$work/actual"
 cp "$relay" "$work/$relay"
 
+# A writer alias and the host symbol cannot share one receiving spelling.
+sed '/^symbol from "std:io"/i\
+symbol from "./Field.cod" @sout as @print' "$output" > "$work/$output"
+expect_status 1 "$seed" "$work" "$output" > "$work/conflict.c" 2> "$work/actual"
+test ! -s "$work/conflict.c"
+printf "%s\n" "$output:4:22: conflicting selections, found '@print'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$output" "$work/$output"
+
 # Projecting first to bits cannot provide the original target of @cell.
 free_ref=examples/projects/writers/FreeReference.cod
 sed 's/effect @cell = first;/effect @cell = (first);/' "$free_ref" > "$work/$free_ref"

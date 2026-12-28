@@ -533,6 +533,7 @@ inductive Fact where
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
   | ioException
+  | hostPrint (symbol : SymbolRef)
   | handle (identity : Link)
   | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
   | knowhow (family : ActionFamily)

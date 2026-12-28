@@ -125,7 +125,7 @@ inductive SumField where
 
 inductive Command where
   | activate (symbol : Token)
-  | handler (mode : HandlerCall) (symbol : Token)
+  | handler (mode : HandlerCall) (symbol : Token) (args : List Expr)
   | alias (name : Token) (target : Expr)
   | installBits (cap : Option Token) (member : Token) (source : BitsSource)
   | bindMember (cap member : Token) (source : Expr)
@@ -146,7 +146,6 @@ inductive Command where
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
   | qualifiedCall (head callee : Token) (args : List Actual)
   | invoke (receiver : Option Expr) (callee : Token) (args : List Actual) (clause : Option CallClause)
-  | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeByCtor (name ty : Token) (args : List (Expr × Option Token)) (owner : Option Token)
   | constant (name : Token) (init : Expr)
