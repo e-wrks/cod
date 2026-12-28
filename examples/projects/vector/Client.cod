@@ -1,2 +1,8 @@
 using "containers" { vector, ([]), ([]<-) }
 using "containers/vector" { vector, PublicStore, VectorCells, SavedExtent, ([]), ([]<-) }
+
+func replace(table:vector[E, I] in O, value:const E in S, id:I) -> const E in O
+    ∀[(val) E, I, owner O, const owner S] {
+    ([]<-)(table, value, id)
+    return ([])(table, id)
+}

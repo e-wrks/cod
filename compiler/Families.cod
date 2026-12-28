@@ -47,9 +47,17 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
 # Leave a prefix such as ! to ordinary grouping and its operand check.
 export func operator_call(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token)) return false
+    val bracket <- spells(source, token, "[")
+    if (!bracket && (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token))) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    if (bracket) {
+        if (!spells(source, next, "]")) return false
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "<-") || spells(source, next, "=")) {
+            scan(source, next.past, source.size, next)
+        }
+    }
     if (!spells(source, next, ")")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "(")
@@ -66,22 +74,13 @@ export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, 
     return take(source, run, token)
 }
 
-export enum NameSite:UInt8 { OrdinaryName, MethodName, FreeFamily }
-
-export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+# Read the operand between the parentheses. Only an explicit family
+# call or a free family name can use a bracket spelling.
+export proc call_spelling(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (!spells(source, token, "(")) return name(source, run, issue, token)
-    val first <- token.first
-    advance(source, run, token)
-    # Transfer has a selectable free family but no user-defined fixity.
-    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
-        val transfer <- take(source, run, token)
-        expect(")", source, run, issue, token)
-        return transfer
-    }
     # The inner span is also the family key. Permit trivia around
     # it, but diagnose a gap within the spelling until keys can differ.
-    if (site == (FreeFamily:NameSite) && spells(source, token, "[")) {
+    if (spells(source, token, "[")) {
         val open <- take(source, run, token)
         if (token.first != open.past) {
             reject(source, run, issue, token, Label:Expectation, "adjacent bracket spelling")
@@ -95,8 +94,23 @@ export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseS
             past <- token.past
             advance(source, run, token)
         }
-        expect(")", source, run, issue, token)
         return make ByteSpan { first <- open.first; past <- past }
+    }
+    return operator_span(source, run, issue, token)
+}
+
+export enum NameSite:UInt8 { OrdinaryName, MethodName, FreeFamily }
+
+export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (!spells(source, token, "(")) return name(source, run, issue, token)
+    val first <- token.first
+    advance(source, run, token)
+    # Transfer has a selectable free family but no user-defined fixity.
+    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
+        val transfer <- take(source, run, token)
+        expect(")", source, run, issue, token)
+        return transfer
     }
     if (site == (MethodName:NameSite)) {
         expect("(", source, run, issue, token)
@@ -105,7 +119,8 @@ export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseS
         expect(")", source, run, issue, token)
         return make ByteSpan { first <- first; past <- past }
     }
-    val spelling <- operator_span(source, run, issue, token)
+    val spelling <- if (site == (FreeFamily:NameSite)) { call_spelling(source, run, issue, token) }
+        else { operator_span(source, run, issue, token) }
     expect(")", source, run, issue, token)
     return spelling
 }

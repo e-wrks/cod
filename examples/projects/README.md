@@ -879,6 +879,16 @@ selects the first two families directly and through the corresponding
 selection and standalone marks from the [containers entry](../../bundled/containers/__modu__.cod#L13).
 Both paths must bring in the same defining families.
 
+The client calls `([]<-)(table, value, id)` and returns the loan from
+`([])(table, id)`. The observer checks each operator name, its
+parentheses and the actuals in written order. An explicit call requires
+a visible free family. After formation, [Revision](../../compiler/Revision.cod)
+supplies [Grouping](../../compiler/Grouping.cod) with a lookup on the current
+scope for these three spellings. A publication-only forward creates no
+local name. The check leaves selection of an overload and checking of
+the loan to later work. See CoD v0.8.8
+[Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations).
+
 [Formation](../../compiler/Formation.cod) looks up the spelling after
 selection. Only an absent binding lets the first local overload create
 a family. Further overloads use that binding and its extension permission.
