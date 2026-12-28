@@ -533,7 +533,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [] false)], some ty,
-    [.receiverOwner owner], [], some (.named app.result []), app.body, [], false, false, none, none⟩
+    [.receiverOwner owner], [], some (.named app.result []), app.body, [], false, false, none, none, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
     some (.bits last), [], [], [], false, none, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
@@ -626,6 +626,26 @@ private def namedType (ty : Layout) : Bool :=
   | .enumeration .. => true
   | .record shape => shape.arguments.isEmpty && !shape.ownerParameterized
   | _ => false
+
+private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (fn : Function)
+    (header : List (Token × ParamType)) : Except String ProductConstructor := do
+  unique (header.map Prod.fst)
+  unless header.length == fn.params.length do throw (fn.name.error "constructor arm arity mismatch")
+  let scalar := fun (name : Token) input => do
+    let .bits kind ← formal types [] input | throw (name.error "expected a scalar parameter")
+    if kind matches .product .. then throw (name.error "expected a scalar parameter")
+    pure kind
+  let mut params := []
+  for (label, t) in header, (localName, input) in fn.params do
+    let kind ← scalar label t
+    unless (← scalar localName input) == kind do throw (localName.error "constructor arm parameter mismatch")
+    if (ty.field? localName.text).isSome then throw (localName.error "arm parameter shadows an initialization place")
+    params := Formal.bits kind :: params
+  -- Only the generated call carries the reserved destination. It has
+  -- no source name and grants no authority to allocate in its owner.
+  let inputs := params.reverse ++ [.borrow ty "(destination)" true]
+  let sig := Signature.mk .function link inputs [] none [] [link] [] false none none
+  return ⟨header.map (·.1.text), sig⟩
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
@@ -1035,6 +1055,22 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (fn, publicHead) in functions do
     let owners := fn.owners.map Prod.fst
     ofExcept (unique (fn.params.map Prod.fst))
+    if let some header := fn.constructorHeader then
+      if publicHead then throw (fn.name.error "seed supports private product constructors")
+      let ty ← ofExcept (layout types fn.name)
+      let .record shape := ty | throw (fn.name.error "expected a product")
+      unless namedType ty && records.any (fun (_, id, _, _, _) => id == shape.link) &&
+          shape.fields.all (·.kind matches .bits _) do
+        throw (fn.name.error "expected a local product with scalar fields")
+      let ctor ← ofExcept (productConstructor types ty (← fresh next) fn header)
+      bindings ← ofExcept (bindings.mapM fun (key, fact) => do
+        if let .type other members := fact then
+          if other.sameType ty then
+            if members.ctor.isSome then throw (fn.name.error "duplicate product constructor")
+            return (key, .type other { members with ctor := some ctor })
+        return (key, fact))
+      definitions := (fn, ctor.signature) :: definitions
+      continue
     ofExcept (unique (fn.parameters ++ owners))
     if !fn.parameters.isEmpty && (fn.receiver.isSome || fn.requirement) then
       throw (fn.name.error "seed expects a free generic callable")
@@ -1201,10 +1237,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     | .family _ => some (key, fact)
     | .type ty surface => do
       guard (namedType ty)
-      -- A private call operator belongs only to this body environment,
+      -- A private constructor or call operator belongs only to this body environment,
       -- including when the parent selects a second spelling of the type.
       let methods := surface.methods.filter fun (_, head) => !privateCalls.contains head.link
-      return (key, .type ty { surface with methods })
+      return (key, .type ty { surface with methods, ctor := none })
     | .lexical roles shape methods =>
       let members := if views.any (fun (n, _, _) => n.text == key) then
           methods.filter fun (label, _) => publicMethods.contains (shape.link, label)
@@ -1266,7 +1302,7 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
   let mut heads := prior.methods
   for (name, sig) in additions.methods do
     heads ← addMethod t name sig heads
-  let merged : TypeView := ⟨heads, (prior.contracts ++ additions.contracts).eraseDups⟩
+  let merged : TypeView := { methods := heads, contracts := (prior.contracts ++ additions.contracts).eraseDups }
   return rows.map fun (key, row) => match row with
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)

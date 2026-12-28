@@ -430,7 +430,12 @@ def Signature.witness (required : Signature) (name : String) (members : Members)
     head.pieceType.any (·.sameType input))
   return head
 
+structure ProductConstructor where
+  labels : List String
+  signature : Signature
+
 structure TypeView where
+  ctor : Option ProductConstructor := none
   methods : Members := []
   contracts : List Link := []
 

@@ -657,12 +657,12 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
     if ty.text == "bool" then return .makeBool n ty value
     return .makeWord n ty value
   if (← peek).text == "(" then
-    let args ← commaList "(" ")" (expression ops (inList := true))
+    let args ← commaList "(" ")" do
+      let arg ← expression ops (inList := true)
+      let label ← if ← accept "->" then pure (some (← name)) else pure none
+      return (arg, label)
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
-    match args with
-    | [] | [_] => return .makeText n ty args.head? owner
-    | [size, fill] => return .makeArray n ty size fill owner
-    | _ => throw (ty.error "unsupported construction")
+    return .makeByCtor n ty args owner
   let args ← typeArguments
   let owner ← if ← accept "in" then pure (some (← name)) else pure none
   let fields ← recordFields ops
@@ -1047,7 +1047,7 @@ private def binders : Parser (List Binder) := do
     return .parameter n
 
 private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : Option Bool := none)
-    (inHead := false) (symbolic := false) : Parser Function := do
+    (inHead := false) (symbolic := false) (product := false) : Parser Function := do
   let native ← accept "\"C\""
   let short ← if let some readonly := shortReadonly then do
       let ty ← typeName
@@ -1083,6 +1083,14 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
   if let some (ty, owner, readonly) := receiver then
     params := (⟨ty.site, "self"⟩, .borrow ty owner (!readonly) [] false) :: params
   let subject := short.map (·.1) <|> receiver.map (·.1)
+  if product && !native && subject.isNone && (← peek).text == "of" then
+    expect "of"
+    expect "{"
+    let arm ← commaList "(" ")" parameter
+    expect "=>"
+    let body ← block ops .ordinary
+    expect "}"
+    return ⟨kind, fn, arm, none, [], [], none, body, [], false, false, none, none, some params⟩
   expect "->"
   let single ← if ← accept "⊥" then pure (some ResultType.bottom)
     else if ← accept "own" then do
@@ -1121,7 +1129,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     if let some (ty, args, readonly) := short then
       unless readonly && args.isEmpty && kind == .procedure && fn.text != "()" && params.isEmpty do
         throw (ty.error "seed expects a plain const proc renderer requirement")
-    return ⟨kind, fn, params, subject, clause, fields, single, [], [], !native, native, raises, none⟩
+    return ⟨kind, fn, params, subject, clause, fields, single, [], [], !native, native, raises, none, none⟩
   if let some (ty, args, readonly) := short then
     if fn.text == "()" || accessor then
       let role : Token := ⟨ty.site, "(self)"⟩
@@ -1142,7 +1150,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  return ⟨kind, fn, params, subject, clause, fields, single, body.reverse, results, false, false, raises, none⟩
+  return ⟨kind, fn, params, subject, clause, fields, single, body.reverse, results, false, false, raises, none, none⟩
 
 private def genericParameter : Parser (Token × GenericMode) := do
   if ← accept "view" then return (← name, .view)
@@ -1583,7 +1591,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       let result := (← ahead ["{", ";", "∀"]).dropWhile (· != "->")
       if result.take 2 == ["->", "ref"] && result[3]? == some "[" then
         return ← templateMethod ops .function
-    return .function (← function ops .function)
+    return .function (← function ops .function (product := true))
   if ← accept "proc" then
     let c ← get
     if (← peek).text == "(" && c.tokens[c.next+1]?.any (fun t => !t.isName) then
