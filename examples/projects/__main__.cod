@@ -131,6 +131,9 @@ reports("types", "MissingProduct.cod", false,
 reports("types", "MissingAlias.cod", false,
     "MissingAlias.cod:1:21: error\n  using \\\"./Alias.cod\\\" default\n  unexpected \"default\"\n  expected label \"published name\"\n")
 
+reports("types", "Interrupted.cod", false,
+    "Interrupted.cod:1:27: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \",\"\n  expected label \"identifier\"\nInterrupted.cod:1:93: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \";\"\n  expected label \"initializer\"\nInterrupted.cod:2:9: error\n  missing(,)\n  unexpected \",\"\n  expected label \"expression\"\nInterrupted.cod:3:12: error\n  val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+
 # The same span routines that built and indexed this syntax revision.
 const ref compiler = make StringBuilder()
 compiler.append("export [source_position]\nexport [SourceBytes]\nexport [SourceLines]\nexport [SourcePosition]\nexport [locate_source_position]\n")

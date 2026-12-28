@@ -3795,7 +3795,7 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 # Which list is open if this request stops at the current token?
 enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
 
-enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport }
+enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
 
 func default_mark(first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[owner N] {
     if (first == past) return null in N
@@ -3867,7 +3867,9 @@ func default_group(site:SelectionBoundary, source:const SourceBytes in I, brace:
     if (site == (ItemStart:SelectionBoundary) || site == (MemberName:SelectionBoundary)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, brace.past, source.size, next)
-    if (spells(source, next, "(")) return site != (GroupName:SelectionBoundary)
+    if (spells(source, next, "(")) {
+        return site != (GroupName:SelectionBoundary) && site != (AfterGroupComma:SelectionBoundary)
+    }
     # Only a cap member selector starts with a bare @name here.
     if (next.kind == (SymbolName:TokenKind)) return false
     if (!identifier(source, next)) {
@@ -3901,6 +3903,58 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
     return next.kind == (Quoted:TokenKind)
 }
 
+# Inside an opening parenthesis, inspect the first name on disposable
+# lookahead. A marker followed by a colon is itself the parameter name.
+func formal_head(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return true
+    val callback <- spells(source, next, "here")
+    val marked <- parameter_mark(source, next)
+    scan(source, next.past, source.size, next)
+    if ((callback || marked) && identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (callback) return spells(source, next, "(")
+    }
+    return spells(source, next, ":")
+}
+
+func type_continuation(source:const SourceBytes in I, head:const Lexeme in L, next:const Lexeme in K)
+    -> bool ∀[const owner I, const owner L, const owner K] {
+    if (spells(source, head, "data")) {
+        return spells(source, next, "[") || spells(source, next, "{") ||
+            spells(source, next, "=") || spells(source, next, "<:")
+    }
+    if (spells(source, head, "array")) return spells(source, next, "[")
+    if (spells(source, head, "enum")) return spells(source, next, ":")
+    return spells(source, next, "[") || spells(source, next, "<:") ||
+        spells(source, next, "=") || spells(source, next, "=:") || spells(source, next, ";")
+}
+
+# Only while recovering an outer group, distinguish a declaration named
+# as from a selector alias. A parenthesized operator supplies no formal.
+func declares_as(source:const SourceBytes in I, head:const Lexeme in L, next:Lexeme in K)
+    -> bool ∀[const owner I, const owner L, const owner K] {
+    scan(source, next.past, source.size, next)
+    if (spells(source, head, "func") || spells(source, head, "proc")) {
+        if (!spells(source, next, "(")) return false
+        scan(source, next.past, source.size, next)
+        if (identifier(source, next)) return formal_head(source, next)
+        if (spells(source, next, ")")) {
+            scan(source, next.past, source.size, next)
+            return spells(source, next, "->")
+        }
+        # Both argument demands start with [ arg and a binder, unlike ([]).
+        if (spells(source, next, "∃")) { scan(source, next.past, source.size, next) }
+        if (!spells(source, next, "[")) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "arg") && followed_by_name(source, next)
+    }
+    # declaration_start already required the opening of a view or region.
+    if (spells(source, head, "view") || spells(source, head, "region")) return true
+    # In type as ; } the separator can still finish a damaged selector.
+    if (spells(source, next, ";")) return false
+    return type_start(source, head) && type_continuation(source, head, next)
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
@@ -3925,6 +3979,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
     # In an outer list a contextual name can introduce an alias or
     # its own member selection, including data as X and default { X }.
     if (site != (ItemStart:SelectionBoundary) && spells(source, next, "as")) {
+        if (site == (AfterGroupComma:SelectionBoundary)) return declares_as(source, token, next)
         if (site != (MemberName:SelectionBoundary)) return false
         # func as x can select an operation. Preserve a following
         # func as() or data as {} when the inner list was interrupted.
@@ -5065,12 +5120,14 @@ func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
         if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
         site <- ItemStart:SelectionBoundary
         if (spells(source, token, ",")) {
-            if (depth == 0 && current == (OuterSelectors:SelectionLevel) && sibling_members(source, run, token)) {
-                current <- NestedMembers:SelectionLevel
+            site <- GroupName:SelectionBoundary
+            if (depth == 0 && current == (OuterSelectors:SelectionLevel)) {
+                if (sibling_members(source, run, token)) { current <- NestedMembers:SelectionLevel }
+                else { site <- AfterGroupComma:SelectionBoundary }
             }
-            site <- if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
-                MemberName:SelectionBoundary
-            } else { GroupName:SelectionBoundary }
+            if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
+                site <- MemberName:SelectionBoundary
+            }
         } else {
             if (depth == 0 && spells(source, token, "as")) { site <- GroupName:SelectionBoundary }
         }
@@ -5122,21 +5179,9 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         # while here: still names an ordinary parameter.
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
-        if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return false
-        val callback <- spells(source, next, "here")
-        val marked <- parameter_mark(source, next)
-        scan(source, next.past, source.size, next)
-        if ((callback || marked) && identifier(source, next)) {
-            scan(source, next.past, source.size, next)
-            if (callback) return !spells(source, next, "(")
-        }
-        return !spells(source, next, ":")
+        return !formal_head(source, next)
     }
-    if (spells(source, token, "data")) return !spells(source, next, "[") && !spells(source, next, "{") && !spells(source, next, "=") && !spells(source, next, "<:")
-    if (spells(source, token, "array")) return !spells(source, next, "[")
-    if (spells(source, token, "enum")) return !spells(source, next, ":")
-    return !spells(source, next, "[") && !spells(source, next, "<:") &&
-        !spells(source, next, "=") && !spells(source, next, "=:") && !spells(source, next, ";")
+    return !type_continuation(source, token, next)
 }
 
 proc export_name(unit:Unit in N, pending:Pending in N, first:ByteOffset, source:const SourceBytes in I,

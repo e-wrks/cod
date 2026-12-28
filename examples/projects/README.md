@@ -447,6 +447,13 @@ empty default group. [The consumer](types/Public.cod) selects the
 product and checks that the published alias still denotes `Bytes`.
 Exchanging the two publication names fails at each selector.
 
+[Interrupted.cod](types/Interrupted.cod) drops an alias before a comma
+and leaves the group open. The marked formal in `func as(ref x:T in P)`
+identifies a new routine named `as`. Keep the missing alias, the empty
+initializer in that routine, the empty argument and the last initializer,
+in order. Opening `Live.cod` would also fail this check. The damaged
+request must stay out of the dependency list.
+
 [Direct.cod](types/Direct.cod) and [Indirect.cod](types/Indirect.cod)
 select `locate_source_position` directly and through both re-exports in
 opposite orders. Both paths identify the same free family.
