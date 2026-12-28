@@ -51,6 +51,10 @@ inductive TemplateHead where
   | function (signature : TemplateMethod)
   deriving Inhabited
 
+structure CallClause where
+  keyword : Token
+  actuals : List (Token × Option Token)
+
 mutual
 inductive Expr where
   | nullAt (site owner : Token)
@@ -60,7 +64,7 @@ inductive Expr where
   | rune (literal : Token) (value : Char)
   | cast (name : Token) (value : Expr)
   | invocation (receiver : Option Expr) (callee : Token) (args : List Actual)
-      (placement : Option (Token × Token))
+      (clause : Option CallClause)
   | call (callee : Token) (args : List Expr)
   | construct (name : Token) (fields : List (Token × Expr))
   | placedRecord (ty owner : Token) (fields : List (Token × Initializer))
@@ -118,7 +122,7 @@ inductive Command where
   | install (symbol : Token) (source : Expr)
   | send (symbol method : Token) (input : Expr)
   | onExit (site : Token) (body : List Command)
-  | discardCall (name : Token) (args : List Actual)
+  | discardCall (name : Token) (args : List Actual) (clause : Option CallClause)
   | returnNull (site owner : Token)
   | scope (body : List Command)
   | ownHandle (name ty ctor : Token)
@@ -127,7 +131,7 @@ inductive Command where
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
   | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
   | qualifiedCall (head callee : Token) (args : List Actual)
-  | invoke (receiver : Option Expr) (callee : Token) (args : List Actual)
+  | invoke (receiver : Option Expr) (callee : Token) (args : List Actual) (clause : Option CallClause)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
   | makeText (name ty : Token) (input : Option Expr) (owner : Option Token)
@@ -206,13 +210,18 @@ inductive FunctorHead (α : Type) where
   | plain
   | qualified (cap : α)
 
+inductive Binder where
+  | parameter (name : Token)
+  | owner (name : Token) (allocating : Bool)
+  | receiverOwner (name : Token)
+  | demand (head argument : Token)
+
 structure Function where
   kind : CallableKind
   name : Token
   params : List (Token × ParamType)
   receiver : Option Token
-  parameters : List Token
-  owners : List (Token × Bool)
+  binders : List Binder
   fields : List (Token × Token)
   single : Option ResultType
   body : List Command
@@ -221,7 +230,18 @@ structure Function where
   native : Bool
   raises : Option Token
   rule : Option (FunctorHead Token) := none
-  demands : List (Token × Token) := []
+
+def Function.parameters (f : Function) : List Token :=
+  f.binders.filterMap fun | .parameter name => some name | _ => none
+
+def Function.owners (f : Function) : List (Token × Bool) :=
+  f.binders.filterMap fun
+    | .owner name alloc => some (name, alloc)
+    | .receiverOwner name => some (name, false)
+    | _ => none
+
+def Function.demands (f : Function) : List (Token × Token) :=
+  f.binders.filterMap fun | .demand head arg => some (head, arg) | _ => none
 
 inductive ViewField where
   | fixed (target : Pattern)

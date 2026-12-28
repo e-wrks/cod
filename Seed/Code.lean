@@ -350,6 +350,16 @@ inductive AllocationSource where
   | component (input field : Nat)
   deriving BEq
 
+inductive GenericSlot where
+  | parameter (key : Link)
+  | viewParameter (key : Link)
+  | owner
+
+def typeSlots (slots : List (String × GenericSlot)) : List (String × Link) :=
+  slots.filterMap fun
+    | (name, .parameter key) | (name, .viewParameter key) => some (name, key)
+    | _ => none
+
 structure Signature where
   kind : CallableKind
   link : Link
@@ -359,11 +369,13 @@ structure Signature where
   allocators : List (String × AllocationSource)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
-  parameters : List (String × Link) := []
+  slots : List (String × GenericSlot) := []
   throwsIO : Bool := false
   /-- A qualified direct call needs the full ceiling even if the body reads less. -/
   rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
+
+def Signature.parameters (sig : Signature) : List (String × Link) := typeSlots sig.slots
 
 def Signature.needsBacking (sig : Signature) : Bool :=
   sig.allocators.any (·.2 == .destination)
@@ -515,19 +527,21 @@ def completeArguments (name : Token) (params : List Link) (defaults : List (Opti
     actuals := actuals ++ [id]
   return actuals
 
+def recordArgument (find : String → Option Fact) (arg : Token) : Except String Link := do
+  match find arg.text with
+  | some (.type (.parameter id) _) => return id
+  | some (.type (.record row) _) =>
+    unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
+    return row.link
+  | _ => throw (arg.error "expected a record type argument")
+
 def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :
     Except String Layout := do
   if args.isEmpty then
     let some (.type ty _) := find name.text | throw (name.error "expected a declared type")
     return ty
   let some (.schema shape defaults) := find name.text | throw (name.error "expected a generic record")
-  let actuals ← args.mapM fun arg => do
-    match find arg.text with
-    | some (.type (.parameter id) _) => return id
-    | some (.type (.record row) _) =>
-      unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
-      return row.link
-    | _ => throw (arg.error "expected a record type argument")
+  let actuals ← args.mapM (recordArgument find)
   let actuals ← completeArguments name shape.arguments defaults actuals
   return .record (shape.substitute (shape.arguments.zip actuals))
 
@@ -564,6 +578,7 @@ inductive Owner where
   | incoming (depth : Nat) (symbol : Link) (role : String)
   | scope (index : Nat)
   | region (index : Nat)
+  | handle (acquisition : Nat)
   | image | frame | parameter (binder : String)
   deriving Inhabited
 
@@ -573,7 +588,7 @@ def Owner.shares : Owner → Owner → Bool
   | a, .restricted b => a.shares b
   | .slot a i, .slot b j => a == b && i == j
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
-  | .scope i, .scope j | .region i, .region j => i == j
+  | .scope i, .scope j | .region i, .region j | .handle i, .handle j => i == j
   | .parameter a, .parameter b => a == b
   | .image, .image | .frame, .frame => true
   | _, _ => false
