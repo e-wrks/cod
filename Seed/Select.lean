@@ -1543,6 +1543,12 @@ private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : S
   prepareCall view env (fun e k => value view env e (some k)) (reference view env) (storedSource view env)
     callee sig args (prepareObserver view env callee) clause
 
+-- The destination is already selected. Convert its source once, without
+-- changing how an index, a loan or an operator operand is checked.
+private partial def transferValue (view : View X) (env : Env) (e : Expr)
+    (kind : ValueType) : Build Value :=
+  value view env e (some kind) (transfer := true)
+
 private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false)
     (numeralDefault : Option ValueType := none) : Build Value := do
@@ -1625,7 +1631,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         let some (.product link members) := row.valueType? | throw (t.error "expected a bits product")
         let args ← initializers members.zipIdx (·.1.name) t fields
         let parts ← args.mapM fun (_, (field, i), arg) => do
-          return (i, ← value view env arg (some field.kind))
+          return (i, ← transferValue view env arg field.kind)
         let id ← fresh fun i => .product i link parts
         return ← requireKind e ⟨.product link members, .temporary id⟩ expected
       if fact matches .storedConstructor .. then throw (t.error "stored sum requires a reference")
@@ -1635,7 +1641,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       for (label, arg) in fields do
         let some kind := variant.fields.lookup label.text | throw (label.error "unknown payload field")
         if (saved.lookup label.text).isSome then throw (label.error "duplicate payload field")
-        let v ← value view env arg (some kind)
+        let v ← transferValue view env arg kind
         saved := (label.text, v) :: saved
       let payload ← variant.fields.mapM fun (label, _) => do
         let some v := saved.lookup label | throw (t.error s!"missing field '{label}'")
@@ -1802,16 +1808,16 @@ private partial def call (view : View X) (env : Env) (callee : Token) (args : Li
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
     match ← localBinding env n with
-    | some (.alias p) => emit (.store p (← value view env e (some p.kind.valueType)))
+    | some (.alias p) => emit (.store p (← transferValue view env e p.kind.valueType))
     | some (.slot kind target) =>
       unless target.writable do throw (n.error "readonly slot")
-      emit (.assign target (← value view env e (some kind) true))
+      emit (.assign target (← transferValue view env e kind))
     | _ => throw (n.error "expected a writable local")
     return
   if let .field n f := dest then
     if let some (record, i, kind) ← valueSlot? env n f then
       unless record.writable do throw (f.error "readonly view slot")
-      emit (.writeView record.place i (← value view env e (some kind) true))
+      emit (.writeView record.place i (← transferValue view env e kind))
       return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
@@ -1821,7 +1827,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
     | _ => throw ((exprSite dest).error "expected a writable destination")
   unless p.base.writable do throw ((exprSite dest).error "readonly destination")
-  emit (.store p (← value view env e (some p.kind.valueType)))
+  emit (.store p (← transferValue view env e p.kind.valueType))
 
 -- Named receipts, direct bindings and forwarders prepare the same call.
 -- The destination constrains the result only after selection.
@@ -1895,13 +1901,13 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
 private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
     Build (List Cell) := do
   match kind with
-  | .scalar k => return [⟨k, .fixed 0, ← value view env fill (some k.valueType)⟩]
+  | .scalar k => return [⟨k, .fixed 0, ← transferValue view env fill k.valueType⟩]
   | .record shape =>
     let .construct name fields := fill | throw ((exprSite fill).error "expected an inline record fill")
     checkRecord view name shape
     (← initializers shape.fields (·.name) name fields).mapM fun (label, f, e) => do
       let .bits k _ := f.kind | throw (label.error "expected a scalar field")
-      return ⟨k, f.offset, ← value view env e (some k.valueType)⟩
+      return ⟨k, f.offset, ← transferValue view env e k.valueType⟩
 
 private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty : Token)
     (shape : RecordShape) (fields : List (Token × Initializer)) : Build Unit := do
@@ -1909,7 +1915,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
     match f.kind, e with
     | .bits kind _, .transfer arg =>
       let p := Place.mk kind l (.field f.offset)
-      emit (.store p (← value view env arg (some kind.valueType)))
+      emit (.store p (← transferValue view env arg kind.valueType))
     | .embedded child, .transfer (.construct name args) =>
       checkRecord view name child
       let part ← embedded l child f.offset
@@ -1918,7 +1924,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       let some (kind, slots) := child.flatStorage?
         | throw (label.error "expected a flat product of UInt64, branded words or enum tags")
       -- Prepare the value once, before projecting its fields into the destination.
-      let saved ← value view env arg (some kind)
+      let saved ← transferValue view env arg kind
       let part ← embedded l child f.offset
       storeProduct part slots saved
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
@@ -2095,7 +2101,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot ← symbolSlot view cap sym
       if let .scalar kind := slot.contract then
         let .transfer rhs := source | throw (sym.error "expected a scalar transfer")
-        let saved ← value view env rhs (some kind.valueType) (transfer := true)
+        let saved ← transferValue view env rhs kind.valueType
         emit (.installScalar slot.link saved)
       else
         let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
@@ -2108,7 +2114,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | .transfer rhs => do
             let some (kind, slots) := shape.scalarStorage?
               | throw (sym.error "unsupported bits transfer")
-            let saved ← value view env rhs (some kind)
+            let saved ← transferValue view env rhs kind
             let dest ← reserve
             storeProduct dest slots saved
             pure dest
@@ -2278,12 +2284,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .makeWord n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 8)
       let slot := Slot.managed id .frame (.word none true)
-      emit (.assign slot (← value view env init (some .word)))
+      emit (.assign slot (← transferValue view env init .word))
       env ← bind env n (.slot .word slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
       let slot := Slot.managed id .frame (.boolean true)
-      emit (.assign slot (← value view env init (some .boolean)))
+      emit (.assign slot (← transferValue view env init .boolean))
       env ← bind env n (.slot .boolean slot)
     | .makeByCtor n ty args placement =>
       env ← bind env n (.loan (← makeByCtor view env ty args placement))
