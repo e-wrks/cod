@@ -1306,6 +1306,15 @@ Taking the token before saving it exposed the next word in that
 cleanup. `Reader.retain` uses the same private operation to save the
 current span in the session owner without advancing.
 
+For [knowhow constraints and operation families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#knowhow-constraints-and-operation-families),
+[Names.cod](grammar/binders/knowhow/Names.cod) supplies three operations
+through the [knowhow entry](grammar/binders/knowhow/__modu__.cod).
+The declaration reads the first name before deciding whether an inner
+`[` starts an applied pattern. Otherwise it finishes the list. A trailing
+comma adds no name. A second name after a cap parameter fails at that
+name. A demand and either list in a relation can use the complete
+reader. Their callers decide which names have a type role.
+
 A [knowhow doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
 attaches after the head closes. The reader recognizes a cap parameter
 or a bodyless first operation as evidence of a requirement. It still

@@ -23,6 +23,7 @@ using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
 using "./grammar/qualifications" { QualificationSite, qualified_name }
+using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -213,14 +214,6 @@ data Draft {
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
     ptr binders:Binder,
-}
-
-# Only after a real item. The enclosing list owns the close.
-func another(close:const String in T, source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
-    -> bool ∀[const owner T, const owner I, const owner P, const owner L] {
-    if (!spells(source, token, ",")) return false
-    advance(source, run, token)
-    return !spells(source, token, close)
 }
 
 # Keep a readonly target and its written owner together. Both a
@@ -482,7 +475,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
     }
     if (routine && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
         advance(source, run, token)
-        const ref actual = knowhow_names(source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref actual = knowhow_names(r) where [N -> N]
         current.kind <- KnowhowDemand:BinderKind
         current.demand = actual
         current.past <- actual.past
@@ -4522,36 +4516,6 @@ func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
     return draft
 }
 
-proc first_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
-    val first <- name(source, run, issue, token)
-    return make KnowhowNames in N {
-        first <- make ByteSpan { first <- first.first; past <- first.past }
-        second = null; past <- first.past
-    }
-}
-
-proc finish_names(list:KnowhowNames in N, cap_parameter:bool, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (another("]", source, run, token)) {
-        if (cap_parameter) { reject(source, run, issue, token, Label:Expectation, "single cap parameter") }
-        val other <- name(source, run, issue, token)
-        const ref site = make ByteSpan in N { first <- other.first; past <- other.past }
-        list.second = site
-        if (spells(source, token, ",")) { advance(source, run, token) }
-    }
-    list.past <- token.past
-    expect("]", source, run, issue, token)
-}
-
-proc knowhow_names(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const KnowhowNames in N ∀[const owner I, owner P, const owner L, owner N] {
-    const ref list = first_name(source, run, issue, token) where [N -> N]
-    finish_names(list, false, source, run, issue, token)
-    return list
-}
-
 func type_parameters(list:const KnowhowNames in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner N, const owner I, owner P] {
     check_type_name(source, list.first.first, list.first.past, run, issue)
@@ -4592,13 +4556,14 @@ proc knowhow_relation(source:const SourceBytes in I, run:ParseSession in P, issu
     else { expect("via", source, run, issue, token) }
     val right <- name(source, run, issue, token)
     expect("[", source, run, issue, token)
-    const ref actual = knowhow_names(source, run, issue, token) where [N -> N]
+    view r := current_reader(source, run, issue, token)
+    const ref actual = knowhow_names(r) where [N -> N]
     type_parameters(actual, source, run, issue)
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
     expect("[", source, run, issue, token)
-    const ref params = knowhow_names(source, run, issue, token) where [N -> N]
+    const ref params = knowhow_names(r) where [N -> N]
     type_parameters(params, source, run, issue)
     expect("{", source, run, issue, token)
     ptr mapping:const OperationMapping in N = null
@@ -4663,14 +4628,15 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
         mode = mark
         advance(source, run, token)
     }
-    const ref params = first_name(source, run, issue, token) where [N -> N]
+    view r := current_reader(source, run, issue, token)
+    const ref params = first_name(r) where [N -> N]
     val applied <- !cap_parameter && spells(source, token, "[")
     ptr pattern:const KnowhowApplication in N = null
     ptr relation:const KnowhowRelation in N = null
     if (applied) {
         const ref written = implementation_pattern(params, source, run, issue, token)
         pattern = written
-    } else { finish_names(params, cap_parameter, source, run, issue, token) }
+    } else { finish_names(r, params, cap_parameter) }
     if (!applied && !cap_parameter && !published && (spells(source, token, "defaults") || spells(source, token, "reduces"))) {
         type_parameters(params, source, run, issue)
         const ref rule = knowhow_relation(source, run, issue, token) where [N -> N]
