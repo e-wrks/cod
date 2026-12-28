@@ -579,10 +579,13 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref nested:bool in R)
 proc member_list(view r:Reader[I,P,L])
     -> ref SelectedMembers in N ∀[const owner I, owner P, const owner L, owner N] {
     r.expect("{")
-    const ref members = new_selected_members() where [N -> N]
-    if (r.at("..")) {
-        members.append(all_members(r.take()) where [N -> N])
-    } else {
+    const ref members = choose(() => {{
+        val dots <- r.require_wildcard()
+        const ref all = new_selected_members() where [N -> N]
+        all.append(all_members(dots) where [N -> N])
+        return all
+    }}, () => {{
+        const ref names = new_selected_members() where [N -> N]
         r.commas("}", RequireFirst:FirstItem) {{
             if (r.at("}") || following_item(r, MemberName:SelectionBoundary)) {
                 r.reject("member name")
@@ -598,9 +601,10 @@ proc member_list(view r:Reader[I,P,L])
                 val local <- member_name(r, kind)
                 item.alias = make MemberAlias in N { marker <- marker; name <- local }
             }
-            members.append(item)
+            names.append(item)
         }}
-    }
+        return names
+    }}) where [SelectedMembers -> T, N -> O]
     r.expect("}")
     return members
 }
@@ -744,8 +748,14 @@ it, `selection` requests allocation separately through its own
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
 
-`choose` takes two synchronous producers of a value of the same type
-and placement, here `ref Request in N`. Deliver once after cleanup.
+[`choose`](../bundled/pcl/Parsing.cod) takes two synchronous producers
+of a required reference with the same target, access and owner.
+Each arm assigns a local pointer through `combine`. Even a
+producer returning normally can leave a failed parse outcome. A retry
+replaces that tentative selection. A rejection skips delivery to the
+caller. [The digit comparison](../examples/context/Grammar.cod) keeps
+the receiving span distinct from both producer spans.
+Deliver once after cleanup.
 `{{ return value }}` supplies the callback's result. A single-brace
 supplier's outward return has a different destination. Preserve that
 distinction in [result delivery](../bundled/pcl/Rules.cod). Cover
@@ -756,13 +766,16 @@ and incoming hints on retry. Retain the farthest failure and the
 proper expectations at a tie, including custom error priority.
 Preserve the committed failure even if a discarded branch went farther.
 
-The member example uses direct whole-token inspection. It has a
-disjoint first token and needs no competing failure evidence. Use
-that form on the outer list too if it preserves the quiet wildcard's
-diagnostics and every control above. Use the returning operation where
-the alternatives actually need retry. Avoid a shared mutable draft
-whose safety depends on the current first arm rejecting before its
-first append. Neither spelling makes arbitrary writes reversible.
+Keep both choices, including the quiet wildcard expectation. Even
+disjoint first tokens need a checkpoint. In the outline comparison
+on [c438a15](https://github.com/e-wrks/cod/blob/c438a15222d6a8aad5f9964c32e679c7726cee7b/compiler/Parser.cod),
+`using "./X" { E { (` followed by LF and end of input kept the
+error and recovery at byte 20. The residual cursor moved from 14 to 18
+with direct dispatch at the outer group and to 20 with direct
+dispatch at both groups. For `export from "./X" { ..=` the retry
+expectation at 20 disappeared. A cut before the choice leaves that
+choice free to retry. Each arm builds its own list because restoring
+parse state cannot undo an ordinary append.
 
 `recover_committed` owns one recovery item. It accepts a synchronous
 producer of a required reference and a synchronizer borrowing the
@@ -831,11 +844,14 @@ uses a full producer with a named reference target. The seed checks the
 body with the owner supplied by the enclosing call. The [syntax
 visitor](../examples/projects/README.md#read-the-supplier-contract)
 also reads the producer's target, access and owner from the original
-source. The generic sketches still need the seed to match explicit
-type and nonallocating owner arguments on the outer invocation.
+source. The seed matches explicit type and nonallocating
+owner arguments in declaration order on the outer invocation.
+Use labels or group a positional call where a following index could
+instead supply the final expression of a value block.
 
-The module selection sketch still needs typed `choose` and
-`recover_committed`. Preserve the result type and destination owner
+The module selection sketch still needs `recover_committed` and
+adoption of the returning choice at both checkpoints. Preserve the
+result type and destination owner
 through calls, forwarding, rejection and cleanup. A required reference
 can become optional at the recovery boundary. A callback may not escape
 the lifetime of the producing region.

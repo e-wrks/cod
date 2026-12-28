@@ -26,8 +26,14 @@ same automatic pointer through the enclosing item. Rejection of
 selecting the span of `3`. The supplier then reads [8, 9) from the
 selected target. See CoD v0.8.8 [Calls § Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
 
-At the colon,
-a missing optional `!` and a predicate lexeme expecting
+The returning [choice](../../bundled/pcl/README.md#choose-a-reference)
+starts with [7, 8) selected. An inner item catches the rejection of
+`4` so the producer returns [8, 8) alongside a failed outcome. With a
+cut inside the choice the caller keeps [7, 8). A second choice starts
+with that earlier cut already in force, retries and delivers [8, 9).
+The later cut at the colon brings the inner count to two.
+
+At the colon, a missing optional `!` and a predicate lexeme expecting
 a name contribute [both expectations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
 at byte 9. The [lexeme](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#rune-predicates-and-lexemes)
 leaves that colon in the input and the continuation empty. A separate
