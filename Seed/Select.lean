@@ -2374,7 +2374,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .lexical record => (key, Binding.outerView record)
     | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
     | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
-    | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
+    | .slot (.enumeration id) target => (key, Binding.outer (.lent (.enumeration id target.writable)) target)
     | .slot .word target => (key, Binding.outer (.lent (.word none)) target)
     | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id))) target)
     | .slot .boolean target => (key, Binding.outer (.lent (.boolean target.writable)) target)

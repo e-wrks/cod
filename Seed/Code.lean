@@ -314,19 +314,21 @@ structure ConstrainedView where
   writable : Bool
 
 /-- An ordinary scalar loan can name automatic or managed storage.
-    Branded words keep their nominal type. A flag may be inspection-only. -/
+    Brands and enums keep their nominal type across capture and forwarding. -/
 inductive LentSlot where
   | word (brand : Option Link)
   | boolean (writable : Bool)
+  | enumeration (link : Link) (writable : Bool)
   deriving Inhabited
 
 def LentSlot.valueType : LentSlot → ValueType
   | .word brand => .wordOf brand
   | .boolean _ => .boolean
+  | .enumeration link _ => .enumeration link
 
 def LentSlot.writable : LentSlot → Bool
   | .word _ => true
-  | .boolean w => w
+  | .boolean w | .enumeration _ w => w
 
 inductive Formal where
   | pointer (target : Target) (owner : String) (fixed writable : Bool)
@@ -644,11 +646,10 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | lent (kind : LentSlot) | rune | enumeration (link : Link)
+  | lent (kind : LentSlot) | rune
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
-  | .enumeration link => .enumeration link
   | .lent kind => kind.valueType
   | .rune => .rune
 
