@@ -907,6 +907,10 @@ On a [receiver-bound function symbol](../examples/projects/README.md#keep-an-inc
 a written `in` keeps the receiver site even if its name is absent.
 Such a declaration cannot supply a receiverless function contract.
 
+When a [routine returns a function](../examples/projects/README.md#read-past-a-missing-output-on-a-returned-function),
+its inner output can be empty at the body opener or at a quantifier
+followed by `[`. The formal and result still see the written binders.
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.

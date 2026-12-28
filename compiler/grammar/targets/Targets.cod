@@ -15,7 +15,7 @@ using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
 enum TypeSite:UInt8 {
     PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation,
+    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, DirectResult,
 }
 
 # A default and a delayed contract both distinguish a bare spelling
@@ -74,7 +74,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     val function <- maybe_func && r.at("(")
     if (function) {
-        val position <- ResultType:ClauseSite
+        val position <- PlainFunction:ClauseSite
+        if (site == (DirectResult:TypeSite)) { position <- ResultType:ClauseSite }
         if (formal) { position <- FunctionParameter:ClauseSite }
         if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
         const ref fn = function_type(r, position) where [N -> N]

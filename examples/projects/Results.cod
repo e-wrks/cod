@@ -37,8 +37,13 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
         case fn.exits of {
             null -> {
                 val marker <- byte_at(text, fn.output.first)
-                assert marker == 44 || marker == 125 || marker == 59 || marker == 41 ||
-                    (marker == 105 && byte_at(text, fn.output.first + 1:ByteLength) == 110)
+                if (marker == 102 || marker == 226) {
+                    if (marker == 102) { check_introducer(text, fn.output.first, "forall") }
+                    else { check_introducer(text, fn.output.first, "∀") }
+                } else {
+                    assert marker == 44 || marker == 125 || marker == 59 || marker == 41 || marker == 123 ||
+                        (marker == 105 && byte_at(text, fn.output.first + 1:ByteLength) == 110)
+                }
             }
             ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
         }
