@@ -288,7 +288,7 @@ func list_boundary(view r:Reader[I,P,L], edge:Edge)
     -> bool ∀[const owner I, const owner P, const owner L] {
     if (!r.at(";")) return r.at("}")
     return admits_tail(edge) || edge == (Destination:Edge) || edge == (GroupDestination:Edge) ||
-        edge == (Invocation:Edge) || operand_boundary(edge, r.source, r.token)
+        edge == (Invocation:Edge) || edge == (StatementArm:Edge) || operand_boundary(edge, r.source, r.token)
 }
 
 # The opener is current. Only a written close admits an empty
@@ -1919,7 +1919,9 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
             value = gap
         } else {
-            val edge <- if (result) { BracedItem:Edge } else { Free:Edge }
+            # A statement arm leaves its separator here. Its expression
+            # keeps the ordinary Free rules for clauses and operands.
+            val edge <- if (result) { BracedItem:Edge } else { StatementArm:Edge }
             value = expression(draft, source, run, issue, token, edge)
         }
     }

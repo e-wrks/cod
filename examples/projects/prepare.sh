@@ -277,6 +277,7 @@ func input() -> T { return f(m[x,) }
 func add() -> T { return f(x + [y) }
 func matrix() -> T { return f(m[[x)}
 func stopped() -> T { g(x,; return m[x; }
+proc arms() -> void { case m of { A -> g(x; B -> m[x; _ -> { h() } } }
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'
