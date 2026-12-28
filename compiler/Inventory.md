@@ -186,7 +186,12 @@ production owns both delimiters, its draft and any missing node.
   The binder, type argument, call clause and value bracket readers each
   borrow the current token at `[`. The first three require a first item.
   The element rule decides how to handle a gap.
-  An immediate `]` fails in `binder`. In a routine declaration clause a
+  The [binder reader](grammar/binders/Binders.cod) receives the site
+  from the declaration. It uses that same reader for [knowhow names](grammar/binders/knowhow/Names.cod)
+  and [applied bounds](grammar/types/Applications.cod). A pack in an
+  abstract type or array head fails on its written span through `...`,
+  even when the current token is a later close. An immediate `]` fails
+  in `binder`. In a [routine declaration clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers) a
   [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
   at a comma keeps its position without using a slot. This covers
   `RoutineClause` and `ModeRoutineClause`, including owned callables,

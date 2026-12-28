@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }
-using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
+using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
@@ -24,7 +24,8 @@ using "./grammar/signatures/names" { check_action_field, check_operation, check_
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -299,274 +300,6 @@ proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes
         braces <- make ByteSpan { first <- first; past <- past }
         caller = body; value = value
     }
-}
-
-enum BinderSite:UInt8 { OwnerList, SymbolOwners, ViewHead, DataHead, SymbolicHead, ArrayHead, AbstractHead, RoutineClause, ModeRoutineClause, OperationClause }
-data Binders { ptr first:Binder, ptr last:Binder, past:ByteOffset }
-
-enum ModeSite:UInt8 { ElementFamily, CallableFamily, RoutineModes }
-
-proc alternatives_of(opening:ByteOffset, site:ModeSite, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ModeChoices in N ∀[const owner I, owner P, const owner L, owner N] {
-    if (site != (CallableFamily:ModeSite) && !spells(source, token, "ptr") && !element_mode(source, token)) {
-        reject(source, run, issue, token, Label:Expectation, "element mode")
-    }
-    val first <- name(source, run, issue, token)
-    ptr rest:const ModeTail in N = mode_tail(site, first, source, run, issue, token) where [N -> N]
-    val closing <- token.past
-    expect(")", source, run, issue, token)
-    return make ModeChoices in N {
-        parentheses <- make ByteSpan { first <- opening; past <- closing }
-        first <- first
-        rest = rest
-    }
-}
-
-# A routine can close after its first word. Only the family head
-# can add ptr to a pair or require a third mode to complete the set.
-proc mode_tail(site:ModeSite, first:ByteSpan, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ptr const ModeTail in N ∀[const owner I, owner P, const owner L, owner N] {
-    val routine <- site == (RoutineModes:ModeSite)
-    val pointer <- named(source, first.first, first.past, "ptr")
-    if (routine && (pointer || !spells(source, token, "|"))) return null in N
-    require("|", source, run, issue, token)
-    val separator <- take(source, run, token)
-    if (site == (CallableFamily:ModeSite)) {
-        if (named(source, first.first, first.past, "func")) { require("proc", source, run, issue, token) }
-        else { require("func", source, run, issue, token) }
-    } else {
-        val another_pointer <- site == (ElementFamily:ModeSite) && spells(source, token, "ptr")
-        if ((!element_mode(source, token) && !another_pointer) ||
-            same_word(source, first.first, first.past, token.first, token.past)) {
-            reject(source, run, issue, token, Label:Expectation, "distinct element mode")
-        }
-        pointer <- pointer || another_pointer
-    }
-    val second <- name(source, run, issue, token)
-    ptr last:const FinalMode in N = null
-    if (site == (ElementFamily:ModeSite) && (pointer || spells(source, token, "|"))) {
-        require("|", source, run, issue, token)
-        val bar <- take(source, run, token)
-        if (!pointer) { require("ptr", source, run, issue, token) }
-        else {
-            if (!element_mode(source, token) || same_word(source, first.first, first.past, token.first, token.past) ||
-                same_word(source, second.first, second.past, token.first, token.past)) {
-                reject(source, run, issue, token, Label:Expectation, "distinct element mode")
-            }
-        }
-        val label <- name(source, run, issue, token)
-        const ref final = make FinalMode in N { bar <- bar; name <- label }
-        last = final
-    }
-    const ref rest = make ModeTail in N { bar <- separator; name <- second; last = last }
-    return rest
-}
-
-func three_modes(choices:const ModeChoices in N) -> bool ∀[const owner N] {
-    case choices.rest of {
-        null -> { return false };
-        ref rest:const ModeTail in N -> {
-            case rest.last of { null -> { return false }; _ -> { return true } }
-        }
-    }
-}
-
-# Only a written entry can displace an initial mode group.
-func has_written_binder(list:const Binders in N) -> bool ∀[const owner N] {
-    ptr cursor:const Binder in N = list.first
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref item:const Binder in N -> {
-                if (item.kind != (MissingBinder:BinderKind)) return true
-                cursor = item.next
-            }
-        }
-    }
-    return false
-}
-
-proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- token.first
-    val prefix_past <- first
-    val kind <- TypeParameter:BinderKind
-    val symbol <- site == (SymbolOwners:BinderSite)
-    if (spells(source, token, "const") && followed_by_name(source, token)) {
-        kind <- ConstOwner:BinderKind
-        advance(source, run, token)
-        prefix_past <- token.past
-        expect("owner", source, run, issue, token)
-    } else {
-        if (site == (OwnerList:BinderSite) || (symbol && !spells(source, token, ",")) ||
-            (spells(source, token, "owner") && followed_by_name(source, token))) {
-            kind <- Owner:BinderKind
-            prefix_past <- token.past
-            expect("owner", source, run, issue, token)
-        }
-    }
-    ptr prefix:const ByteSpan in N = null
-    ptr modes:const ModeChoices in N = null
-    val mode_routine <- site == (ModeRoutineClause:BinderSite)
-    val routine <- mode_routine || site == (RoutineClause:BinderSite)
-    if ((routine || symbol || site == (ViewHead:BinderSite)) && kind == (TypeParameter:BinderKind) &&
-        spells(source, token, ",")) { kind <- MissingBinder:BinderKind }
-    val signature <- routine || site == (OperationClause:BinderSite)
-    if (signature && kind == (TypeParameter:BinderKind) &&
-        (spells(source, token, "view") || spells(source, token, "bits") || spells(source, token, "cap")) &&
-        followed_by_name(source, token)) {
-        if (spells(source, token, "cap")) { kind <- CapParameter:BinderKind }
-        else { kind <- if (spells(source, token, "view")) { ViewParameter:BinderKind } else { BitsParameter:BinderKind } }
-        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-        prefix = mark
-        advance(source, run, token)
-    }
-    val family <- site == (DataHead:BinderSite) || site == (SymbolicHead:BinderSite) || site == (ArrayHead:BinderSite)
-    val more_slots <- site == (ArrayHead:BinderSite) || mode_routine
-    val grouped <- (family || mode_routine) && spells(source, token, "(")
-    if (kind == (TypeParameter:BinderKind) &&
-        (grouped || (family && element_mode(source, token) && followed_by_name(source, token)))) {
-        if (has_written_binder(list)) { reject(source, run, issue, token, Label:Expectation, "single element-mode parameter") }
-        if (grouped) {
-            advance(source, run, token)
-            val context <- ElementFamily:ModeSite
-            if (mode_routine) { context <- RoutineModes:ModeSite }
-            if (site == (SymbolicHead:BinderSite) && (spells(source, token, "func") || spells(source, token, "proc"))) {
-                context <- CallableFamily:ModeSite
-            }
-            const ref choices = alternatives_of(first, context, source, run, issue, token) where [N -> N]
-            modes = choices
-            prefix_past <- choices.parentheses.past
-            if (site == (DataHead:BinderSite)) {
-                more_slots <- three_modes(choices)
-            }
-            kind <- if (context == (CallableFamily:ModeSite)) { CallableParameter:BinderKind } else { ModeParameter:BinderKind }
-        } else {
-            const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-            prefix = mark
-            kind <- NarrowMode:BinderKind
-            advance(source, run, token)
-        }
-    }
-    # In routines and views, owner alone can name a type parameter. A symbol's
-    # owner clause commits to the prefix even without a following name.
-    val committed <- ((routine || site == (ViewHead:BinderSite)) && kind == (ConstOwner:BinderKind)) ||
-        (routine && kind == (ModeParameter:BinderKind)) ||
-        (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
-    val unnamed <- committed && (spells(source, token, ",") || spells(source, token, "]"))
-    val label <- if (kind == (MissingBinder:BinderKind)) {
-        missing_name("declaration binder", source, run, issue, token)
-    } else {
-        if (unnamed) { missing_name("identifier", source, run, issue, token) }
-        else { name(source, run, issue, token) }
-    }
-    val past <- if (unnamed) { prefix_past } else { label.past }
-    const ref current = make Binder in N {
-        first <- first; past <- past; kind <- kind
-        name <- make ByteSpan { first <- label.first; past <- label.past }
-        prefix = prefix; modes = modes; pack = null; fallback = null; bound = null; schema = null; demand = null; next = null
-    }
-    if ((kind == (ModeParameter:BinderKind) && !more_slots) || kind == (NarrowMode:BinderKind)) {
-        if (spells(source, token, ",")) { advance(source, run, token) }
-        require("]", source, run, issue, token)
-    }
-    if (routine && kind == (TypeParameter:BinderKind) && spells(source, token, "[")) {
-        advance(source, run, token)
-        view r := current_reader(source, run, issue, token)
-        const ref actual = knowhow_names(r) where [N -> N]
-        current.kind <- KnowhowDemand:BinderKind
-        current.demand = actual
-        current.past <- actual.past
-    }
-    if (site != (ViewHead:BinderSite) && current.kind == (TypeParameter:BinderKind) && spells(source, token, "...")) {
-        const ref suffix = make ByteSpan in N { first <- token.first; past <- token.past }
-        current.pack = suffix
-        current.kind <- Pack:BinderKind
-        current.past <- token.past
-        advance(source, run, token)
-    }
-    if (site == (AbstractHead:BinderSite) && current.kind != (TypeParameter:BinderKind)) {
-        reject_span(source, run, issue, first, current.past, "abstract type parameter")
-    }
-    if (site == (ArrayHead:BinderSite) && current.kind != (ModeParameter:BinderKind) &&
-        current.kind != (TypeParameter:BinderKind)) {
-        reject_span(source, run, issue, first, current.past, "array family parameter")
-    }
-    if (!unnamed && (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
-        current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind))) {
-        check_type_name(source, label.first, label.past, run, issue)
-    }
-    val parameter <- current.kind == (TypeParameter:BinderKind)
-    val bounded <- parameter && signature && spells(source, token, "<:")
-    val defaulted <- parameter && family && spells(source, token, "=")
-    val schema <- site == (DataHead:BinderSite) && current.kind == (Owner:BinderKind) && spells(source, token, ":")
-    if (schema || bounded || defaulted) {
-        val left <- token.first
-        val right <- token.past
-        advance(source, run, token)
-        # Keep the delimiter with the binder list or the application
-        # even when the bound name is missing.
-        val applicable <- bounded && routine
-        val ty <- make ByteSpan { first <- token.first; past <- token.first }
-        if (((bounded || schema) && (spells(source, token, ",") || spells(source, token, "]"))) ||
-            (applicable && spells(source, token, "["))) {
-            if (schema) {
-                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "owner schema")
-            } else { issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "bound type") }
-            run.register_diagnostic(issue)
-        } else { ty <- type_name(source, run, issue, token) }
-        current.past <- ty.past
-        if (schema) {
-            const ref requirement = make OwnerSchema in N {
-                colon <- make ByteSpan { first <- left; past <- right }
-                name <- make ByteSpan { first <- ty.first; past <- ty.past }
-            }
-            current.schema = requirement
-        }
-        if (bounded) {
-            const ref bound = make TypeBound in N {
-                marker <- make ByteSpan { first <- left; past <- right }
-                name <- make ByteSpan { first <- ty.first; past <- ty.past }
-                brackets = null; arguments = null
-            }
-            if (applicable && spells(source, token, "[")) {
-                const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-                view r := current_reader(source, run, issue, token)
-                const ref extent = saved(type_arguments(r, FlatArgument:ArgumentSite, args)) where [N -> N]
-                bound.brackets = extent
-                bound.arguments = args.first
-                current.past <- extent.past
-            }
-            current.bound = bound
-        }
-        if (defaulted) {
-            const ref fallback = make TypeDefault in N {
-                marker <- make ByteSpan { first <- left; past <- right }
-                name <- make ByteSpan { first <- ty.first; past <- ty.past }
-            }
-            current.fallback = fallback
-        }
-    }
-    case list.last of {
-        null -> { list.first = current };
-        ref previous:Binder in N -> { previous.next = current }
-    }
-    list.last = current
-}
-
-proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref list = make Binders in N { first = null; last = null; past <- token.past }
-    view r := current_reader(source, run, issue, token)
-    val extent <- r.squares(RequireFirst:FirstItem) {{
-        binder(site, list, source, run, issue, token)
-    }}
-    list.past <- extent.past
-    return list
 }
 
 # An accessor or handle acquisition must close immediately.
@@ -3788,7 +3521,8 @@ proc type_declaration(source:const SourceBytes in I,
         val site <- if (lexical) { ViewHead:BinderSite } else { DataHead:BinderSite }
         if (symbolic) { site <- SymbolicHead:BinderSite }
         if (named) { site <- AbstractHead:BinderSite }
-        const ref parameters = binder_list(site, source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref parameters = binder_list(r, site) where [N -> N]
         decl.binders = parameters.first
         if (product) {
             # A lone three-mode binder heads the supported sum. With
@@ -3824,7 +3558,8 @@ proc type_declaration(source:const SourceBytes in I,
             const ref next = new_lexeme() where [here -> L]
             scan(source, token.past, source.size, next)
             if (spells(source, next, "(")) {
-                const ref parameters = binder_list(ArrayHead:BinderSite, source, run, issue, token) where [N -> N]
+                view r := current_reader(source, run, issue, token)
+                const ref parameters = binder_list(r, ArrayHead:BinderSite) where [N -> N]
                 decl.binders = parameters.first
             }
             # The axis is one type, independent of the family binder list.
@@ -4082,7 +3817,7 @@ proc target_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind,
     if (quantifier(r.source, r.token)) {
         r.advance()
         val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
-        const ref roles = binder_list(site, r.source, r.run, r.issue, r.token) where [N -> N]
+        const ref roles = binder_list(r, site) where [N -> N]
         member.owners = roles.first
         member.past <- roles.past
     }
@@ -4375,10 +4110,10 @@ func misplaced_where(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "[")
 }
 
-proc binder_clause(site:BinderSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    advance(source, run, token)
-    const ref roles = binder_list(site, source, run, issue, token) where [N -> N]
+proc binder_clause(view r:Reader[I,P,L], site:BinderSite, draft:Draft in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    r.advance()
+    const ref roles = binder_list(r, site) where [N -> N]
     draft.binders = roles.first
 }
 
@@ -4457,7 +4192,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
-    const ref roles = binder_list(OperationClause:BinderSite, source, run, issue, token) where [N -> N]
+    const ref roles = binder_list(r, OperationClause:BinderSite) where [N -> N]
     check_operation(roles.first, inputs.first, result, signature, source, run, issue)
     const ref op = make KnowhowOperation in N {
         doclet = doclet; first <- first; past <- roles.past; published <- published; default_export = prefix
@@ -4606,7 +4341,7 @@ proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes i
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
-    const ref roles = binder_list(OwnerList:BinderSite, source, run, issue, token) where [N -> N]
+    const ref roles = binder_list(r, OwnerList:BinderSite) where [N -> N]
     const ref written = make KnowhowApplication in N {
         brackets <- make ByteSpan { first <- inner.first; past <- inner.past }; arguments = args.first
         clause <- make ByteSpan { first <- clause; past <- roles.past }; binders = roles.first
@@ -4894,7 +4629,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         val symbol <- r.symbol_name()
         const ref target = variable_type(form, leading, r.source, r.run, r.issue, r.token) where [N -> N]
         if (quantifier(r.source, r.token) && symbol_owners(form, target)) {
-            binder_clause(SymbolOwners:BinderSite, draft, r.source, r.run, r.issue, r.token)
+            binder_clause(r, SymbolOwners:BinderSite, draft)
         }
         require(";", r.source, r.run, r.issue, r.token)
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
@@ -5105,7 +4840,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
             r.run.register_diagnostic(r.issue)
         }
         if (misplaced || quantifier(r.source, r.token)) {
-            binder_clause(clause, draft, r.source, r.run, r.issue, r.token)
+            binder_clause(r, clause, draft)
         }
     }
     if (!candidate) {
