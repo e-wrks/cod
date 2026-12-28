@@ -99,7 +99,9 @@ restores the start of the second name and keeps the deeper diagnostic.
 in `=`. A legacy field spells `on?`. The example selects the two
 [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 from Rules and the operators through the [monad entry](../../bundled/monad/__modu__.cod).
-Outside any parse session, `initial >>= cap_value` binds under
+Outside any parse session the ceiling action first takes a
+[byte argument](../../design/LeanSeed.md#prepare-a-selected-value-input)
+below its limit and returns 17. Then `initial >>= cap_value` binds under
 `Ordinary` and caps the requested 64 at 42. That result supplies the
 modern grammar's maximum. The prepared `Quota` fixes that maximum and
 the permission to read the field. Each is an inline scalar. Either
