@@ -185,6 +185,14 @@ proc catch_site(out:StringBuilder in D, clause:const CatchClause in N) -> void �
     sites(out, clause.body)
 }
 
+proc throw_site(out:StringBuilder in D, kind:const String in S, first:ByteOffset, past:ByteOffset)
+    -> void ∀[owner D, const owner S] {
+    out.append(kind)
+    position(first)
+    out.append("-")
+    position(past)
+}
+
 proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
     ptr cursor:const Statement in N = block.body
     val more <- true
@@ -193,6 +201,12 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
             null -> { more <- false };
             ref stmt:const Statement in N -> {
                 assert block.first <= stmt.first && stmt.past <= block.past
+                if (stmt.kind == (Throw:StatementKind)) {
+                    case stmt.value of {
+                        null -> { throw_site(out, " forward", stmt.first, stmt.past) };
+                        _ -> {}
+                    }
+                }
                 if (stmt.kind == (Return:StatementKind)) {
                     out.append(" ")
                     position(stmt.first)
@@ -257,7 +271,16 @@ proc arms(out:StringBuilder in D, stmt:const Statement in N) -> void ∀[owner D
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
                 case arm.body of {
-                    null -> { assert false };
+                    null -> {
+                        case arm.value of {
+                            null -> { assert false };
+                            ref value:const Expression in N -> {
+                                if (value.kind == (ThrowingFallback:ExpressionKind)) {
+                                    throw_site(out, " fresh", value.first, value.past)
+                                }
+                            }
+                        }
+                    };
                     ref block:const Block in N -> { sites(out, block) }
                 }
                 cursor = arm.next

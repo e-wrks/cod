@@ -187,11 +187,15 @@ func show_tail(out:StringBuilder in D, text:const String in T, body:const Block 
         ref item:const Statement in N -> {
             assert body.first + width <= item.first && item.past <= body.past - width
             case item.next of { null -> {}; _ -> { assert false } }
-            if (item.kind == (Return:StatementKind)) { out.append("return ") }
-            else { assert item.kind == (ExpressionStatement:StatementKind) }
             case item.value of {
-                null -> { assert false };
+                null -> {
+                    assert item.kind == (Throw:StatementKind)
+                    assert byte_at(text, item.past - 1:ByteLength) == 59
+                    append_written(out, text, item.first, item.past)
+                };
                 ref value:const Expression in N -> {
+                    if (item.kind == (Return:StatementKind)) { out.append("return ") }
+                    else { assert item.kind == (ExpressionStatement:StatementKind) }
                     assert item.first <= value.first && value.past <= item.past
                     show(out, text, value)
                     if (value.past < item.past) {
