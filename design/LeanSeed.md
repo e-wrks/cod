@@ -55,6 +55,48 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Call a product constructor in its destination
+
+The child in [Progress.cod](../examples/projects/writers/Progress.cod)
+needs a constructor for its [new installation](GrammarRules.md#direct-symbol-initialization).
+Exercise the ordinary construction path first. Given that declaration,
+let `first()` return false and `second()` return true.
+
+```cod
+const ref p = make DiagnosticProgress(first() -> local, second() -> failed)
+assert p.dependency_failed && !p.reported_here
+```
+
+CoD v0.8.9 [Member type inference in make by ctor](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#member-type-inference-in-make-by-ctor)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#argument-binding-and-defaults)
+give three distinct orders here. Reserve the actual destination first.
+Evaluate `first` then `second` once each. Pass the prepared results to the
+arm as `has_failure` then `is_origin`, using the header labels `failed`
+and `local`. Looking up an arm name at the call would expose a private
+rename. Preparing in parameter order would reverse the two calls.
+
+[Formation](../Seed/Form.lean) puts the checked signature and labels on
+the nominal type. Local synonyms share the constructor. A synonym named
+`String` still selects the product. Checking the spelling first accepted
+`make String("wrong")` for a product expecting a UInt64. Resolve the
+type at construction and at a loan of that type, including a fixed view
+component. Only an absent binding falls back to intrinsic String. The private
+link stays in the defining body environment, even when a parent can name
+the product. [Selection](../Seed/Select.lean) appends the reserved loan
+after the written arguments. The arm has no source binding or allocation
+authority for that loan. Its field writes use the same completion checks
+as ordinary field initialization. The [reservation](Construction.md#preserve-the-reservation)
+survives growth during argument preparation.
+
+The seed currently supports one private function arm on a local,
+nongeneric product with scalar fields and scalar parameters. The body
+initializes each field once by direct transfer. The comparison above
+used ordinary `make`. A failed reservation skipped both calls, a failed
+first input skipped the second and neither reached a field write.
+Forcing the backing to move during preparation preserved both writes.
+The same cut keeps the existing String, builder and array operations.
+Preparing and publishing a dynamic binding remains a separate step.
+
 ## Represent a formed requirement
 
 In [Rated](../examples/projects/writers/Rated.cod) the free variable

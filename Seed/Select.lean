@@ -1880,6 +1880,62 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
+-- The destination already exists. Prepare the written inputs once, in
+-- source order. Only the resulting operands move into signature order.
+private partial def runConstructor (view : View X) (env : Env) (ty : Token) (dest : Loan)
+    (ctor : ProductConstructor) (args : List (Expr × Option Token)) : Build Unit := do
+  let mut prepared := []
+  let mut named := false
+  for ((arg, label), i) in args.zipIdx do
+    let slot ← match label with
+      | some n => do
+        let some j := ctor.labels.findIdx? (· == n.text)
+          | throw (n.error "unknown constructor parameter")
+        pure j
+      | none => do
+        if named then throw (ty.error "expected a constructor argument label")
+        pure i
+    if i != slot then named := true
+    if (prepared.lookup slot).isSome then throw ((label.getD ty).error "duplicate constructor argument")
+    let some (.bits kind) := ctor.signature.params[slot]?
+      | throw (ty.error "extra constructor argument")
+    let v ← value view env arg (some kind)
+    prepared := (slot, Argument.bits v) :: prepared
+  let ordered ← ctor.labels.zipIdx.mapM fun (name, i) => do
+    let some arg := prepared.lookup i | throw (ty.error s!"missing constructor argument '{name}'")
+    pure arg
+  discard (invokePrepared ty ctor.signature (ordered ++ [.loan dest]) none .propagate)
+
+private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
+    (args : List (Expr × Option Token)) (placement : Option Token) : Build Loan := do
+  let owner := (← placement.mapM placementOwner).getD .frame
+  let (layout, surface) ← ofExcept (concreteType (lookup view) ty)
+  match layout with
+  | .text =>
+    let [(source, none)] := args | throw (ty.error "expected a text input")
+    let storage ← backing (placement.getD ty) owner
+    let piece ← textPiece view env source
+    let id ← fresh fun i => .freeze i ty.site storage piece
+    return ⟨.text, owner, false, .temporary id⟩
+  | .record shape =>
+    let some ctor := surface.ctor | throw (ty.error "no visible product constructor")
+    let dest ← reserveRecord ty shape owner
+    runConstructor view env ty dest ctor args
+    return dest
+  | .builder .. =>
+    unless args.isEmpty do throw (ty.error "expected empty builder construction")
+    let storage ← backing (placement.getD ty) owner
+    let id ← fresh fun i => .builder i ty.site storage
+    return ⟨layout, owner, true, .temporary id⟩
+  | .array _ shape =>
+    let [(size, none), (fill, none)] := args | throw (ty.error "expected array size and fill")
+    let count ← value view env size (some shape.indexType)
+    let init ← fillCells view env shape.element fill
+    let storage ← backing (placement.getD ty) owner
+    let id ← fresh fun i => .array i ty.site storage shape.element count init
+    return ⟨layout, owner, true, .temporary id⟩
+  | _ => throw (ty.error "unsupported construction")
+
 private partial def makeRecord (view : View X) (env : Env) (ty : Token) (args : List Token)
     (placement : Option Token) (fields : List (Token × Initializer)) : Build Loan := do
   let owner := (← placement.mapM placementOwner).getD .frame
@@ -2150,29 +2206,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot := Slot.managed id (.boolean true)
       emit (.assign slot (← value view env init (some .boolean)))
       env ← bind env n (.slot .boolean slot)
-    | .makeText n ty input placement =>
-      let owner := (← placement.mapM placementOwner).getD .frame
-      let storage ← backing (placement.getD ty) owner
-      if ty.text == "String" then
-        let some source := input | throw (ty.error "expected a text input")
-        let piece ← textPiece view env source
-        let id ← fresh fun i => .freeze i ty.site storage piece
-        env ← bind env n (.loan ⟨.text, owner, false, .temporary id⟩)
-      else
-        let .type (layout@(.builder ..)) _ ← ofExcept (resolve view ty)
-          | throw (ty.error "expected a builder")
-        if input.isSome then throw (ty.error "expected empty builder construction")
-        let id ← fresh fun i => .builder i ty.site storage
-        env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
-    | .makeArray n ty size fill placement =>
-      let .type (layout@(.array _ shape)) _ ← ofExcept (resolve view ty)
-        | throw (ty.error "expected a named array")
-      let count ← value view env size (some shape.indexType)
-      let init ← fillCells view env shape.element fill
-      let owner := (← placement.mapM placementOwner).getD .frame
-      let storage ← backing (placement.getD ty) owner
-      let id ← fresh fun i => .array i ty.site storage shape.element count init
-      env ← bind env n (.loan ⟨layout, owner, true, .temporary id⟩)
+    | .makeByCtor n ty args placement =>
+      env ← bind env n (.loan (← makeByCtor view env ty args placement))
     | .bindAction n placement source =>
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
@@ -2481,6 +2516,15 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
           pure (.pointer { initial with operand := .temporary slot } false)
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
+  if fn.constructorHeader.isSome then
+    let some (.borrow (.record shape) role true) := sig.params.getLast?
+      | throw (fn.name.error "missing constructor destination")
+    let dest : Loan := ⟨.record shape, .parameter role, true, .parameter fn.params.length⟩
+    let fields ← fn.body.mapM fun
+      | .store (.atom field) rhs => pure (field, Initializer.transfer rhs)
+      | _ => throw (fn.name.error "expected constructor field initialization")
+    initializeRecord view env dest fn.name shape fields
+    return []
   -- A routine checks against its own declared roles. A full here body
   -- checks against the actual owners at the supplying invocation.
   let result : Option (Single Owner) := sig.single.map fun

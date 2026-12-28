@@ -430,7 +430,12 @@ def Signature.witness (required : Signature) (name : String) (members : Members)
     head.pieceType.any (·.sameType input))
   return head
 
+structure ProductConstructor where
+  labels : List String
+  signature : Signature
+
 structure TypeView where
+  ctor : Option ProductConstructor := none
   methods : Members := []
   contracts : List Link := []
 
@@ -552,6 +557,15 @@ def recordArgument (find : String → Option Fact) (arg : Token) : Except String
     unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
     return row.link
   | _ => throw (arg.error "expected a record type argument")
+
+/-- A declared type can itself be named String. Intrinsic text is the
+    fallback only when ordinary lookup supplied no binding. -/
+def concreteType (find : String → Option Fact) (name : Token) : Except String (Layout × TypeView) := do
+  match find name.text with
+  | some (.type ty members) => return (ty, members)
+  | none => if name.text == "String" then return (.text, {})
+            else throw (name.error "expected a declared type")
+  | _ => throw (name.error "expected a declared type")
 
 def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :
     Except String Layout := do

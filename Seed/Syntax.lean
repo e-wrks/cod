@@ -134,8 +134,7 @@ inductive Command where
   | invoke (receiver : Option Expr) (callee : Token) (args : List Actual) (clause : Option CallClause)
   | print (site : Token) (arg : Expr)
   | localVal (name : Token) (init : Expr)
-  | makeText (name ty : Token) (input : Option Expr) (owner : Option Token)
-  | makeArray (name ty : Token) (size fill : Expr) (owner : Option Token)
+  | makeByCtor (name ty : Token) (args : List (Expr × Option Token)) (owner : Option Token)
   | constant (name : Token) (init : Expr)
   | makeWord (name ty : Token) (init : Expr)
   | makeBool (name ty : Token) (value : Expr)
@@ -230,6 +229,8 @@ structure Function where
   native : Bool
   raises : Option Token
   rule : Option (FunctorHead Token) := none
+  /-- An arm binds params locally. The header alone names the caller's slots. -/
+  constructorHeader : Option (List (Token × ParamType)) := none
 
 def Function.parameters (f : Function) : List Token :=
   f.binders.filterMap fun | .parameter name => some name | _ => none
