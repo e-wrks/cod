@@ -295,11 +295,13 @@ proc value_list(here element() -> void, view r:Reader[I,P,L],
     return make ByteSpan { first <- first; past <- end.past }
 }
 
-proc value_brackets(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc value_brackets(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
-    return value_list(r, "]", () => {{ return r.at("}") }}) {{
+    return value_list(r, "]", () => {{
+        return r.at("}") || ((round_item(edge) || edge == (ControlTest:Edge)) && r.at(")"))
+    }}) {{
         bracket_argument(args, draft, source, run, issue, token)
     }}
 }
@@ -379,9 +381,12 @@ func supplied_item(edge:Edge) -> bool {
     return edge == (SuppliedItem:Edge) || edge == (BracketArgument:Edge)
 }
 
+func round_item(edge:Edge) -> bool {
+    return supplied_item(edge) || edge == (CallItem:Edge) || edge == (Parenthesized:Edge)
+}
+
 func expression_list(edge:Edge) -> bool {
-    return supplied_item(edge) || edge == (CallItem:Edge) ||
-        edge == (BracketItem:Edge) || edge == (Parenthesized:Edge)
+    return round_item(edge) || edge == (BracketItem:Edge)
 }
 
 func case_head(source:const SourceBytes in I, token:const Lexeme in L)
@@ -787,7 +792,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         return
     }
     # Only resolution can tell a typed array from indexing or application.
-    val span <- value_brackets(args, draft, source, run, issue, token)
+    val span <- value_brackets(chain.edge, args, draft, source, run, issue, token)
     append_postfix(chain, kind, first, span.past, args)
 }
 
@@ -1066,14 +1071,14 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
     return use
 }
 
-proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc primary(edge:Edge, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     val past <- token.past
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val span <- value_brackets(args, draft, source, run, issue, token)
+        val span <- value_brackets(edge, args, draft, source, run, issue, token)
         return make Expression in N {
             kind <- ArrayLiteral:ExpressionKind; first <- span.first; past <- span.past; arguments = args.first
             label = null; placement = null; manager = null; access = null; child = null; clause = null
@@ -1283,7 +1288,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:co
         chain.result.child = gap
         return
     }
-    const ref atom = primary(draft, source, run, issue, token)
+    const ref atom = primary(chain.edge, draft, source, run, issue, token)
     set_operand(chain, atom)
 }
 
@@ -1343,7 +1348,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     # A Behavior statement has already recognized behave and its symbol.
     val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
     if (start == (Ungrouped:ExpressionKind)) {
-        const ref atom = primary(draft, source, run, issue, token)
+        const ref atom = primary(edge, draft, source, run, issue, token)
         if (!continues(source, token, edge)) return atom
         initial = atom
     }
@@ -1788,7 +1793,9 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
         binding = variable
         expect("in", source, run, issue, token)
     }
-    const ref condition = expression(draft, source, run, issue, token, Free:Edge)
+    # Only the bracket reader needs the closing parenthesis here.
+    # Keep the ordinary Free decisions for calls, transfers and operands.
+    const ref condition = expression(draft, source, run, issue, token, ControlTest:Edge)
     expect(")", source, run, issue, token)
     const ref body = control_body(context, kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
@@ -2109,7 +2116,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     expect("(", source, run, issue, token)
     expect("opt", source, run, issue, token)
     if (token.kind != (Quoted:TokenKind)) { reject(source, run, issue, token, Label:Expectation, "quoted option name") }
-    const ref option = primary(draft, source, run, issue, token)
+    const ref option = primary(Free:Edge, draft, source, run, issue, token)
     expect(")", source, run, issue, token)
     const ref block = code_block(draft, source, run, issue, token)
     val past <- token.past

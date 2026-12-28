@@ -4301,6 +4301,15 @@ keeps the operand finding for a single condition. A nested call
 keeps its own findings in either case.
 An empty slot still belongs to the list.
 
+In `names`, removing the closing bracket from the loop over
+`["Jo", "Lin"]` leaves the parenthesis for `for`. The visitor still
+sees both elements and the loop body. In `input` the trailing comma of
+`f(m[x,)` stays with the index. In `add`, the literal in `f(x + [y)`
+is the right operand of the selected operator. Each missing bracket
+ends at the parenthesis and the enclosing call or loop consumes it.
+In `return f(x)[y)` the call has already closed, so the unexpected
+parenthesis still stops the read.
+
 The [postfix reader](../../compiler/Parser.cod) also uses `value_list`
 for ordinary calls. In `index`, `m[g(x,]` keeps one argument on `g`.
 The missing `)` is at the start of the `]` and the index ends after it.

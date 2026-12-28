@@ -239,8 +239,11 @@ production owns both delimiters, its draft and any missing node.
   An index and a static element both need the operand in `a[i + ]`. That
   finding belongs to the bracket even inside a rejected callback header.
   After an element or separator, a current `}` leaves room for a
-  missing `]`. The value bracket ends at the start of the brace and
-  registers the missing token there. The enclosing rule keeps the brace.
+  missing `]`. So does `)` in a parenthesized expression, an argument
+  in a round list or the test of `if`, `while` or `for`. The value bracket
+  ends at the start of that delimiter and registers the missing token
+  there. The enclosing rule keeps its delimiter. `ControlTest` supplies
+  this boundary while preserving the other decisions of `Free`.
   A written `]` still ends the list at its own past. The reader needs a
   real first element or `]` in the absence of a comma. An unfinished
   operand in `m[x + }` remains terminal. Annotation brackets still
