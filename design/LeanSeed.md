@@ -428,8 +428,8 @@ separately from the installation contract.
 
 ### Read a scalar at its evaluation
 
-[Level.cod](../examples/projects/writers/Level.cod) transfers 10 into
-`@level` and changes the source to 99. The preparing helper still
+[Level.cod](../examples/projects/writers/Level.cod) transfers a UInt8 value of 10 into
+the UInt64 symbol `@level` and changes the source to 99. The preparing helper still
 reads 10. It edits another symbol and either rejects or returns 20.
 After publication a deferred read sees 20. Both departures leave the
 caller with 10 and the other edit intact.
@@ -444,7 +444,10 @@ for later writes. This decision needs review if a caller needs a loan
 that survives a change of binding.
 
 The seed covers Boolean, UInt8, UInt64, UInt64 brands and UInt8 enums
-here. Supply is checked independently of the stored bits, including
+here. The [numeric conversion](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#numeric-conversions)
+to UInt64 widens a UInt8 or UInt32 value at transfer. It does not
+change the source slot, brand, enum identity or loan contract.
+Supply is checked independently of the stored bits, including
 zero and false. The right operand still needs the preceding supply in
 `effect @level <- @level`. Only a completed transfer saves and replaces
 the row. Normal return and abrupt exit use the same [live table](ControlFlow.md#borrow-the-actors-live-bindings)

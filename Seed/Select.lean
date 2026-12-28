@@ -1579,7 +1579,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       for (label, expr) in arms do
         let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
         if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
-        let (item, body) ← nested (value view env expr kind (numeralDefault := numeralDefault))
+        let (item, body) ← nested (value view env expr kind transfer numeralDefault)
         kind := some item.kind
         choices := (tag, body, item) :: choices
       if choices.length != labels.length then throw (site.error "seed requires exhaustive enum cases")
@@ -1587,13 +1587,13 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse)⟩
     | .presence subject binding absent present => do
       let (cond, scope) ← presence view env subject binding
-      let (a, left) ← nested (value view scope present expected (numeralDefault := numeralDefault))
-      let (b, right) ← nested (value view env absent (some a.kind))
+      let (a, left) ← nested (value view scope present expected transfer numeralDefault)
+      let (b, right) ← nested (value view env absent (some a.kind) transfer)
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .choice _ test yes no => do
       let cond ← value view env test (some .boolean)
-      let (a, left) ← nested (value view env yes expected (numeralDefault := numeralDefault))
-      let (b, right) ← nested (value view env no (some a.kind))
+      let (a, left) ← nested (value view env yes expected transfer numeralDefault)
+      let (b, right) ← nested (value view env no (some a.kind) transfer)
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
@@ -1729,11 +1729,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | _ => throw (t.error "expected a scalar")
     | .field (.active cap sym) f => load (← activeField view cap sym f)
     | .field n f => do
-      if let some v ← localValue? view env e (fun arg => value view env arg) then return ← requireKind e v expected
-      let l ← object view env n (fun e k => value view env e (some k))
-      match f.text, arrayShape? l.layout with
-      | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩
-      | _, _ => readField view l f expected
+      if let some v ← localValue? view env e (fun arg => value view env arg) then pure v
+      else
+        let l ← object view env n (fun e k => value view env e (some k))
+        match f.text, arrayShape? l.layout with
+        | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩
+        | _, _ => readField view l f expected
     | .index n idx => do
       let l ← container view env n
       load (← element (exprSite n).site l fun axis => value view env idx (some axis))
@@ -1752,7 +1753,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             right.bareNumeral?.isNone
           pure (a, ← value view env right (if independent then none else some a.kind))
       applyOperator view op family a b
-  if transfer && expected == some .word && v.kind == .byte then
+  if transfer && expected == some .word && (v.kind matches .byte | .u32) then
     return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected
 
@@ -2077,7 +2078,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot ← symbolSlot view cap sym
       if let .scalar kind := slot.contract then
         let .transfer rhs := source | throw (sym.error "expected a scalar transfer")
-        let saved ← value view env rhs (some kind.valueType)
+        let saved ← value view env rhs (some kind.valueType) (transfer := true)
         emit (.installScalar slot.link saved)
       else
         let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")

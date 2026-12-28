@@ -33,7 +33,7 @@ proc rejected(fail:bool) -> bool {
 }
 
 export proc check_level() -> void {
-    val source <- 10:UInt64
+    val source <- 10:UInt8
     effect @level <- source
     source <- 99
     assert source == 99 && current() == 10
