@@ -45,6 +45,8 @@ export proc check_exits() -> void {
     effect init Run::@trace { step <- 0 }
     assert !attempt(true)
     assert Run::@trace.step == 4
+    {{ note():void }}
+    assert Run::@trace.step == 5
     Run::@trace.step <- 0
     assert attempt(false)
     relay(true) {{ return note():void }}
