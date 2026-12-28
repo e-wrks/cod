@@ -2056,8 +2056,10 @@ and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/b
 
 [Completions.cod](writers/Completions.cod) checks [a call in a void return](../../design/LeanSeed.md#complete-a-return-through-a-call).
 Both the outward return and rejection advance through the callee,
-relay and caller cleanups to step 4. Discarding a Boolean in a full
-callback advances to 5. Resuming the relay advances to 6.
+relay and caller cleanups to step 4. After rejection, a direct full
+scope discards the result of `note()` and checks step 5. After a reset
+and the outward return, the full callback discards the same Boolean
+in a return. Resuming the relay advances from 5 to 6.
 
 [Flags.cod](writers/Flags.cod) runs the [scalar field loan](../../design/LeanSeed.md#lend-a-scalar-field-before-a-later-argument-grows-its-owner)
 with two region widths. A later argument grows the owner before the

@@ -1057,7 +1057,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
-        | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
+        | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then restrictedStatement false cmd else
           simple || borrowed || (restricted && restrictedStatement callback cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
