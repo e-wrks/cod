@@ -1207,12 +1207,13 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
         throw (ty.error "seed expects a plain const proc renderer requirement")
     return ⟨kind, fn, params, subject, clause, fields, single, [], [], !native, native, raises, none, none⟩
   if let some (ty, args, readonly) := short then
-    if fn.text == "()" || accessor then
+    let stored := fn.text == "()" || accessor
+    if stored || (readonly && args.isEmpty) then
       let role : Token := ⟨ty.site, "(self)"⟩
       clause := .receiverOwner role :: clause
-      params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
-    else if readonly && ty.text == "UInt64" && args.isEmpty then
-      params := (⟨ty.site, "self"⟩, ParamType.named ty) :: params
+      let input := if stored then ParamType.borrow ty role false [] false
+        else .readonlySelf ty role
+      params := (⟨ty.site, "self"⟩, input) :: params
     else
       params := (⟨ty.site, "self"⟩, .lexical ty args (!readonly)) :: params
   expect "{"

@@ -213,6 +213,7 @@ inductive ParamType where
   | action (input : Option Token) (result cap owner : Token)
   | predicate (input : Token)
   | named (ty : Token)
+  | readonlySelf (ty owner : Token)
   | observer (inputs : List ((Token × Token) ⊕ Pattern)) (result : HereResult Token Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool) (args : List Token) (explicitRef : Bool)

@@ -149,6 +149,12 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     let ty ← resolveType (fun key => types.lookup key) p.ty p.arguments
     let some target := ty.target? | throw (p.ty.error "expected a stored target")
     return .pointer target (← owner p.owner) fixed p.writable
+  | .readonlySelf t o =>
+    -- A later actual can edit the selected product before the method reads self.
+    if let some (.type ty@(.record _) _) := types.lookup t.text then
+      return .borrow ty (← owner o) false
+    if scalarType? types t == some .word then return .bits .word
+    return .lexical (← applyView types owners t []) false
   | .lexical t roles writable =>
     return .lexical (← applyView types owners t roles) writable
   | .handle name role =>
@@ -418,7 +424,10 @@ private def viewContract (types : Bindings) (arg : Token) (fn : Function) (roles
   let [(owner, false)] := fn.owners | throw (fn.name.error "expected one nonallocating owner")
   let [(_, .lexical q args writable), (_, input@(.borrow t _ _ [] _)), (_, .named count)] := fn.params
     | throw (fn.name.error "expected a view, a named borrowed input and a UInt64")
-  unless scalarType? types count == some .word do throw (count.error "expected a UInt64")
+  unless scalarType? types count == some .word do
+    if types.lookup count.text matches some (.type (.record _) _) then
+      throw (count.error "expected the builtin UInt64 word, resolved a product")
+    throw (count.error "expected the builtin UInt64 word")
   unless q.text == arg.text && args.map Token.text == roles.map Token.text do
     throw (q.error "expected the head argument")
   unique (owner :: roles)
