@@ -20,7 +20,13 @@ before returning false. The outer call continues to byte 8, where
 `!` is absent. The conditional `behave` reaches the restored outer
 handler and skips the assertion after it. That call returns false.
 A fresh call accepts `3` and returns true at byte 9.
-A later alternative retries at byte 8. At the colon,
+A later alternative retries at byte 8. Both callbacks borrow the
+same automatic pointer through the enclosing item. Rejection of
+`4` leaves it empty. The second callback sees that absence before
+selecting the span of `3`. The supplier then reads [8, 9) from the
+selected target. See CoD v0.8.8 [Calls § Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
+
+At the colon,
 a missing optional `!` and a predicate lexeme expecting
 a name contribute [both expectations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice)
 at byte 9. The [lexeme](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#rune-predicates-and-lexemes)

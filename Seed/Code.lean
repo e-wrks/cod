@@ -559,6 +559,7 @@ inductive Operand where
   | wordOwner (index : Nat)
   | capturedAction (index : Nat)
   | capturedBits (index : Nat)
+  | capturedPointer (index : Nat) (fixed : Bool)
   | captured (index : Nat)
   | literal (n : UInt64)
   | parameter (index : Nat)
@@ -680,9 +681,10 @@ inductive ViewArgument where
   | selected (place : ViewPlace) (target : Link)
   | forwarded (formal : Nat)
 
-/-- An immutable value or a synchronous borrow of an automatic record.
+/-- An immutable value or a synchronous borrow of automatic storage.
     A capture never contains an address into regional storage. -/
 inductive Saved where
+  | pointer (place : Operand) (fixed : Bool)
   | bits (value : Value)
   | lexical (place : ViewPlace) (record : Link) (writable : Bool)
 
