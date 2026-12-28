@@ -2,6 +2,8 @@
 
 [Parsing decisions](../design/Parsing.md) · [Project client](../examples/projects/README.md) · [Independent seed builds](../examples/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
+[Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits)
+
 ## What a successful read means
 
 Select the [project interface](__modu__.cod) by name.
@@ -1620,6 +1622,133 @@ parents remain open. A direct result before a parenthesized head,
 as in `0 (null) -> 1`, can consume the head as call arguments and
 stop at the arrow. A terminated result, braced arm or short head
 avoids that reader limit.
+
+## Integrated reader after the grammar split
+
+At [3bd04c3](https://github.com/e-wrks/cod/tree/3bd04c30e618708049413d540f67aa9c3fde62f9)
+the [frontend run](../examples/verify.py) rebuilt the clients with the
+verified Lean 4.37.1 seed pair from [34fb455](https://github.com/e-wrks/cod/commit/34fb4559a1d4a8d75a69363a7538ae2856c310d1).
+All 153 direct reads passed. The preceding [module cut](https://github.com/e-wrks/cod/pull/595)
+also passed [independent acceptance](../examples/positions/check.sh).
+The three intervening fixes recover a missing borrow owner, function
+receiver owner and returned function output. Seed and pcl inputs are
+unchanged. The language reference is CoD v0.8.8.
+
+### Entry and installed reads
+
+Use a fresh result owner per read. For each tracked path below, a
+separate outline caller used [read_bytes](Files.cod), [source_lines](SourcePosition.cod)
+and [read_outline](Parser.cod). Success requires a successful pcl outcome,
+the cursor at the byte size and an empty final bundle. The project
+caller used [read_project](Project.cod) with roots `.` and `bundled`,
+the tracked path as entry, and checked the return, entry revision and
+messages. All 220 direct entries reached the end.
+
+| Inputs | Files | Bytes | Clean outlines | Successful projects |
+| --- | ---: | ---: | ---: | ---: |
+| All compiler sources | 50 | 702,460 | 50 | 50 |
+| Example entries including nested `__main__.cod` | 41 | 140,324 | 41 | 41 |
+| Other `examples/*/*.cod` | 62 | 722,750 | 62 | 62 |
+| All bundled sources as project paths | 67 | 295,094 | 67 | 58 |
+
+The nine complete entries with findings are the same
+[project paths as in the UUID survey](#follow-up-with-the-installed-uuid-entry).
+The first failures come from the operator catalog at 2:18, container
+interfaces at 13:6 or string Output at 24:6. Reading a file by its
+project path gives it project identity even under a directory called
+`bundled`. See [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
+
+For installed lookup, put a single request in a separate project entry
+with no shadow. Use the path relative to `bundled/`, omitting the final
+`/__modu__.cod` for directory entries. All 67 requests like
+`using "pcl" {..}` succeeded. With `DeliberatelyAbsent` in place of
+`{..}` each failed with only a published-name finding in the caller.
+Omitting the selector succeeded for ASCII, ordering and its three
+children, string and uuid. Each of the other 60 callers got one request
+for an explicit selector. See [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
+### What survives an edit
+
+[Prepare the three project roots](../examples/projects/prepare.sh).
+The edited Selections calls its own `cursor()` in the member-list guard.
+The damaged TokenReader tries to invoke private `@active` through the
+parent alias and child. Repair changes just those uses back to `@reject`.
+The [project observer](../examples/projects/Read.cod) visits the retained
+units after other reads. In independent entries the following counts
+distinguish the revision's own errors from all rendered errors.
+
+| Damaged entry | Entry errors | Rendered errors including dependencies |
+| --- | ---: | ---: |
+| TokenReader | 3 | 3 |
+| grammar/Selections | 5 | 97 |
+| Parser | 15 | 200 |
+| Project | 2 | 204 |
+
+All four damaged revisions were complete and failed. Original and
+repaired projects succeeded without findings. For Project the first
+three errors at 21:17, 65:25 and 68:21 in TokenReader appear once.
+The remaining 99 failed requests and 102 unbound publication marks
+bring the total to 204 findings across 37 files. This cascade can bury
+the original problem. Only the two failed requests for Files and Revision
+belong to Project itself.
+[Discovery](Discovery.cod) withholds a failed dependency's table.
+A clean outline cannot establish project success.
+
+In a separate lifetime check, read [Main](../examples/projects/graph/Main.cod)
+and its prepared `changed` counterpart. The entry bytes match. Raising
+the dependency's rank for `⊗` from 1450 to 1550 changes the [tree
+observer](../examples/worlds/Score.cod) from 14 to 10. Read either one
+first, retain either one, then release the other tree and read its
+project again in fresh storage. The surviving tree kept its answer in
+all 16 combinations of order, survivor and 32/64-bit owner widths at
+both `-O0` and `-O2`. This exercises [infix grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#user-defined-infix-fixity)
+in the receiving world. The observer supplies its own arithmetic.
+
+### Cost on fixed inputs
+
+Compare [df8d0ed](https://github.com/e-wrks/cod/tree/df8d0ed8c36befd7123461175931ecf60c18bd5e)
+and 3bd04c3 on **each** prepared graph. Use `compiler/Project.cod` as
+entry and keep the three results live in 32, 64 and 32-bit regions.
+Each read acquired 81 files, 49 compiler and 32 bundled, once each.
+Both readers used the same backing sizes and request counts on a given
+input. Times below are process CPU milliseconds, in reader order
+df8d0ed / 3bd04c3. The collection column sums time in `collect` over
+all files, already included in project time. The latter also includes
+file reads, indexing, formation, grouping and rendering.
+
+| Input graph | Read | Source bytes | Project ms | Collection ms | Backing requests | Peak live bytes | Live on return |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| df8d0ed | Original | 888,842 | 157.02 / 156.64 | 136.83 / 137.15 | 298,596 | 3,447,031 | 82,884 |
+| df8d0ed | Damaged | 888,973 | 154.94 / 153.87 | 136.84 / 136.39 | 292,253 | 3,520,497 | 306,700 |
+| df8d0ed | Repaired | 888,973 | 155.68 / 155.53 | 136.25 / 136.65 | 298,673 | 3,755,315 | 389,440 |
+| 3bd04c3 | Original | 889,488 | 157.30 / 160.21 | 137.77 / 139.98 | 298,779 | 3,447,463 | 82,884 |
+| 3bd04c3 | Damaged | 889,619 | 159.77 / 160.86 | 139.75 / 141.10 | 292,388 | 3,520,489 | 306,700 |
+| 3bd04c3 | Repaired | 889,619 | 157.21 / 158.39 | 138.72 / 139.86 | 298,856 | 3,755,747 | 389,440 |
+
+Linux x86-64, Ryzen 7 3700X, GCC 14.2 at `-O1`. Alternate reader
+order and take the median of six means per reader, ten triples per
+mean with `clock()`. The compiled grammar has no separate runtime
+construction pass. Collection on the later reader ranged from 6.30
+to 6.52 MB/s. Count generated runtime requests at `realloc` and track
+live requested sizes through `free`, including prior results. Exclude
+the stack, static storage, native file library and allocator overhead.
+Live backing returned to zero after each triple. These measurements
+compare adjacent implementations. They establish neither a speedup
+nor parity with a hand-optimized parser.
+
+### Remaining caller limits at this cut
+
+* `func same(x:Parcel[Box[UInt64]]) -> Parcel[Box[UInt64]] { return x }`
+  reads the nested input but stops at the inner result bracket, column
+  47. The same application works on [receivers](../examples/projects/types/ReceiverApplications.cod).
+* `p() {{ return choose() where [T,N] }}` still stops at `where`. Grouping
+  the invocation or labelling the actuals lets the reader finish.
+* In `return m[[,],i,,j,]` both gaps and a later declaration's bad
+  initializer survive. Removing the last bracket keeps both gaps but
+  stops at the body close before that later finding.
+* `func main()->UInt64 {return missing(1)}` reads cleanly. General name
+  and type checking, diagnostic delivery and execution through
+  [both commands](../design/Building.md#one-compiler-two-entries) remain open.
 
 ## Installed source survey at [ccf9842](https://github.com/e-wrks/cod/tree/ccf98423f146b5d4ca6702179a205f78095bc980)
 

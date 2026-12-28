@@ -3411,9 +3411,10 @@ and [Exception construction and propagation](https://github.com/e-wrks/cod-lang/
 
 ## Read the project driver
 
-The [integrated comparison](../../compiler/Inventory.md#read-three-revisions-with-the-current-and-frozen-inputs) measures the original, damaged and repaired reads.
-Using [Project.cod](../../compiler/Project.cod) as the entry reaches
-53 files, including 21 compiler files. Reading [Read.cod](Read.cod) as a project also
+The [integrated comparison](../../compiler/Inventory.md#cost-on-fixed-inputs) measures the original, damaged and repaired reads.
+On [3bd04c3](../../compiler/Inventory.md#what-survives-an-edit),
+[Project.cod](../../compiler/Project.cod) reached 81 files, including 49
+compiler files. Reading [Read.cod](Read.cod) as a project also
 exercises the namespace entry. The clean read expects no findings or shadow
 warnings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
@@ -5313,10 +5314,12 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 ### Entry coverage
 
 With the repository as project root and `bundled` as library root,
-all 39 example entries read cleanly, including the nested predicate
-entry. All 59 ordinary modules at `examples/*/*.cod` (excluding entries)
-and all 15 compiler files also read cleanly as separate entries. These
-are production source reads. The Lean seed separately builds and runs all 39 clients.
+the [3bd04c3 survey](../../compiler/Inventory.md#entry-and-installed-reads)
+read all 41 example entries, including the nested predicate entry,
+all 62 other modules at `examples/*/*.cod` and all 50 compiler files
+cleanly as separate entries. The [frontend run](../verify.py) translates
+and runs the reader clients. Its roots client reads those 153 source
+files without executing the programs they contain.
 
 The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 allows a single final comma in a nonempty list without adding a slot.
@@ -5350,7 +5353,7 @@ containing the rendered messages. The ordinary type path covers named declaratio
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
-spans without checking the types. General packages, module cycles, applied receiver types, general family extensions,
+spans without checking the types. General packages, module cycles, receiver method resolution, general family extensions,
 overload checking, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
@@ -5363,7 +5366,10 @@ with an optional trailing comma, and [positional and labeled arguments](../synta
 on a simple type. Optional owner placement precedes a braced initializer or
 follows a parenthesized one. Standalone expressions cover calls and explicit
 discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
-Type arguments in signatures are simple names. Iteration covers one
+[Formals and receivers](#distinguish-view-types-and-owners) can contain
+nested applications. At [3bd04c3](../../compiler/Inventory.md#remaining-caller-limits-at-this-cut)
+a direct result still stopped at the nested opening bracket.
+Iteration covers one
 named variable, a source expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
