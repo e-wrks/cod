@@ -1935,6 +1935,14 @@ range checks belong to later checking. If an unterminated direct arm
 result precedes `-1 ->`, the reader can consume the minus as subtraction
 and stop at the arrow. A semicolon or braced result separates the arms.
 
+In a [case receiver](../examples/projects/README.md#receive-a-tally-slot-and-a-byte),
+`ref` or `val` followed by a name gives the mode and binding separate
+sites, with or without parentheses. Either word alone can still name
+a pattern. A written colon retains the type use, including an empty
+type at the arrow, guard bar or closing parenthesis during recovery.
+`raw ptr candi` keeps the separate `raw` and `ptr` sites. Checking the
+type test and the access available in the guard and body remains open.
+
 The [case expression client](../examples/syntax/__main__.cod) distinguishes
 the first arm's optional semicolon in each case, including nested cases.
 Under CoD v0.11.0 [Short case heads and arm separators](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#short-case-heads-and-arm-separators),

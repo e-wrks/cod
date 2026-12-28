@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, ArmAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1497,19 +1497,12 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
                 show_arm_prefix(out, text, arm, past)
-                case arm.binding of {
-                    null -> { case arm.target of { null -> {}; _ -> { assert false } } };
-                    ref name:const ByteSpan in N -> {
-                        out.append(" ")
-                        assert arm.head.past <= name.first
-                        append_written(out, text, name.first, name.past)
-                        case arm.target of {
-                            null -> { case arm.raw of { null -> { assert false }; _ -> {} } };
-                            ref ty:const TypeUse in N -> {
-                                assert ty.past <= arm.arrow.first
-                                binding_type(out, text, name, ty, item.kind)
-                            }
-                        }
+                case arm.annotation of {
+                    null -> {};
+                    ref mark:const ArmAnnotation in N -> {
+                        if (mark.target.type_name.first == mark.target.type_name.past) {
+                            out.append("?")
+                        } else { target(out, text, mark.target) }
                     }
                 }
                 case arm.parentheses of { null -> { out.append(" ") }; _ -> {} }

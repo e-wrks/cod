@@ -105,6 +105,8 @@ export data CaseGuard { bar:ByteSpan, ptr test:const Expression }
 export data IntegerAnnotation { colon:ByteSpan, type_name:ByteSpan }
 export data IntegerPattern { digits:ByteSpan, ptr annotation:const IntegerAnnotation }
 
+export data ArmAnnotation { colon:ByteSpan, const ref target:const TypeUse }
+
 export data CaseArm {
     # A single semicolon between arms serves both roles. A second
     # semicolon gives the following arm a distinct prefix.
@@ -116,7 +118,9 @@ export data CaseArm {
     # A literal head includes an adjacent minus. Its digits and any
     # written numeric type remain individually addressable.
     ptr raw:const ByteSpan, head:ByteSpan, ptr integer:const IntegerPattern,
-    ptr binding:const ByteSpan, ptr target:const TypeUse, arrow:ByteSpan, ptr receipt:const Receipt,
+    # With a binding, head spans the mode. A written colon keeps its
+    # annotation even when the target is missing.
+    ptr binding:const ByteSpan, ptr annotation:const ArmAnnotation, arrow:ByteSpan, ptr receipt:const Receipt,
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression,
     ptr terminator:const ByteSpan, ptr next:CaseArm,
 }

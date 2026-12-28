@@ -27,7 +27,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, CaseArm, CatchClause, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, ArmAnnotation, CaseArm, CatchClause, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -2131,7 +2131,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     val opening <- token.first
     if (enclosed) { advance(source, run, token) }
     val wildcard <- spells(source, token, "_")
-    val maybe_ref <- spells(source, token, "ref")
+    val mode <- spells(source, token, "ref") || spells(source, token, "val")
     val pointer <- named_head(source, token, "raw", "ptr")
     ptr raw:const ByteSpan in N = null
     if (pointer) {
@@ -2153,18 +2153,18 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         }
         integer = make IntegerPattern in N { digits <- head; annotation = annotation }
     }
-    val receiving <- pointer || (maybe_ref && identifier(source, token))
+    val receiving <- pointer || (mode && identifier(source, token))
     ptr binding:const ByteSpan in N = null
-    ptr ty:const TypeUse in N = null
+    ptr declared:const ArmAnnotation in N = null
     if (receiving) {
         val local <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
-        if (!pointer) {
-            expect(":", source, run, issue, token)
+        if (!pointer && spells(source, token, ":")) {
+            val colon <- take(source, run, token)
             view r := current_reader(source, run, issue, token)
             const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
-            ty = named
+            declared = make ArmAnnotation in N { colon <- colon; target = named }
         }
     }
     ptr fields:Receipt in N = null
@@ -2218,7 +2218,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     const ref arm = make CaseArm in N {
         prefix = prefix; parentheses = parentheses
         raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer
-        binding = binding; target = ty
+        binding = binding; annotation = declared
         arrow <- make ByteSpan { first <- first; past <- past }
         receipt = fields; guard = guard; body = body; value = value
         terminator = terminator; next = null

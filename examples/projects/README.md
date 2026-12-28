@@ -5683,6 +5683,19 @@ at a semicolon or closing brace. A written block keeps its own
 statements. A statement case implies no required result here. See
 CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
+## Receive a tally slot and a byte
+
+On a hit in the [tally example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#L113-L120),
+`ref count -> { count <-:+ 1 }` receives the slot to update. The
+[prepared cases](prepare.sh) keep this arm beside the insertion on
+a miss. In `level`, the result arm `val n:UInt8 -> n` names a byte.
+The [visitor](Read.cod) checks both uses after the reads return.
+
+Deleting just `UInt8` leaves the written colon and an empty type site
+at the arrow, 20:58. The name and the result survive. The unannotated
+`ref count` has no colon and needs no repair. See CoD v0.11.0
+[Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
 ## Group Boolean words at the operator site
 
 [Logic.cod](types/Logic.cod) declares a function named `and`. The
