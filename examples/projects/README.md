@@ -93,7 +93,10 @@ gives 10. Its original tree still gives 14.
 * Two missing initializers in the shared dependency give byte columns
   14 and 25 on line 5. They appear once. Its two consumers retain their
   own failed selections and ungrouped expressions. No tentative fixity
-  escapes a failed file.
+  escapes a failed file. The existing missing-operator reports still
+  count as local causes. Main keeps the first tied route through
+  `low/__modu__.cod`. Distinguishing a missing fixity caused solely by
+  the failed selection remains separate.
 * An active cycle gives a located limitation at the back edge. Relative
   lookup cannot reuse the catalog even after a logical lookup of the same
   file. A grouped selection of two project operators shadowing the catalog
@@ -3360,8 +3363,8 @@ three references with `@active` cannot make this private name visible
 through either qualification. The dependency reports all three uses
 in source order. Parser reaches TokenReader directly, through Families
 and through both the reader and head probes. The report contains the
-three private uses once, then the failed requests in Families and
-the grammar files.
+three private uses once, then one [dependency path](../../design/Parsing.md#report-a-failed-dependency)
+per affected file, starting with Families.
 The reader entry loses its selection, including the
 [leading doclet reader](../../compiler/grammar/reader/Reader.cod),
 `reject_span` and `default_mark`.
@@ -3409,10 +3412,13 @@ Selections loses TokenReader, Families, reader, bindings and publication.
 The grammar entry loses its reader forwarding and cannot select or
 publish the operations from Caps and Selections. Its separate selection
 from [Progress](../../compiler/grammar/Progress.cod) still succeeds.
-Revision needs both Parser and the grammar entry, so both requests
-report the dependency failure in this comparison. Each entry read counts
+Revision needs both Parser and the grammar entry. Its single file-top
+report follows the shorter route through Parser to TokenReader. Project
+reaches Revision through Files first, then selects Revision directly.
+It retains the direct route. The full read reports three private uses
+and one path in each of 36 dependents. Each entry read counts
 only its own findings on the retained revision. The damaged TokenReader
-has three, Selections has five and Parser has fifteen. Restoring
+has three. Selections and Parser each have one. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
@@ -4744,7 +4750,8 @@ prefix directly.
 twice, once by name and once by omission. [Preparation](prepare.sh)
 removes the last `}` from a copy of `default { Scan }` in CursorAlias.
 The reader must report the missing close at EOF and refuse both
-requests. A fresh read against the original file admits both.
+requests. The client receives one path to CursorAlias for both requests.
+A fresh read against the original file admits both.
 
 [BadCursors.cod](types/BadCursors.cod) puts `ptr` in the type position
 of each receiver. The gap before `ptr` in `Back[,ptr]` must occupy the
@@ -5583,7 +5590,7 @@ result while both are live.
 In [Pending.cod](prepare.sh), `First.cod` contains a missing initializer.
 The entry has its own initializer gap and then selects an operator.
 With the catalog available, the example checks the provider's finding,
-the failed request and the entry's initializer finding in order. The
+the entry's file-top path to First and its initializer finding in order. The
 entry's own error count covers the last two. The messages also include
 the provider's error.
 

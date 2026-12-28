@@ -2,7 +2,11 @@
 default {}
 
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Paths.cod" { Package, append, append_filename }
 using "./Requests.cod" { resource_request, FailedRequest, blocked_name }
+export Package
+export append
+export append_filename
 export FailedRequest
 export blocked_name
 export resource_request

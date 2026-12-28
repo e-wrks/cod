@@ -6,8 +6,8 @@ using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { resource_request, FailedRequest, blocked_name, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
+using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -21,7 +21,7 @@ export data Operator {
 }
 
 enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
-export enum Package:UInt8 { Project, Bundled, Builtin }
+export Package
 
 # A sum constructor or enum member belongs to its original nominal parent.
 # Defaults belong to one published spelling. Exposure belongs to the
@@ -667,21 +667,6 @@ func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void �
 func publish_item(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
     const ref name = copy(entries, item.spelling, 0:ByteOffset, item.spelling.size)
     const ref published = add(entries, name, item, true, false, true)
-}
-
-func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[owner O, const owner B] {
-    val ok <- try_append_utf8_span(out, bytes, 0:ByteOffset, bytes.size)
-    assert ok
-}
-
-# Reserve the two display prefixes even when the project itself contains
-# bundled/ or project/. Neither the lookup path nor the defining key changes.
-func append_filename(out:StringBuilder in O, path:const SourceBytes in T, package:Package)
-    -> void ∀[owner O, const owner T] {
-    if (package == (Bundled:Package)) { out.append("bundled/") }
-    if (package == (Project:Package) && (starts_with(path, 0:ByteOffset, path.size, "bundled/") ||
-        starts_with(path, 0:ByteOffset, path.size, "project/"))) { out.append("project/") }
-    append(out, path)
 }
 
 export func report_path(out:StringBuilder in O, path:const String in T, installed:bool)

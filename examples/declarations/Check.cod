@@ -15,7 +15,7 @@ using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, Memb
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
-using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation }
+using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation, CustomMessage, UnexpectedKind }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
 proc parse(doc:Document in N, text:const String in T, removed:ByteLength, run:ParseSession in P, issue:Diagnostic in P)
@@ -700,6 +700,21 @@ proc origin() -> void {
         count <- count + 1
     }, tree.root, source, lines, run.session, run.issue, project, "Parent.cod", ProjectFile:SourceRole)
     assert count == 3 && reports.size == 3
+    val first <- true
+    reports.visit() (error) => {
+        if (first) {
+            assert error.offset == 0:ByteOffset && error.unexpected_past == 0:ByteOffset
+            assert error.unexpected == (NoUnexpected:UnexpectedKind)
+            case error.custom of {
+                null -> { assert false };
+                ref message:const CustomMessage in run -> {
+                    assert named(message.bytes, 0:ByteOffset, message.bytes.size, "Dependency failed through Broken.cod")
+                }
+            }
+            first <- false
+        }
+    }
+    assert !first
 }
 
 export proc entry_outcomes() -> void {
