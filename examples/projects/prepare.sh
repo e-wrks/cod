@@ -271,6 +271,10 @@ export proc quit() -> void { behave P::@reject() }
 END
 # A second client has equal site offsets and a different qualifier.
 sed 's/as P/as Q/; s/P ::/Q ::/' "$work/writers/Private.cod" > "$work/writers/OtherReader.cod"
+{
+    sed 's/@rate <- 10;/@rate <- 10u64;/' examples/projects/writers/CurrentRate.cod
+    printf '\nval later <- ;\n'
+} > "$work/writers/OldRate.cod"
 cat > "$work/writers/Clients.cod" <<'END'
 using "./Private.cod" bad
 using "./Allowed.cod" quit

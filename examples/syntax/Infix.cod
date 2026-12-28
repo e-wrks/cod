@@ -669,6 +669,26 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append(">")
         return
     }
+    if (kind == (RetiredSuffix:ExpressionKind)) {
+        case value.child of {
+            null -> { assert false };
+            ref number:const Expression in N -> {
+                assert number.first == value.first
+                assert number.kind == (Integer:ExpressionKind) || number.kind == (Decimal:ExpressionKind)
+                show(out, text, number)
+                case value.label of {
+                    null -> { assert false };
+                    ref word:const ByteSpan in N -> {
+                        assert number.past == word.first && word.past == value.past
+                        out.append("<retired ")
+                        append_written(out, text, word.first, word.past)
+                        out.append(">")
+                    }
+                }
+            }
+        }
+        return
+    }
     if (kind == (MissingInitializer:ExpressionKind)) {
         assert value.first == value.past
         val close <- byte_at(text, value.first)

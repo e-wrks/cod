@@ -3,6 +3,8 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, Diagnostic, Expectation,
     during, ParseRun, fresh_run, ParseOutcome, end_of_input,
@@ -1253,6 +1255,44 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
     return use
 }
 
+# A following name can begin a new statement or case head. In a value
+# block even a final bare name can be the next item and supply the result.
+func number_end(edge:Edge, host:Edge, source:const SourceBytes in I, word:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (expression_list(edge) || edge == (ControlTest:Edge) ||
+        edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge)) return true
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, word.past, source.size, next)
+    if (!clause_end(edge, source, next)) return false
+    if (host == (FunctionItem:Edge) || edge == (TailValue:Edge) || edge == (Source:Edge)) {
+        return !final_item(source, next)
+    }
+    return true
+}
+
+# Replace only the unsigned spelling. A possible sign still belongs
+# to the grouping decision on the complete operand.
+func retired_number(view r:Reader[I,P,L], number:const Expression in N, target:const String in T)
+    -> ref const Expression in N ∀[const owner I, owner P, const owner L, owner N, const owner T] {
+    const ref word = saved(r.take()) where [N -> N]
+    const ref out = make StringBuilder()
+    out.append("Numeric type suffixes are retired. Write ")
+    val copied <- try_append_utf8_span(out, r.source, number.first, number.past)
+    assert copied
+    out.append(":")
+    out.append(target)
+    out.append(".")
+    const ref message = make String(out)
+    r.issue.custom_failure(number.first, message)
+    r.issue.unexpected_at(r.source, number.first, byte_distance(number.first, word.past))
+    r.run.register_diagnostic(r.issue)
+    return make Expression in N {
+        kind <- RetiredSuffix:ExpressionKind; first <- number.first; past <- word.past
+        label = word; child = number; placement = null; manager = null; access = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; options = null; qualification = null; literal = null; type_arguments = null
+    }
+}
+
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1403,8 +1443,18 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             return construction(first, draft, source, run, issue, token)
         }
     }
-    const ref leaf = make Expression in N { kind <- form; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null }
-    return leaf
+    const ref atom = leaf(form, first, past) where [N -> N]
+    if ((form == (Integer:ExpressionKind) || form == (Decimal:ExpressionKind)) &&
+        token.kind == (Word:TokenKind) && past == token.first && number_end(edge, host, source, token)) {
+        view r := current_reader(source, run, issue, token)
+        if (r.at("u8")) return retired_number(r, atom, "UInt8")
+        if (r.at("u32")) return retired_number(r, atom, "UInt32")
+        if (r.at("u64")) return retired_number(r, atom, "UInt64")
+        if (r.at("i64")) return retired_number(r, atom, "Int64")
+        if (r.at("f32")) return retired_number(r, atom, "Float32")
+        if (r.at("f64")) return retired_number(r, atom, "Float64")
+    }
+    return atom
 }
 
 # A destination or a qualified name may start the next statement.
@@ -1795,6 +1845,9 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
         if (kind == (Behavior:StatementKind)) {
             return expression(draft, source, run, issue, token, Invocation:Edge, edge)
+        }
+        if (site == (FunctionBody:StatementSite)) {
+            return expression(draft, source, run, issue, token, edge, FunctionItem:Edge)
         }
         return expression(draft, source, run, issue, token, edge)
     }
