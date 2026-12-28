@@ -586,9 +586,22 @@ the row leaves both referents' edits intact. The comparison forces
 movement with a flag and word installed at both regional widths and
 rejects allocation through an installed bits field.
 
-This step covers cap members with one owner binder and targets supported
-by the scalar loan path (UInt64, its numeric brands, Boolean and UInt8
-enum tags). Byte loans, free scalar references, nullable symbols and
+The same loan rules cover [FreeReference.cod](../examples/projects/writers/FreeReference.cod).
+Both words live across both writes in the [released example](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol).
+[Read](../Seed/Read.lean) keeps the target, access and owner grant
+from either declaration. A parenthesized target selects the same place
+as the ungrouped expression. Only an empty parameter list can introduce
+the supported `here` exit on a cap.
+
+The free symbol `@sout` uses the same declaration syntax. Resolve its
+target in [Form](../Seed/Form.lean) with the available methods before
+choosing the writer contract or the scalar loan. An alias of the writer
+still requires a conforming concrete writer and allocation authority.
+A record with a familiar name cannot acquire either contract by spelling.
+
+These paths cover one owner binder and targets supported by the scalar
+loan path (UInt64, its numeric brands, Boolean and UInt8 enum tags).
+Byte loans, nullable symbols and
 handler snapshots are separate work. A constant bits expression cannot
 supply an existing writable slot.
 

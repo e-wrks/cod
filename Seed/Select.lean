@@ -2175,6 +2175,29 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
   | some (.pointer _ binder _) => discard (pointerOwner callee res.2 binder)
   | _ => pure ()
 
+private partial def bindSymbol (view : View X) (env : Env) (sym : Token)
+    (slot : SymbolSlot) (source : Expr) : Build Unit := do
+  let association ← match slot.contract with
+    | .reference kind allocates => do
+      let target ← scalarArgument view env (fun e k => value view env e (some k)) source kind
+      if allocates then requireAllocator sym target.owner
+      emit (.installReference slot.link kind target)
+      pure (Association.reference target.owner)
+    | .lexical shape grants => do
+      let .atom source := source | throw (sym.error "expected a lexical record name")
+      let (record, roles) ← borrowView env source shape true []
+      for role in grants do
+        let some owner := roles.lookup role | throw (sym.error "unbound view role")
+        requireAllocator sym owner
+      let refs ← record.components.zipIdx.mapM fun ((_, part), i) => do
+        let .fixed target := part | throw (sym.error "expected fixed view references")
+        return record.field i target
+      emit (.installRecord slot.link refs)
+      pure (.view roles)
+    | _ => throw (sym.error "expected a reference or view symbol")
+  modify fun s =>
+    { s with supplied := slot.link :: s.supplied, associations := (slot.link, association) :: s.associations }
+
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option (Single Owner))
     (site : CommandSite := .unavailable) :
@@ -2258,26 +2281,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .bindMember cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view (some cap) sym
-      let association ← match slot.contract with
-        | .reference kind allocates => do
-          let target ← scalarArgument view env (fun e k => value view env e (some k)) source kind
-          if allocates then requireAllocator sym target.owner
-          emit (.installReference slot.link kind target)
-          pure (Association.reference target.owner)
-        | .lexical shape grants => do
-          let .atom source := source | throw (sym.error "expected a lexical record name")
-          let (record, roles) ← borrowView env source shape true []
-          for role in grants do
-            let some owner := roles.lookup role | throw (sym.error "unbound view role")
-            requireAllocator sym owner
-          let refs ← record.components.zipIdx.mapM fun ((_, part), i) => do
-            let .fixed target := part | throw (sym.error "expected fixed view references")
-            return record.field i target
-          emit (.installRecord slot.link refs)
-          pure (.view roles)
-        | _ => throw (sym.error "expected a reference or view symbol")
-      modify fun s =>
-        { s with supplied := slot.link :: s.supplied, associations := (slot.link, association) :: s.associations }
+      bindSymbol view env sym slot source
     | .installExit cap sym v =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       unless result matches some (.bits .boolean) do throw (sym.error "seed requires a Boolean supplier")
@@ -2293,7 +2297,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .install sym source =>
       unless site matches .callable | .full do
         throw (sym.error "seed needs a direct installation in a full scope")
-      let writer ← writerSymbol view sym
+      if (← get).caller != .procedure then throw (sym.error "symbol use requires a procedure")
+      let fact ← ofExcept (resolve view sym)
+      if let .variable slot := fact then
+        bindSymbol view env sym slot source
+        continue
+      let .writer writer := fact | throw (sym.error "expected a reference symbol")
       let target ← reference view env source (.contract writer.contract)
       let .builder _ := target.layout | throw (sym.error "expected a concrete writer")
       requireAllocator sym target.owner

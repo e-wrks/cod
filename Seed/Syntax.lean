@@ -258,8 +258,13 @@ def ViewField.name : ViewField → Token
   | .fixed p => p.name
   | .bits n _ => n
 
+structure ReferenceContract where
+  ty : Token
+  writable : Bool
+  allocates : Bool
+
 inductive CapContract where
-  | reference (ty : Token) (writable allocates : Bool)
+  | reference (target : ReferenceContract)
   | bits (ty : Token)
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
   | exit
@@ -319,7 +324,7 @@ inductive Item where
   | cap (name : Token) (parent : Option Token) (members : List (Token × Bool × CapContract))
   | lexical (name : Token) (roles : List Token) (components : List ViewField)
   | bitsSymbol (symbol ty : Token)
-  | writer (symbol ty : Token)
+  | refSymbol (symbol : Token) (target : ReferenceContract)
   | conformance (name parent : Token)
   | contract (name : Token)
   | publication (name : Token)

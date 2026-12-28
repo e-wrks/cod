@@ -2081,6 +2081,8 @@ Each write reaches the original slot.
 in `Cells`. The helper allocates through the incoming owner even
 when `empty` returns null. It writes 21 to the inner word through the temporary
 binding. After restoration a direct transfer writes 11 to the outer word.
+[FreeReference.cod](writers/FreeReference.cod) keeps both words in the
+outer scope and checks both after rebinding the free symbol `@cell`.
 These are execution checks in the projects client.
 
 ## Keep the invocation mode on a symbol call

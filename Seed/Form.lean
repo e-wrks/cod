@@ -650,8 +650,8 @@ private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (f
   let sig := Signature.mk .function link inputs [] none [] [link] [] false none none
   return ⟨header.map (·.1.text), sig⟩
 
-private def bitsSymbol (types : Bindings) (ty : Token) : Except String SymbolValue := do
-  let shape ← match types.lookup ty.text with
+private def bitsSymbol (ty : Token) (resolved : Option Fact) : Except String SymbolValue := do
+  let shape ← match resolved with
     | some (.type (.brand id) _) => return .scalar (.brand id)
     | some (.type (.enumeration id _) _) => return .scalar (.enumeration id)
     | some (.type .word _) => return .scalar .word
@@ -668,6 +668,16 @@ private def bitsSymbol (types : Bindings) (ty : Token) : Except String SymbolVal
     throw (ty.error "seed needs a bits product with scalar fields")
   return .bits shape
 
+private def scalarReference (target : ReferenceContract) (resolved : Option Fact) :
+    Except String SymbolValue := do
+  let kind ← match ← bitsSymbol target.ty resolved with
+    | .scalar .word => pure (LentSlot.word none target.writable)
+    | .scalar (.brand id) => pure (.word (some id) target.writable)
+    | .scalar (.enumeration id) => pure (.enumeration id target.writable)
+    | .scalar .boolean => pure (.boolean target.writable)
+    | _ => throw (target.ty.error "expected a supported scalar reference target")
+  return .reference kind target.allocates
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
   let mut types := selected.visible
@@ -683,7 +693,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut builders := []
   let mut conformances := []
   let mut variables := []
-  let mut writers := []
+  let mut references := []
   let mut views := []
   let mut templates : List SourceTemplate := []
   let mut receivers : List ReceiverDecl := []
@@ -764,9 +774,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then publish := name :: publish
         variables := (name, ty) :: variables
         continue
-      | .writer name ty =>
+      | .refSymbol name target =>
         if d.published then publish := name :: publish
-        writers := (name, ty) :: writers
+        references := (name, target) :: references
         continue
       | .publication name =>
         publish := name :: publish
@@ -1014,15 +1024,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | _ => localSlots
     for (sym, publicName, decl) in head.members, symbol in head.direct.ceiling do
       let contract ← match decl with
-        | .bits ty => ofExcept (bitsSymbol types ty)
-        | .reference ty writable allocates => do
-          let kind ← match ← ofExcept (bitsSymbol types ty) with
-            | .scalar .word => pure (LentSlot.word none writable)
-            | .scalar (.brand id) => pure (.word (some id) writable)
-            | .scalar (.enumeration id) => pure (.enumeration id writable)
-            | .scalar .boolean => pure (.boolean writable)
-            | _ => throw (ty.error "expected a supported scalar reference target")
-          pure (.reference kind allocates)
+        | .bits ty => ofExcept (bitsSymbol ty (types.lookup ty.text))
+        | .reference target => ofExcept (scalarReference target (types.lookup target.ty.text))
         | .exit => pure SymbolValue.exit
         | .lexical ty roles owners => do
           ofExcept (unique (owners.map Prod.fst))
@@ -1262,16 +1265,22 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   for (symbol, ty) in variables do
     if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
-    let slot := SymbolSlot.mk ⟨← fresh next, symbol.text⟩ (← ofExcept (bitsSymbol types ty))
+    let slot := SymbolSlot.mk ⟨← fresh next, symbol.text⟩ (← ofExcept (bitsSymbol ty (types.lookup ty.text)))
     bindings := (symbol.text, .variable slot) :: bindings
-  for (symbol, ty) in writers do
+  for (symbol, target) in references do
     if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
-    let some (.type (.contract id) members) := bindings.lookup ty.text
-      | throw (ty.error "expected a writer contract")
-    unless members.methods.all (fun (_, head) => head.pieceType.isSome) do
-      throw (ty.error "expected writer methods")
-    let writer := Writer.mk ⟨← fresh next, symbol.text⟩ id members.methods
-    bindings := (symbol.text, .writer writer) :: bindings
+    let ty := target.ty
+    let resolved := bindings.lookup ty.text
+    let origin := SymbolRef.mk (← fresh next) symbol.text
+    if let some (.type (.contract id) members) := resolved then
+      unless target.writable && target.allocates do
+        throw (ty.error "seed needs a writable writer with allocation authority")
+      unless members.methods.all (fun (_, head) => head.pieceType.isSome) do
+        throw (ty.error "expected writer methods")
+      bindings := (symbol.text, .writer ⟨origin, id, members.methods⟩) :: bindings
+    else
+      let contract ← ofExcept (scalarReference target resolved)
+      bindings := (symbol.text, .variable ⟨origin, contract⟩) :: bindings
   -- The body environment keeps private methods. Even a parent allowed
   -- to name the record gets only marked families on the defining type.
   -- A selected record already carries the available surface.

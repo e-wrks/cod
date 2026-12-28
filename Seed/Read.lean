@@ -795,7 +795,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       let member ← symbolName
       if ← accept "<-" then return .installBits (some cap) member (.transfer (← expression ops))
       expect "="
-      if ← accept "(" then
+      -- Only the empty parameter list starts the supported here exit.
+      -- A parenthesized place still selects an ordinary reference.
+      let source ← get
+      if (← peek).text == "(" && source.tokens[source.next + 1]?.any (·.text == ")") then
+        discard pop
         expect ")"
         expect "=>"
         expect "{"
@@ -1517,6 +1521,16 @@ private def storedField : Parser (Token × FieldMode) := do
   let readonly ← accept "const"
   return (label, .edge { fixed, nullable := marker.text == "ptr", writable := !readonly })
 
+private def referenceContract : Parser ReferenceContract := do
+  expect ":"
+  let readonly ← accept "const"
+  let ty ← typeName
+  expect "in"
+  let role ← identifier
+  let [.owner binder allocates] ← binders | throw (role.error "expected one owner binder")
+  unless role.text == binder.text do throw (role.error "unbound reference owner")
+  return ⟨ty, !readonly, allocates⟩
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
   if let some head := functorHead? cursor.tokens cursor.next then
@@ -1565,14 +1579,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         return (sym, visible, CapContract.bits (← typeName))
       if ← accept "ref" then
         let sym ← symbolName
-        expect ":"
-        let readonly ← accept "const"
-        let ty ← typeName
-        expect "in"
-        let role ← identifier
-        let [.owner binder allocates] ← binders | throw (role.error "expected one owner binder")
-        unless role.text == binder.text do throw (role.error "unbound reference owner")
-        return (sym, visible, CapContract.reference ty (!readonly) allocates)
+        return (sym, visible, CapContract.reference (← referenceContract))
       if ← accept "view" then
         let sym ← symbolName
         expect ":"
@@ -1604,16 +1611,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if ← accept "ref" then
     expect "symbol"
     let symbol ← symbolName
-    expect ":"
-    let ty ← name
-    expect "in"
-    let owner ← name
-    expect "∀"
-    expect "["
-    expect "owner"
-    expect owner.text
-    expect "]"
-    return .writer symbol ty
+    return .refSymbol symbol (← referenceContract)
   if namedReceiver cursor then
     let readonly ← accept "const"
     let kind := if (← pop).text == "func" then CallableKind.function else .procedure
