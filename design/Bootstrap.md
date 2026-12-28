@@ -83,6 +83,23 @@ The first milestone includes parsing the compiler's sources with [pcl](Parsing.m
 
 After independent self-hosting, retain the limited Lean seed permanently. A maintainer must still be able to rebuild it from source. Check what a generated CoD program needs to run. The program must have no permanent dependency on the Lean runtime.
 
+Follow [the idiomatic workload through acceptance](https://github.com/e-wrks/cod-lang/blob/43cf08bd2a89561d7bafda1bbf17fffe2459d73c/design/ProductionCompilerRoadmap.md#accounting-for-seed-work-and-acceptance).
+A newly exposed gap changes the estimate within this build. For the
+[progress flags](GrammarRules.md#direct-symbol-initialization), record
+four results separately.
+
+| Evidence | What to observe |
+| --- | --- |
+| Production syntax | [Progress.cod](../examples/projects/writers/Progress.cod) retains the block and the constructor inputs as distinct installations. |
+| Seed execution | Run that caller. The parent sees the helper's writes, the child sees `(true, false)`, and the parent recovers `(true, true)`. |
+| Integration | The actual grammar uses those flags through recursive reads and rollback, preserving [the originating findings](Parsing.md#report-a-failed-dependency). |
+| Independent builds | Rebuild the seed twice from the pinned toolchain, compare the results and identify which production clients ran. Building both commands from their trusted sources and dependencies remains the bootstrap criterion. |
+
+The [syntax delivery](https://github.com/e-wrks/cod/pull/625) establishes
+the first row. Executing a constructor through ordinary `make` alone
+would still leave dynamic installation, helper writes, restoration and
+the consuming grammar to demonstrate.
+
 ## What the seed needs
 
 Write the seed from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.

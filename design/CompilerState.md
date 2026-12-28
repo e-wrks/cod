@@ -37,7 +37,69 @@ These are review questions about a CoD program that happens to be a compiler. Ap
 | A second visit begins | Can it overwrite a live position needed by the first? Are consulted fields initialized before a reader uses them? |
 | Two worlds reuse a definition | Does the result still have the right interpretation and permissions? A local table position cannot stand in for a declaration UUID. |
 
-The required outcomes leave the table organization, source retention strategy and navigation mechanism open.
+Keep the table layout and navigation mechanism open. The next decision fixes which revisions a consumer must still be able to visit.
+
+## Keep a request connected to the revision it read
+
+A client may request a private member under an alias. The reporter needs
+the spelling and span in the client and the canonical declaration and
+span in the provider. The provider may already have finished parsing.
+A failed provider can have useful syntax even when it supplies **no**
+usable publication. Rereading the filename after an edit can identify
+an entirely different declaration.
+
+**Decision.** A compilation session keeps the reached revisions and
+their dependency references through the last downstream use. Preserve
+the source bytes, line index, located syntax and the interpretation used
+by that read, including partial results. A completed request connects
+its written site to the revision actually selected by routing. Preserve
+separate sites for aliases and repeated requests even when they reach
+one revision. Record absence separately. A file that could not be opened
+has no definition site to visit.
+
+- A parse run owns token scratch, checkpoints and its diagnostic bundle.
+  Finish or retain the needed findings before releasing it. A later
+  location comes from [the retained revision](Parsing.md#locate-a-span-in-the-read-revision).
+- A session can share a reached revision across requests. An edit can
+  change the interpretation of unchanged client bytes by changing a
+  dependency. Keep the earlier reading stable for any remaining users.
+  A path or a revision reference grants no visibility or extension right.
+- Preserve [world isolation](#one-region-per-module-world). Incorporate a
+  complete selected group into its receiving world or admit none of it.
+  A failed request still has a place in the session's diagnostic history.
+  Its reference to a revision must never serve as a local semantic edge.
+- Keep links between findings, dependent paths and reporting decisions
+  in the session. Compatible [managed package images](Packages.md#decide-whether-a-result-still-applies)
+  can eventually retain immutable facts across sessions. Session work
+  must neither change an image nor keep a reference into released storage.
+
+**Current boundary.** In the [worlds client](../examples/worlds/Score.cod),
+`compare` owns the tree for `low/__modu__.cod`. After [load](../examples/worlds/Read.cod)
+releases its run, A selects through that file. The caller reads B and
+damaged clients before scoring the helper's own grouped expression.
+Both supply orders give 14. In a separate visit at the same point on
+[ca25c34](https://github.com/e-wrks/cod/tree/ca25c343e275622d88b18e66e188331fae94ff0c),
+the re-export path `./Math.cod` occupied bytes [15,25), and `helper`
+occupied [77,83), starting at line 3, byte column 6. The lookup used
+copied publication facts. The visitor used the caller's retained tree.
+
+In [Project.request](../compiler/Project.cod) the child tree instead dies
+on return from the request. `analyze` renders the bundle while the run
+is live. [Discovery](../compiler/Discovery.cod) keeps availability and
+copied publication facts. This suffices for the current selection but
+loses the child revision for later visits. Moving all worlds into the
+entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
+currently stores links to syntax beside local bindings in pending symbol,
+cap and operation checks. Review those lifetimes before changing owners.
+The physical representation remains open.
+
+**Next acceptance.** After a real recursive request returns and both
+runs have ended, follow the request from the entry to the child's own
+syntax, bytes and line index. Repeat with a failed child and no admitted
+entries. Check a shared dependency reached twice, a later independent
+finding, an edited provider and a fresh repair. Visit both readings
+after the repair, release one and revisit the other. No second open or
+parse may supply the missing source.
 
 ## Never restart a pass from entry
 

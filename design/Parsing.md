@@ -346,6 +346,53 @@ three retained revisions. This comparison includes file input and
 formation. It measures the same source bytes in both readers. Keep
 the checks when evaluating ways to reduce generated call overhead.
 
+## Report a failed dependency
+
+The [damaged compiler read](../compiler/Inventory.md#integrated-reader-after-the-grammar-split)
+produced 204 findings across 37 files. Three came from the edit in
+TokenReader. A reporter needs the originating findings even when the
+entry depends on that revision through several other files.
+
+**Coordination decision.** Start recursive discovery from a committed
+request, such as the present arm of [read_request](../compiler/grammar/Selections.cod).
+An abandoned choice or recovered null must not open a file. Keep the
+current package routing, handling of in-progress requests and reuse of
+shared reads. Defer the receiving world's formation and grouping until
+the relevant facts are available. Today [parse_source](../compiler/Revision.cod)
+requests files during formation after collection. Moving that boundary
+must preserve the independent outline reader and transactional selection.
+
+Give each module read its own installation of diagnostic progress.
+A dependency failure sets `dependency_failed`. Only finding a cause in
+this module sets `reported_here`. Both survive parser rollback within
+the read. A child has its own flags. Merely receiving failure or adding
+a propagation note cannot make the parent an origin.
+
+- Preserve established work and independent findings in file order.
+  Skip unstarted known dependents. A module reporting a local cause
+  continues. One with only propagated failure may stop at a natural
+  top-level boundary. Keep partial syntax and the actual cursor.
+  Never manufacture EOF, a terminal parse error or a usable publication
+  for that stop. The compilation fails.
+- Suppress cascades attributable to missing dependency facts. Give each
+  affected dependent one file-top finding showing a direct or indirect
+  path. Replace the recorded path when a shorter one is observed.
+  No enumeration or global minimization is required. Parallel schedules
+  can differ in the work started and additional findings reached.
+- For a known inaccessible declaration, link the initiating use and the
+  definition in their [respective revisions](CompilerState.md#keep-a-request-connected-to-the-revision-it-read).
+  Show the use spelling and canonical name under CoD v0.8.9
+  [Modules](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Modules.md#visibility-and-family-identity).
+  Keep the project error prominent even for a widely used bundled
+  definition. The definition can say
+  “Not exported, conflicting with public access requested from Private.cod:1:38.” An unresolved name
+  alone supplies no such definition.
+
+These are compiler reporting decisions. Verify them on the private
+`Parsing::@active` edit, a diamond with a later shorter path, unrelated
+local damage, a rejected selection and a repair. Keep an earlier
+revision live while the repair is read.
+
 ## Group with the selected vocabulary
 
 For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar must produce these results for inputs 2, 3 and 4.

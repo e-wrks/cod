@@ -25,4 +25,14 @@ Check actual dependencies, [interpretation](ModuleWorlds.md), compiler and gramm
 
 Treat missing, incomplete or incompatible images as misses. [Validate before typed access](Graphs.md#opening-and-publishing). Build privately, publish under a fresh name, then switch the current selection. Existing readers can finish. Failed refresh leaves the previous file intact and ineligible for changed inputs.
 
+**Delivery order.** Persistent production compiler cache use starts
+after self-hosting. [Retaining a dependency for its consumers](CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
+already matters within one compilation. When a compatible managed image
+supplies revision facts, a caller's private-name error belongs to the
+session. Even the finding displayed at the definition must leave the
+image clean and reusable by another caller. Keep the evidence for cache
+compatibility separate from those session findings. Test with a second
+clean session and a repaired caller against the same image. The current
+file reader cannot establish persistent cache behavior.
+
 The intermediate contents, naming and eviction policy remain open. Measure package edit costs before considering finer invalidation.
