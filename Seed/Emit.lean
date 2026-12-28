@@ -11,12 +11,15 @@ private def viewAddress : ViewPlace → String
   | .formal p => s!"p{p}"
   | .captured i record writable => s!"self->values[{i}].{viewMember record writable}"
 
+private def pointerMember (fixed : Bool) : String := if fixed then "fixed" else "pointer"
+
 private def operand : Operand → String
   | .viewField (.received call) i => s!"v{call}.f{i}"
   | .viewField place i => s!"{viewAddress place}->f{i}"
   | .component call i => s!"v{call}.f{i}"
   | .wordOwner i => s!"p{i}.relative"
   | .capturedAction i => s!"self->actions[{i}]"
+  | .capturedPointer i fixed => s!"(*self->values[{i}].{pointerMember fixed})"
   | .capturedBits i => s!"self->values[{i}].word"
   | .captured i => s!"self->refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
@@ -246,6 +249,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         "(Observer[]){ " ++ String.intercalate ", " (callbacks.map callback) ++ " }"
       let captures := if values.isEmpty then "NULL" else
         let items := values.map fun
+          | .pointer slot fixed => s!"\{.{pointerMember fixed} = &{operand slot}}"
           | .lexical place record writable =>
             s!"\{.{viewMember record writable} = {viewAddress place}}"
           | .bits v =>
@@ -692,19 +696,22 @@ private def productType (shape : Link × List ProductField) : String :=
 
 -- Keep ordinary captures one word wide. Neither a direct-only result nor
 -- the largest presented product sets the size of any other receipt.
-private def deliveryTypes (products deliveries : List Link) (records : List LexicalRecord) : String :=
+private def productAddress (p : Link) := s!"product{p.index} *p{p.index}; "
+
+private def savedType (products : List Link) (records : List LexicalRecord) : String :=
   -- Borrow the automatic slots at their actual access. The fixed
   -- fields inside still hold owner-relative references.
   let views := records.map fun record =>
     let key := record.link
     s!"struct view{key.index} *{viewMember key true}; const struct view{key.index} *{viewMember key false}; "
-  -- A saved product can come from an ordinary formal or constant.
-  -- Only action products need the outward delivery slot.
-  let field := fun (p : Link) => s!"product{p.index} *p{p.index}; "
-  let saved := products.map fun p => "const " ++ field p
-  "typedef union { uint64_t word; " ++ String.join saved ++ String.join views ++ "} Saved;\n" ++
+  let saved := products.map fun p => "const " ++ productAddress p
+  "typedef union { uint64_t word; Ref *pointer; const Ref *fixed; " ++
+    String.join saved ++ String.join views ++ "} Saved;\n"
+
+-- Only action products need the outward delivery slot.
+private def deliveryType (deliveries : List Link) : String :=
   "typedef struct { enum { NO_RESULT, VOID_RESULT, BOOL_RESULT, WORD_RESULT, PRODUCT_RESULT } kind;\n" ++
-  "    union { bool *flag; uint64_t *word; " ++ String.join (deliveries.map field) ++ "}; } Delivery;\n"
+  "    union { bool *flag; uint64_t *word; " ++ String.join (deliveries.map productAddress) ++ "}; } Delivery;\n"
 
 private def specialize (entry : ActionEntry) : Specialization :=
   match entry.result, entry.product with
@@ -759,9 +766,9 @@ def program (p : Program) : String :=
     targets.filterMap fun (target, shape) =>
       if target != fn.signature.link then none else
       (specialize shape).map fun result => (some result, fn)
-  let types := String.join (p.products.map productType) ++
-    deliveryTypes (p.products.map Prod.fst) products p.records
-  runtime types ++ bindingType p.writers p.slots ++ observerTypes ++
+  let types := String.join (p.products.map productType) ++ deliveryType products
+  runtime types ++ savedType (p.products.map Prod.fst) p.records ++
+  bindingType p.writers p.slots ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++

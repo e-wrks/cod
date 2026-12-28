@@ -44,6 +44,12 @@ func suffix_failure(run:const ParseSession in P, issue:const Diagnostic in P, at
     }
 }
 
+proc digit(spelling:const String in S) -> ref ByteSpan in P ∀[const owner S, owner P] {
+    val first <- offset()
+    token(spelling)
+    return make ByteSpan in P { first <- first; past <- offset() }
+}
+
 proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[owner P] {
     const ref span = make ByteSpan { first <- 0:ByteOffset; past <- 0:ByteOffset }
     item() {{
@@ -85,11 +91,21 @@ proc grammar(run:ParseSession in P, issue:Diagnostic in P) -> ByteOffset ∀[own
         assert offset() == 8:ByteOffset
     }}
     assert run.outcome == (ConsumedSuccess:ParseOutcome)
-    # The uncommitted choice can retry at the same byte.
+    # Rejection leaves the supplier's slot empty for the retry at byte 8.
+    ptr matched:const ByteSpan in P = null
     item() {{
-        combine(() => { token("4") }, () => { token("3") })
+        combine(() => {{ matched = digit("4") where [P -> P] }}, () => {{
+            assert case matched of { null -> true; _ -> false }
+            matched = digit("3") where [P -> P]
+        }})
     }}
     assert run.outcome == (ConsumedSuccess:ParseOutcome) && offset() == 9:ByteOffset
+    case matched of {
+        null -> { assert false };
+        ref count:const ByteSpan in P -> {
+            assert count.first == 8:ByteOffset && count.past == 9:ByteOffset
+        }
+    }
     # At the colon a missing suffix and the required name both explain
     # the failure. Neither expectation belongs to the next item.
     item() {{

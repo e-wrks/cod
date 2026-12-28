@@ -54,6 +54,7 @@ private inductive Binding where
   | outerCallback (source : Callback) (contract : HereContract)
   | outer (kind : SlotKind) (slot : Slot)
   | outerLoan (loan : Loan)
+  | outerPointer (selection : StoredRef) (fixed : Bool)
   | unsupportedCapture
   | bits (value : Value)
   | slot (kind : ValueType) (target : Slot)
@@ -161,6 +162,8 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
   if binding matches some .caught then throw (n.error "seed does not inspect exception objects")
   if binding matches some .unsupportedCapture then
     throw (n.error "unsupported capture in here body")
+  if let some (.outerPointer p fixed) := binding then
+    return some (.pointer { p with operand := .capturedPointer (← saveIndex n) fixed } fixed)
   if let some (.outerLoan l) := binding then
     let refs := (← get).capturedLoans
     let i ← if let some i := refs.findIdx? (·.text == n.text) then pure i else do
@@ -1027,14 +1030,17 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
+-- A later actual or a present arm may rebind the live slot.
+private def snapshot (ref : StoredRef) : Build StoredRef := do
+  let id ← fresh fun i => .readPointer i ref
+  return { ref with operand := .temporary id }
+
 private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
   match e with
   | .field base label => edge (← container view env base) label
   | .atom name =>
-    let some (.pointer ref _) := env.lookup name.text | throw (name.error "expected a pointer")
-    -- The arm keeps the old target even when its body advances the pointer.
-    let id ← fresh fun i => .readPointer i ref
-    return { ref with operand := .temporary id }
+    let some (.pointer ref _) ← localBinding env name | throw (name.error "expected a pointer")
+    snapshot ref
   | _ => throw ((exprSite e).error "expected a pointer")
 
 private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
@@ -1794,8 +1800,10 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
       -- Complete the fresh target before the caller updates any edge.
       asStored ty (← makeRecord view env ty [] (some owner) fields)
     | .atom n =>
-      if env.lookup n.text matches some (.pointer ..) then readLink view env e
-      else do asStored n (← loan env n)
+      match ← localBinding env n with
+      | some (.pointer ref _) => snapshot ref
+      | some (.loan l) => asStored n l
+      | _ => throw (n.error "expected a reference")
     | .call .. | .invocation .. => do
       let name := exprSite e
       if let some ref ← suppliedLoan? view env e then return some (← asStored name ref)
@@ -2202,7 +2210,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot ← fresh fun i => .pointer i src
       env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩ false)
     | .rebind (.atom name) rhs =>
-      let some (.pointer dest fixed) := env.lookup name.text | throw (name.error "expected a pointer slot")
+      let some (.pointer dest fixed) ← localBinding env name | throw (name.error "expected a pointer slot")
       if fixed then throw (name.error "fixed pointer binding")
       let src ← linkSource view env rhs dest.target dest.owner true dest.writable
       emit (.setPointer dest src)
@@ -2365,7 +2373,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .action v => (key, Binding.outerAction v)
     | .lexical record => (key, Binding.outerView record)
     | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
-    | .outerLoan .. | .outerCallback .. => (key, arg)
+    | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
     | .slot .word target => (key, Binding.outer (.word none) target)
     | .slot (.brand id) target => (key, Binding.outer (.word (some id)) target)
@@ -2377,6 +2385,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
         (key, Binding.outerBits v)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
+    | .pointer p fixed => (key, Binding.outerPointer p fixed)
     | _ => (key, Binding.unsupportedCapture)
   let mut scope := []
   for name in names, input in inputs, i in [:names.length] do
@@ -2431,9 +2440,10 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     return cb
   let saved ← state.saved.toList.mapM fun key => do
     match ← localBinding env key with
+    | some (.pointer p fixed) => return Saved.pointer p.operand fixed
     | some (.bits v) => return Saved.bits v
     | some (.lexical r) => return Saved.lexical r.place r.identity r.writable
-    | _ => throw (key.error "expected enclosing value or view")
+    | _ => throw (key.error "expected an enclosing capture")
   let actions ← state.capturedActions.toList.mapM fun key => do
     let some (.action action) ← localBinding env key | throw (key.error "expected an enclosing action")
     return action
