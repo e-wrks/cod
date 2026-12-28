@@ -127,6 +127,14 @@ mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"
 mkdir -p "$work/relations/ordering"
 cp bundled/ordering/Vocabulary.cod bundled/ordering/RuneOrder.cod "$work/relations/ordering/"
+# A rejected import cannot explain the missing local left head.
+cat > "$work/relations/Imported.cod" <<'COD'
+using "cod/operators" (==)
+using "ordering/Scalar.cod" { Ordering {..}, Comparable, cmp }
+import "cod/operators/Vocabulary.cod" { Eq, Absent }
+COD
+sed -n '/^knowhow Eq.*defaults via/,/^}/p' bundled/cod/operators/Vocabulary.cod >> "$work/relations/Imported.cod"
+printf '\nval later <- ;\n' >> "$work/relations/Imported.cod"
 sed 's/cross_cmp = cmp/= cmp/; s/cross_eq = (==)/cross_eq = ,/' bundled/ordering/Vocabulary.cod > "$work/relations/ordering/Gaps.cod"
 echo 'proc later() -> T { val x <- ; return 42 }' >> "$work/relations/ordering/Gaps.cod"
 mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revisions"

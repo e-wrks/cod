@@ -4335,7 +4335,10 @@ The [Rune implementation](../../bundled/ordering/RuneOrder.cod) needs
 an import of Comparable. A failed `using` alone cannot explain the
 missing grant. An actual binding takes precedence, even if it has the
 wrong kind or lacks permission. A relation still requires a local left
-head. See CoD v0.11.0 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-knowhow-implementations)
+head. In the prepared `Imported.cod`, fixing `Absent` in the import
+of `{ Eq, Absent }` cannot make Eq local. The reader reports the
+selector at 3:45, the fallback at 4:9 and the initializer at 11:14.
+See CoD v0.11.0 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-knowhow-implementations)
 and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publishing-knowhow-relations).
 
 The two parameters of a binary head declaration must be distinct.

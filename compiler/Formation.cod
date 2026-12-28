@@ -5678,6 +5678,14 @@ func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey 
     return false
 }
 
+func require_local_head(out:StringBuilder in B, rule:const KnowhowRelation in N)
+    -> void ∀[owner B, const owner N] {
+    case rule.mapping of {
+        null -> { out.append("local type knowhow without a previous fallback") };
+        _ -> { out.append("local type knowhow without a previous reduction") }
+    }
+}
+
 func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
     source:const SourceBytes in I, file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
@@ -5692,8 +5700,7 @@ func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Bindi
     }
     if (!local) {
         const ref out = make StringBuilder()
-        if (diagonal) { out.append("local type knowhow without a previous reduction") }
-        else { out.append("local type knowhow without a previous fallback") }
+        require_local_head(out, rule)
         append_rename(out, head)
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
@@ -5812,21 +5819,19 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
     val allowed <- false
     case target of {
         null -> {
-            # A rejected import of { Monad, Alternativ } explains the
-            # absence of Monad, but gives no evidence for Alternative.
-            ptr candidate:const Binding in N = withheld(scope, source, decl.name)
-            case candidate of {
+            # Only an implementation can use an imported head. Neither
+            # a rejected group nor a failed provider can explain the
+            # absence of the local left head of a relation.
+            case decl.relation of {
                 null -> {
-                    # An import could supply an implementation head.
-                    # A fallback or reduction needs a local declaration.
-                    case decl.relation of {
+                    case withheld(scope, source, decl.name) of {
                         null -> { if (blocked_import(failed, decl.name, source)) return };
-                        _ -> {}
+                        ref refused:const Binding in N -> {
+                            if (refused.kind == (Constraint:Head) && refused.extend) return
+                        }
                     }
                 };
-                ref refused:const Binding in N -> {
-                    if (refused.kind == (Constraint:Head) && refused.extend) return
-                }
+                _ -> {}
             }
         };
         ref head:Binding in N -> {
@@ -5847,7 +5852,10 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
     }
     if (!granted) {
         const ref out = make StringBuilder()
-        out.append("extendible knowhow binding")
+        case decl.relation of {
+            null -> { out.append("extendible knowhow binding") };
+            ref rule:const KnowhowRelation in N -> { require_local_head(out, rule) }
+        }
         case target of { null -> {}; ref head:const Binding in N -> { append_rename(out, head) } }
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
