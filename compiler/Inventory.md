@@ -2063,6 +2063,12 @@ or the end of a module.
 Other operands, explicit causes, `rethrow;` and checking the lifetime
 of the incoming exception remain open.
 
+The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
+retains `exception` in the parameter's mode span when a name follows.
+The same distinction applies to the first parameter after a selector.
+This adds no ownership checks and does not widen the supported defaults
+or capability contracts.
+
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)
 selects both maps and both sets with their common store alias. Each
