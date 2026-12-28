@@ -196,7 +196,7 @@ done
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler"
     cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod "$work/$project/compiler/"
-    cp compiler/Revision.cod compiler/Reached.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
+    cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp -R compiler/formation compiler/grammar "$work/$project/compiler/"
 done
 cat > "$work/original-reader/PrivateInputs.cod" <<'END'

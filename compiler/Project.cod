@@ -8,12 +8,12 @@ using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic }
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "./Revision.cod" { Document, Revision, ReachedText, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
-using "./SourcePosition.cod" source_lines
+using "./SourcePosition.cod" { source_lines, SourceLines }
 using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
-using "./Formation.cod" report_path
-using "./Reached.cod" { Reached, keep_dependency, keep_text }
+using "./Formation.cod" { DeniedAccess, file_package, report_path }
+using "./Spelling.cod" { text_bytes, same }
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
@@ -164,4 +164,69 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
         }
     }
     return clean
+}
+
+data Reached { ptr first:const ReachedText }
+
+# The entry revision already owns its text and line starts.
+func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
+    source:const SourceBytes in S, lines:const SourceLines in S, ptr denied:const DeniedAccess in S)
+    -> void ∀[owner S, const owner T] {
+    reached.first = make ReachedText in S {
+        role <- role; path = text_bytes(path) where [S -> W]
+        source = source; lines = lines; denied = denied; next = reached.first
+    }
+}
+
+func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
+    const ref bytes = make SourceBytes(source.size, 0) in S
+    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
+    return bytes
+}
+
+# The child owns its revision only until the recursive request returns.
+# Copy its actual line starts along with the bytes, even on a rejected read.
+func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRole,
+    source:const SourceBytes in N, lines:const SourceLines in N, ptr denied:const DeniedAccess in N)
+    -> void ∀[owner S, const owner T, const owner N] {
+    const ref bytes = copy_bytes(source) where [S -> S]
+    const ref starts = make SourceLines(lines.size, 0:ByteOffset) in S
+    for (i in 0:UInt64 .. lines.size) { starts[i] <- lines[i] }
+    ptr cursor:const DeniedAccess in N = denied
+    ptr sites:const DeniedAccess in S = null
+    while (true) {
+        case cursor of {
+            null -> {
+                keep_text(reached, path, role, bytes, starts, sites)
+                return
+            };
+            ref access:const DeniedAccess in N -> {
+                sites = make DeniedAccess in S {
+                    site <- access.site; declaration <- access.declaration; package <- access.package
+                    path = copy_bytes(access.path) where [S -> S]
+                    head = copy_bytes(access.head) where [S -> S]
+                    prior = sites
+                }
+                cursor = access.prior
+            }
+        }
+    }
+}
+
+# The denial and the reached texts must come from the same read.
+# A project file can share a relative path with a bundled declaration.
+func declared_in(ptr first:const ReachedText in S, access:const DeniedAccess in S)
+    -> ptr const ReachedText in S ∀[const owner S] {
+    ptr cursor:const ReachedText in S = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref text:const ReachedText in S -> {
+                if (file_package(text.role) == access.package && same(text.path, access.path)) return text
+                cursor = text.next
+            }
+        }
+    }
+    return null in S
 }

@@ -7,11 +7,10 @@ Check the read result for the whole project, including dependencies.
 """
 default {}
 
-using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, parsed_cleanly }
+using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, parsed_cleanly }
 using "./Syntax.cod" Unit
-using "./Reached.cod" { ReachedText, declared_in }
 using "./Formation.cod" DeniedAccess
-using "./Project.cod" read_project
+using "./Project.cod" { read_project, declared_in }
 
 export SyntaxTree
 export new_tree

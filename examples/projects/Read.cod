@@ -1195,7 +1195,7 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata Document ptr revision:const Revision ptr texts:const ReachedText\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr next:const ReachedText\ndata Document ptr revision:const Revision ptr texts:const ReachedText\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 8, 0, 1,
         "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
@@ -1329,8 +1329,9 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("case dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\ncall shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
+    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 9, 6, 7, read)
+    compiler_routines(doc, 13, 6, 7, read)
 }
 
 export proc expression_sources() -> void {

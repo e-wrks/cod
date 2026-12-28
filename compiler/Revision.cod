@@ -9,7 +9,6 @@ using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, Resolutions, discover, deliver, report_dependency, record_source }
-using "./Reached.cod" ReachedText
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
 using "./Spelling.cod" text_bytes
@@ -20,6 +19,14 @@ using "pcl/Diagnostics.cod" diagnostic_scratch
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
     const ref syntax:const Unit, errors:UInt64, complete:bool, ptr denied:const DeniedAccess,
+}
+
+# Paths are relative to the package identified by role. These diagnostic
+# facts carry neither a module world's bindings nor its syntax nodes.
+export data ReachedText {
+    role:SourceRole, const ref path:const SourceBytes,
+    const ref source:const SourceBytes, const ref lines:const SourceLines,
+    ptr denied:const DeniedAccess, ptr next:const ReachedText,
 }
 
 export data Document { ptr revision:const Revision, ptr texts:const ReachedText }

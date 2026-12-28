@@ -89,7 +89,7 @@ In [Project.request](../compiler/Project.cod) the child tree instead dies
 on return from the request. `analyze` renders the bundle while the run
 is live. [Discovery](../compiler/Discovery.cod) keeps availability and
 copied publication facts. The caller’s fresh `Document` also keeps
-[the texts reached in that read](../compiler/Reached.cod). Its entry
+[the texts reached in that read](../compiler/Project.cod). Its entry
 shares the bytes and line starts of the retained revision. Each actual
 child read supplies a copy before disposal, including the denied-access
 sites in a failed child. A probe or absence supplies no text. A second

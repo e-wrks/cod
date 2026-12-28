@@ -3701,7 +3701,7 @@ retained entry trees. The [reader inventory](../../compiler/Inventory.md)
 records source sizes, time, peak memory and the limits of these reads.
 
 After reading the other file clients, the [observer](Read.cod) checks
-all nine project routines and the body of `analyze`. The local
+all thirteen project routines and the body of `analyze`. The local
 `own region run:ParseRun` retains its binding and initializer. The
 `(query) =>` argument is inside the `read_module` list. The
 `(error) =>` supplier belongs to the completed `reports.visit()` call.
