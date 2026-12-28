@@ -136,8 +136,9 @@ private def identifier : Parser Token := do
   unless t.isIdentifier do throw (t.error "expected an identifier")
   return t
 
-private def commaList (left right : String) (item : Parser α) : Parser (List α) := do
+private def commaList (left right : String) (item : Parser α) (nonempty := false) : Parser (List α) := do
   expect left
+  if nonempty && (← peek).text == right then throw ((← peek).error "expected a list item")
   let mut xs := []
   while !(← accept right) do
     xs := (← item) :: xs
@@ -488,19 +489,28 @@ private partial def restrictedStatement (callback : Bool) : Command → Bool
   | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView .. | .bindView _ (.invocation ..) => callback
   | cmd => callback && placedRecord cmd
 
-private def placementClause : Parser (Option (Token × Token)) := do
-  let cursor ← get
-  -- A following statement may call where(x) or assign to where[i].
-  unless (← peek).text == "where" && cursor.tokens[cursor.next+1]?.any (·.text == "[") &&
-      cursor.tokens[cursor.next+2]?.any (·.isName) && cursor.tokens[cursor.next+3]?.any (·.text == "->") do
-    return none
+-- A label belongs to a clause. Without one, leave a following
+-- where[i] transfer to the statement reader, including through a field.
+private def callClause : Parser (Option CallClause) := do
+  let keyword ← peek
+  if keyword.text != "where" then return none
+  let s ← get
+  unless s.tokens[s.next+1]?.any (·.text == "[") do return none
+  let mut i := s.next + 2
+  while s.tokens[i]?.any (·.isName) do
+    i := i + 1
+    unless s.tokens[i]?.any (·.text == ",") do break
+    i := i + 1
+  unless s.tokens[i]?.any (·.text == "->") do
+    unless s.tokens[i]?.any (·.text == "]") do return none
+    if s.tokens[i+1]?.any (fun t => ["=", "<-", "<-:+", ".", "["].contains t.text) then
+      return none
   discard pop
-  expect "["
-  let actual ← name
-  expect "->"
-  let binder ← name
-  expect "]"
-  return some (actual, binder)
+  let actuals ← commaList "[" "]" (nonempty := true) do
+    let actual ← identifier
+    let label ← if ← accept "->" then do pure (some (← identifier)) else pure none
+    return (actual, label)
+  return some ⟨keyword, actuals⟩
 
 -- These tokens continue a name or destination and cannot start the
 -- right operand of a word operator. A newline alone decides neither.
@@ -669,19 +679,19 @@ private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser
 -- A clause belongs to this argument list, before any trailing callback.
 private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) :
     Parser Expr := do
-  let inlineArgs ← inlineArguments ops (block ops)
-  let placement ← placementClause
-  let args ← trailingArguments (block ops) inlineArgs false
-  if receiver.isNone && placement.isNone then
+  let (args, clause) ← arguments ops (block ops) false
+  if receiver.isNone && clause.isNone then
     let ordinary := args.filterMap fun
       | .expression e => some e
       | .callback .. => none
     if ordinary.length == args.length then return .call callee ordinary
-  return .invocation receiver callee args placement
+  return .invocation receiver callee args clause
 
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
-    (statementCall := false) : Parser (List Actual) := do
-  trailingArguments block (← inlineArguments ops block) statementCall
+    (statementCall : Bool) : Parser (List Actual × Option CallClause) := do
+  let inlineArgs ← inlineArguments ops block
+  let clause ← callClause
+  return (← trailingArguments block inlineArgs statementCall, clause)
 
 private partial def trailingArguments (block : Scope → Parser (List Command))
     (args : List Actual) (statementCall : Bool) : Parser (List Actual) := do
@@ -714,7 +724,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       start.tokens[start.next+2]?.any Token.isName && start.tokens[start.next+3]?.any (·.text == "(") then
     let head ← name
     expect "::"
-    return .qualifiedCall head (← name) (← arguments ops block)
+    return .qualifiedCall head (← name) (← trailingArguments block (← inlineArguments ops block) false)
   if t.isName && start.tokens[start.next+1]?.any (·.text == "::") &&
       start.tokens[start.next+2]?.any (·.text == "action") &&
       start.tokens[start.next+3]?.any (·.isName) && start.tokens[start.next+4]?.any (·.text == "=") then
@@ -939,19 +949,19 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   let cursor ← get
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(") then
     let fn ← name
-    let args ← arguments ops block true
+    let (args, clause) ← arguments ops block true
     if ← accept ":" then
       expect "void"
-      return .discardCall fn args
-    return .invoke none fn args
+      return .discardCall fn args clause
+    return .invoke none fn args clause
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == ".") &&
       cursor.tokens[cursor.next+3]?.any (·.text == "(") then
     let receiver ← name
     expect "."
     let method ← name
-    let args ← arguments ops block true
+    let (args, clause) ← arguments ops block true
     if ← accept ":" then expect "void"
-    return .invoke (some (.atom receiver)) method args
+    return .invoke (some (.atom receiver)) method args clause
   let grouped ← accept "("
   let dest ← expression ops
   if ← accept "=" then
@@ -980,12 +990,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       let some family := add.family | throw (op.error "expected builtin addition")
       return .store dest (.binary op family dest rhs)
   if grouped then expect ")"
-  if let .call n args := dest then return .invoke none n (args.map .expression)
-  if let .invocation (some receiver) method args none := dest then
+  if let .call n args := dest then return .invoke none n (args.map .expression) none
+  if let .invocation (some receiver) method args clause := dest then
     if grouped && (← accept ":") then expect "void"
-    return .invoke (some receiver) method args
-  if let .cast ty (.invocation (some receiver) method args none) := dest then
-    if ty.text == "void" then return .invoke (some receiver) method args
+    return .invoke (some receiver) method args clause
+  if let .cast ty (.invocation (some receiver) method args clause) := dest then
+    if ty.text == "void" then return .invoke (some receiver) method args clause
   expect "<-"
   return .store dest (← expression ops)
 
@@ -1020,15 +1030,18 @@ end
 private def binders : Parser (List Binder) := do
   unless ← accept "∀" do
     unless ← accept "forall" do return []
-  commaList "[" "]" do
-    let readonly ← accept "const"
-    if readonly || (← peek).text == "owner" then
+  commaList "[" "]" (nonempty := true) do
+    let n ← identifier
+    if (← peek).text == "[" then
+      let [arg] ← typeArguments | throw (n.error "expected a unary knowhow demand")
+      return .demand n arg
+    if n.text == "const" then
       expect "owner"
-      return .owner (← identifier) (!readonly)
-    let n ← typeName
-    if (← peek).text != "[" then return .parameter n
-    let [arg] ← typeArguments | throw (n.error "expected a unary knowhow demand")
-    return .demand n arg
+      return .owner (← identifier) false
+    if n.text == "owner" && (← peek).isIdentifier then
+      return .owner (← identifier) true
+    unless n.isTypeName do throw (n.error "expected a type name")
+    return .parameter n
 
 private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : Option Bool := none)
     (inHead := false) (symbolic := false) : Parser Function := do
@@ -1160,7 +1173,7 @@ private def actionField : Parser (Token × ActionSpec) := do
   return (n, ← actionSpec)
 
 private def knowhow (ops : Vocabulary) : Parser Item := do
-  let head ← name
+  let head ← identifier
   expect "["
   let abstractCap ← accept "cap"
   let arg ← name
