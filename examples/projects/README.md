@@ -3135,7 +3135,9 @@ in source order. Parser reaches TokenReader directly, through Families
 and through both the reader and head probes. The report contains the
 three private uses once, then the failed requests in Families and
 the grammar files.
-The reader entry loses its selection. Each publication mark lacks a
+The reader entry loses its selection, including the
+[leading doclet reader](../../compiler/grammar/reader/Reader.cod).
+Each publication mark lacks a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection. All its publication marks lack a binding.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and
