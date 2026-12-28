@@ -1,0 +1,11 @@
+"""Route every std: spelling to resource selection, including unknown ones."""
+default {}
+
+using "./../Syntax.cod" Request
+using "./../Spelling.cod" starts_with
+using "pcl" SourceBytes
+
+func resource_request(source:const SourceBytes in I, request:const Request in N)
+    -> bool ∀[const owner I, const owner N] {
+    return starts_with(source, request.path.first, request.path.past, "std:")
+}

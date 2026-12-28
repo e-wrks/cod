@@ -2457,7 +2457,7 @@ func inspect_signature(fixture:Fixture, source:const SourceBytes in N, first:Byt
     if (fixture == (GrammarSource:Fixture)) return named(source, first, past, "comma_list")
     if (fixture == (FormationSource:Fixture)) return named(source, first, past, "form")
     if (fixture != (DiscoverySource:Fixture)) return false
-    return named(source, first, past, "obtain") || named(source, first, past, "discover")
+    return named(source, first, past, "obtain") || named(source, first, past, "discover") || named(source, first, past, "deliver")
 }
 
 func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String in S, source:const SourceBytes in N,

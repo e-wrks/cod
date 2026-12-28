@@ -12,6 +12,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
+using "./formation" resource_request
 using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
 export SourceRole
 
@@ -173,15 +174,31 @@ func parent_entry(file:const SourceBytes in N, target:const SourceBytes in D)
     return true
 }
 
-# Only the resolver knows both the written path and the completed file
-# it reached. Supply both facts together for this one request.
+# One read owns this sequence. Keep its cursor independent of Sources.
+# A later publication at the same path cannot complete a cycle observed here.
+data Resolution {
+    first:ByteOffset, state:Availability, parent:bool,
+    ptr entries:const Bindings, ptr next:Resolution,
+}
+
+export data Resolutions { ptr first:Resolution, ptr last:Resolution }
+
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
-    here found(ref entries:const Bindings in D, parent:bool) -> void,
-    sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
-    source:const SourceBytes in I, request:Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
+    source:const SourceBytes in I, request:Request in N)
+    -> void ∀[owner D, owner N, const owner I] {
+    if (resource_request(source, request)) return;
     val first <- request.path.first
     val past <- request.path.past
+    const ref answer = make Resolution in D {
+        first <- first; state <- Absent:Availability; parent <- false
+        entries = null; next = null
+    }
+    case pending.last of {
+        null -> { pending.first = answer };
+        ref last:Resolution in D -> { last.next = answer }
+    }
+    pending.last = answer
     val relative <- starts_with(source, first, past, "./")
     val package <- file_package(role)
     const ref out = make StringBuilder()
@@ -207,26 +224,41 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
         case candidate of {
             null -> {};
             ref item:const Publication in D -> {
-                if (item.state == (Reading:Availability)) {
-                    issue.custom_failure(first, "cyclic module selection is not yet supported")
-                    issue.unexpected_at(source, first, byte_distance(first, past))
-                    run.register_diagnostic(issue)
-                    return
-                }
-                case item.entries of {
-                    null -> {
-                        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "usable module")
-                        run.register_diagnostic(issue)
-                    };
-                    ref entries:const Bindings in D -> {
-                        val parent <- relative && package == item.package && parent_entry(file, item.path)
-                        found(entries, parent)
-                    }
-                }
-                return
+                answer.state <- item.state
+                answer.entries = item.entries
+                answer.parent <- relative && package == item.package && parent_entry(file, item.path)
             }
         }
     }
-    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "module path")
-    run.register_diagnostic(issue)
+}
+
+# Formation consumes each observed answer once, at the original selection site.
+export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> void,
+    pending:Resolutions in D, source:const SourceBytes in I, request:const Request in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, const owner I, const owner N, owner P] {
+    val first <- request.path.first
+    case pending.first of {
+        null -> { assert false };
+        ref answer:Resolution in D -> {
+            assert answer.first == first
+            pending.first = answer.next
+            case answer.entries of {
+                null -> {};
+                ref entries:const Bindings in D -> {
+                    found(entries, answer.parent)
+                    return
+                }
+            }
+            val width <- byte_distance(first, request.path.past)
+            if (answer.state == (Reading:Availability)) {
+                issue.custom_failure(first, "cyclic module selection is not yet supported")
+                issue.unexpected_at(source, first, width)
+            } else {
+                if (answer.state == (Absent:Availability)) { issue.expected_failure(source, first, width, Label:Expectation, "module path") }
+                else { issue.expected_failure(source, first, width, Label:Expectation, "usable module") }
+            }
+            run.register_diagnostic(issue)
+        }
+    }
 }

@@ -482,12 +482,15 @@ The declaration dispatcher has recognized a request and consumed any
 In particular `export from` needs the path witness, and `symbol from`
 is distinct from a symbol declaration. Every attempt owns its draft.
 The caller below runs at the outer item boundary, where no enclosing
-choice can undo a successful item.
+choice can undo a successful item. Only then may the [module reader](Parsing.md#report-a-failed-dependency)
+start a recursive read. A pcl checkpoint cannot retract an opened file.
+See CoD v0.9.0 Parser, [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/libraries/Parser.md#transactional-parsing-state).
 
 ```cod
 enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
 
-proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
+proc read_request(here committed(ref request:Request in N) -> void,
+    view r:Reader[I,P,L], unit:Unit in N, published:bool)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
@@ -499,6 +502,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
         ref request:Request in N -> {
             unit.append_request(request)
             r.publish_request()
+            committed(request)
         }
     }
 }
