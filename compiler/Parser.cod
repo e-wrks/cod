@@ -16,11 +16,12 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved, type_name }
-using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
+using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use }
 using "./grammar/signatures/actions" action_contract
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -220,8 +221,6 @@ func another(close:const String in T, source:const SourceBytes in I, run:ParseSe
     return !spells(source, token, close)
 }
 
-data Parameters { ptr first:Parameter, ptr last:Parameter }
-
 # A result contract is scoped to its signature. An argument contract
 # is narrower still, covering just the action input that declares it.
 data ContractNames { ptr binders:const Binder, ptr demand:const ArgumentDemand }
@@ -387,246 +386,6 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
         }
     }
     names.demand = null
-}
-
-proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ArgumentDemand in N ∀[const owner I, owner P, const owner L, owner N] {
-    val first <- token.first
-    # Both spellings introduce the same list. An unwritten quantifier
-    # has an empty extent immediately before the opening bracket.
-    val end <- first
-    if (spells(source, token, "∃")) {
-        end <- token.past
-        advance(source, run, token)
-    }
-    expect("[", source, run, issue, token)
-    expect("arg", source, run, issue, token)
-    val binder <- name(source, run, issue, token)
-    expect(",", source, run, issue, token)
-    val actual <- name(source, run, issue, token)
-    val left <- token.first
-    val right <- token.past
-    expect("->", source, run, issue, token)
-    val formal <- name(source, run, issue, token)
-    if (spells(source, token, ",")) { advance(source, run, token) }
-    val past <- token.past
-    expect("]", source, run, issue, token)
-    const ref demand = make ArgumentDemand in N {
-        extent <- make ByteSpan { first <- first; past <- past }
-        quantifier <- make ByteSpan { first <- first; past <- end }
-        argument <- make ByteSpan { first <- binder.first; past <- binder.past }
-        source <- make ByteSpan { first <- actual.first; past <- actual.past }
-        arrow <- make ByteSpan { first <- left; past <- right }
-        target <- make ByteSpan { first <- formal.first; past <- formal.past }
-    }
-    return demand
-}
-
-proc parameter_list(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    view r := current_reader(source, run, issue, token)
-    return r.round() {{
-        parameter(inputs, source, run, issue, token):void
-    }}
-}
-
-proc formal_position(list:const Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:const Lexeme in L) -> void ∀[const owner N, const owner I, owner P, const owner L] {
-    case list.last of {
-        null -> {};
-        ref previous:const Parameter in N -> {
-            case previous.ellipsis of {
-                null -> {};
-                _ -> { reject(source, run, issue, token, Label:Expectation, "final variadic or pack formal") }
-            }
-        }
-    }
-}
-
-func append_parameter(list:Parameters in N, current:Parameter in N) -> void ∀[owner N] {
-    case list.last of {
-        null -> { list.first = current };
-        ref previous:Parameter in N -> { previous.next = current }
-    }
-    list.last = current
-}
-
-proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
-    -> ref HereInput in N ∀[const owner I, owner P, const owner L, owner N] {
-    const ref inputs = make Parameters in N { first = null; last = null }
-    val extent <- parameter_list(inputs, r.source, r.run, r.issue, r.token)
-    val arrow <- r.expect("->")
-    ptr reference:const HereReference in N = null
-    val ref_word <- r.at("ref")
-    val result <- if (formal_delimiter(r.source, r.token)) { r.missing("callback result") }
-        else { r.name() }
-    if (ref_word && identifier(r.source, r.token)) {
-        val mode <- result
-        ptr readonly:const ByteSpan in N = null
-        if (r.at("const")) { readonly = saved(r.take()) where [N -> N] }
-        # In "ref in in O" the first in names the target. Keep the
-        # introducer for its owner when only "in O" was written.
-        result <- if (r.at("in") && !named_head(r.source, r.token, "in", "in")) {
-            r.missing("type name")
-        } else { r.type_name() }
-        val intro <- r.expect("in")
-        val owner <- if (formal_delimiter(r.source, r.token)) { r.missing("identifier") }
-            else { r.name() }
-        reference = make HereReference in N {
-            mode <- mode; readonly = readonly; keyword <- intro; owner_name <- owner
-        }
-    }
-    return make HereInput in N {
-        keyword <- keyword; parentheses <- extent; inputs = inputs.first
-        arrow <- arrow; result <- result; reference = reference
-    }
-}
-
-proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
-    formal_position(list, source, run, issue, token)
-    # Only an item starting at a comma is wholly missing. Leave it
-    # to Reader.round, after checking any preceding final pack.
-    val missing <- token.kind == (Delimiter:TokenKind) && spells(source, token, ",")
-    val unnamed <- spells(source, token, ":")
-    ptr demand:const ArgumentDemand in N = null
-    if (spells(source, token, "∃") || spells(source, token, "[")) {
-        const ref written = argument_demand(source, run, issue, token) where [N -> N]
-        demand = written
-        if (!spells(source, token, "action") || !followed_by_name(source, token)) {
-            reject(source, run, issue, token, Label:Expectation, "action input")
-        }
-    }
-    val initial <- named_head(source, token, "init", "val")
-    ptr place:const InitialPlace in N = null
-    if (initial) {
-        val keyword <- name(source, run, issue, token)
-        val mode <- name(source, run, issue, token)
-        require("var", source, run, issue, token)
-        val variable <- name(source, run, issue, token)
-        const ref written = make InitialPlace in N {
-            keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
-            mode <- make ByteSpan { first <- mode.first; past <- mode.past }
-            variable <- make ByteSpan { first <- variable.first; past <- variable.past }
-        }
-        place = written
-    }
-    ptr ellipsis:const ByteSpan in N = null
-    val pointer <- !initial && named_head(source, token, "raw", "ptr")
-    ptr raw:const ByteSpan in N = null
-    if (pointer) {
-        const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
-        raw = qualifier
-        advance(source, run, token)
-    }
-    val maybe_here <- !initial && spells(source, token, "here")
-    val action_input <- !initial && spells(source, token, "action") && followed_by_name(source, token)
-    val marked <- !initial && parameter_mark(source, token)
-    val label <- if (missing) {
-        missing_name("parameter", source, run, issue, token)
-    } else {
-        if (unnamed) { missing_name("identifier", source, run, issue, token) }
-        else { name(source, run, issue, token) }
-    }
-    ptr reference:const ByteSpan in N = null
-    if (marked && identifier(source, token)) {
-        const ref mode = make ByteSpan in N { first <- label.first; past <- label.past }
-        reference = mode
-        label <- name(source, run, issue, token)
-    }
-    ptr ty:const TypeUse in N = null
-    ptr callback:const HereInput in N = null
-    ptr contract:const ActionContract in N = null
-    val unnamed_here <- maybe_here && spells(source, token, "(")
-    val here_input <- unnamed_here || (maybe_here && identifier(source, token))
-    if (here_input) {
-        val keyword <- label
-        label <- if (unnamed_here) { missing_name("identifier", source, run, issue, token) }
-            else { name(source, run, issue, token) }
-        view r := current_reader(source, run, issue, token)
-        callback = here_signature(r, keyword) where [N -> N]
-    }
-    if (!missing && !here_input) {
-        expect(":", source, run, issue, token)
-        view r := current_reader(source, run, issue, token)
-        if (action_input) {
-            const ref signature = action_contract(r, ActionFormal:ClauseSite) where [N -> N]
-            contract = signature
-        } else {
-            const ref named = named_type(r, FormalType:TypeSite) where [N -> N]
-            ty = named
-            if (spells(source, token, "...")) {
-                const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-                ellipsis = mark
-                advance(source, run, token)
-            }
-        }
-    }
-    const ref current = make Parameter in N {
-        place = place; raw = raw; ellipsis = ellipsis; demand = demand; mode = reference; name <- make ByteSpan { first <- label.first; past <- label.past }
-        target = ty; callback = callback; contract = contract; default_value = null; next = null
-    }
-    append_parameter(list, current)
-    return current
-}
-
-# In a type-oriented here list a bare name before the comma or
-# close is a type. Leave labels, modes and nested callbacks to parameter.
-func positional_type(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return spells(source, next, ",") || spells(source, next, ")")
-}
-
-proc exit_input(decided:bool, head:SymbolHead in N, inputs:Parameters in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> bool ∀[owner N, const owner I, owner P, const owner L] {
-    val gap <- spells(source, token, ",")
-    val first <- token.first
-    val past <- token.past
-    val positional <- positional_type(source, token)
-    if (positional) {
-        formal_position(inputs, source, run, issue, token)
-        val site <- take(source, run, token)
-        const ref ty = plain_type_use(site) where [N -> N]
-        const ref item = make Parameter in N {
-            place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
-            name <- make ByteSpan { first <- first; past <- first }
-            target = ty; callback = null; contract = null; next = null
-        }
-        append_parameter(inputs, item)
-    } else {
-        parameter(inputs, source, run, issue, token):void
-    }
-    if (!gap && formal_delimiter(source, token)) {
-        if (!decided) {
-            head.positional <- positional
-            return true
-        } else {
-            if (positional != head.positional) {
-                if (positional) {
-                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "named input")
-                } else {
-                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "positional input")
-                }
-                run.register_diagnostic(issue)
-            }
-        }
-    }
-    return decided
-}
-
-proc exit_inputs(head:SymbolHead in N, inputs:Parameters in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    val decided <- false
-    view r := current_reader(source, run, issue, token)
-    return r.round() {{
-        decided <- exit_input(decided, head, inputs, source, run, issue, token)
-    }}
 }
 
 # Keep a readonly target and its written owner together. Both a
@@ -3135,15 +2894,14 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
 
 # Constructor arms, local methods and callable cap members here
 # have no binder clause. Check the written inputs once the list closes.
-proc method_inputs(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
+proc method_inputs(view r:Reader[I,P,L], inputs:Parameters in N)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    val extent <- parameter_list(inputs, source, run, issue, token)
+    val extent <- parameter_list(r, inputs)
     case inputs.first of {
         null -> {};
         ref input:const Parameter in N -> {
             const ref names = make ContractNames in N { binders = null; demand = null }
-            check_inputs(names, input, source, run, issue)
+            check_inputs(names, input, r.source, r.run, r.issue)
         }
     }
     return extent
@@ -3169,7 +2927,8 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
     }
     if (kind == (MethodInstallation:StatementKind)) {
         const ref formals = make Parameters in N { first = null; last = null }
-        val inputs <- method_inputs(formals, source, run, issue, token)
+        view r := current_reader(source, run, issue, token)
+        val inputs <- method_inputs(r, formals)
         require("->", source, run, issue, token)
         val arrow <- take(source, run, token)
         val result <- type_name(source, run, issue, token)
@@ -4497,7 +4256,7 @@ proc cap_inclusion(view r:Reader[I,P,L])
 proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     const ref inputs = make Parameters in N { first = null; last = null }
-    val extent <- method_inputs(inputs, r.source, r.run, r.issue, r.token)
+    val extent <- method_inputs(r, inputs)
     check_cap_inputs(r, kind, extent, inputs)
     if (kind == (Procedure:MemberKind)) {
         const ref signature = make ProcedureMember in N {
@@ -4924,15 +4683,13 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     val symbolic <- spells(source, token, "(")
     val label <- family_name(OrdinaryName:NameSite, source, run, issue, token)
     const ref inputs = make Parameters in N { first = null; last = null }
-    val extent <- parameter_list(inputs, source, run, issue, token)
-    val left <- token.first
-    val right <- token.past
-    expect("->", source, run, issue, token)
-    val action <- spells(source, token, "action")
-    val result <- name(source, run, issue, token)
+    view r := current_reader(source, run, issue, token)
+    val extent <- parameter_list(r, inputs)
+    val arrow <- r.expect("->")
+    val action <- r.at("action")
+    val result <- r.name()
     ptr signature:const ActionContract in N = null
-    if (action && spells(source, token, "[")) {
-        view r := current_reader(source, run, issue, token)
+    if (action && r.at("[")) {
         const ref contract = action_contract(r, ActionOperation:ClauseSite) where [N -> N]
         signature = contract
     }
@@ -4955,8 +4712,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
         sharing = sharing; operator_name <- symbolic; name <- make ByteSpan { first <- label.first; past <- label.past }
         inputs <- extent
         parameters = inputs.first
-        arrow <- make ByteSpan { first <- left; past <- right }
-        result_name <- make ByteSpan { first <- result.first; past <- result.past }
+        arrow <- arrow; result_name <- result
         action_result = signature
         clause <- make ByteSpan { first <- clause; past <- roles.past }
         binders = roles.first; uses = null; block = null; next = null
@@ -5230,7 +4986,8 @@ proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:Pars
     require("{", source, run, issue, token)
     val opening <- take(source, run, token)
     const ref arm = make Parameters in N { first = null; last = null }
-    val inputs <- method_inputs(arm, source, run, issue, token)
+    view r := current_reader(source, run, issue, token)
+    val inputs <- method_inputs(r, arm)
     require("=>", source, run, issue, token)
     val arrow <- take(source, run, token)
     const ref body = group(draft, source, run, issue, token)
@@ -5526,7 +5283,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
             r.run.register_diagnostic(r.issue)
         } else {
             extent <- r.round() {{
-                const ref input = parameter(inputs, r.source, r.run, r.issue, r.token)
+                const ref input = parameter(r, inputs)
                 if (r.at("{")) {
                     formal_default(input, draft, r.source, r.run, r.issue, r.token)
                     has_default <- true
@@ -5537,11 +5294,11 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         if (start == (HereType:SymbolStart)) {
             case symbol_mark of {
                 null -> { assert false };
-                ref head:SymbolHead in N -> { extent <- exit_inputs(head, inputs, r.source, r.run, r.issue, r.token) }
+                ref head:SymbolHead in N -> { extent <- exit_inputs(r, head, inputs) }
             }
         } else {
             extent <- if (accessor) { empty_parentheses(r.source, r.run, r.issue, r.token) }
-                else { parameter_list(inputs, r.source, r.run, r.issue, r.token) }
+                else { parameter_list(r, inputs) }
         }
     }
     val grouped <- ordinary && !procedure && r.at("of")

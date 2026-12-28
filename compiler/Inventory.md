@@ -74,7 +74,9 @@ production owns both delimiters, its draft and any missing node.
 * [`Reader.round`](../examples/projects/README.md#keep-a-lists-close-before-trivia) allows an empty list and returns the span from `(` through
   `)`, excluding following trivia. It reads call arguments, callback
   parameters, positional exception arguments and positional or labeled
-  constructor inputs. Ordinary named routines read `parameter` and any
+  constructor inputs. The [signatures entry](grammar/signatures/__modu__.cod)
+  assembles the list draft and three readers from [Parameters.cod](grammar/signatures/Parameters.cod).
+  Ordinary named routines read `parameter` and any
   [definition-context](../examples/projects/README.md#group-a-default-in-the-declaring-world)
   or [caller-context](../examples/projects/README.md#locate-a-return-in-a-caller-default)
   default in one element callback. `default_target` admits a bare type or
@@ -85,7 +87,9 @@ production owns both delimiters, its draft and any missing node.
   separator. A written operator takes `MissingOperand` there.
   Other signatures, including knowhow operations,
   constructor arms and nested `here` inputs, use `parameter_list` without
-  defaults. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
+  defaults. In a type-oriented exit, `exit_inputs` waits for a written input
+  before choosing positional or named style. A gap at a comma belongs
+  to either list. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
   can retain an empty name at `(` and an empty result at a comma or close
   after a written arrow. For a required reference result it records
   the plain target in the result span and keeps the mode, optional
@@ -225,8 +229,8 @@ production owns both delimiters, its draft and any missing node.
 [Action.cod](grammar/signatures/actions/Action.cod) defines
 `action_contract` and its private input reader. Parser selects the
 contract through [actions](grammar/signatures/actions/__modu__.cod)
-at a formal, field or operation result. Both select the same `ClauseSite`
-from types. The local probe for a bracket after `action` leaves a bare
+at a field or operation result. Parameters uses that entry for an action
+formal. All three files select the same `ClauseSite` from types. The local probe for a bracket after `action` leaves a bare
 name available as an input. Nested input and output signatures receive
 their respective sites and share the current reader.
 

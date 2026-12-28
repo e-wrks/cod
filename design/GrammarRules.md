@@ -901,11 +901,13 @@ lists and the action input list use this path.
 the longer operator.
 
 `reader` performs the initial look inside the item and forwards the
-fresh result of `current_reader`. The action formal, field and operation
-result already have a current token, so they call `current_reader`
-directly. This preserves the token and pcl outcome on entry. Nested
-inputs and results borrow the same reader. [Parser](../compiler/Parser.cod)
-selects only `action_contract` from the [actions entry](../compiler/grammar/signatures/actions/__modu__.cod).
+fresh result of `current_reader`. A field borrows the current token at
+the action head. A knowhow operation shares one reader from its formals
+through the result. [Parameters](../compiler/grammar/signatures/Parameters.cod)
+passes the list reader straight to the action rule for an action formal.
+Nested inputs and results share that token and pcl outcome.
+Both Parameters and [Parser](../compiler/Parser.cod) select only
+`action_contract` from the [actions entry](../compiler/grammar/signatures/actions/__modu__.cod).
 [Action.cod](../compiler/grammar/signatures/actions/Action.cod) keeps the
 recursive pair, the scratch probe for `action [` and the input list
 together. An action input passes its reader

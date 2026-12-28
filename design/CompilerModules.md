@@ -136,7 +136,7 @@ second column keep their helpers private.
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name. Binders remain in Parser | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for action inputs, other signatures, bindings and symbols |
 | `grammar/signatures/actions` | [Action.cod](../compiler/grammar/signatures/actions/Action.cod) reads nested action inputs and results together, using targets and types | `action_contract` takes the enclosing `ClauseSite` from types |
-| `grammar/signatures` | `Parameters.cod` reads formals, callbacks and committed lists | The signature operations consumed by routines and caps |
+| `grammar/signatures` | [Parameters.cod](../compiler/grammar/signatures/Parameters.cod) reads formals, nested callbacks and type-oriented exits | `Parameters`, `parameter`, `parameter_list` and `exit_inputs` |
 | `grammar` | `Caps.cod` and `Selections.cod` each complete their own items | Cap and request readers, with just the additional signature operations required by the dispatcher |
 | `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
 | `formation` | Resolve names, form requirements and combine contributions in dependency order | Narrow world operations as the representation permits |
@@ -144,8 +144,8 @@ second column keep their helpers private.
 The [actions entry](../compiler/grammar/signatures/actions/__modu__.cod)
 assembles the nested action rules. The input routine is private and
 mutually recursive with the contract reader. Parser selects the entry
-directly for a formal, field or operation result. A future formal reader
-can select the same operation and its site type as shown below.
+directly for a field or operation result. The formal reader selects the
+same operation and its site type through the two entries below.
 
 ```cod
 # compiler/grammar/signatures/actions/__modu__.cod
@@ -167,9 +167,13 @@ check. The [types entry](../compiler/grammar/types/__modu__.cod) supplies
 the enum defined in Summaries alongside the summary reader. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
 has its own `ActionSite` to exercise private enum selection. Its
 [plain product](../examples/projects/README.md#assemble-a-parent-namespace)
-exercises the same two routes with a stored edge. The formal reader needs
-that selection for `Parameters`, the draft with two links to `Parameter`
-currently in [Parser](../compiler/Parser.cod).
+exercises the same two routes with a stored edge. The
+[signatures entry](../compiler/grammar/signatures/__modu__.cod) selects
+`Parameters` and its three readers from one child. [Parser](../compiler/Parser.cod)
+makes the draft at five declaration sites. The sixth construction, for
+a nested callback, stays beside the two links to `Parameter` and their
+append operation. An ordinary routine needs the current input back to
+attach its own default. The other callers can read a whole list.
 
 An ordinary file cannot reach the private bindings of its neighbor or
 load the entry that selects it. For two consumers of a private operation
