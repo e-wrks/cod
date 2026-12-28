@@ -4,7 +4,7 @@ chain or the enclosing cap member.
 default {}
 
 using "cod/operators" (==)
-using "./../../Families.cod" call_spelling
+using "./../../Families.cod" { NameSite, call_spelling }
 using "./../../Syntax.cod" { Qualification, QualificationKind }
 using "./../reader" Reader
 using "./../heads" member_delimiter
@@ -19,7 +19,7 @@ proc qualified_name(view r:Reader[I,P,L], site:QualificationSite, kind:Qualifica
     # the close and records the full callee up to and including it.
     val operator <- kind == (NamedCall:QualificationKind) && r.accept("(")
     val suffix <- if (operator) {
-        call_spelling(r.source, r.run, r.issue, r.token)
+        call_spelling(MemberFamily:NameSite, r.source, r.run, r.issue, r.token)
     } else {
         if (site == (CapInclusion:QualificationSite) && member_delimiter(r.source, r.token)) {
             r.missing("symbol name")

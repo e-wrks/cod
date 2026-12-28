@@ -3699,13 +3699,17 @@ select their own comparison families.
 In the [prepared adapter](prepare.sh), changing that one declaration
 to `default export func (<-)` lets a client omit the selector and then
 publish `(<-)`. The mark selects the family without changing the fixed
-rank. See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults)
+rank. In `copy_spelling`, the explicit call `(<-)(out, input)` keeps
+the operator's parentheses and its inner token separately, even with
+a comment before the arrow. The [observer](Read.cod) checks both
+arguments in order after the read. See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
 
 This slice also covers direct selection of `(<-)`, a separate publication
-mark and the braced throw without a cause. Transfer renaming, explicit
-operator calls, graph policies, other exception operands, checking and
-overload resolution for transfer remain open.
+mark and the braced throw without a cause. Transfer renaming, other
+exception operands, checking and overload resolution for transfer remain
+open. [Graph policy declarations](#retain-a-borrowed-region-field) have separate
+syntax coverage.
 
 ### Add the path diagnostic to a selected product
 

@@ -1154,8 +1154,8 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
             return node
         }
         advance(source, run, token)
-        if (operator_call(source, token)) {
-            val spelling <- call_spelling(source, run, issue, token)
+        if (operator_call(FreeFamily:NameSite, source, token)) {
+            val spelling <- call_spelling(FreeFamily:NameSite, source, run, issue, token)
             const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
             past <- token.past
             expect(")", source, run, issue, token)
@@ -3319,7 +3319,7 @@ func symbol_owners(form:SymbolForm, target:const TypeUse in N)
 # Inside the parentheses of a method operator, the only other spelling
 # beside a bracket family is the call operator itself.
 proc method_spelling(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (r.at("[")) return call_spelling(r.source, r.run, r.issue, r.token)
+    if (r.at("[")) return call_spelling(MemberFamily:NameSite, r.source, r.run, r.issue, r.token)
     return empty_parentheses(r.source, r.run, r.issue, r.token)
 }
 

@@ -128,7 +128,15 @@ sed -n '/^func (<-)(init val var /,/^}/ {
 mkdir -p "$work/adapter/diagnostics"
 cp bundled/os/path/PathComponents.cod "$work/adapter/"
 sed 's/^func (<-)/default export func (<-)/' bundled/os/path/PathComponents.cod > "$work/adapter/Published.cod"
-printf 'using "./Published.cod";\nexport (<-);\n' > "$work/adapter/Transfer.cod"
+cat > "$work/adapter/Transfer.cod" <<'COD'
+using "./Published.cod";
+export (<-);
+func copy_spelling(init val var out:String in D, input:const String in S) -> void
+    ∀[owner D, const owner S] {
+    ( # Transfer using the selected family.
+        <- )(out, input)
+}
+COD
 sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
      s/val reason <- self.reason;/val reason <- ;/' \
     bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"

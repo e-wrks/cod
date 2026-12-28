@@ -2919,6 +2919,10 @@ export proc missing_signature_parts() -> void {
 }
 
 proc operator_calls() -> void {
+    own region transfer:SyntaxTree <- new_tree(32)
+    try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(transfer.root, 1, 0, 1, "copy_spelling init val var out:String in D input:const String in S -> void owner D const owner S\n{\ncall (<-)(out,input)\n}\n")
     own region renamed:SyntaxTree <- new_tree(32)
     try { observe("clients", "MemberAliases.cod", "bundled", true, "", renamed.root) }
     catch (failure:const IOException) { assert false }
