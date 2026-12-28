@@ -1934,6 +1934,14 @@ The target's `owner_name` covers the entire `@arena` token and
 [Limit.cod](writers/Limit.cod) keeps the occurrence of `O` and its binder
 separately. This reader refuses a further owner clause after `in @arena`.
 
+In [ArenaEdge.cod](writers/ArenaEdge.cod), `const in in @arena` names
+the readonly target `in` before its owner clause. The first `in` has
+its own type span. With only `const in @arena` on a committed borrow,
+the clause still names the owner and `const` gets a type-name finding.
+The words `throws`, `throwing` and `from` can also name targets before
+`in @arena`. A direct cap member keeps the symbol but formation currently
+requires a lexical owner there.
+
 [ArenaKind.cod](writers/ArenaKind.cod) selects the two limits as
 `@lexical` and `@regional`. Its wrong procedure mark identifies
 `ArenaLimit.cod @limit`. [LimitConflict.cod](writers/LimitConflict.cod)
@@ -3109,7 +3117,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all four publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its twelve names.
+also loses its selection and its thirteen names.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and
 [Applications](../../compiler/grammar/types/Applications.cod) each need
 TokenReader, heads and the reader entry. All three requests fail in each

@@ -448,6 +448,8 @@ installed_client("writers", "Cell.cod", 0, 0, 0,
     "\nexport ref symbol @cell:UInt64 in @arena;\n")
 installed_client("writers", "ArenaLimit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in @arena;\n")
+installed_client("writers", "ArenaEdge.cod", 0, 0, 0,
+    "\nexport ptr symbol @edge:const in in @arena;\n")
 in_roots("writers", "ArenaKind.cod", "bundled", false,
     "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
 in_roots("writers", "LimitConflict.cod", "bundled", false,

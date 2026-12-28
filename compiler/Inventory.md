@@ -333,7 +333,12 @@ For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
 application reader. Only formals and case arms there use the nested
-form. Forwarding a name with `...` remains an argument rule.
+form. At a borrowed symbol or direct cap borrow, `borrow_target_follows`
+also recognizes `in` followed by a symbol after a target named `in`,
+`throws`, `throwing` or `from`. It leaves a single `in @arena` after
+`const` as the owner clause of a damaged target. The ordinary result
+probe still distinguishes following summary terms. Forwarding a name
+with `...` remains an argument rule.
 
 [The targets entry](grammar/targets/__modu__.cod) selects `TypeSite`,
 `named_type` and `plain_type_use` from [Targets](grammar/targets/Targets.cod).
@@ -747,8 +752,10 @@ and cap. It still needs type resolution and a storage category check.
 A module wildcard includes these public short entries.
 
 A direct `ref` or `ptr` member needs a plain type and one matching
-lexical owner binder in this reader. Its original declaring cap and
-contract survive even on a short alias alone. A missing type, a
+lexical owner binder in this reader. The syntax can retain a region
+symbol there. The lexical-owner finding is a current formation limit.
+A short alias retains the declaring cap and the contract of a
+complete member. A missing type, a
 richer target or an unsupported owner leaves no requirement.
 
 A [free reference or pointer](../examples/projects/README.md#include-a-borrowed-target-in-a-cap)

@@ -141,6 +141,31 @@ func target_follows(form:NameRun, source:const SourceBytes in I, token:const Lex
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    return target_start(form, source, next)
+}
+
+# A ref or ptr can have a region symbol as owner. In "const in in @r"
+# the first in names the target. With just "const in @r" keep the
+# owner and let the type check report const at its own position.
+func borrow_target_follows(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    val named_in <- spells(source, next, "in")
+    if (named_in || clause_word(source, next)) {
+        const ref after = new_lexeme() where [here -> L]
+        scan(source, next.past, source.size, after)
+        if (named_in && after.kind == (SymbolName:TokenKind)) return false
+        if (spells(source, after, "in")) {
+            scan(source, after.past, source.size, after)
+            if (after.kind == (SymbolName:TokenKind)) return true
+        }
+    }
+    return target_start(FlatTypes:NameRun, source, next)
+}
+
+func target_start(form:NameRun, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
     if (spells(source, next, "forall")) {
         # An owner following the brackets cannot follow declaration
         # binders. Diagnose the bad family at forall and keep the owner.
