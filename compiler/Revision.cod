@@ -7,7 +7,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
+using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, Resolutions, discover, deliver, report_dependency, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
@@ -18,7 +18,7 @@ using "pcl/Diagnostics.cod" diagnostic_scratch
 
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
-    const ref syntax:const Unit, errors:UInt64, complete:bool,
+    const ref syntax:const Unit, errors:UInt64, complete:bool, ptr denied:const DeniedAccess,
 }
 
 export data Document { ptr revision:const Revision }
@@ -40,12 +40,12 @@ func complete(run:const ParseSession in P, source:const SourceBytes in I) -> boo
 }
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
-    lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64)
+    lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N)
     -> bool ∀[owner N, const owner P] {
     const ref revision = make Revision in N {
         source = source; lines = lines; syntax = unit
         errors <- errors
-        complete <- complete(run, source)
+        complete <- complete(run, source); denied = denied
     }
     dest.revision = revision
     return parsed_cleanly(revision)
@@ -70,7 +70,7 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         if (run.state.registered != 0) { note_local() }
         if (dependency_failed()) { report_dependency(pending, run, scratch) }
         const ref bundle = run.finish_diagnostics(issue)
-        val clean <- retain(dest, unit, source, lines, run, bundle.size)
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, scope.denied)
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
@@ -86,7 +86,7 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
     const ref bundle = parse_unit(unit, source, lines, run, issue)
-    val clean <- retain(dest, unit, source, lines, run, bundle.size)
+    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N)
     return bundle
 }
 

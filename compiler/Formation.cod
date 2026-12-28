@@ -98,7 +98,7 @@ data Contract =
 # Lists in one world can share a contract. Each membership has its own
 # successor. Only published names travel in the public surface.
 data Requirement {
-    const ref name:const SourceBytes, published:bool,
+    const ref name:const SourceBytes, declaration:ByteSpan, published:bool,
     const ref contract:const Contract, ptr next:Requirement,
 }
 
@@ -183,9 +183,17 @@ data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
 # operator or publication to the receiving world.
 data Contested { const ref spelling:const SourceBytes, ptr next:const Contested }
 data Refused { const ref candidates:const Bindings, ptr conflicts:const Contested, ptr prior:const Refused }
+# A diagnostic site can outlive both the offering and receiving worlds.
+# Only the declaring layer supplies the path and the spelling of the head.
+export data DeniedAccess {
+    site:ByteSpan, declaration:ByteSpan, package:Package,
+    const ref path:const SourceBytes, const ref head:const SourceBytes,
+    ptr prior:const DeniedAccess,
+}
+
 export data Bindings {
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
-    ptr rejected:const Refused,
+    ptr rejected:const Refused, ptr denied:const DeniedAccess,
     # Separate from the public names, even when an ordinary client
     # happens to finish reading a dependency before its parent does.
     ptr private_names:Bindings,
@@ -194,7 +202,7 @@ export data Bindings {
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
     const ref scope = make Bindings in B {
-        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; operators = rows
+        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; denied = null; operators = rows
     }
     return scope
 }
@@ -1987,7 +1995,7 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
 }
 
 # Wait for the original visibility and all local record heads.
-# Only a zero-input exit needs no further syntax after its result check.
+# Keep the written declaration through the later visibility check.
 data PendingSymbol {
     const ref head:Binding, ptr variable:const VariableSymbol,
     ptr callable:const Routine, ptr next:PendingSymbol,
@@ -2082,9 +2090,9 @@ func function_contract(scope:Bindings in N, fn:const FunctionType in N, source:c
     return value
 }
 
-func attach_symbol(head:Binding in N, contract:const Contract in N) -> void ∀[owner N] {
+func attach_symbol(head:Binding in N, declaration:ByteSpan, contract:const Contract in N) -> void ∀[owner N] {
     const ref entry = make Requirement in N {
-        name = head.original; published <- head.published; contract = contract; next = null
+        name = head.original; declaration <- declaration; published <- head.published; contract = contract; next = null
     }
     head.contract = entry
 }
@@ -2096,7 +2104,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
         ptr invalid:const Binder in N = invalid_role(bound, source)
         case invalid of { null -> {}; _ -> { return } }
         # A free symbol can stand alone. Only inclusion needs the contract.
-        local_view((contract) => { attach_symbol(head, contract) }, () => {}, scope, bound, symbol.target, unit, source)
+        local_view((contract) => { attach_symbol(head, symbol.name, contract) }, () => {}, scope, bound, symbol.target, unit, source)
         return
     }
     if (symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)) {
@@ -2105,7 +2113,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
             ref role:const Binder in N -> {
                 const ref target = borrowed_contract(scope, symbol.target, symbol.form == (ByPointer:SymbolForm), role, source)
                 const ref contract = make Borrowed in N { target = target }
-                attach_symbol(head, contract)
+                attach_symbol(head, symbol.name, contract)
                 return
             }
         }
@@ -2114,7 +2122,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
         null -> {
             val written <- symbol.target.type_name
             const ref contract = make PlainValue in N { spelling = copy(scope, source, written.first, written.past) }
-            attach_symbol(head, contract)
+            attach_symbol(head, symbol.name, contract)
         };
         ref fn:const FunctionType in N -> {
             const ref value = function_contract(scope, fn, source)
@@ -2123,7 +2131,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
                 ref role:const Binder in N -> { value.receiver = declared_role(scope, role, source) }
             }
             const ref contract = make FunctionHolder in N { value = value }
-            attach_symbol(head, contract)
+            attach_symbol(head, symbol.name, contract)
         }
     }
 }
@@ -2139,12 +2147,18 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
         }
     }
     case symbol.callable of {
-        null -> {
-            assert symbol.head.kind == (HereSymbol:Head)
-            const ref contract = make EmptyExit in N {}
-            attach_symbol(symbol.head, contract)
-        };
+        null -> { assert false };
         ref routine:const Routine in N -> {
+            if (symbol.head.kind == (HereSymbol:Head)) {
+                case routine.parameters of {
+                    null -> {
+                        const ref exit = make EmptyExit in N {}
+                        attach_symbol(symbol.head, routine.name, exit)
+                        return
+                    };
+                    _ -> {}
+                }
+            }
             val kind <- if (symbol.head.kind == (ProcedureSymbol:Head)) {
                 ProcedureFamily:SymbolKind
             } else { HereExit:SymbolKind }
@@ -2157,7 +2171,7 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
                 ref start:const Parameter in N -> { record_inputs(scope, signature, start, source) }
             }
             const ref contract = make Callable in N { signature = signature }
-            attach_symbol(symbol.head, contract)
+            attach_symbol(symbol.head, routine.name, contract)
         }
     }
 }
@@ -3497,6 +3511,8 @@ func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:cons
                 ref layer:CapLayer in D -> {
                     select_symbols((selector, origin, member) => {
                         mark_symbol(default_marks(layer), origin, member):void
+                    }, (site) => {
+                        missing_nested(parent, source, site.name.first, site.name.past, run, issue)
                     }, parent, first, source, run, issue)
                 }
             }
@@ -3926,7 +3942,8 @@ func copy_contract(dest:Bindings in W, source:const Contract in O)
 func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const Requirement in O)
     -> ref Requirement in W ∀[owner W, const owner O] {
     return make Requirement in W {
-        name = name; published <- member.published; contract = copy_contract(dest, member.contract); next = null
+        name = name; declaration <- member.declaration; published <- member.published
+        contract = copy_contract(dest, member.contract); next = null
     }
 }
 
@@ -4480,7 +4497,8 @@ func insert_member(scope:Bindings in N, head:CapLayer in N, member:const CapMemb
     contract:const Contract in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     const ref name = copy(scope, source, member.name.first, member.name.past)
     const ref entry = make Requirement in N {
-        name = name; published <- member.published; contract = contract; next = head.members
+        name = name; declaration <- member.name; published <- member.published
+        contract = contract; next = head.members
     }
     head.members = entry
 }
@@ -4729,10 +4747,57 @@ func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:cons
     run.register_diagnostic(issue)
 }
 
+# Only after a failed lookup, find out whether there is one known
+# private declaration to point to. The ceiling visits each declaring
+# key once. A public member missing from a view is a different problem.
+func denied_access(scope:Bindings in W, head:const Binding in D, source:const SourceBytes in I, site:ByteSpan)
+    -> void ∀[owner W, const owner D, const owner I] {
+    ptr cursor:const CapLayer in D = head.ceiling
+    ptr origin:const DefinitionKey in D = null
+    ptr found:const Requirement in D = null
+    ptr target:const Requirement in D = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref layer:const CapLayer in D -> {
+                found = member_named(layer, source, site.first, site.past)
+                case found of {
+                    null -> {};
+                    ref member:const Requirement in D -> {
+                        if (member.published) return;
+                        case origin of { null -> {}; _ -> { return } }
+                        origin = layer.key
+                        target = member
+                    }
+                }
+                cursor = layer.following
+            }
+        }
+    }
+    case origin of {
+        null -> {};
+        ref key:const DefinitionKey in D -> {
+            case target of {
+                null -> { assert false };
+                ref match:const Requirement in D -> {
+                    scope.denied = make DeniedAccess in W {
+                        site <- site; declaration <- match.declaration; package <- key.package
+                        path = copy(scope, key.filename, 0:ByteOffset, key.filename.size)
+                        head = copy(scope, key.original, 0:ByteOffset, key.original.size)
+                        prior = scope.denied
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Resolve the named member on the offering layers before installing a
 # short name. A private homonym contributes to the ceiling only.
 func public_member(here accept(ref selector:const SelectedMember in N,
     ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
+    here absent(ref selector:const SelectedMember in N) -> void,
     head:const Binding in D, source:const SourceBytes in I, site:const SelectedMember in N,
     spelling:const SourceBytes in S, first:ByteOffset, past:ByteOffset,
     run:ParseSession in P, issue:Diagnostic in P) -> void
@@ -4766,7 +4831,7 @@ func public_member(here accept(ref selector:const SelectedMember in N,
         }
     }
     case selected of {
-        null -> { missing_nested(head, source, site.name.first, site.name.past, run, issue) };
+        null -> { absent(site) };
         ref origin:const DefinitionKey in D -> {
             case chosen of {
                 null -> { assert false };
@@ -4892,7 +4957,7 @@ func all_symbols(here accept(ref selector:const SelectedMember in N,
                         null -> { more <- false };
                         ref member:const Requirement in D -> {
                             if (member.published && !earlier_public(head, layer, member.name)) {
-                                public_member(accept, head, source, selector,
+                                public_member(accept, (site) => { assert false }, head, source, selector,
                                     member.name, 0:ByteOffset, member.name.size, run, issue)
                             }
                             names = member.next
@@ -4907,6 +4972,7 @@ func all_symbols(here accept(ref selector:const SelectedMember in N,
 
 func select_symbols(here accept(ref selector:const SelectedMember in N,
     ref origin:const DefinitionKey in D, ref offered:const Requirement in D) -> void,
+    here absent(ref selector:const SelectedMember in N) -> void,
     head:const Binding in D, first:const SelectedMember in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner I, const owner D, const owner N, owner P] {
@@ -4920,7 +4986,7 @@ func select_symbols(here accept(ref selector:const SelectedMember in N,
             null -> { return };
             ref member:const SelectedMember in N -> {
                 if (member.kind == (SymbolMember:MemberSelection)) {
-                    public_member(accept, head, source, member,
+                    public_member(accept, absent, head, source, member,
                         source, member.name.first, member.name.past, run, issue)
                 } else {
                     issue.expected_failure(source, member.name.first, byte_distance(member.name.first, member.name.past),
@@ -4949,6 +5015,9 @@ func receive_symbols(scope:Admission in W, source:const SourceBytes in I, reques
                 }
             }
         }, parent, origin, offered)
+    }, (site) => {
+        denied_access(scope.admitted, head, source, site.name)
+        missing_nested(head, source, site.name.first, site.name.past, run, issue)
     }, head, first, source, run, issue)
 }
 
@@ -4965,9 +5034,9 @@ func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, pack
 }
 
 func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:const Requirement in N) -> void,
-    head:const Binding in N, file:const SourceBytes in N, package:Package,
+    scope:Bindings in N, head:const Binding in N, file:const SourceBytes in N, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[owner N, const owner I, owner P] {
     val first <- use.suffix.first
     val past <- use.suffix.past
     ptr cursor:const CapLayer in N = head.ceiling
@@ -4997,7 +5066,10 @@ func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:con
         }
     }
     case selected of {
-        null -> { missing_member(head, source, use, run, issue) };
+        null -> {
+            denied_access(scope, head, source, use.suffix)
+            missing_member(head, source, use, run, issue)
+        };
         ref key:const DefinitionKey in N -> {
             case chosen of {
                 null -> { assert false };
@@ -5015,7 +5087,8 @@ func include_symbol(root:CapLayer in N, key:const DefinitionKey in N, member:con
     ptr found:const Requirement in N = member_named(selected, member.name, 0:ByteOffset, member.name.size)
     case found of { null -> {}; _ -> { return } }
     const ref part = make Requirement in N {
-        name = member.name; published <- member.published; contract = member.contract; next = selected.members
+        name = member.name; declaration <- member.declaration; published <- member.published
+        contract = member.contract; next = selected.members
     }
     selected.members = part
 }
@@ -5116,7 +5189,7 @@ func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const 
                     complete_ceiling(base)
                     qualify_member((key, member) => {
                         include_symbol(layer, key, member)
-                    }, head, file, package, use, source, run, issue)
+                    }, scope, head, file, package, use, source, run, issue)
                 }
             }
         }
@@ -5251,7 +5324,7 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                         null -> {};
                         ref layer:CapLayer in N -> { complete_ceiling(layer) }
                     }
-                    qualify_member((key, member) => {}, head, file, package, use, source, run, issue)
+                    qualify_member((key, member) => {}, scope, head, file, package, use, source, run, issue)
                 }
             } else { type_denial("cap name", head, source, first, past, run, issue) }
             return
@@ -5268,7 +5341,7 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                     qualify_member((key, member) => {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
                         run.register_diagnostic(issue)
-                    }, refused, file, package, use, source, run, issue)
+                    }, scope, refused, file, package, use, source, run, issue)
                     return
                 }
             }
@@ -5952,9 +6025,6 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 ref symbol:Binding in N -> {
                     if (plain_signature(routine, head, source)) {
                         const ref needed = need_contract(pending, symbol)
-                        if (head.kind == (HereExit:SymbolKind)) {
-                            case routine.parameters of { null -> { return }; _ -> {} }
-                        }
                         needed.callable = routine
                     }
                 }

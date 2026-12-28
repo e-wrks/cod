@@ -1,7 +1,7 @@
 using "bytes" ByteOffset
 using "./Reading.cod" check_reader
 using "./writers/Replay.cod" proc @initial_level
-using "./Read.cod" { rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -636,7 +636,7 @@ in_roots("writers", "LineKind.cod", "bundled", false,
     "LineKind.cod:2:13: error\n  export proc @current;\n  expected a procedure symbol, found view symbol from Line.cod Writing::@line\nLineKind.cod:3:28: error\n  using \\\"./SelectedLine.cod\\\" Writing\n  unexpected \"Writing\"\n  expected label \"published name\"\n")
 in_roots("writers", "PublishReject.cod", "bundled", false,
     "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
-in_roots("writers", "Private.cod", "bundled", false,
+private_sites(
     "Private.cod:1:38: error\n  using \\\"./Grammar.cod\\\" Grammar as P { @active }\n  expected a public symbol of Grammar from bundled/pcl/Parsing.cod Parsing\nPrivate.cod:3:43: error\n  export proc bad() -> UInt64 { return P :: @active.run.cuts }\n  no visible member P::@active from bundled/pcl/Parsing.cod Parsing\n")
 
 const ref renderer = make StringBuilder()
@@ -730,7 +730,7 @@ fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
 lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\n")
-lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;denied=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
 lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
 lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")
