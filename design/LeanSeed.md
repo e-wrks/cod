@@ -162,6 +162,19 @@ inside the callback would leave it out of scope. Capture the controller
 through each intervening supplier when allocation needs it. Independent
 regions with the same schema still have distinct controllers.
 
+In [check_conflict](../examples/projects/Read.cod) a visitor asks
+`case declared_in(doc.texts, request.access) of { ... }` for each
+request. Evaluate the subject once before choosing an arm, as required
+by [CoD v0.10.0 Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#case-heads-and-control).
+[Selection](../Seed/Select.lean) prepares the same stored reference as
+for a pointer initializer. Test that receipt for presence and bind its
+target only in the present arm. Keep the returned owner for
+`provider is row.provider` and check the arm's requested access.
+Reevaluating a call in the present arm could repeat a write or select a
+different target. This covers the existing null and present cases in
+statements and value expressions. It adds no general pattern matching
+or target inference for a bare null.
+
 [Check.acquire](../examples/declarations/Check.cod) uses
 `where [tree -> W]` to keep the source bytes with its document, then
 checks an expected item `in run` during a visit. An owning declaration

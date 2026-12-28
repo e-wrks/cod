@@ -1173,14 +1173,6 @@ private def snapshot (ref : StoredRef) : Build StoredRef := do
   let id ← fresh fun i => .readPointer i ref
   return { ref with operand := .temporary id }
 
-private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
-  match operandOf e with
-  | .field base label => edge (← container view env base) label
-  | .atom name =>
-    let some (.pointer ref _) ← localBinding env name | throw (name.error "expected a pointer")
-    snapshot ref
-  | _ => throw ((exprSite e).error "expected a pointer")
-
 private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
   let input ← directLoan view env e .text
   match input.layout with
@@ -1266,19 +1258,6 @@ private def writerSymbol (view : View X) (name : Token) : Build Writer := do
   if (← get).caller != .procedure then throw (name.error "writer use requires a procedure")
   let .writer writer ← ofExcept (resolve view name) | throw (name.error "expected a writer symbol")
   return writer
-
-private def presence (view : View X) (env : Env) (subject : Expr) (binding : Option Pattern) :
-    Build (Value × Env) := do
-  let target ← readLink view env subject
-  unless target.nullable do throw ((exprSite subject).error "expected a pointer")
-  let id ← fresh fun i => .present i target
-  let some p := binding | return (⟨.boolean, .temporary id⟩, env)
-  let layout ← localType view p.ty p.arguments
-  unless layout.target? == some target.target && (!p.writable || target.writable) do
-    throw (p.ty.error "expected a matching pointer target and access")
-  unless target.owner.shares (← placementOwner env p.owner) do throw (p.owner.error "expected the pointer owner")
-  let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
-  return (⟨.boolean, .temporary id⟩, scope)
 
 -- Validate once in source order. Value construction needs a member and
 -- its C field index, while graph initialization needs the placed field.
@@ -1998,8 +1977,24 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
         let some id := layout.target? | throw (name.error "expected stored target")
         pure (StoredRef.mk id role true access (.temporary res.1))
       else asStored name (← returned name sig res)
-    | _ => readLink view env e
+    | .field base label => edge (← container view env base) label
+    | _ => throw ((exprSite e).error "expected a pointer")
   return some src
+
+private partial def presence (view : View X) (env : Env) (subject : Expr) (binding : Option Pattern) :
+    Build (Value × Env) := do
+  -- Select once before branching. A returned pointer carries the same
+  -- owner and access here as it would in a pointer initializer.
+  let some target := (← storedSource view env (operandOf subject)).filter (·.nullable)
+    | throw ((exprSite subject).error "expected a pointer")
+  let id ← fresh fun i => .present i target
+  let some p := binding | return (⟨.boolean, .temporary id⟩, env)
+  let layout ← localType view p.ty p.arguments
+  unless layout.target? == some target.target && (!p.writable || target.writable) do
+    throw (p.ty.error "expected a matching pointer target and access")
+  unless target.owner.shares (← placementOwner env p.owner) do throw (p.owner.error "expected the pointer owner")
+  let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
+  return (⟨.boolean, .temporary id⟩, scope)
 
 -- Retain each selection before preparing the next. Required references to
 -- one nonempty concrete record type cannot nest inline within themselves.
