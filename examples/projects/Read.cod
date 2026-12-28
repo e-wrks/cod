@@ -27,6 +27,7 @@ using "./writers/Scoped.cod" check_scoped
 using "./writers/CheckReference.cod" check_reference
 using "./writers/FreeReference.cod" check_free_reference
 using "./writers/Replay.cod" replay
+using "./writers/ReplayBits.cod" replay_bits
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -2134,6 +2135,7 @@ proc progress() -> void {
     check_reference()
     check_free_reference()
     replay()
+    replay_bits()
 }
 
 proc suppliers() -> void {

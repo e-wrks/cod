@@ -717,7 +717,8 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
   String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
   receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
-private def capturedType (id : Link) : CapturedSlot → String
+private def rowType (id : Link) : CapturedSlot → String
+  | .bits _ => "Ref"
   | .scalar k => cType k.valueType
   | .reference k => slotType k
   | .exit => "ReturnSite"
@@ -727,26 +728,51 @@ private def handlerType (id : Link) (plan : Option HandlerPlan) : String :=
   let fields := plan.toList.flatMap (·.captures)
   s!"typedef struct Handler{id.index} \{\n    Departure (*perform)(Bindings *, uint64_t *);\n" ++
   "    Departure (*behave)(Bindings *, uint64_t *);\n" ++
-  String.join (fields.map fun (sym, k) => s!"    {capturedType sym k} s{sym.index};\n") ++
+  String.join (fields.map fun (sym, k) => match k with
+    | .bits shape => s!"    unsigned char s{sym.index}[{shape.size.narrow}];\n"
+    | _ => s!"    {rowType sym k} s{sym.index};\n") ++
   s!"} Handler{id.index};\n"
+
+-- Formation admits only scalar fields here. Their placement is the
+-- same at both widths. Never read padding from the live installation.
+private def captureField (sym : Link) (kind : CapturedSlot) : String :=
+  let i := sym.index
+  match kind with
+  | .bits shape =>
+    let source := s!"active->s{i}"
+    String.join (shape.fields.map fun field =>
+      let offset := field.offset.narrow
+      s!"    memcpy(saved.s{i} + {offset}, {source}.frame->data + {source}.offset + {offset}, {field.kind.width.narrow});\n")
+  | _ => s!"    saved.s{i} = active->s{i};\n"
+
+-- The private backing cannot supply allocation. A nonzero offset
+-- keeps a loan of its first field distinct from a null pointer.
+private def replayField (sym : Link) (kind : CapturedSlot) : String :=
+  let i := sym.index
+  let save := s!"    {rowType sym kind} old{i} = active->s{i};\n"
+  match kind with
+  | .bits _ =>
+    save ++ s!"    unsigned char bytes{i}[8 + sizeof handler->s{i}];\n" ++
+    s!"    memcpy(bytes{i} + 8, handler->s{i}, sizeof handler->s{i});\n" ++
+    s!"    Frame owner{i} = \{.data = bytes{i}, .used = sizeof bytes{i}};\n" ++
+    s!"    active->s{i} = (Ref)\{&owner{i}, NULL, 8};\n"
+  | _ => save ++ s!"    active->s{i} = handler->s{i};\n"
 
 -- The callee drains under replay. Restore before its caller inspects
 -- the departure, even if it targets an earlier synchronous supplier.
 private def handlerCode (id : Link) (plan : HandlerPlan) : String :=
   let n := id.index
   let fields := plan.captures
-  let save := fields.map fun (sym, k) =>
-    s!"    {capturedType sym k} old{sym.index} = active->s{sym.index};\n" ++
-    s!"    active->s{sym.index} = handler->s{sym.index};\n"
+  let save := fields.map fun (sym, k) => replayField sym k
   let restore := fields.reverse.map fun (sym, _) => s!"    active->s{sym.index} = old{sym.index};\n"
-  let capture := fields.map fun (sym, _) => s!", .s{sym.index} = active->s{sym.index}"
+  let capture := fields.map fun (sym, k) => captureField sym k
   s!"static inline Departure replay{n}(Bindings *active, uint64_t *out) \{\n" ++
   s!"    const Handler{n} *handler = active->s{n};\n" ++ String.join save ++
   "    Departure result = handler->behave(active, out);\n" ++ String.join restore ++
   "    return result;\n}\n" ++
   s!"static inline Handler{n} capture{n}(Bindings *active) \{\n    (void)active;\n" ++
-  s!"    return (Handler{n})\{.perform = replay{n}, .behave = call{plan.method.index}" ++
-  String.join capture ++ "};\n}\n"
+  s!"    Handler{n} saved = \{.perform = replay{n}, .behave = call{plan.method.index}};\n" ++
+  String.join capture ++ "    return saved;\n}\n"
 
 private def bindingType (writers : List Writer) (slots : List SymbolSlot)
     (handlers : List (Link × Option HandlerPlan)) : String :=

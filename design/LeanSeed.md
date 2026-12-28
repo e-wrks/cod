@@ -468,8 +468,9 @@ read or an incoming requirement from a helper must fail.
 This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
-and deferred actions inside the initializer remain open. Replaying an editable product through a
-procedure handler still needs a fresh snapshot for each invocation. The grammar's own
+and deferred actions inside the initializer remain open. Replaying
+an editable product through a [procedure handler](#replay-an-installed-procedure)
+uses a fresh snapshot for each invocation. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
 
 ### Transfer a snapshot into a new binding
@@ -700,8 +701,30 @@ or a relative location. In the managed comparison the captured flag
 and word both survive relocation. At both regional widths an allocating
 helper still receives the selected word's original controller and
 offset after growth. A departure keeps the edit and restores the
-caller's selection before its drain. Editable product snapshots remain
-separate work.
+caller's selection before its drain.
+
+[ReplayBits.cod](../examples/projects/writers/ReplayBits.cod) needs both
+operations at once. A reference selects a field of the original counter.
+Capturing that counter must instead preserve the value of each field.
+Copying its live reference would expose later writes. Reusing a writable
+snapshot would expose a previous replay's writes.
+
+Only flat scalar fields enter these bits symbols. Their widths and
+storage offsets agree at both pointer widths. At activation copy each
+field to its checked offset in a zero-initialized byte array. Leave
+padding alone. The saved value has no address into itself. For each
+`perform`, copy those bytes to fresh automatic storage with its own
+controller and a nonzero starting offset. Field loans use the ordinary
+relative locations and cannot allocate there. Keep this storage through
+callee cleanup, then restore the previous rows before returning a
+departure. A heap reservation would add a failure path and a release
+for this fixed layout.
+
+In the isolated counter and reference caller, the capture occupied
+64 bytes including 16 for the counter. GCC 14.2 on x86-64 reported
+336 bytes of static stack use for the replay function at `-O0` and
+240 at `-O2`. These are per-invocation measurements. Revisit automatic
+backing before extending capture beyond fixed scalar-field products.
 
 ### Install eligible entry families
 
