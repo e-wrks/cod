@@ -1,0 +1,44 @@
+"""Lend fields while a sibling grows their owner."""
+default {}
+
+using "cod/operators" (==)
+
+data Flags { initial:bool, ptr prior:Flags, flag:bool, next:bool, value:UInt64 }
+region Store { ref root:Flags }
+
+func fresh(width:UInt64) -> own region :Store {
+    return make region(width -> ptr_bits) {
+        root = make Flags { initial <- true; prior = null; flag <- false; next <- false; value <- 7 }
+    }
+}
+
+func observe(ref slot:const bool in O) -> bool ∀[const owner O] { return slot }
+func fill(ref slot:bool in O) -> void ∀[const owner O] { slot <- true }
+
+func apply(here visit() -> void) -> void { visit() }
+
+func grow(state:Flags in O) -> UInt64 ∀[owner O] {
+    const ref fresh = make Flags in O { initial <- false; prior = state; flag <- true; next <- true; value <- 35 }
+    return fresh.value
+}
+
+func update(ref slot:bool in O, ref value:UInt64 in O, extra:UInt64, state:const Flags in O) -> void ∀[const owner O] {
+    assert value == 7 && !state.flag
+    apply() {
+        apply() {
+            assert !observe(slot)
+            fill(slot)
+            value <- extra
+        }
+    }
+    assert state.flag && value == state.value
+}
+
+func check_store(width:UInt64) -> void {
+    own region store:Store <- fresh(width)
+    update(store.root.flag, store.root.value, grow(store.root), store.root)
+    assert observe(store.root.flag) && store.root.value == 35
+    assert store.root.initial && !store.root.next
+}
+
+export func check_flags() -> void { check_store(32) check_store(64) }

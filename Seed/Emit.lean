@@ -35,19 +35,19 @@ private inductive Access where
   | receipt (kind : LentSlot) (target : String)
 
 private def slotType : LentSlot → String
-  | .word _ => "WordSlot"
+  | .word .. => "WordSlot"
   | .boolean _ => "BoolSlot"
   | .enumeration .. => "TagSlot"
 
 private def slotField : LentSlot → String
-  | .word _ => "word"
+  | .word .. => "word"
   | .boolean _ => "boolean"
   | .enumeration .. => "tag"
 
 private def slot : Slot → Access
   | .localVal i _ | .scoped i _ => .direct s!"v{i}"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
-  | .managed i k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
+  | .managed i _ k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
   | .forwarded i _ k => .receipt k s!"p{i}"
   | .captured i (.lent k) _ => .receipt k s!"self->slots[{i}].{slotField k}"
 

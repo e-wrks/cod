@@ -75,10 +75,35 @@ Reading a scalar into a fresh local gives that local its own access.
 On a reference field, fixing the binding still permits writes through
 a writable target and a writable path.
 
-This step declines qualifiers on an embedded product as a whole.
-The scalar slot argument path still requires a named slot. Lending a
-field directly to a `ref` formal needs the actual owner and the field's
-access through forwarding.
+The seed still declines qualifiers on an embedded product as a whole.
+
+### Lend a scalar field before a later argument grows its owner
+
+[Flags.cod](../examples/projects/writers/Flags.cod) passes a flag and a
+word, then calls `grow` in the same region and finally supplies the record
+itself. The two field loans and the record must agree on one actual owner.
+Using the current call frame for the fields would fail this check. Saving
+addresses in the region would leave them stale after movement. Passing
+copies would lose both edits made through the nested callbacks.
+
+At each argument [select the place](../Seed/Select.lean) once. The
+record and field both restrict its access. Keep the actual owner for
+the ordinary owner and allocation checks. Add the field offset to the
+managed reference before preparing the next argument. On each use
+[resolve the reference](../Seed/Emit.lean) against its current backing.
+The pointer field before the flag makes the flag and word offsets 8
+and 16 with 32-bit edges, 16 and 24 with 64-bit edges. The movement
+comparison relocates the backing on the sibling allocation at both
+widths. Adjacent fields must retain their original values.
+
+The formal can further restrict access. Carry this permission through
+forwarding and callback capture, including a readonly explicit `ref`
+to a word or a branded word. Boolean and enum slots already carry that
+distinction. The loan needs the exact scalar type even when an independent
+value could widen. See CoD v0.9.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#stored-fields)
+and [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#numeric-conversions).
+Lending fields of a dynamic installation also needs evidence of which
+installation the earlier loan selected.
 
 ### Call a product constructor in its destination
 

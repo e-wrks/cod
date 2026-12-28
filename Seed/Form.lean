@@ -184,7 +184,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
-    if explicitRef && w && t.text == "UInt64" then return .scalarSlot (← owner o) (.word none)
+    if explicitRef && t.text == "UInt64" then return .scalarSlot (← owner o) (.word none w)
     if t.text == "bool" then return .scalarSlot (← owner o) (.boolean w)
     let (target, _) ← concreteType (fun key => types.lookup key) t
     if target matches .text then
@@ -193,8 +193,8 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     if let .enumeration id _ := target then
       if explicitRef then return .scalarSlot (← owner o) (.enumeration id w)
     if let .brand id := target then
-      unless explicitRef && w do throw (t.error "seed expects a writable ref to a branded word")
-      return .scalarSlot (← owner o) (.word (some id))
+      unless explicitRef do throw (t.error "seed expects a ref to a branded word")
+      return .scalarSlot (← owner o) (.word (some id) w)
     return .borrow target (← owner o) w
 
 private def fresh (next : ST.Ref σ Nat) : Build σ Link := do

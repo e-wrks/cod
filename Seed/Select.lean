@@ -925,6 +925,27 @@ private def explicitView (view : View X) (actual : Token) : Build Link := do
     | throw (actual.error "expected a lexical record type")
   return shape.link
 
+-- Select the location before any later argument can move the backing.
+-- The callee receives the field's owner and at most the requested access.
+private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+    (e : Expr) (slot : LentSlot) : Build Slot := do
+  let check := fun (kind : ValueType) (writable : Bool) => do
+    unless kind == slot.valueType do throw ((exprSite e).error "incompatible scalar slot type")
+    if slot.writable && !writable then throw ((exprSite e).error "expected a writable scalar slot")
+  let place ← match e with
+    | .atom name =>
+      match ← localBinding env name with
+      | some (.slot kind target) =>
+        check kind target.writable
+        return ← lendSlot target
+      | some (.alias p) => pure p
+      | _ => throw (name.error "expected a scalar slot")
+    | .field base label => field (← object view env base read) label
+    | _ => throw ((exprSite e).error "expected a scalar slot")
+  check place.kind.valueType place.base.writable
+  let id ← fresh fun i => .embedded i place.base place.offset
+  return .managed id place.base.owner slot
+
 private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
     (callee : Token) (sig : Signature) (args : List Actual)
@@ -1007,13 +1028,9 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
       | .scalarSlot binder slot => do
-        let .atom name := e | throw ((exprSite e).error "expected a scalar slot")
-        let some (.slot kind target) ← localBinding env name
-          | throw (name.error "expected a scalar slot")
-        unless kind == slot.valueType do throw (name.error "incompatible scalar slot type")
-        if slot.writable && !target.writable then throw (name.error "expected a writable scalar slot")
+        let target ← scalarArgument view env read e slot
         owners ← bindOwner owners binder target.owner e
-        pure (.slot slot (← lendSlot target))
+        pure (.slot slot target)
       | .borrow layout binder writable => do
         let l ← match ← slotArgument? env e layout binder sig.single writable with
           | some slot => pure slot
@@ -2260,12 +2277,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
     | .makeWord n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 8)
-      let slot := Slot.managed id (.word none)
+      let slot := Slot.managed id .frame (.word none true)
       emit (.assign slot (← value view env init (some .word)))
       env ← bind env n (.slot .word slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
-      let slot := Slot.managed id (.boolean true)
+      let slot := Slot.managed id .frame (.boolean true)
       emit (.assign slot (← value view env init (some .boolean)))
       env ← bind env n (.slot .boolean slot)
     | .makeByCtor n ty args placement =>
@@ -2478,8 +2495,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
     | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.lent (.enumeration id target.writable)) target)
-    | .slot .word target => (key, Binding.outer (.lent (.word none)) target)
-    | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id))) target)
+    | .slot .word target => (key, Binding.outer (.lent (.word none target.writable)) target)
+    | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id) target.writable)) target)
     | .slot .boolean target => (key, Binding.outer (.lent (.boolean target.writable)) target)
     | .slot .rune target => (key, Binding.outer .rune target)
     | .observer cb ty => (key, Binding.outerCallback cb ty)
