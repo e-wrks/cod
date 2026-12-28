@@ -2078,7 +2078,8 @@ Each write reaches the original slot.
 
 [CheckReference.cod](writers/CheckReference.cod) installs a
 [scalar reference](../../design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)
-in `Cells`. The helper writes 21 to the inner word through the temporary
+in `Cells`. The helper allocates through the incoming owner even
+when `empty` returns null. It writes 21 to the inner word through the temporary
 binding. After restoration a direct transfer writes 11 to the outer word.
 These are execution checks in the projects client.
 

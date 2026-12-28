@@ -626,6 +626,9 @@ inductive Owner where
   | slot (place : ViewPlace) (index : Nat)
   | restricted (actual : Owner)
   | incoming (depth : Nat) (symbol : Link) (role : String)
+  /-- Two reads can agree on the owner even though each prepared its
+      own reference. The selected slot carries the controller on use. -/
+  | reference (depth : Nat) (symbol : Link) (slot : Nat)
   | scope (index : Nat)
   | region (index : Nat)
   | handle (acquisition : Nat)
@@ -638,6 +641,7 @@ def Owner.shares : Owner → Owner → Bool
   | .restricted a, b => a.shares b
   | a, .restricted b => a.shares b
   | .slot a i, .slot b j => a == b && i == j
+  | .reference d s _, .reference e t _ => d == e && s == t
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
   | .scope i, .scope j | .region i, .region j | .handle i, .handle j => i == j
   | .parameter a, .parameter b => a == b
@@ -691,6 +695,7 @@ inductive Backing where
   | destination
   | captured (index : Nat)
   | scope (owner : Nat)
+  | selected (slot : Nat)
   | region (index : Nat)
   | here
   | borrowed (source : Operand)

@@ -420,11 +420,11 @@ private def activeReference (slot : SymbolSlot) (sym : Token) : Build (LentSlot 
   let .reference kind allocates := slot.contract | throw (sym.error "expected a reference symbol")
   requireSymbol sym slot.toSymbolRef
   let ctx ← get
+  let id ← fresh fun i => .readReference i slot.link kind
   let actual := match ctx.associations.lookup slot.link with
     | some (.reference owner) => owner
-    | _ => Owner.incoming ctx.depth slot.link "target"
+    | _ => Owner.reference ctx.depth slot.link id
   let owner := if allocates then actual else .restricted actual
-  let id ← fresh fun i => .readReference i slot.link kind
   return (kind, .selected id owner kind)
 
 private def activePayload (slot : SymbolSlot) (sym : Token) : Build Loan := do
@@ -702,6 +702,8 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
   unless ctx.inObserver do return source
   if let .scope owner := role then
     if ctx.localScopes.contains owner then return source
+  if let .reference depth .. := role then
+    if depth == ctx.depth then return source
   if let some i := ctx.capturedRoles.findIdx? (·.shares role) then return .captured i
   modify fun s => { s with capturedRoles := s.capturedRoles.push role }
   return .captured ctx.capturedRoles.size
@@ -711,6 +713,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .frame => captureBacking .frame .here
   | .region i => return .region i
   | .scope id => captureBacking owner (.scope id)
+  | .reference _ _ id => captureBacking owner (.selected id)
   | .payload _ => throw (site.error "a symbol payload supplies no allocation backing")
   | .parameter binder => captureBacking owner (← allocator site binder)
   | .restricted _ => throw (site.error "owner role does not grant allocation")
@@ -731,7 +734,7 @@ private def lendSlot (target : Slot) : Build Slot := do
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
   match owner with
-  | .incoming .. | .frame | .scope _ => pure ()
+  | .incoming .. | .reference .. | .frame | .scope _ => pure ()
   | .parameter binder => discard (allocator site binder)
   | _ => discard (backing site owner)
 

@@ -62,6 +62,7 @@ private def controller : Backing → String
   | .captured i => s!"self->allocators[{i}]"
   | .here => "&frame"
   | .scope owner => s!"scope{owner}"
+  | .selected i => s!"v{i}.relative.frame"
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
 

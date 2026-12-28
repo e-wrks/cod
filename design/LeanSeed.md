@@ -571,6 +571,14 @@ A readonly target stays readonly even with an allocating owner. With a
 repeated owner binder both actuals must establish equality and the
 weaker permission survives in either order.
 
+In `take(empty(Cells::@cell))`, a null result has no target from which
+to recover a controller. The incoming reference's prepared loan still
+carries it. Two reads of the same incoming role can agree on the owner
+with different receipt IDs. Retain the selected receipt for allocation.
+If a later callback uses the earlier result, relay that controller from
+the selection site. A new read inside the callback sees the current
+binding, which can belong to another owner.
+
 [Emit](../Seed/Emit.lean) publishes only after preparation. A managed
 field retains its controller and offset across growth. A read, store or
 loan selects the current target before later operands run. Restoring

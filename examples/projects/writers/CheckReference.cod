@@ -12,7 +12,20 @@ func increment(ref n:UInt64 in O) -> void ∀[owner O] {
     n <- row.before + 1
 }
 
-proc update() -> void { increment(Cells::@cell) }
+func empty(ref n:UInt64 in O) -> ptr Row in O ∀[owner O] {
+    assert n == 20
+    return null in O
+}
+
+func take(ptr target:Row in O) -> void ∀[owner O] {
+    const ref row = make Row in O { before <- 20 }
+    assert row.before == 20
+}
+
+proc update() -> void {
+    take(empty(Cells::@cell))
+    increment(Cells::@cell)
+}
 
 export proc check_reference() -> void {
     val first <- 10:UInt64
