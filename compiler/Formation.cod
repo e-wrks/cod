@@ -1868,10 +1868,30 @@ func select_resource(scope:Bindings in N, source:const SourceBytes in I, request
     }
     if (named(source, first, past, "std:exceptions")) {
         const ref exceptions = text_bytes("std:exceptions") where [here -> W]
+        # Public type identities only. Selection does not classify
+        # failures or decide whether a catch handles a subtype.
         resource_head(entries, exceptions, "Exception", Nominal:Head)
         resource_head(entries, exceptions, "Error", Nominal:Head)
-        resource_head(entries, exceptions, "IOException", Nominal:Head)
+        resource_head(entries, exceptions, "AssertionFailedError", Nominal:Head)
+        resource_head(entries, exceptions, "TypeAssertionFailedError", Nominal:Head)
+        resource_head(entries, exceptions, "UnsoundRuntimeTypingError", Nominal:Head)
+        resource_head(entries, exceptions, "StaticallyUnknownTypeException", Nominal:Head)
+        resource_head(entries, exceptions, "InexactError", Nominal:Head)
+        resource_head(entries, exceptions, "NullPointerException", Nominal:Head)
         resource_head(entries, exceptions, "IndexOutOfBoundsError", Nominal:Head)
+        resource_head(entries, exceptions, "InvalidSliceStepError", Nominal:Head)
+        resource_head(entries, exceptions, "UnexpectedCaseError", Nominal:Head)
+        resource_head(entries, exceptions, "MissingReturnError", Nominal:Head)
+        resource_head(entries, exceptions, "InvalidCapacityError", Nominal:Head)
+        resource_head(entries, exceptions, "RegionCapacityExceededError", Nominal:Head)
+        resource_head(entries, exceptions, "OutOfMemoryError", Nominal:Head)
+        resource_head(entries, exceptions, "DiskSpaceExhaustedError", Nominal:Head)
+        resource_head(entries, exceptions, "BackingIOError", Nominal:Head)
+        resource_head(entries, exceptions, "IOException", Nominal:Head)
+        resource_head(entries, exceptions, "PostPublishSyncException", Nominal:Head)
+        resource_head(entries, exceptions, "RethrownException", Nominal:Head)
+        resource_head(entries, exceptions, "RethrownError", Nominal:Head)
+        resource_head(entries, exceptions, "UnhandledDeferError", Nominal:Head)
         select_group(entries, scope, source, request, false, run, issue)
         return
     }
