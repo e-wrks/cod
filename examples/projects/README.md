@@ -334,6 +334,17 @@ The caller declares `number` before `column`, then delivers `column`
 before `number`. The syntax tree preserves that order without deciding
 the correspondence between the lists.
 
+[ReceivePosition](types/ReceivePosition.cod) instead selects the actual
+`source_position` as `locate`. The very next token opens the receiving
+list. The [observer](Read.cod) checks both retained requests and the
+two destinations, their result labels and the three call operands.
+After the path alone or a singleton selection, `} :=` after destinations
+leaves the brace for the statement reader. A double opening starts a
+temporary receipt or a full scope, even if a statement inside fails.
+In a selector group the inner brace still belongs to its selector.
+See CoD v0.8.8 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
 The [positional case](../syntax/__main__.cod) reads
 `Both { val lo:Int64, _ }`. The first receiver ends at the type
 and the second keeps the written discard. Neither has a marker.

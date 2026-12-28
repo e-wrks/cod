@@ -1092,6 +1092,13 @@ complete `..` token. An omitted selector has no selection node.
 The module and member wildcard rules share the exact spelling check.
 Only a closed group can commit a request to the unit.
 
+A [following receipt](../examples/projects/types/ReceivePosition.cod)
+or full scope can begin immediately after the path or a singleton.
+The request finishes before the first brace in either case. A broken
+full scope can therefore follow a live request, including one with a
+missing dependency. A brace inside a selector group still belongs to
+the member reader. `export from` still requires an explicit selector.
+
 For file requests, `using`, `import` and `export import` apply their
 ordinary permissions to each public entry. An empty public table
 still requires reading the dependency. The name comes from each

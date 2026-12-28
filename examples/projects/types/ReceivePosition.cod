@@ -1,0 +1,3 @@
+using "bytes" ByteOffset
+using "pcl/SourceStorage.cod" source_position as locate
+{ val row <- line, val column <- byte_column } := locate(1, 6:ByteOffset, 13:ByteOffset)

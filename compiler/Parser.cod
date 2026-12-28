@@ -2549,7 +2549,8 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
         local <- selected_name(kind, r.source, r.run, r.issue, r.token)
     }
     const ref selected = new_selection(kind, original, local) where [N -> N]
-    if (kind == (Ordinary:SelectionKind) && r.at("{")) {
+    if (kind == (Ordinary:SelectionKind) && r.at("{") &&
+        (grouped || !separate_braces(r.source, r.token))) {
         val enclosing <- level
         level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
         if (!grouped) { cut() }
@@ -2573,7 +2574,11 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
     }
     const val path <- make ByteSpan { first <- r.token.first + 1:ByteLength; past <- r.token.past - 1:ByteLength }
     r.advance()
-    if (!identity && r.accept("{")) {
+    # Only a selector opening commits the request. Leave a following
+    # receipt or full scope intact for the next statement.
+    val brace <- !identity && r.at("{")
+    if (brace && !separate_braces(r.source, r.token)) {
+        r.advance()
         level <- OuterSelectors:SelectionLevel
         cut()
         # The cut commits the request. The following choice can still retry.
@@ -2596,7 +2601,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
         return group
     }
     const ref list = new_request(path, extend, published) where [N -> N]
-    if (identity || !omitted(r.source, r.token)) {
+    if (identity || (!brace && !omitted(r.source, r.token))) {
         val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
         append_selection(list, selector(r, site, level) where [N -> N])
     } else {
