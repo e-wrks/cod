@@ -532,13 +532,17 @@ view of the written destination under CoD v0.11.0
 No operator import is needed for this pure bits product. In `store`,
 `out <- input` remains a separate statement before `return out`.
 
-The [observer](Read.cod) checks a binary operation under the first
-return and the destination, marker and source of the separate statement.
-A [prepared edit](prepare.sh) removes the first source before a semicolon
-and breaks an initializer in the second body. The reader reports the
-missing operand at 5:19, then the initializer at 11:18. Both routines
-and the last return survive with the two holes in their own roles.
-Checking the readonly result and executing the writes remain separate.
+In `capture`, the independently declared view `Updated[D]` borrows
+the same destination. The [observer](Read.cod) finds the binary
+expression `out <- input` before the delivery arrow in
+`return { out <- input -> target }`. The arrow and label belong to the
+return item. See [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#lexical-record-results).
+
+A [prepared edit](prepare.sh) removes both return sources and damages
+a later initializer. The missing operands sit at the semicolon at 5:19
+and the arrow at 12:21. The observer still finds the arrow, the label,
+the separate transfer in `store`, the initializer gap at 18:18 and
+the final return. Checking access and executing the writes remain separate.
 
 The prepared `WritePoint.cod` publishes a transfer that writes the
 field and returns its destination with readonly access. In

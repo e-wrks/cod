@@ -2926,14 +2926,14 @@ proc point_transfer() -> void {
         observe("types", "RelayPoint.cod", "bundled", true, "", relay.root)
         observe("types", "Point.cod", "bundled", true, "", clean.root)
         observe("types", "MissingPoint.cod", "bundled", false,
-            "MissingPoint.cod:5:19: error\n      return out <- ;\n  unexpected \";\"\n  expected label \"operand\"\nMissingPoint.cod:11:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
+            "MissingPoint.cod:5:19: error\n      return out <- ;\n  unexpected \";\"\n  expected label \"operand\"\nMissingPoint.cod:12:21: error\n      return { out <- -> target }\n  unexpected \"->\"\n  expected label \"operand\"\nMissingPoint.cod:18:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(relay.root, 1, 0, 1,
         "relay out:Point in D middle:Point in D input:const Point in S -> void owner D const owner S\n{\nbinary (out<+>(middle<-input))\nreturn\n}\n")
-    compiler_routines(clean.root, 2, 0, 2,
-        "update out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn (out<-input)\n}\nstore out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nout<-input\nreturn out\n}\n")
-    compiler_routines(damaged.root, 2, 0, 2,
-        "update out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn (out<-<operand>)\n}\nstore out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nout<-input\nval later ?\nreturn out\n}\n")
+    compiler_routines(clean.root, 3, 0, 3,
+        "update out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn (out<-input)\n}\ncapture out:Point in D input:const Point in S -> Updated[D] owner D const owner S\n{\n(out<-input) -> target\n}\nstore out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nout<-input\nreturn out\n}\n")
+    compiler_routines(damaged.root, 3, 0, 3,
+        "update out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn (out<-<operand>)\n}\ncapture out:Point in D input:const Point in S -> Updated[D] owner D const owner S\n{\n(out<-<operand>) -> target\n}\nstore out:Point in D input:const Point in S -> ref const Point in D owner D const owner S\n{\nout<-input\nval later ?\nreturn out\n}\n")
 }
 
 proc operator_calls() -> void {
