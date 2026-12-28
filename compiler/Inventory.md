@@ -432,10 +432,14 @@ with `...` remains an argument rule.
 These three names moved there from Parser. The named type reader passes
 the same reader through an application or function type. A short receiver leaves
 `in` to its caller. Only a borrowed symbol or direct cap borrow can
-take a symbolic owner. At a missing direct owner the type ends at the
-written `in` and the insertion follows any trivia. The qualifier probe
-and the committed reader share `cap_owner_boundary` for a comma,
-closing brace or quantifier with `[`. In a direct borrow,
+take a symbolic owner. At a missing owner in either position the type
+ends at the written `in` and the insertion follows any trivia.
+The qualifier probe and the committed reader share `borrow_owner_boundary`.
+A [free borrow](../examples/projects/README.md#reject-two-empty-owner-names)
+can end at a semicolon, a direct member at a comma or closing brace.
+Both can have a quantifier with `[`. After `export ptr`, a complete binder
+introducer immediately after `in` distinguishes the pointer even if the
+owner name is missing. In a direct borrow,
 `const throws in,` has a real target and a missing owner. This also
 applies to `throwing` and `from`. In `const in in,` the last word can
 still name the owner. A formal with a missing owner ends at the

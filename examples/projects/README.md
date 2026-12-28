@@ -2179,6 +2179,22 @@ incomplete member contributes a requirement. Only the later complete
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders)
 and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
 
+## Reject two empty owner names
+
+[CellOwners](writers/CellOwners.cod) lacks both the actual owner
+after `in` and the name after `owner`. The first gap points at the
+quantifier and the second at the closing bracket. Comparing the two
+empty byte sequences would let `Bounds` include a borrowed target.
+Formation requires two real names before comparing their spelling.
+Both syntax errors, the refused inclusion and a later initializer
+error appear in order.
+
+On an established `ref` or `ptr` symbol declaration, a missing owner
+can also precede the semicolon. A written `@arena` is a region symbol.
+The existing standalone `export ptr` split still applies when the
+pointer declaration lacks its full witness. See CoD v0.8.8
+[Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

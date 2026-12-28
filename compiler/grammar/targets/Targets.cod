@@ -9,7 +9,7 @@ using "./../../Families.cod" { NameSite, family_name }
 using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, cap_owner_boundary }
+using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
 using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
@@ -103,15 +103,15 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     if (view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past
     current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
-    val gap <- member && cap_owner_boundary(r.source, r.token)
+    val gap <- borrowed && borrow_owner_boundary(member, r.source, r.token)
     val role <- if (current.symbolic_owner) { r.symbol_name() }
         else {
             if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }
             else { r.name() }
         }
     current.owner_name = saved(role) where [N -> N]
-    # A direct member can end here. Keep its written end before
-    # the trivia leading to the delimiter or owner clause.
+    # Keep the end of the written in before any trivia leading
+    # to the delimiter or binder clause.
     current.past <- if (gap) { end } else { role.past }
     return current
 }

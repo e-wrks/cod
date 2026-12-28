@@ -1030,7 +1030,7 @@ func failed_heads(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/Names.cod:7:8: error\n  using \\\"./../../Families.cod\\\" operator_call\n")
     failures.append("  unexpected \"./../../Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/__modu__.cod:4:8: error\n  using \\\"./Heads.cod\\\" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows, cap_owner_boundary, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition }\n")
+    failures.append("compiler/grammar/heads/__modu__.cod:4:8: error\n  using \\\"./Heads.cod\\\" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows, borrow_owner_boundary, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition }\n")
     failures.append("  unexpected \"./Heads.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:5:8: error\n  using \\\"./Names.cod\\\" { ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }\n")
     failures.append("  unexpected \"./Names.cod\"\n  expected label \"usable module\"\n")
@@ -1047,7 +1047,7 @@ func failed_heads(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/heads/__modu__.cod:16:8: error\n  export symbolic_suffix\n  unexpected \"symbolic_suffix\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:17:8: error\n  export target_follows\n  unexpected \"target_follows\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:18:8: error\n  export borrow_target_follows\n  unexpected \"borrow_target_follows\"\n  expected label \"bound export name\"\n")
-    failures.append("compiler/grammar/heads/__modu__.cod:19:8: error\n  export cap_owner_boundary\n  unexpected \"cap_owner_boundary\"\n  expected label \"bound export name\"\n")
+    failures.append("compiler/grammar/heads/__modu__.cod:19:8: error\n  export borrow_owner_boundary\n  unexpected \"borrow_owner_boundary\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:20:8: error\n  export named_head\n  unexpected \"named_head\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:21:8: error\n  export parameter_mark\n  unexpected \"parameter_mark\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:22:8: error\n  export symbol_after\n  unexpected \"symbol_after\"\n  expected label \"bound export name\"\n")
@@ -1164,7 +1164,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/targets/Targets.cod:8:8: error\n  using \\\"./../../Families.cod\\\" { NameSite, family_name }\n")
     failures.append("  unexpected \"./../../Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/targets/Targets.cod:12:8: error\n  using \\\"./../heads\\\" { NameRun, target_follows, borrow_target_follows, formal_delimiter, cap_owner_boundary }\n")
+    failures.append("compiler/grammar/targets/Targets.cod:12:8: error\n  using \\\"./../heads\\\" { NameRun, target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }\n")
     failures.append("  unexpected \"./../heads\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/targets/Targets.cod:13:8: error\n  using \\\"./../reader\\\" { Reader, saved }\n")
     failures.append("  unexpected \"./../reader\"\n  expected label \"usable module\"\n")
@@ -2497,6 +2497,20 @@ proc cap_parents() -> void {
         "export cap TextParser extends <parent>, Parsing, <parent>, Tracing\nlater -> void\n{\nval broken ?\ncall perform TextParser::@trace(42)\nbehave TextParser::@reject()\n}\n")
 }
 
+proc cell_owners() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CellOwners.cod:1:35: error\n  export ref symbol @cell:UInt64 in ∀[owner ];\n  unexpected \"∀\"\n  expected label \"identifier\"\n")
+    messages.append("CellOwners.cod:1:45: error\n  export ref symbol @cell:UInt64 in ∀[owner ];\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    messages.append("CellOwners.cod:2:20: error\n  cap Bounds { using @cell }\n  unexpected \"@cell\"\n  expected label \"free symbol with a supported contract\"\n")
+    messages.append("CellOwners.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "CellOwners.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "cap Bounds\nusing @cell\n\nexport ref symbol @cell:UInt64 in ? owner ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc cap_owners() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2688,6 +2702,7 @@ export proc missing_signature_parts() -> void {
     cap_inclusions()
     cap_inputs()
     cap_owners()
+    cell_owners()
     parameter_gaps()
     parameter_names()
     callback_gaps()
