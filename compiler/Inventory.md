@@ -1186,8 +1186,13 @@ In `as proc f(x:T):void`, the alias can end at `proc` before a call.
 Only `func` can also introduce a grouped constructor with `of { (`.
 `proc @name`, `effect @name` and `effect proc @name` use the same
 lookahead for a method arrow. The symbol and installation readers
-still decide the meaning of those heads. Explicit receiver aliases
-remain limited to empty named methods on the supported receiver forms.
+still decide the meaning of those heads. After an unfinished alias,
+a [short or explicit receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers)
+can precede a named method, `(())`, `([])`, `([]<-)` or `([]=)`.
+The probe requires the method's complete input list and exact result
+arrow. Receiver applications here are flat. The committed reader
+checks operator adjacency and [type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names),
+including a forbidden `const` target.
 
 `past_inputs` scans significant tokens on scratch. It matches nested
 parentheses, brackets and braces in order, stopping on a lexical

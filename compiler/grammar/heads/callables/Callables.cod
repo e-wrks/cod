@@ -4,7 +4,7 @@ default {}
 using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
-using "./../__modu__.cod" { NameRun, name_run, symbolic_suffix, callable_symbol }
+using "./../__modu__.cod" { NameRun, name_run, symbolic_suffix, callable_symbol, target_follows }
 using "cod/operators" (==)
 
 # Leave a standalone publication of const before an ordinary procedure intact.
@@ -169,6 +169,36 @@ func symbol_method_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "(") && method_arrow(source, next)
 }
 
+# A dotted call can follow a complete alias. Require the actual
+# method list and its result arrow. Leave spelling gaps inside an
+# indexed operator to the committed reader.
+func receiver_method(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, next, ".")) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "[")) {
+            scan(source, next.past, source.size, next)
+            if (!spells(source, next, "]")) return false
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "<-") || spells(source, next, "=")) {
+                scan(source, next.past, source.size, next)
+            }
+        } else {
+            if (!spells(source, next, "(")) return false
+            scan(source, next.past, source.size, next)
+            if (!spells(source, next, ")")) return false
+            scan(source, next.past, source.size, next)
+        }
+        if (!spells(source, next, ")")) return false
+    } else {
+        if (!identifier(source, next)) return false
+    }
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(") && method_arrow(source, next)
+}
+
 # After "as func", f() can still be a call following a complete alias.
 # Require the result arrow or the start of a constructor arm. Leave
 # a missing list at the arrow for the routine reader to diagnose.
@@ -182,14 +212,34 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     if (spells(source, next, "(")) {
         scan(source, next.past, source.size, next)
         if (bracket_family(source, next, mark)) return true
-        if (mark || !identifier(source, next)) return false
+        if (mark) return false
+        # An applied symbolic name is itself the short receiver.
+        if (next.kind == (Symbolic:TokenKind)) {
+            scan(source, next.past, source.size, next)
+            if (!spells(source, next, ")")) return false
+            scan(source, next.past, source.size, next)
+            return spells(source, next, "[") && flat_indices(source, next) && receiver_method(source, next)
+        }
+        if (spells(source, next, "const") && target_follows(FlatTypes:NameRun, source, next)) {
+            scan(source, next.past, source.size, next)
+        }
+        if (!identifier(source, next)) return false
         scan(source, next.past, source.size, next)
-        if (!flat_indices(source, next) || !spells(source, next, ")")) return false
+        if (!flat_indices(source, next)) return false
+        if (spells(source, next, "in")) {
+            scan(source, next.past, source.size, next)
+            if (!identifier(source, next)) return false
+            scan(source, next.past, source.size, next)
+        }
+        if (!spells(source, next, ")")) return false
         scan(source, next.past, source.size, next)
-        return empty_method(source, next) && spells(source, next, "->")
+        return receiver_method(source, next)
     }
     if (mark || !identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (spells(source, next, ".") || spells(source, next, "[")) {
+        return flat_indices(source, next) && receiver_method(source, next)
+    }
     if (!spells(source, next, "(")) return spells(source, next, "->")
     if (!past_inputs(source, next)) return false
     if (spells(source, next, "->")) return true

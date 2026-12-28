@@ -4472,10 +4472,17 @@ and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lan
 After `X as proc`, the parenthesized call `(T).mark()` can follow
 the completed alias. The exact arrow in `proc (T).mark() -> void`
 instead starts a receiver declaration at `proc`. The same decision
-applies to `func` and a flat receiver such as `Box[I]`. It shares
-the [module statement](#read-a-command-entry-as-source) lookahead
-for the empty named method list. The result and body belong to the
-declaration even if either is damaged.
+applies to `func` and a flat receiver such as `Box[I]`. The observer
+also checks the short receiver in `T.get(x:T)` and the explicit one
+in `(T).([])(index:UInt64)`. Both routines keep their inputs and
+bodies. Only the first request in the file survives.
+
+The probe looks for the arrow after the entire method list. The
+committed reader still diagnoses `[ ]` or `[] <-` inside a method
+name and checks the result and body. Distinguishing a
+[module statement](#read-a-command-entry-as-source) from a declaration
+at the start of an item is a separate decision. See CoD v0.8.8
+[Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
 
 The constructor header `func T(n:UInt64)` could end the alias at
 `func` and start a call with an annotated argument. Even `of()` could
