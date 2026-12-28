@@ -2233,14 +2233,11 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                         case symbol.target.function of { null -> { assert false }; _ -> {} }
                         case symbol.target.owner_name of { null -> { assert false }; _ -> {} }
                     }
-                    if (symbol.form == (ByView:SymbolForm) || symbol.form == (ByType:SymbolForm)) {
-                        binders(out, text, role)
-                    } else {
+                    if (symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)) {
                         assert role.kind == (Owner:BinderKind)
-                        out.append(" ")
-                        append_written(out, text, role.first, role.past)
                         case role.next of { null -> {}; _ -> { assert false } }
                     }
+                    binders(out, text, role)
                 }
             }
             append_written(out, text, symbol.past - 1:ByteLength, symbol.past)

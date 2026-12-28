@@ -64,11 +64,13 @@ func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
 }
 
-# Keep a direct borrow's delimiter or complete binder introducer
-# for the enclosing rule, both in lookahead and after the written in.
-func cap_owner_boundary(source:const SourceBytes in I, token:const Lexeme in L)
+# A free symbol ends at a semicolon, a direct cap member at a comma
+# or closing brace. Either can have a binder clause after the owner.
+func borrow_owner_boundary(member:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return member_delimiter(source, token) || owner_clause_start(source, token)
+    if (owner_clause_start(source, token)) return true
+    if (member) return member_delimiter(source, token)
+    return spells(source, token, ";")
 }
 
 func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
@@ -187,7 +189,7 @@ func borrow_target_follows(member:bool, source:const SourceBytes in I, token:con
             if (after.kind == (SymbolName:TokenKind)) return true
             # A clause word here can name the target before an empty
             # owner. In "const in in" the last word can itself be the owner.
-            if (member && !named_in && cap_owner_boundary(source, after)) return true
+            if (!named_in && borrow_owner_boundary(member, source, after)) return true
         }
     }
     return target_start(FlatTypes:NameRun, source, next)
@@ -258,12 +260,13 @@ func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:boo
         if (!spells(source, next, "in")) return false
         scan(source, next.past, source.size, next)
         if (next.kind == (SymbolName:TokenKind)) return true
+        # A binder clause can already distinguish a pointer when
+        # its owner name is missing. Leave the gap to named_type.
+        if (owner_clause_start(source, next)) return true
         if (!identifier(source, next)) return false
     }
     scan(source, next.past, source.size, next)
-    if (!quantifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "[")
+    return owner_clause_start(source, next)
 }
 
 # A selector named symbol can precede @x() or @x <- value.
