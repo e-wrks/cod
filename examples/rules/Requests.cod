@@ -77,7 +77,7 @@ proc check(here before() -> void, action request:[-> ModuleHead] with Parsing in
 
 # Validate two lines without keeping the results. The first selects a name.
 # The second rejects at the closing quote of its empty name.
-proc validate(action request:[-> ModuleHead] with Parsing in G) -> void ∀[const owner G] {
+proc validate(rules:const Requests in G) -> void ∀[const owner G] {
     const ref source = make SourceBytes(18:ByteOffset, 0)
     { val count <- } := copy_source(UInt8[
         117,115,105,110,103,32,34,97,34,10,
@@ -87,10 +87,10 @@ proc validate(action request:[-> ModuleHead] with Parsing in G) -> void ∀[cons
     own region run:ParseRun <- fresh_run(64)
     during(source, lines, run.session, run.issue) {{
         item() {{
-            request():void
+            rules.head():void
             assert offset() == 9:ByteOffset
             token("\n")
-            request():void
+            rules.head()
             assert false
         }}
     }}
@@ -100,7 +100,7 @@ proc validate(action request:[-> ModuleHead] with Parsing in G) -> void ∀[cons
 
 export proc requests() -> void {
     const ref rules = prepare() where [here -> G]
-    validate(rules.head)
+    validate(rules)
     # Suspend using "a" at zero. Run import "bc" and using "" at that same
     # offset on two other inputs before returning to the original session.
     check(() => {

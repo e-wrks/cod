@@ -2239,14 +2239,20 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       discard (invoke view env callee
         { sig with family := [sig.link] } args)
     | .invoke receiver callee args clause =>
+      let transfer := transferValue view env
       let (sig, actuals) ← if let some base := receiver then do
+        if let some _ ← fieldCall? env base callee args transfer clause then continue
         pure (← method view env base callee args, .expression base :: args)
       else do
         let binding ← localBinding env callee
+        if let some (.action action) := binding then
+          closedCall clause
+          discard (invokeAction callee action (← actionInputs callee args) transfer)
+          continue
         if let some (.observer cb contract) := binding then
           closedCall clause
           unless contract.result matches .void do throw (callee.error "expected a void callback")
-          let actuals ← hereArguments (transferValue view env) (reference view env) callee cb contract.inputs args
+          let actuals ← hereArguments transfer (reference view env) callee cb contract.inputs args
           emit (.observe cb actuals .void)
           continue
         if binding.isSome then throw (callee.error "expected a callable")
