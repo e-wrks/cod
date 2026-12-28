@@ -4366,6 +4366,16 @@ both use `val` as an owner name. The type positions travel with the
 declarations through selection. Permission to add a method belongs to
 the selected spelling.
 
+In [ReceiverApplications.cod](types/ReceiverApplications.cod), the
+short and explicit receivers both apply `Parcel` to `Box[UInt64]`.
+The observer checks the inner type head, both closing brackets and
+the explicit receiver's `const` and owner `O`. The application reader
+keeps the inner end separate from the receiver's end after `O`.
+The extension check still uses the selected spelling of `Parcel`.
+This exercise checks syntax and the receiver grant. It does not
+resolve member uses in the bodies. See CoD v0.8.8 [Short and explicit
+instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
+
 Only `Cursor` carries the `default export` prefix.
 [DefaultCursor.cod](types/DefaultCursor.cod) omits the selector.
 The import permits the receiver `Cursor[String,O]` and leaves
@@ -4472,7 +4482,7 @@ and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lan
 After `X as proc`, the parenthesized call `(T).mark()` can follow
 the completed alias. The exact arrow in `proc (T).mark() -> void`
 instead starts a receiver declaration at `proc`. The same decision
-applies to `func` and a flat receiver such as `Box[I]`. The observer
+applies to `func` and an applied receiver such as `Parcel[Box[I]]`. The observer
 also checks the short receiver in `T.get(x:T)` and the explicit one
 in `(T).([])(index:UInt64)`. Both routines keep their inputs and
 bodies. Only the first request in the file survives.

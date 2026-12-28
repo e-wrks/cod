@@ -14,7 +14,7 @@ using "./../reader" { Reader, saved }
 using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
 enum TypeSite:UInt8 {
-    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver,
+    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
     FormalType, PossibleContract, ViewAnnotation, LocalAnnotation,
 }
 
@@ -47,7 +47,8 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
 proc named_type(view r:Reader[I,P,L], site:TypeSite)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
-    val nested <- formal || site == (ArmType:TypeSite)
+    val explicit <- site == (ExplicitReceiver:TypeSite)
+    val nested <- formal || site == (ArmType:TypeSite) || explicit || site == (ShortReceiver:TypeSite)
     val member <- site == (CapBorrow:TypeSite)
     val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
@@ -68,7 +69,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
-    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
+    val plain <- explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     if (maybe_func && r.at("(")) {
