@@ -31,3 +31,11 @@ proc place() -> void {
     for (row in pick(useA, left, right) where [g] (two) where [n2, s2]) {}
     return f() where [X -> A, Z -> C](second) where [Y -> B, K -> D]
 }
+
+proc select() -> T {
+    case inspect() where [N] of { _ -> {} }
+    val boxed <- make T { fallback() where [B], }
+    return case choose() where [T] of {
+        _ -> if (ok) { read() where [A] } else { other() where [C] }
+    }
+}

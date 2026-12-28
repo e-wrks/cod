@@ -5277,6 +5277,13 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   An independent indexed statement cannot begin there. These are
   syntax checks on the [invocations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
   The reader does not check the result types.
+* In `select`, both case subjects keep their own clauses up to the
+  written `]` before `of`. Each result of the conditional keeps a
+  clause before its own closing brace. The single unnamed input in
+  `make T { fallback() where [B], }` ends before the optional comma.
+  Each of these five sites requires a single expression. A
+  callback header requires names. In `(a,g() where [T]) => {}` the
+  binding error still covers `g()` alone.
 * In `build() where [N] { val total:UInt64 <- count } := inspect()`,
   the brace cannot continue an indexed destination. The call ends at
   `]` and a separate statement receives `count`. Without `:=` the
