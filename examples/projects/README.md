@@ -1,6 +1,6 @@
 # Discover declarations on disk
 
-[Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
+[Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
 Run the [observer](Read.cod) from the repository root on a POSIX host.
 
@@ -4311,6 +4311,13 @@ Vocabulary. Both this entry and the installed Eq dependency select
 `ordering/Scalar.cod` by logical name. Scalar belongs to the builtin
 package, so the ordinary ordering library cannot reach it by a
 relative request or replace it with a project copy.
+
+A current diagnostic limit shows up if a project adds
+`ordering/Scalar.cod` containing `export data Ordering { value:UInt64 }`.
+With `using "ordering" Ordering`, both vocabulary files report the
+builtin conflict at 4:8. Missing export, default and knowhow names
+can still cascade from those refusals. A separate `val later <- ;`
+on the next line still reports its own missing initializer at 2:14.
 
 The two parameters of a binary head declaration must be distinct.
 The reader retains repeated uses in applications and keeps the outer
