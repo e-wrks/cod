@@ -5958,6 +5958,12 @@ and [Builtin modules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Builti
 
 ### Entry coverage
 
+The [CoD v0.11.0 survey](../../compiler/Inventory.md#reader-survey-for-cod-v0110)
+reads 158 compiler and example entries and separates 67 installed
+publication probes from opening the same files as project entries.
+It records the four project-side failures and follows a compiler edit
+through damage and repair.
+
 With the repository as project root and `bundled` as library root,
 the [3bd04c3 survey](../../compiler/Inventory.md#entry-and-installed-reads)
 and the [025a5d6 repeat](../../compiler/Inventory.md#integrated-reader-after-list-recovery)
