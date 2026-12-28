@@ -6,7 +6,7 @@ using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" operator_call
 using "./../../../Syntax.cod" { StatementKind, SelectionKind }
-using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }
+using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }
 using "./../callables" { const_method, accessor_head, symbol_method_head, declaration_after_as }
 using "./../bindings" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker }
 using "cod/operators" (==)
@@ -307,7 +307,9 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         # A first formal can begin with [arg ...]. A bracket family
         # needs its complete spelling, close and parameter opening.
         if (spells(source, next, "[")) return operator_call(source, next)
-        if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
+        # An explicit symbolic receiver starts with a second opening.
+        # Require the application bracket after the operator's close.
+        if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind) || symbolic_head(source, next, false)
         return !formal_head(source, next)
     }
     return !type_continuation(source, token, next)

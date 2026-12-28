@@ -4699,8 +4699,13 @@ stays in the syntax. Selecting a symbolic product as a type in another
 world and resolving constructors remain open.
 
 [SymbolicReceivers.cod](types/SymbolicReceivers.cod) declares two
-local products. The observer checks the call operator on `((·)[I])`
-and the named method on `(const (<$>)[UInt64] in O)`. The opening
+local products. The standalone `export func` marks the preceding
+routine named `func`. The next line starts `proc ((·)[I]).(())`.
+The second opening parenthesis starts a symbolic type head followed
+by an application bracket. Treating `proc` as the name in a header
+`export func proc(` would lose both the mark and the method.
+The observer checks the mark, all three bodies, the call operator
+on `((·)[I])` and the named method on `(const (<$>)[UInt64] in O)`. The opening
 bracket after the symbolic name distinguishes the type from a call
 such as `(+)(x)`. The receiver keeps the inner operator spelling,
 arguments and any written owner. See CoD v0.8.8
