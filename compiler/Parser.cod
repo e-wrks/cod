@@ -282,13 +282,15 @@ proc bracket_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in 
     args.append_value(value)
 }
 
-# A brace ends either list. A semicolon needs a statement position.
-# Even a nonfinal statement can leave it for the enclosing block.
-func list_boundary(view r:Reader[I,P,L], host:Edge)
-    -> bool ∀[const owner I, const owner P, const owner L] {
-    if (!r.at(";")) return r.at("}")
+# An ordinary call or value bracket can leave a nearer enclosing
+# delimiter. A statement separator needs the enclosing expression site.
+func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (edge == (BracketArgument:Edge) && spells(source, token, "]")) return true
+    if (edge == (BracketInRound:Edge) && spells(source, token, ")")) return true
+    if (!spells(source, token, ";")) return spells(source, token, "}")
     return admits_tail(host) || host == (Destination:Edge) || host == (GroupDestination:Edge) ||
-        host == (Invocation:Edge) || host == (StatementArm:Edge) || operand_boundary(host, r.source, r.token)
+        host == (Invocation:Edge) || host == (StatementArm:Edge) || operand_boundary(host, source, token)
 }
 
 # The opener is current. Only a written close admits an empty
@@ -309,7 +311,7 @@ proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N,
         BracketInRound:Edge
     } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
-        return list_boundary(r, host) || (item == (BracketInRound:Edge) && r.at(")"))
+        return list_boundary(item, host, source, token)
     }}) {{
         bracket_argument(item, host, args, draft, source, run, issue, token)
     }}
@@ -384,10 +386,14 @@ proc conditional(first:ByteOffset, chain:Chain in N, args:const Arguments in N, 
     }
 }
 
-# Both positions have the same delivery and operand rules. Only
-# BracketArgument can also leave ] for an enclosing value list.
-func supplied_item(edge:Edge) -> bool {
+func call_input(edge:Edge) -> bool {
     return edge == (SuppliedItem:Edge) || edge == (BracketArgument:Edge)
+}
+
+# Ordinary constructor arguments also admit delivery arrows. Their
+# list still requires its own written closing parenthesis.
+func supplied_item(edge:Edge) -> bool {
+    return call_input(edge) || edge == (ConstructorArgument:Edge)
 }
 
 func round_item(edge:Edge) -> bool {
@@ -707,7 +713,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
         val extent <- value_list(r, ")", () => {{
-            return list_boundary(r, host) || (input == (BracketArgument:Edge) && r.at("]"))
+            return list_boundary(input, host, source, token)
         }}) {{
             if (call_argument(input, host, args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- r.at(",")
@@ -857,7 +863,7 @@ proc constructor_value(site:ConstructorSite, draft:Draft in N, source:const Sour
         const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
         return gap
     }
-    val edge <- if (site == (OrdinaryInput:ConstructorSite)) { SuppliedItem:Edge } else { CallItem:Edge }
+    val edge <- if (site == (OrdinaryInput:ConstructorSite)) { ConstructorArgument:Edge } else { CallItem:Edge }
     const ref value = expression(draft, source, run, issue, token, edge)
     report_operand(value, token.byte_length, source, run, issue)
     return value
@@ -1293,7 +1299,8 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, draft:Draft in N
         ((chain.edge == (CallItem:Edge) || supplied_item(chain.edge)) &&
             (spells(source, token, ",") || spells(source, token, ")"))) ||
         (bracket_item(chain.edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
-        (chain.edge == (Parenthesized:Edge) && spells(source, token, ")"))) {
+        (chain.edge == (Parenthesized:Edge) && spells(source, token, ")")) ||
+        ((call_input(chain.edge) || bracket_item(chain.edge)) && list_boundary(chain.edge, host, source, token))) {
         const ref gap = missing_node(MissingOperand:ExpressionKind, token.first) where [N -> N]
         set_operand(chain, gap)
         # The enclosing list might still be a callback header. Retain

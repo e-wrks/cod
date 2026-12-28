@@ -52,7 +52,8 @@ data Step {
 export enum Edge:UInt8 {
     Free, Parenthesized, CallItem, SuppliedItem, BracketItem, BeforeArrow, DefaultExpression, BracedItem, CodeItem, ModuleItem,
     Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
-    GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound, StatementArm,
+    GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
+    StatementArm, ConstructorArgument,
 }
 
 # A lower rank may end this range before the contextual word.
