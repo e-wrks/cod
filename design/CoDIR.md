@@ -174,7 +174,7 @@ before using their layouts, even when the type ID agrees.
 | Declare the symbol | SymbolId S and its typed contract, including shared owners and access | An empty family has no method from which to recover the contract. |
 | Form its lexical family | FamilyId F = `D(S, "family")` even when empty, with the naming symbol | Both declaration forms must yield the same S and F. A variable holding a function and a synchronous exit have no such F. |
 | Contribute a method | `D(P, "method", filename, F, context, inputs)` from the contributing definition | Renaming the provider's selection leaves F intact. Moving the definition changes its MethodId. |
-| Select only the symbol | Identity and contract for dynamic invocation | A sibling selecting a method must never enable a bare call or extension here. |
+| Select only the symbol | Identity and contract for dynamic invocation | A sibling importing the family must never enable a bare call or extension here. |
 
 Check [earlier interfaces](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#compatibility-of-symbolic-procedure-keys)
 for stale F and dependent method keys. Rebuild affected results. An
@@ -231,7 +231,7 @@ still depends on C in P.
 owns the storage choice. Its resolver alone follows the checked content
 path under the destination borrow. Retain access provenance for validation
 and the diagnostic consumer. A use site can identify the evidence to
-report without exposing a route lookup to candidate selection.
+report without exposing a route lookup to overload resolution.
 
 Give the checker the same types for resolved local relationships,
 available candidates, contracts and permissions in either storage case.
@@ -267,6 +267,42 @@ Before choosing, compare repeated aliases under growth, independently
 produced method keys under binder renaming, and an edit through a cycle.
 Measure work and peak bytes alongside identity and permission outcomes.
 
+## What does the call still need?
+
+At `desk.quote(load())`, name resolution identifies the family in the
+caller's world. Module selection can bring contributions to that family.
+For calls with or without a receiver, **overload resolution**
+determines which methods apply and whether there is a unique winner
+under this call form's priorities. Method selection and method dispatch
+must agree for the same interpretation and call facts, in both commands.
+
+| What is known about the shipping desk and parcel? | What the compiler must preserve |
+| --- | --- |
+| The desk is a ShippingDesk and the parcel is a Crate. | **Method selection** settles the method at compile time. Even a constant result of 15 requires the effects of `load()`. If it fails, no method runs. |
+| Only the desk is known. A Letter costs 2, a Crate 15. | Check coverage and uniqueness for the admitted cases. Prepare **method dispatch** to use the concrete type of the already evaluated parcel at runtime. A tie for the same facts is a static error. |
+| The known method accesses two polymorphic fields. | Within that method, **micro-dispatch** may still use runtime evidence for an individual field operation. A native specialization keeps the same `MethodId`. |
+
+A reader can already group a call without settling any method. In the
+[operator edit](../examples/worlds/README.md), module selection brings
+the family and its rank into the world. The rank determines how to group
+`a ⊗ b + c`. Checking the operands comes later. Likewise a qualified
+knowhow operation fixes the family but supplies no implementation
+evidence. Keep [knowhow resolution](Checking.md) and the permissions
+for [using a place](Ownership.md) explicit.
+
+For the tariff, `behave @quote(shipment)` first needs the active handler
+family. The symbol identifies the binding to consult. The family's
+methods supply the candidates for the call. Even if one method wins for
+every shipment here, startup still needs the family's outstanding
+requirements. Verify that adding a sibling with an unmet requirement
+can prevent activation without changing that winner.
+
+The [released call rules](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#argument-binding-and-defaults)
+remain the contract. These terms follow the subsequent clarification in
+[From a name to a call](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/docs/Glossary.md#from-a-name-to-a-call),
+[Overload resolution](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/spec/Calls.md#overload-resolution)
+and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/design/CoDIR.md#from-module-worlds-to-execution).
+
 ## Carry the checked program to both commands
 
 [Replay](../examples/projects/writers/Replay.cod), [ReplayBits](../examples/projects/writers/ReplayBits.cod)
@@ -277,8 +313,7 @@ fusion or an actor runtime. Keep these checks at the next boundaries.
 * Retain every required interpretation in the fused world. A declaration
   ID alone cannot select a body. At each use subtract definitely supplied
   bindings before taking the family-wide union across methods, calls and
-  cleanup. Add a method requiring a missing binding while the old method
-  still wins a call. Startup must reconsider eligibility.
+  cleanup. Check eligibility again when that union changes.
 * Follow [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#entry-and-lifetime).
   Supply the host first and test eligible entry families against fresh
   defaults without retry. Run each dependency prefix once. Preserve each
@@ -290,8 +325,9 @@ fusion or an actor runtime. Keep these checks at the next boundaries.
   Replay editable bits afresh, preserve ref targets and access, and
   restore on abrupt exit. An anonymous handler leaves the lexical family
   intact. A worker starts fresh.
-* Prepare independent field choices as local micro-dispatches rejoining
-  one body. Require joint evidence where a conversion uses both. Compare
+* Prepare independent points of micro-dispatch for the two fields.
+  Rejoin the same body after each operation. Require joint evidence
+  where a conversion uses both fields. Compare
   generated size and preparation time with whole-method duplication before
   settling the lowering strategy. Keep source scopes,
   revisions, deferred registration and execution sites and the defining

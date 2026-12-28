@@ -63,7 +63,7 @@ runs before `item`, the child starts at the first significant token
 and reports empty success for a comment alone or empty failure for a
 comment followed by `)`. [Both consume input](../examples/declarations/Check.cod).
 
-`declarations` dispatches at the next significant token, leaves an optional
+`declarations` chooses a rule at the next significant token, leaves an optional
 semicolon to the enclosing loop and requires end of input. The entry
 caller checks both completion and findings. Use these conventions throughout.
 
@@ -137,7 +137,7 @@ one there would precede a public free `append` in the defining module
 of Cap. The language calls for a default warning when a dotted call
 can reach a free family. The explicit rule name keeps this operation
 independent of other families called `append`. The seed currently
-requires a selected method for this dotted call.
+requires a visible member family for this dotted call.
 
 ```cod
 proc members(view r:Reader[I,P,L], decl:Cap in N)
@@ -477,7 +477,7 @@ import "./Monitor.cod" Monitor { @requestId, @log as @write }
 proc @write(message:String) -> void {}
 ```
 
-The declaration dispatcher has recognized a request and consumed any
+The declaration rule has recognized a request and consumed any
 `export`. It leaves `using`, `import`, `from` or `symbol` to the rule.
 In particular `export from` needs the path witness, and `symbol from`
 is distinct from a symbol declaration. Every attempt owns its draft.
@@ -874,8 +874,8 @@ disjoint first tokens need a checkpoint. In the outline comparison
 on [c438a15](https://github.com/e-wrks/cod/blob/c438a15222d6a8aad5f9964c32e679c7726cee7b/compiler/Parser.cod),
 `using "./X" { E { (` followed by LF and end of input kept the
 error and recovery at byte 20. The residual cursor moved from 14 to 18
-with direct dispatch at the outer group and to 20 with direct
-dispatch at both groups. For `export from "./X" { ..=` the retry
+when the first token alone chose the outer group and to 20 when it
+chose both groups. For `export from "./X" { ..=` the retry
 expectation at 20 disappeared. A cut before the choice leaves that
 choice free to retry. Each arm builds its own list because restoring
 parse state cannot undo an ordinary append.
