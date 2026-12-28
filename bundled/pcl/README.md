@@ -122,6 +122,20 @@ A cut inside that choice can prevent retry. A checked departure
 propagates. Only normal success delivers a target to the caller.
 Keep tentative writes local to their arm until success.
 
+## Read another rule on the same input
+
+Inside `during`, a caller can select `during_input` directly from
+[pcl/Parsing.cod](Parsing.cod). Supply a separate run and working
+diagnostic. The nested installation borrows the active source and line
+index. It starts at the supplied session's cursor. Use `item` inside
+the installation to handle rejection in that run.
+
+The [compiler's case reader](../../compiler/Parser.cod) checks whether
+an expression continues to another arm list. Either success or failure
+can change the nested session. Its cursor, hints and registrations die
+with that run. The caller keeps the ordinary parse at the original
+word. The grammar must also keep its own tentative writes private.
+
 ## Observe registrations in the current run
 
 Within `during`, select `has_registered_diagnostics` alongside `offset`

@@ -1899,8 +1899,25 @@ cannot use this boundary.
 The reader recognizes a case before a name or a direct symbol read
 followed by the arm opener, as in the [path policy](../examples/projects/README.md#retain-the-path-policy-symbol).
 Without that opener a value named `case` can precede a separate symbol
-call or update. A subject named `case` itself still causes a nested
-case reading. A symbol followed by a call or member access still falls
+call or update. A subject named `case` can also precede `of {`. The
+[case reader](Parser.cod) reserves one list per enclosing subject
+at that expression level. A spare list permits recovery of a deleted
+subject. If two deletions could explain the same text, recovery uses
+the first site that has enough lists. Each argument, index, group and
+arm supplies its own expression context.
+
+Only a continuation after a balanced candidate list needs a private
+[run on the same input](../bundled/pcl/README.md#read-another-rule-on-the-same-input).
+At that level the probe reads ordinary names and leaves the first
+unclaimed opener to its caller. Each `collect` remembers the byte
+extent of that specific continuation, empty on rejection. Reuse
+rescans the stopping token only after success. Counts, draft syntax,
+registration history and recovery decisions stay with the caller
+or private run that produced them. The table adds no entry for an
+ordinary token. Different continuations can overlap and finding an
+earlier extent walks a list.
+
+A symbol followed by a call or member access still falls
 outside this recognition. The isolated `case @transfer.lookup(child) of`
 in the v0.11.0 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md)
 exposes that limit. The complete example also needs the catalog's

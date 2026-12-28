@@ -49,6 +49,12 @@ export proc during(here parse() -> void, source:const SourceBytes in S, lines:co
     parse()
 }
 
+# Reuse this input and its line index with an independent session.
+export proc during_input(here parse() -> void, ref run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner P] {
+    during(parse, Parsing::@active.source, Parsing::@active.lines, run, issue)
+}
+
 export proc cut() -> void {
     var cuts -> Parsing::@active.run.cuts
     cuts <-:+ 1

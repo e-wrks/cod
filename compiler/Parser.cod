@@ -5,9 +5,9 @@ using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, Diagnostic, Expectation,
-    during, end_of_input,
+    during, ParseRun, fresh_run, ParseOutcome, end_of_input,
 }
-using "pcl/Parsing.cod" { item, separated, FirstItem }
+using "pcl/Parsing.cod" { item, during_input, separated, FirstItem }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./TokenReader.cod" {
     new_lexeme, look, advance, take, reject, require, expect,
@@ -430,14 +430,118 @@ func arm_opener(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "{")
 }
 
-proc case_subject(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+# Each open subject still needs one arm list at this expression level.
+type PendingCases =: UInt64
+type BraceDepth =: UInt64
+
+# The lexer owns quoted tokens and comments. Skip the ambiguous list
+# without reading a single arm as a statement or a result.
+func past_arms(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    val depth <- 1:BraceDepth
+    while (depth != 0:BraceDepth) {
+        scan(source, next.past, source.size, next)
+        if (next.kind == (End:TokenKind)) return false
+        if (spells(source, next, "{")) { depth <- depth + 1:BraceDepth }
+        if (spells(source, next, "}")) { depth <- depth - 1:BraceDepth }
+    }
+    scan(source, next.past, source.size, next)
+    return true
+}
+
+# Only the ordinary continuation after a balanced arm list is shared.
+# The enclosing grammar counts lists and owns any recovered subject.
+data SuffixEnd { span:ByteSpan, ptr next:const SuffixEnd }
+data Endings { ptr first:const SuffixEnd }
+view Boundaries[owner B] { const ref endings:Endings in B }
+cap Subjects {
+    view @input:Boundaries[B] ∀[owner B],
+}
+
+func boundaries(ends:Endings in B) -> Boundaries[B] ∀[owner B] {
+    return { ends -> endings }
+}
+
+# An inner case result can continue in an enclosing subject. Use the
+# ordinary suffix grammar starting strictly after the ambiguous list.
+# This private chain will never be grouped or published.
+proc after_result(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    own region probe:ParseRun <- fresh_run(64)
+    probe.session.move_cursor(next.first)
+    const ref draft = new_draft(null in probe)
+    const ref chain = begin_chain(draft, next.first, CaseSubject:Edge, null in probe)
+    during_input(probe.session, probe.issue) {{
+        item() {{
+            suffixes(chain, CaseSubject:Edge, 0:PendingCases, draft, source, probe.session, probe.issue, next)
+        }}
+    }}
+    return probe.session.outcome == (EmptySuccess:ParseOutcome) || probe.session.outcome == (ConsumedSuccess:ParseOutcome)
+}
+
+# A successful continuation consumes at least its first operator or
+# postfix. A failed one contributes no extent. Never reuse its lexeme.
+proc past_suffix(ends:Endings in B, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[owner B, const owner I, const owner L] {
+    val first <- next.first
+    ptr cursor:const SuffixEnd in B = ends.first
+    val searching <- true
+    while (searching) {
+        case cursor of {
+            null -> { searching <- false };
+            ref entry:const SuffixEnd in B -> {
+                if (entry.span.first == first) {
+                    if (entry.span.past == first) return false
+                    scan(source, entry.span.past, source.size, next)
+                    return true
+                }
+                cursor = entry.next
+            }
+        }
+    }
+    val found <- after_result(source, next)
+    val past <- if (found) { next.first } else { first }
+    const ref saved = make SuffixEnd in B {
+        span <- make ByteSpan { first <- first; past <- past }
+        next = ends.first
+    }
+    ends.first = saved
+    return found
+}
+
+# In case case of {...} the second case can be the subject's name.
+# Only recover an extra case with no subject if it has its own list
+# in addition to every enclosing subject's.
+proc case_as_name(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge, pending:PendingCases)
+    -> bool ∀[const owner I, const owner L] {
+    if (edge != (CaseSubject:Edge)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!arm_opener(source, next)) return false
+    # During a suffix probe this level owns no lists. Read the name
+    # and leave the first spare opener to the caller. A nested argument,
+    # index, group or arm starts its own expression in the usual way.
+    if (pending == 0:PendingCases) return true
+    val needed <- pending
+    while (needed != 0:PendingCases) {
+        if (!past_arms(source, next)) return true
+        if (continues(source, next, CaseSubject:Edge) &&
+            !past_suffix(Subjects::@input.endings, source, next)) return true
+        if (!arm_opener(source, next)) return true
+        needed <- needed - 1:PendingCases
+    }
+    return false
+}
+
+proc case_subject(pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (arm_opener(source, token)) {
         const ref gap = missing_expression(MissingSubject:ExpressionKind, "case subject", source, run, issue, token) where [N -> N]
         return gap
     }
-    return expression(draft, source, run, issue, token, CaseSubject:Edge)
+    return expression(draft, source, run, issue, token, CaseSubject:Edge, CaseSubject:Edge, null in N, pending)
 }
 
 # The same destination can occur at module level or inside a CodeBlock.
@@ -1147,7 +1251,7 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
     return use
 }
 
-proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -1211,9 +1315,12 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
         }
         return group
     }
-    if (case_head(source, token)) {
+    if (case_head(source, token) && !case_as_name(source, token, edge, pending)) {
         advance(source, run, token)
-        const ref subject = case_subject(draft, source, run, issue, token)
+        val needed <- if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) {
+            0:PendingCases
+        } else { pending + 1:PendingCases }
+        const ref subject = case_subject(needed, draft, source, run, issue, token)
         const ref list = make Arms in N { site <- TailStatement:StatementSite; first = null; last = null }
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
@@ -1335,7 +1442,7 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return Ungrouped:ExpressionKind
 }
 
-proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceBytes in I,
+proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- start
@@ -1365,11 +1472,11 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, draft:Draft in N
         chain.result.child = gap
         return
     }
-    const ref atom = primary(chain.edge, host, draft, source, run, issue, token)
+    const ref atom = primary(chain.edge, host, pending, draft, source, run, issue, token)
     set_operand(chain, atom)
 }
 
-proc continuation(chain:Chain in N, range:bool, host:Edge, draft:Draft in N, source:const SourceBytes in I,
+proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
@@ -1389,7 +1496,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, draft:Draft in N, sou
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
     }
-    operand(prefix(source, token), chain, host, draft, source, run, issue, token)
+    operand(prefix(source, token), chain, host, pending, draft, source, run, issue, token)
 }
 
 func transfer_source(edge:Edge) -> bool {
@@ -1450,23 +1557,11 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    return expression(draft, source, run, issue, token, edge, host, null in N)
+    return expression(draft, source, run, issue, token, edge, host, null in N, 0:PendingCases)
 }
 
-# Only the statement's own chain can reconsider a provisional split.
-# A nested call argument can finish a different chain in the meantime.
-proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge, ptr statement:Statement in N)
-    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- token.first
-    ptr initial:const Expression in N = null
-    # A Behavior statement has already recognized behave and its symbol.
-    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
-    if (start == (Ungrouped:ExpressionKind)) {
-        const ref atom = primary(edge, host, draft, source, run, issue, token)
-        if (!continues(source, token, edge)) return atom
-        initial = atom
-    }
+func begin_chain(draft:Draft in N, first:ByteOffset, edge:Edge, ptr initial:const Expression in N)
+    -> ref Chain in N ∀[owner N] {
     const ref result = make Expression in N {
         kind <- Ungrouped:ExpressionKind; first <- first; past <- first
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
@@ -1475,22 +1570,21 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         edge <- edge; split = null; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
     }
     draft.latest = chain
-    case initial of {
-        null -> {
-            operand(start, chain, host, draft, source, run, issue, token)
-            if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
-        };
-        _ -> {}
-    }
+    return chain
+}
+
+proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
     # Only the last written range in this chain could still be pending.
     val last_range <- source.size
     val range <- false
-    while (continues(source, token, edge)) {
+    while (continues(source, token, chain.edge)) {
         range <- spells(source, token, "..") || spells(source, token, "..=")
         if (range || token.kind == (Word:TokenKind) ||
             (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
             if (range) { last_range <- token.first }
-            continuation(chain, range, host, draft, source, run, issue, token)
+            continuation(chain, range, host, pending, draft, source, run, issue, token)
         } else {
             postfix(chain, host, draft, source, run, issue, token)
         }
@@ -1506,6 +1600,31 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             chain.following = word
         }
     }
+}
+
+# Only the statement's own chain can reconsider a provisional split.
+# A nested call argument can finish a different chain in the meantime.
+proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge, ptr statement:Statement in N, pending:PendingCases)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- token.first
+    ptr initial:const Expression in N = null
+    # A Behavior statement has already recognized behave and its symbol.
+    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
+    if (start == (Ungrouped:ExpressionKind)) {
+        const ref atom = primary(edge, host, pending, draft, source, run, issue, token)
+        if (!continues(source, token, edge)) return atom
+        initial = atom
+    }
+    const ref chain = begin_chain(draft, first, edge, initial)
+    case initial of {
+        null -> {
+            operand(start, chain, host, pending, draft, source, run, issue, token)
+            if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
+        };
+        _ -> {}
+    }
+    suffixes(chain, host, pending, draft, source, run, issue, token)
     # Delimiters and the possibility of a value tail matter only during
     # collection. Restore the transfer edges before classifying a standalone call.
     if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
@@ -1526,7 +1645,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             }
         }
     }
-    return result
+    return chain.result
 }
 
 func initialized_binding(kind:StatementKind) -> bool {
@@ -2071,7 +2190,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    const ref subject = case_subject(draft, source, run, issue, token)
+    const ref subject = case_subject(1:PendingCases, draft, source, run, issue, token)
     const ref list = make Arms in N { site <- GroupItem:StatementSite; first = null; last = null }
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
@@ -2249,7 +2368,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     expect("(", source, run, issue, token)
     expect("opt", source, run, issue, token)
     if (token.kind != (Quoted:TokenKind)) { reject(source, run, issue, token, Label:Expectation, "quoted option name") }
-    const ref option = primary(Free:Edge, Free:Edge, draft, source, run, issue, token)
+    const ref option = primary(Free:Edge, Free:Edge, 0:PendingCases, draft, source, run, issue, token)
     expect(")", source, run, issue, token)
     const ref block = code_block(draft, source, run, issue, token)
     val past <- token.past
@@ -2499,7 +2618,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val past <- token.past
         val site <- statement_edge(context)
         val host <- if (site == (Destination:Edge)) { payload_edge(context, false) } else { site }
-        const ref dest = expression(draft, source, run, issue, token, site, host, current)
+        const ref dest = expression(draft, source, run, issue, token, site, host, current, 0:PendingCases)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
             case dest.literal of {
@@ -3130,9 +3249,9 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     head.last = op
 }
 
-func new_draft(pending:Pending in N) -> ref Draft in N ∀[owner N] {
+func new_draft(ptr previous:Chain in N) -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
-        uses = null; last_use = null; indexed_where <- 0:ByteOffset; latest = pending.latest
+        uses = null; last_use = null; indexed_where <- 0:ByteOffset; latest = previous
         result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
@@ -3275,7 +3394,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
-    const ref draft = new_draft(pending)
+    const ref draft = new_draft(pending.latest)
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
@@ -3521,7 +3640,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         r.run.state.published <- r.run.state.published + 1
         return
     }
-    const ref draft = new_draft(pending)
+    const ref draft = new_draft(pending.latest)
     if (start == (VariableStart:SymbolStart)) {
         val leading <- make ByteSpan { first <- r.token.first; past <- r.token.past }
         val form <- ByType:SymbolForm
@@ -3849,7 +3968,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
 proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref draft = new_draft(pending)
+    const ref draft = new_draft(pending.latest)
     draft.indexed_where <- pending.indexed_where
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     if (spells(source, token, ";")) { current.past <- token.past }
@@ -3899,6 +4018,9 @@ export proc collect(here committed(ref request:Request in N) -> void,
         last_statement = null; last_use = null; indexed_where <- 0:ByteOffset
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_policy = null; last_default = null; last_export = null
     }
+    const ref ends = make Endings { first = null }
+    view local := boundaries(ends)
+    effect Subjects::@input = local
     # Keep the scratch alive for the read. The initial look belongs
     # inside item so even leading trivia counts as consumed input.
     const ref token = new_lexeme() where [here -> L]
