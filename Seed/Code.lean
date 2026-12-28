@@ -242,7 +242,6 @@ inductive Layout where
   | enumeration (id : Link) (members : List String)
   | sum (shape : SumShape)
   | storedSum (shape : StoredSum)
-  | boolean
   | text
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (shape : ArrayShape)
@@ -265,7 +264,7 @@ def Layout.sameType : Layout → Layout → Bool
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .storedSum a, .storedSum b => a.link == b.link
-  | .boolean, .boolean | .text, .text | .bytes, .bytes => true
+  | .text, .text | .bytes, .bytes => true
   | .parameter a, .parameter b => a == b
   | .region a, .region b | .record a, .record b => a.target == b.target
   | .array a _, .array b _
@@ -314,6 +313,21 @@ structure ConstrainedView where
   contract : ViewContract
   writable : Bool
 
+/-- An ordinary scalar loan can name automatic or managed storage.
+    Branded words keep their nominal type. A flag may be inspection-only. -/
+inductive LentSlot where
+  | word (brand : Option Link)
+  | boolean (writable : Bool)
+  deriving Inhabited
+
+def LentSlot.valueType : LentSlot → ValueType
+  | .word brand => .wordOf brand
+  | .boolean _ => .boolean
+
+def LentSlot.writable : LentSlot → Bool
+  | .word _ => true
+  | .boolean w => w
+
 inductive Formal where
   | pointer (target : Target) (owner : String) (fixed writable : Bool)
   | constrained (query : ConstrainedView)
@@ -322,7 +336,7 @@ inductive Formal where
   | action (shape : ActionType) (owner : String)
   | bits (kind : ValueType)
   | observer (contract : HereContract)
-  | wordSlot (owner : String) (brand : Option Link)
+  | scalarSlot (owner : String) (kind : LentSlot)
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
@@ -346,7 +360,7 @@ inductive Single (Role : Type) where
 inductive AllocationSource where
   | destination
   | reference (input : Nat)
-  | wordSlot (input : Nat)
+  | scalarSlot (input : Nat)
   | component (input field : Nat)
   deriving BEq
 
@@ -556,7 +570,7 @@ inductive ViewPlace where
 inductive Operand where
   | viewField (source : ViewPlace) (index : Nat)
   | component (call index : Nat)
-  | wordOwner (index : Nat)
+  | slotOwner (index : Nat)
   | capturedAction (index : Nat)
   | capturedBits (index : Nat)
   | capturedPointer (index : Nat) (fixed : Bool)
@@ -630,13 +644,12 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | word (brand : Option Link) | boolean | rune | enumeration (link : Link)
+  | lent (kind : LentSlot) | rune | enumeration (link : Link)
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
   | .enumeration link => .enumeration link
-  | .word brand => .wordOf brand
-  | .boolean => .boolean
+  | .lent kind => kind.valueType
   | .rune => .rune
 
 inductive Backing where
@@ -648,18 +661,22 @@ inductive Backing where
   deriving Inhabited
 
 inductive Slot where
-  | managed (index : Nat)
+  | managed (index : Nat) (kind : LentSlot)
   | scoped (index region : Nat)
   | localVal (index : Nat) (storage : Backing)
   | captured (index : Nat) (kind : SlotKind) (owner : Owner)
-  | forwarded (index : Nat) (binder : String)
+  | forwarded (index : Nat) (binder : String) (kind : LentSlot)
   deriving Inhabited
 
 def Slot.owner : Slot → Owner
   | .scoped _ region => .scope region
   | .captured _ _ owner => owner
-  | .forwarded _ binder => .parameter binder
-  | .managed _ | .localVal .. => .frame
+  | .forwarded _ binder _ => .parameter binder
+  | .managed .. | .localVal .. => .frame
+
+def Slot.writable : Slot → Bool
+  | .forwarded _ _ kind | .managed _ kind | .captured _ (.lent kind) _ => kind.writable
+  | _ => true
 
 inductive Callback where
   | parameter (index : Nat)
@@ -702,7 +719,7 @@ inductive Argument where
   | observer (supplier : Link) (index : Nat) (slots : List (SlotKind × Slot))
       (loans : List Loan) (callbacks : List Callback) (values : List Saved) (actions : List Action)
       (allocators : List Backing) (target : ReturnTarget)
-  | slot (kind : ValueType) (target : Slot)
+  | slot (kind : LentSlot) (target : Slot)
   | predicate (target : Predicate)
   | bits (value : Value)
   | loan (ref : Loan)

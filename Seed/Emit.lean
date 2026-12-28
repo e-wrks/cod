@@ -17,7 +17,7 @@ private def operand : Operand → String
   | .viewField (.received call) i => s!"v{call}.f{i}"
   | .viewField place i => s!"{viewAddress place}->f{i}"
   | .component call i => s!"v{call}.f{i}"
-  | .wordOwner i => s!"p{i}.relative"
+  | .slotOwner i => s!"p{i}.relative"
   | .capturedAction i => s!"self->actions[{i}]"
   | .capturedPointer i fixed => s!"(*self->values[{i}].{pointerMember fixed})"
   | .capturedBits i => s!"self->values[{i}].word"
@@ -32,21 +32,27 @@ private def piece : TextPiece → String
 
 private inductive Access where
   | direct (place : String)
-  | receipt (target : String)
+  | receipt (kind : LentSlot) (target : String)
+
+private def slotType : LentSlot → String
+  | .word _ => "WordSlot"
+  | .boolean _ => "BoolSlot"
 
 private def slot : Slot → Access
   | .localVal i _ | .scoped i _ => .direct s!"v{i}"
   | .captured i (.enumeration _) _ => .direct s!"*self->slots[{i}].tag"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
-  | .captured i .boolean _ => .direct s!"*self->slots[{i}].boolean"
-  | .managed i => .receipt s!"(WordSlot)\{ .relative = v{i} }"
-  | .forwarded i _ => .receipt s!"p{i}"
-  | .captured i (.word _) _ => .receipt s!"self->slots[{i}].word"
+  | .managed i k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
+  | .forwarded i _ k => .receipt k s!"p{i}"
+  | .captured i (.lent k) _ =>
+    let field := match k with | .word _ => "word" | .boolean _ => "boolean"
+    .receipt k s!"self->slots[{i}].{field}"
 
 private def readSlot (target : Slot) : String :=
   match slot target with
   | .direct place => place
-  | .receipt t => s!"load_word({t})"
+  | .receipt (.word _) t => s!"load_word({t})"
+  | .receipt (.boolean _) t => s!"load_bool({t})"
 
 private def controller : Backing → String
   | .destination => "destination"
@@ -55,14 +61,14 @@ private def controller : Backing → String
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
 
-private def wordTarget (target : Slot) : String :=
+private def slotTarget (target : Slot) (kind : LentSlot) : String :=
   match slot target with
   | .direct place =>
     let frame := match target with
       | .localVal _ storage => controller storage
       | _ => "NULL" -- a scoped slot cannot grant allocation
-    s!"(WordSlot)\{ .direct = &{place}, .relative.frame = {frame} }"
-  | .receipt t => t
+    s!"({slotType kind})\{ .direct = &{place}, .relative.frame = {frame} }"
+  | .receipt _ t => t
 
 private def scalar (v : Value) := operand v.operand
 
@@ -239,9 +245,9 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         | .enclosing => "self->supplier"
         | .unavailable => "NULL"
       let slotArgs := slots.map fun (k, t) => match k with
-        | .word _ => s!"\{ .word = {wordTarget t} }"
+        | .lent k@(.word _) => s!"\{ .word = {slotTarget t k} }"
         | .enumeration _ => s!"\{ .tag = &{readSlot t} }"
-        | .boolean => s!"\{ .boolean = &{readSlot t} }"
+        | .lent k@(.boolean _) => s!"\{ .boolean = {slotTarget t k} }"
         | .rune => s!"\{ .rune = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
@@ -261,7 +267,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
         "(Saved[]){ " ++ String.intercalate ", " items ++ " }"
       s!"(Observer)\{ observe{supplier.index}_{i}{suffix spec}, {saved}, {references loans}, {nested}, {captures}, {selections}, {backings}, {destination} }"
     | .bits v => scalar v
-    | .slot _ target => wordTarget target
+    | .slot kind target => slotTarget target kind
     | .predicate f => predicate f
     | .pointer src none => pointer src
     | .pointer src (some owner) =>
@@ -434,7 +440,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .readSlot i k target => s!"{cType k} v{i} = {readSlot target};\n"
       | .assign target v => match slot target with
         | .direct place => s!"{place} = {scalar v};\n"
-        | .receipt t => s!"store_word({t}, {scalar v});\n"
+        | .receipt (.boolean _) t => s!"store_bool({t}, {scalar v});\n"
+        | .receipt (.word _) t => s!"store_word({t}, {scalar v});\n"
       | .image i bytes => image i bytes
       | .slice i site storage text first past =>
         let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
@@ -550,7 +557,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
     | .action .. => s!"Action p{i}"
     | .observer .. => s!"Observer p{i}"
     | .bits k => s!"{cType k} p{i}"
-    | .wordSlot .. => s!"WordSlot p{i}"
+    | .scalarSlot _ k => s!"{slotType k} p{i}"
     | .constrained query =>
       s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
     | .lexical shape writable =>
@@ -661,7 +668,7 @@ private def bindingType (writers : List Writer) (slots : List CapSlot) : String 
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def observerTypes := r#"
-/* Only automatic scalar slots have a direct address. A reserved word
+/* Only automatic scalar slots have a direct address. A managed scalar
    keeps its owner and offset even when forwarded through another call.
    Both forms carry the actual owner in relative.frame. */
 typedef struct { uint64_t *direct; Ref relative; } WordSlot;
@@ -673,7 +680,16 @@ static inline void store_word(WordSlot slot, uint64_t value) {
     else write64(slot.relative, 0, value);
 }
 
-typedef union { WordSlot word; bool *boolean; uint32_t *rune; uint8_t *tag; } Slot;
+typedef struct { bool *direct; Ref relative; } BoolSlot;
+static inline bool load_bool(BoolSlot slot) {
+    return slot.direct ? *slot.direct : read8(slot.relative, 0) != 0;
+}
+static inline void store_bool(BoolSlot slot, bool value) {
+    if (slot.direct) *slot.direct = value;
+    else write8(slot.relative, 0, value);
+}
+
+typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; uint8_t *tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;

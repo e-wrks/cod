@@ -656,9 +656,9 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .image => throw (site.error "cannot allocate in the image")
   | .handle _ => throw (site.error "a handle supplies no allocation backing")
 
--- Only lending an automatic word needs the backing of its lexical owner.
+-- Only lending an automatic slot needs the backing of its lexical owner.
 -- Captured and forwarded receipts already carry it.
-private def lendWord (target : Slot) : Build Slot := do
+private def lendSlot (target : Slot) : Build Slot := do
   if let .localVal id _ := target then return .localVal id (← captureBacking none .here)
   return target
 
@@ -986,13 +986,14 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
         pure (.action action)
       | .bits k => do pure (Argument.bits (← read e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
-      | .wordSlot binder brand => do
-        let .atom name := e | throw ((exprSite e).error "expected a lexical word slot")
+      | .scalarSlot binder slot => do
+        let .atom name := e | throw ((exprSite e).error "expected a scalar slot")
         let some (.slot kind target) ← localBinding env name
-          | throw (name.error "expected a writable word slot")
-        unless kind == .wordOf brand do throw (name.error "incompatible word slot type")
+          | throw (name.error "expected a scalar slot")
+        unless kind == slot.valueType do throw (name.error "incompatible scalar slot type")
+        if slot.writable && !target.writable then throw (name.error "expected a writable scalar slot")
         owners ← bindOwner owners binder target.owner e
-        pure (.slot kind (← lendWord target))
+        pure (.slot slot (← lendSlot target))
       | .borrow layout binder writable => do
         let l ← match ← slotArgument? env e layout binder sig.single writable with
           | some slot => pure slot
@@ -1688,7 +1689,6 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | some (.loan l) =>
             match l.layout with
             | .record shape => readProduct l shape t
-            | .boolean => load ⟨.boolean, l, .field (.fixed 0)⟩
             | _ => throw (t.error "expected a scalar or flat product")
           | some (.slot k target) =>
             -- A later argument can write this same slot through a loan.
@@ -1752,10 +1752,9 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
   if let .atom n := dest then
     match ← localBinding env n with
     | some (.alias p) => emit (.store p (← value view env e (some p.kind.valueType)))
-    | some (.slot kind target) => emit (.assign target (← value view env e (some kind) true))
-    | some (.loan l) =>
-      unless l.writable && (l.layout matches .boolean) do throw (n.error "expected a writable scalar")
-      emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env e (some .boolean)))
+    | some (.slot kind target) =>
+      unless target.writable do throw (n.error "readonly slot")
+      emit (.assign target (← value view env e (some kind) true))
     | _ => throw (n.error "expected a writable local")
     return
   if let .field n f := dest then
@@ -2137,13 +2136,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
     | .makeWord n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 8)
-      emit (.assign (.managed id) (← value view env init (some .word)))
-      env ← bind env n (.slot .word (.managed id))
+      let slot := Slot.managed id (.word none)
+      emit (.assign slot (← value view env init (some .word)))
+      env ← bind env n (.slot .word slot)
     | .makeBool n ty init =>
       let id ← fresh fun i => .record i ty.site .here (.fixed 1)
-      let l : Loan := ⟨.boolean, .frame, true, .temporary id⟩
-      emit (.store ⟨.boolean, l, .field (.fixed 0)⟩ (← value view env init (some .boolean)))
-      env ← bind env n (.loan l)
+      let slot := Slot.managed id (.boolean true)
+      emit (.assign slot (← value view env init (some .boolean)))
+      env ← bind env n (.slot .boolean slot)
     | .makeText n ty input placement =>
       let owner := (← placement.mapM placementOwner).getD .frame
       let storage ← backing (placement.getD ty) owner
@@ -2375,9 +2375,9 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
     | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.enumeration id) target)
-    | .slot .word target => (key, Binding.outer (.word none) target)
-    | .slot (.brand id) target => (key, Binding.outer (.word (some id)) target)
-    | .slot .boolean target => (key, Binding.outer .boolean target)
+    | .slot .word target => (key, Binding.outer (.lent (.word none)) target)
+    | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id))) target)
+    | .slot .boolean target => (key, Binding.outer (.lent (.boolean target.writable)) target)
     | .slot .rune target => (key, Binding.outer .rune target)
     | .observer cb ty => (key, Binding.outerCallback cb ty)
     | .bits v => match v.kind with
@@ -2431,7 +2431,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   modify fun s => { s with next := state.next, observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
-    return (kind, ← if kind matches .word _ then lendWord target else pure target)
+    return (kind, ← if kind matches .lent _ then lendSlot target else pure target)
   let loans ← state.capturedLoans.toList.mapM fun key => do
     let some (.loan l) ← localBinding env key | throw (key.error "expected an enclosing loan")
     return l
@@ -2463,7 +2463,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
       | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
-      | .wordSlot owner brand => pure (.slot (.wordOf brand) (.forwarded i owner))
+      | .scalarSlot owner slot => pure (.slot slot.valueType (.forwarded i owner slot))
       | .observer contract => pure (.observer (.parameter i) contract)
       | .predicate input => pure (Binding.predicate input (.parameter i))
       | .pointer target role fixed writable => do
@@ -2514,7 +2514,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
     let backing := match source with
       | .destination => Backing.destination
       | .reference i => .borrowed (.parameter i)
-      | .wordSlot i => .borrowed (.wordOwner i)
+      | .scalarSlot i => .borrowed (.slotOwner i)
       | .component i j => .borrowed (.viewField (.formal i) j)
     (role, backing)
   let destination := match sig.single with

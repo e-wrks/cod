@@ -185,15 +185,15 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
-    if explicitRef && w && t.text == "UInt64" then return .wordSlot (← owner o) none
-    if t.text == "bool" then return .borrow .boolean (← owner o) w
+    if explicitRef && w && t.text == "UInt64" then return .scalarSlot (← owner o) (.word none)
+    if t.text == "bool" then return .scalarSlot (← owner o) (.boolean w)
     if t.text == "String" then
       if w then throw (t.error "expected a readonly String")
       return .borrow .text (← owner o) false
     let target ← layout types t
     if let .brand id := target then
       unless explicitRef && w do throw (t.error "seed expects a writable ref to a branded word")
-      return .wordSlot (← owner o) (some id)
+      return .scalarSlot (← owner o) (.word (some id))
     return .borrow target (← owner o) w
 
 private def fresh (next : ST.Ref σ Nat) : Build σ Link := do
@@ -260,7 +260,8 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     unless canAllocate do continue
     if o.text == "there" then throw (o.error "seed does not support forwarded lexical placement")
     let writable := params.any fun
-      | .borrow _ binder true | .pointer _ binder _ true | .wordSlot binder _ => binder == o.text
+      | .borrow _ binder true | .pointer _ binder _ true => binder == o.text
+      | .scalarSlot binder k => k.writable && binder == o.text
       | .lexical shape true => hasViewTarget shape o.text true
       | _ => false
     let returns := match fn.single with
@@ -271,7 +272,7 @@ private def allocationInputs (fn : Function) (params : List Formal) :
     let source : Option AllocationSource := params.zipIdx.findSome? fun (p, i) => do
       match p with
       | .borrow _ binder _ => if binder == o.text then some (.reference i) else none
-      | .wordSlot binder _ => if binder == o.text then some (.wordSlot i) else none
+      | .scalarSlot binder _ => if binder == o.text then some (.scalarSlot i) else none
       | .lexical shape _ =>
         let j ← shape.components.findIdx? fun
           | (_, .fixed target) => target.owner == o.text

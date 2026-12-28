@@ -4153,7 +4153,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
 }
 
 proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, ref nested:UInt64 in R)
+    issue:Diagnostic in P, token:Lexeme in L, ref nested:bool in R)
     -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
     if (grouped && following_item(source, token, GroupName:SelectionBoundary)) {
@@ -4189,9 +4189,9 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
         members = null; next = null
     }
     if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
-        if (grouped) { nested <- 1 } else { cut() }
+        if (grouped) { nested <- true } else { cut() }
         const ref members = member_list(true, source, run, issue, token) where [N -> N]
-        nested <- 0
+        nested <- false
         selected.members = members.first
     }
     case list.last of {
@@ -4253,7 +4253,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:UInt64 in R) -> void
+    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref nested:bool in R) -> void
     ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (token.first != run.state.offset) { look(source, run, token) }
     val identity <- spells(source, token, "symbol")
@@ -5005,16 +5005,17 @@ func recover_separator(source:const SourceBytes in I, run:ParseSession in P,
 # Synchronize only a committed selection. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
 func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
-    original:const Diagnostic in P, token:Lexeme in L, nested:UInt64) -> void ∀[const owner I, owner P, const owner L] {
+    original:const Diagnostic in P, token:Lexeme in L, nested:bool) -> void ∀[const owner I, owner P, const owner L] {
     if (run.cuts == 0) {
         run.outcome <- EmptyFailure:ParseOutcome
         return
     }
     if (token.first != run.state.offset) { look(source, run, token) }
-    val depth <- nested
+    val initial <- if (nested) { 1:UInt64 } else { 0:UInt64 }
+    val depth <- initial
     val site <- ItemStart:SelectionBoundary
     while (token.kind != (End:TokenKind)) {
-        if (depth == 0 || depth == nested) {
+        if (depth == 0 || depth == initial) {
             if (following_item(source, token, site)) {
                 run.register_diagnostic(original)
                 return
@@ -5621,7 +5622,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
     }
     if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
         # Only the recovery arm for this invocation needs the extra open brace.
-        val nested <- 0:UInt64
+        val nested <- false
         with_recovery(
             () => {{ item() {{ selection(unit, r.source, r.run, r.issue, r.token, published, nested) }} }},
             (original) => {{ item() {{ recover_selection(r.source, r.run, original, r.token, nested) }} }},
