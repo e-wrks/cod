@@ -815,7 +815,9 @@ establishes the expected producer signature before checking either
 body. Neither an inline return nor a receiving slot supplies that
 evidence. The producer has no open owner slot when invoked. Inside
 it, `selection` requests allocation separately through its own
-`where [N -> N]`. See CoD v0.8.8 Calls,
+`where [N -> N]` in the sketch. The [production declaration](../compiler/grammar/Selections.cod)
+puts `owner N` first, so the producer writes `where [N]`.
+A semicolon after the clause still ends that return. See CoD v0.8.8 Calls,
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#direct-lexical-access).
 

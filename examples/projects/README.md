@@ -2772,9 +2772,11 @@ under an independently void contract, belongs to checking. See CoD
 v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
 and [Callable result inference](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/CallableResultInference.md#L132-L156).
 This step leaves ordinary procedures, methods and nested control bodies
-on their previous paths. Full scopes keep their existing limit on
-positional clauses such as `{{ visit() where [N] }}`. Three opening
-braces with an immediate invocation first in a group remain unsupported.
+on their previous paths. In a full scope, `{{ visit() where [N] }}`
+keeps the [clause on the call](#keep-each-clause-on-its-call), as do
+`{{ return visit() where [N] }}` and `{{ x <- visit() where [N] }}`.
+Three opening braces with an immediate invocation first in a group
+remain unsupported.
 
 ## Keep the current parse session private
 
@@ -5148,10 +5150,18 @@ select a field of the result. The reader still diagnoses
 `build() where [N](input)` at `where`. An explicit semicolon permits
 an independent indexed call. For a statement in a full scope or
 grouped value arm, a [following brace](#recognize-a-temporary-reception)
-also establishes the positional clause. In a value block, `build(); where[i]`
-can end with an indexed value. The reader leaves that bare positional
-suffix without the separator outside this expansion. Compound actuals
-and checking the signature remain open.
+also establishes the positional clause.
+
+In a full callback, [read_request](../../compiler/grammar/Selections.cod)
+returns `selection(r, published, level) where [N]` from its producer.
+The first slot of `selection` is `owner N`. The call keeps its positional
+clause before the close, a semicolon or another `where [`. The same
+applies to a final call and to a transfer source. A second clause
+on the same call is an error. A separate write through `where[i].p`
+still owns its index. Compare `build() where [i]` with `build(); where[i]`.
+Only the second ends in an independent indexed value. A variable named
+`forall` can still supply the indexed tail in `build() forall[i]`.
+Compound actuals and checking the signature remain open.
 
 Likewise a positional construction and a bare `null` take a placement
 only when `in` is followed by an owner name. This leaves `in(1)` and

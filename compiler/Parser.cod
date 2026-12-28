@@ -373,31 +373,35 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
 # Inside an expression list the next statement cannot start here.
 # In an ordinary group a dot or call can extend an indexed destination.
 # In a value block even a bare index can supply the final expression.
-func positional_clause(edge:Edge, source:const SourceBytes in I, next:Lexeme in L)
+func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (expression_list(edge)) return true
     # A named case starts the next statement. The index cannot
     # continue as a transfer destination or end the block here.
-    if (edge == (TailValue:Edge) || edge == (Source:Edge) || edge == (Destination:Edge) ||
+    if (edge == (Destination:Edge) ||
         edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge) ||
         edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         scan(source, next.past, source.size, next)
         return case_head(source, next)
     }
-    if (edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
+    val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
+    if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
         edge != (GroupDestination:Edge) && !admits_tail(edge)) return false
     scan(source, next.past, source.size, next)
     if (case_head(source, next)) return true
     # A brace cannot extend an indexed destination. The call suffix
     # distinguishes its trailing supplier from a new receiving statement.
-    if (spells(source, next, "{")) return true
-    if (edge == (TailItem:Edge)) return false
+    if (spells(source, next, "{")) return !payload
+    # At a value tail only a written where claims these followers.
+    # An indexed forall[i] can still be a separate final value.
+    val tail <- payload || edge == (TailItem:Edge)
+    if (tail && !written) return false
     if (ends_statement(GroupItem:StatementSite, source, next)) return true
     if (spells(source, next, "where")) {
         scan(source, next.past, source.size, next)
         return spells(source, next, "[")
     }
-    return literal_head(source, next, false)
+    return !tail && literal_head(source, next, false)
 }
 
 # The bracket contents may instead start an indexed destination.
@@ -412,7 +416,7 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
     const ref word = new_lexeme() where [here -> L]
     if (name_run(ClauseNames:NameRun, source, next.past, word, next)) {
         if (spells(source, next, "->")) return true
-        if (spells(source, next, "]") && positional_clause(edge, source, next)) return true
+        if (spells(source, next, "]") && positional_clause(edge, written, source, next)) return true
     }
     # A declined forall can still begin a complete indexed call.
     if (written) { draft.indexed_where <- token.first }
