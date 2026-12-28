@@ -2888,7 +2888,8 @@ initializer at 15:16 too.
 
 In a [second edit](Read.cod), `transfer Entry { next.tree, tree, Entry::tree }`
 contains only one field name. The other entries remain rejected paths
-with diagnostics at the first `.` and `::`. The visitor prefixes their
+with the message “A transfer policy requires an unqualified field name.”
+at the first `.` and `::`. The visitor prefixes their
 complete spellings with `!` and checks the later policy and the damaged
 initializer in `assemble`. Only a written comma or closing brace ends
 this recovery. An incomplete path or a semicolon between fields can

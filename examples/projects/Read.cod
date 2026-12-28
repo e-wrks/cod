@@ -196,8 +196,8 @@ export proc routines(path:const String in T, expected:const String in E) -> void
 export proc rejected_transfer_paths() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("QualifiedFields.cod:5:22: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  unexpected \".\"\n  expected \"}\"\n")
-    messages.append("QualifiedFields.cod:5:40: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  unexpected \"::\"\n  expected \"}\"\n")
+    messages.append("QualifiedFields.cod:5:22: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  A transfer policy requires an unqualified field name.\n")
+    messages.append("QualifiedFields.cod:5:40: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  A transfer policy requires an unqualified field name.\n")
     messages.append("QualifiedFields.cod:15:16: error\n      region y = ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "QualifiedFields.cod", "bundled", false, expected, tree.root) }

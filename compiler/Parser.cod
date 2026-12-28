@@ -2547,7 +2547,8 @@ func transfer_path(view r:Reader[I,P,L], field:ByteSpan) -> val ByteSpan
         if (more) { past <- next.past }
     }
     if (!spells(r.source, next, ",") && !spells(r.source, next, "}")) return field
-    r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "}")
+    r.issue.custom_failure(r.token.first, "A transfer policy requires an unqualified field name.")
+    r.issue.unexpected_at(r.source, r.token.first, r.token.byte_length)
     r.run.register_diagnostic(r.issue)
     r.run.move_cursor(next.first)
     look(r.source, r.run, r.token)
