@@ -1159,7 +1159,8 @@ proc binder_list(site:BinderSite, source:const SourceBytes in I, run:ParseSessio
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- token.past }
-    val extent <- square_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    val extent <- r.squares() {{
         binder(site, list, source, run, issue, token)
     }}
     list.past <- extent.past
@@ -1185,19 +1186,6 @@ proc round_list(here element() -> void, source:const SourceBytes in I, run:Parse
     comma_list(element, AllowEmpty:FirstItem, ")":Rune, source, run, token)
     val past <- token.past
     expect(")", source, run, issue, token)
-    return make ByteSpan { first <- first; past <- past }
-}
-
-# The element owns any gap. Return the end of the written close, before
-# expect advances through comments and whitespace to the next token.
-proc square_list(here element() -> void, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    val first <- token.first
-    expect("[", source, run, issue, token)
-    comma_list(element, RequireFirst:FirstItem, "]":Rune, source, run, token)
-    val past <- token.past
-    expect("]", source, run, issue, token)
     return make ByteSpan { first <- first; past <- past }
 }
 
@@ -1368,7 +1356,8 @@ proc application(site:ArgumentSite, args:Arguments in N, source:const SourceByte
 proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    return square_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    return r.squares() {{
         name_argument(site, args, source, run, issue, token)
     }}
 }
@@ -1607,7 +1596,8 @@ proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const 
     val first <- token.first
     advance(source, run, token)
     const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
-    val brackets <- square_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    val brackets <- r.squares() {{
         clause_actual(clause, source, run, issue, token)
     }}
     if (spells(source, token, "where") && claim_clause(edge, draft, source, token)) {
@@ -1912,7 +1902,8 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         append_postfix(chain, kind, first, span.past, args)
         return
     }
-    val span <- square_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    val span <- r.squares() {{
         bracket_argument(args, draft, source, run, issue, token)
     }}
     append_postfix(chain, kind, first, span.past, args)

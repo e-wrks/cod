@@ -219,7 +219,7 @@ The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
-`name`, `symbol_name` and `commas`. Only its
+`name`, `symbol_name`, `commas` and `squares`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and both factories directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) forwards all three
@@ -4146,20 +4146,21 @@ and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spe
 
 ## Keep a list's close before trivia
 
-The [grammar](../../compiler/Parser.cod) shares one `square_list` rule
-across binders, nested type arguments, type applications, expression
-suffixes, construction, fields and applied parents or synonyms. For
-example, the type argument reader supplies just the element rule after
-passing the existing lexical context.
+The [grammar](../../compiler/Parser.cod) shares
+[Reader.squares](../../compiler/grammar/reader/Reader.cod) across binder
+lists, type arguments, call clauses and expression brackets. Each caller
+borrows the current `[` without another scan. For example, the type
+argument reader supplies the element rule for a flat or nested list.
 
 ```cod
-return square_list(source, run, issue, token) {{
+view r := current_reader(source, run, issue, token)
+return r.squares() {{
     name_argument(site, args, source, run, issue, token)
 }}
 ```
 
-The rule reads both brackets. It passes `RequireFirst` to the existing
-comma rule. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+The rule reads both brackets. It passes `RequireFirst` and `"]"` to
+`Reader.commas`. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
 adds no item. The element decides how to handle a gap. The list makes
 no cut. Its returned `ByteSpan` ends just after the written `]`, even
@@ -4179,7 +4180,7 @@ Once a name is known to introduce a type application, a missing
 entry has its own zero-width `MissingTypeArgument` at the comma or the
 closing bracket of an empty list. The [reader](../../compiler/Parser.cod)
 leaves that delimiter for the list. A final comma after an actual name
-adds no slot. See CoD v0.8.6 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
+adds no slot. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 The [receiver pair](prepare.sh) has a view with three owner roles.
 The [client](Read.cod) keeps `V[O,,P].step` live through the repair to
