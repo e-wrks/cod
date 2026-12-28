@@ -129,6 +129,16 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         out.append(" ")
                     }
                 }
+                case entry.region_marker of {
+                    null -> { assert entry.mode != (BorrowedRegion:FieldMode) };
+                    ref marker:const ByteSpan in N -> {
+                        assert entry.mode == (BorrowedRegion:FieldMode)
+                        assert entry.first <= marker.first && marker.past < entry.name.first
+                        if (entry.fixed) { assert entry.first < marker.first && source[entry.first] == 99 }
+                        append(out, source, marker.first, marker.past)
+                        out.append(" ")
+                    }
+                }
                 if (entry.mode == (Value:FieldMode)) { out.append("val ") }
                 if (entry.mode == (StoredAction:FieldMode)) { out.append("action ") }
                 if (entry.name.first == entry.name.past) {
@@ -195,7 +205,14 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     ref field:const ByteSpan in N -> {
                         assert !enumeration
                         out.append(":")
-                        if (entry.readonly) { out.append("const ") }
+                        case entry.readonly of {
+                            null -> {};
+                            ref access:const ByteSpan in N -> {
+                                assert entry.name.past < access.first && access.past < field.first
+                                append(out, source, access.first, access.past)
+                                out.append(" ")
+                            }
+                        }
                         if (field.first == field.past) {
                             assert field.first == 161:ByteOffset
                             out.append("?")
@@ -257,7 +274,10 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     null -> {};
                     ref role:const ByteSpan in N -> {
                         case entry.function of {
-                            null -> { assert entry.mode == (Required:FieldMode) || entry.mode == (Nullable:FieldMode) };
+                            null -> {
+                                assert entry.mode == (Required:FieldMode) || entry.mode == (Nullable:FieldMode) ||
+                                    entry.mode == (BorrowedRegion:FieldMode)
+                            };
                             ref f:const FunctionType in N -> { assert f.output.past <= role.first }
                         }
                         out.append(" in ")

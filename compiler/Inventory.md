@@ -129,6 +129,15 @@ production owns both delimiters, its draft and any missing node.
   The type span excludes the qualifier. A reference or pointer still
   uses the target probe that accounts for a following owner.
   See CoD v0.8.9 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields).
+* [Stored region fields](../examples/projects/README.md#retain-a-borrowed-region-field)
+  retain the `region` marker, any fixed slot, the required target
+  `const` and optional container. `Member.readonly` now holds the
+  qualifier span for all field modes. A missing target qualifier leaves
+  the schema for the field reader. Of the [two v0.9.0 cases](https://github.com/e-wrks/cod-lang/issues/198#issuecomment-8147786977),
+  `data Entry { region child:const Module }` now reads. The local
+  `region child:const Module = pkg <- source` still stops at the name.
+  Transfer declarations and nested contents transfer remain open. See
+  CoD v0.10.0 [Source, Borrowed nested regions](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#borrowed-nested-regions).
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
   `receipt` carries the positional or labeled style from the first
   written receiver. A missing item at a comma has an empty extent and
