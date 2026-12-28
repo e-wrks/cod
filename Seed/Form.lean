@@ -362,13 +362,15 @@ private def checkConformance (bindings : Bindings) (name parent : Token) : Excep
     if (required.witness key members.methods).isNone then
       throw (name.error s!"missing required method '{key}'")
 
-private def equation (cap : Token) (op : Operation) : Except String ActionEquation := do
+-- A requirement binds a cap parameter. A concrete implementation may
+-- refer to its selected cap under several names in the same equation.
+private def equation (matchesCap : Token → Bool) (op : Operation) : Except String ActionEquation := do
   let [(_, x), (_, y)] := op.inputs | throw (op.name.error "expected two operands")
   unique (op.inputs.map Prod.fst)
   unique (op.parameters.map Prod.fst)
   let z := op.output
   for a in [x,y,z] do
-    unless a.cap.text == cap.text && a.owner.text == z.owner.text && !a.spread do
+    unless matchesCap a.cap && a.owner.text == z.owner.text && !a.spread do
       throw (a.cap.error "expected one cap and owner")
   let [u] := x.errors | throw (op.name.error "expected a checked ceiling")
   let [v] := y.errors | throw (op.name.error "expected a checked ceiling")
@@ -448,7 +450,7 @@ private structure ReceiverDecl where
 
 /-- The admitted constructor is a sequence of same-owner action initializers.
     Check each source against the corresponding field, retaining order. -/
-private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Token)
+private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (matchesCap : Token → Bool)
     (op : Operation) (eq : ActionEquation) (args : List Token)
     (decl : ReceiverDecl) (ctor : Factory) (app : Application) :
     Build σ (ActionBuild × Function × Signature) := do
@@ -498,7 +500,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
       (← app.errors.mapM (role callInCtor)) == [x.text,y.text] do
     throw (app.receiver.error "incompatible receiver result or checked exits")
   for input in [left,right] do
-    unless input.cap.text == site.text && input.owner.text == g.text do
+    unless matchesCap input.cap && input.owner.text == g.text do
       throw (input.cap.error "wrong receiver cap or owner")
   let ids := op.inputs.map (·.1.text)
   unless args.map (·.text) == ids do throw (op.name.error "unsupported constructor argument mapping")
@@ -514,7 +516,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
     let some i := ctor.inputs.findIdx? (·.1.text == arg.text) | throw (arg.error "unknown constructor input")
     let some (_, input) := ctor.inputs[i]? | throw (arg.error "missing input")
     let stored := role fieldsInCtor
-    unless field.cap.text == input.cap.text && (← stored field.owner) == input.owner.text &&
+    unless matchesCap field.cap && (← stored field.owner) == input.owner.text &&
         (← stored field.result) == input.result.text && field.spread == input.spread &&
         (← field.input.mapM stored) == input.input.map (·.text) &&
         (← field.errors.mapM stored) == input.errors.map (·.text) do
@@ -716,7 +718,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         unless d.published do throw (head.error "expected a published requirement")
         if (types.lookup head.text).isSome || (types.lookup op.name.text).isSome then
           throw (head.error "duplicate operation")
-        let family := ActionFamily.mk (← fresh next) (← fresh next) op.name.text (← ofExcept (equation param op)) []
+        let rule ← ofExcept (equation (·.text == param.text) op)
+        let family := ActionFamily.mk (← fresh next) (← fresh next) op.name.text rule []
         types := (head.text, .knowhow family) :: (op.name.text, .operation family) :: types
         publish := head :: op.name :: publish
         continue
@@ -1041,12 +1044,15 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let some (.knowhow f) := bindings.lookup head.text | throw (head.error "expected a knowhow")
     unless selected.imports.contains head.text do throw (head.error "implementing a selected head requires import")
     let some (.cap contract _) := bindings.lookup cap.text | throw (cap.error "expected a cap")
-    unless op.name.text == f.name && (← ofExcept (equation cap op)) == f.equation &&
+    let matchesCap := fun (name : Token) => match bindings.lookup name.text with
+      | some (.cap actual _) => actual.link == contract.link
+      | _ => false
+    unless op.name.text == f.name && (← ofExcept (equation matchesCap op)) == f.equation &&
         op.output.owner.text == owner.text do throw (op.name.error "incompatible implementation")
     let some decl := receivers.find? (·.name.text == ty.text) | throw (ty.error "unknown receiver")
     let some ctor := factories.find? (·.receiver.text == ty.text) | throw (ty.error "missing constructor")
     let some app := calls.find? (·.receiver.text == ty.text) | throw (ty.error "missing call method")
-    let (build, fn, sig) ← buildReceiver next contract cap op f.equation args decl ctor app
+    let (build, fn, sig) ← buildReceiver next contract matchesCap op f.equation args decl ctor app
     definitions := (fn, sig) :: definitions
     if let some prior := bindings.lookup op.name.text then
       let .operation g := prior | throw (op.name.error "conflicting operation")
@@ -1352,12 +1358,16 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         | _ => false
       if named then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
+      else if fact matches .cap .. then
+        -- The public member table travels with the original ceiling.
+        -- Changing the receiving spelling introduces no new symbols.
+        unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
-          throw (item.binding.error "seed renames only ordinary routine families, enums, plain products and lexical records")
+          throw (item.binding.error "seed renames only caps, ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .family _ | .viewHead _) do
-          throw (t.error "seed forwards only ordinary routines, view operation heads, enums, plain products and lexical records")
+        unless named || (fact matches .cap .. | .family _ | .viewHead _) do
+          throw (t.error "seed forwards only caps, ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports

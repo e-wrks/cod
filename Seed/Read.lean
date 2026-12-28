@@ -1533,10 +1533,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .handleType (← name)
   if ← accept "knowhow" then return ← knowhow ops
   if ← accept "cap" then
-    let n ← name
+    let n ← identifier
     if (← peek).text == ";" then return .cap n none []
     let parent ← if ← accept "extends" then do
-      let p ← name
+      let p ← identifier
       if (← accept ",") && (← peek).text != "{" then
         throw ((← peek).error "seed supports one super-cap")
       pure (some p)

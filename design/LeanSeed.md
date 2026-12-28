@@ -373,9 +373,38 @@ This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
 and deferred actions inside the initializer remain open. The seed still
-needs independent coverage of free symbols, bits transfer, renamed caps,
+needs independent coverage of free symbols, bits transfer,
 reference installations and procedure-handler replay. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
+
+### Reach one installation through several cap names
+
+[Restoration](../examples/projects/writers/Restoration.cod) selects
+`Parsing as Parent` and installs `Parent::@reject`. Its child cap
+`init` can call that same exit as `init::@reject`. Resolving a new
+slot by the spelling of either qualifier would lose the installation.
+Resolving by the member name alone would conflate unrelated declarations.
+
+Under CoD v0.9.0 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#cap-identity-across-modules)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-cap-members),
+[formation](../Seed/Form.lean) binds the existing cap under the received
+identifier. A cap can be called `val` where a type cannot. A direct
+`export from` contributes only to the outgoing table. In both cases
+the ceiling retains every symbol link, including private requirements.
+Only the filtered names can be qualified by the client or its child cap.
+The prepared [compiler reader edits](../examples/projects/prepare.sh)
+exercise both routes to the same exit and the refusal of private
+`@active`. This seed step covers the cap head. Selecting an individual
+member into a short name and parent lookup of a private cap remain separate.
+
+In [Rules.cod](../bundled/pcl/Rules.cod), let `Reading` alias `Parsing`
+on just the first stored action of `Bound`. Comparing spellings rejects
+its initialization from `source`, even though the concrete implementation,
+its constructor and its stored actions agree. Check the defining cap link
+at every concrete occurrence, including the result. A derived cap with
+the same ceiling still has a different link. In the [generic requirement](../bundled/monad/Operations.cod)
+the cap is a bound parameter. There each occurrence must refer to that
+parameter, even if another name would denote a cap outside the declaration.
 
 ## Preserve real source locations
 
