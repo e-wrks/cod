@@ -84,7 +84,7 @@ cp examples/projects/types/*.cod "$work/types/"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"
-sed '/^region Preview/,$d
+sed '/^}$/q
      s/transfer Entry { tree, next }/transfer Entry { next.tree, tree, Entry::tree }/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/QualifiedFields.cod"
