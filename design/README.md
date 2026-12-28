@@ -29,6 +29,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 
 | Change | Start here | Check |
 | --- | --- | --- |
+| CoD IR delivery and acceptance | [From publication to execution](CoDIR.md) | Does a withdrawn re-export invalidate the call even when the defining body is unchanged? |
 | Identity, merging, permissions, startup | [Module worlds](ModuleWorlds.md) | Two aliases of one type share a definition. Separate worlds can give different prices. |
 | Applicability, inference, scalar domains | [Checking](Checking.md) | Strict implication decides owner specificity. |
 | Defaults, callable values, composition | [Calls](Calls.md) | A default can locate the caller. |
@@ -48,7 +49,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 
 ## What counts as a decision
 
-Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/README.md) for program meaning. This collection records the human-confirmed engineering constraints on how production preserves that meaning. See the [greenfield decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041139020) and [revised bootstrap](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041599240). The [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone) sets milestones. [Contributor guidance](../AGENTS.md) explains what to do when a question is open.
+Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/README.md) for program meaning. This collection records the human-confirmed engineering constraints on how production preserves that meaning. See the [greenfield decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041139020) and [revised bootstrap](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041599240). The [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#first-production-milestone) sets milestones. [Contributor guidance](../AGENTS.md) explains what to do when a question is open.
 
 [Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. [Historical bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
 

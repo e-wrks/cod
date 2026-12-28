@@ -431,7 +431,9 @@ to Revision would also make the coordinator interpret resolver failures.
 Instead, `deliver` consumes one answer at the matching path offset when
 formation reaches that request. It reports a local lookup failure, leaves
 a failed provider for the file-top report or lends the observed entries
-and parent access to the existing transactional `select_group`. The sequence must be exhausted before grouping. It lives
+and parent access to `select_group`. A complete request can fail while
+selecting its members. The [receiving-world transaction](CoDIR.md#commit-the-selected-group-together)
+is still incomplete. The sequence must be exhausted before grouping. It lives
 until D retires. It cannot supply a retained dependency revision.
 
 **Standalone publication marks.** When a completed provider has no

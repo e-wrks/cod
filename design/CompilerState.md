@@ -66,6 +66,8 @@ has no definition site to visit.
   A path or a revision reference grants no visibility or extension right.
 - Preserve [world isolation](#one-region-per-module-world). Incorporate a
   complete selected group into its receiving world or admit none of it.
+  The [retained rank after a rejected group](CoDIR.md#commit-the-selected-group-together)
+  shows the current gap even when the whole file fails.
   A failed request still has a place in the session's diagnostic history.
   Its reference to a revision must never serve as a local semantic edge.
 - Keep links between findings, dependent paths and reporting decisions
