@@ -1009,7 +1009,7 @@ func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
 func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/Families.cod:11:8: error\n  using \\\"./TokenReader.cod\\\" { name, new_lexeme, take, expect, reject, advance }\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/reader/Reader.cod:6:8: error\n  using \\\"./../../TokenReader.cod\\\" { look, advance, take, require, name, symbol_name }\n")
+    failures.append("compiler/grammar/reader/Reader.cod:6:8: error\n  using \\\"./../../TokenReader.cod\\\" { look, advance, take, require, name, type_name, symbol_name }\n")
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/reader/__modu__.cod:4:8: error\n  using \\\"./Reader.cod\\\" { Reader, reader, current_reader, saved }\n")
     failures.append("  unexpected \"./Reader.cod\"\n  expected label \"usable module\"\n")

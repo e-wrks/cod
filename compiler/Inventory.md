@@ -48,6 +48,14 @@ endpoints and computes `token.byte_length` when a finding needs a width.
 a fresh scratch lexeme in the requested owner at each lookahead site. A recovered node can have zero length
 while its unexpected token occupies several bytes.
 
+For a [type name](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names)
+already known to have that role, `TokenReader.type_name` checks the span
+returned by `name`, even if the next token is also forbidden or malformed.
+[`Reader.type_name`](grammar/reader/Reader.cod) supplies the same loans.
+In a `here` signature, `ref ref in O` has a forbidden target at the second
+word. A bare result `ref` can name a later view binder. Parser retains
+`check_result_name` and `check_signature_type` for these delayed decisions.
+
 For example, [Spelling.matches](Spelling.cod) uses a displacement from
 two separate origins. Passing the span's first offset as a length fails.
 Supplying the wrong offset as an origin still type checks. Exercise a

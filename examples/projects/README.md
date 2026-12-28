@@ -219,7 +219,7 @@ The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
-`name`, `symbol_name`, `commas`, `round` and `squares`. Only its
+`name`, `type_name`, `symbol_name`, `commas`, `round` and `squares`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and both factories directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) forwards all three

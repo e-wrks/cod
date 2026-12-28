@@ -7,7 +7,7 @@ default {}
 using "bytes" ByteOffset
 using "cod/operators" (==)
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./Spelling.cod" named
+using "./Spelling.cod" { named, check_type_name }
 using "pcl" {
     ByteSpan, SourceBytes, ParseSession, ParseOutcome, Diagnostic,
     Expectation, Parsing, reject_token,
@@ -95,6 +95,15 @@ export proc name(source:const SourceBytes in I, run:ParseSession in P, issue:Dia
         reject(source, run, issue, token, Label:Expectation, "identifier")
     }
     return take(source, run, token)
+}
+
+# Only when this name is already known to be a type. A possible
+# result contract needs the binders before it can be checked.
+export proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    check_type_name(source, label.first, label.past, run, issue)
+    return label
 }
 
 export proc symbol_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
