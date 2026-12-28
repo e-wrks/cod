@@ -422,6 +422,7 @@ for project in parameters parameters-fixed; do
 done
 
 printf 'adjust(5, -> # 界\r\n, 3)\nproc later() -> T { val x <- ; return 42 }\n' > "$work/types/RequestGap.cod"
+sed 's/-> T where/where/' examples/projects/types/Misplaced.cod > "$work/types/Implicit.cod"
 cat > "$work/types/Upload.cod" <<'END'
 proc send_job(id:u64) throws UploadInterrupted {
     try { upload_parts(); }

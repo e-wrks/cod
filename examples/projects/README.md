@@ -5277,12 +5277,14 @@ retained routine still has its binder T and returns x. The next
 routine has an initializer error at 3:30 and returns 42. Both
 findings prevent publication.
 
-Only the binder position after the result and supported contracts of
-an ordinary named `func` or `proc` with `->` takes this route. The next
+Removing `-> T` in the prepared `Implicit.cod` moves the first finding
+to 1:27. The same binder, body and later initializer survive. In an
+ordinary named `func` or `proc`, this recovery applies at the binder
+position after any arrow result and supported contracts. The next
 significant token must be `[`. In `-> where[T] forall [T]`, the result
 type already owns `where[T]`. The introducers `forall` and `∀` still
-take the ordinary declaration path. See CoD v0.8.8
-[generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+take the ordinary declaration path. See CoD v0.11.0
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
 
 ## Keep routine binders after empty entries
 

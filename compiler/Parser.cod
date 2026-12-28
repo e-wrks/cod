@@ -3974,7 +3974,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
     # An ordinary definition can go straight from its inputs to the
     # remaining clauses or body. Leave result inference to checking.
     val omitted <- ordinary && (r.at("{") || r.at("throws") || r.at("throwing") ||
-        r.at("from") || quantifier(r.source, r.token))
+        r.at("from") || quantifier(r.source, r.token) || misplaced_where(r.source, r.token))
     if (!candidate && !grouped && !omitted) {
         if (ordinary && r.at("yields")) {
             marker_kind <- Yields:ResultMarker
@@ -4023,10 +4023,10 @@ proc declaration(here committed(ref request:Request in N) -> void,
             const ref required = contract_set(r, site) where [N -> N]
             incoming = required
         }
-        val clause <- if (omitted || ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker))) {
+        val clause <- if ((named_routine || indexed) && !accessor && (omitted || marker_kind == (ResultArrow:ResultMarker))) {
             ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }
-        val misplaced <- ordinary && marker_kind == (ResultArrow:ResultMarker) && misplaced_where(r.source, r.token)
+        val misplaced <- ordinary && (omitted || marker_kind == (ResultArrow:ResultMarker)) && misplaced_where(r.source, r.token)
         if (misplaced) {
             r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "forall")
             r.run.register_diagnostic(r.issue)
