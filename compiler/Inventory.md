@@ -57,8 +57,9 @@ to a String's native word index at the point of byte access.
 
 ## Change a list rule
 
-[Parser.cod](Parser.cod) passes the first-item policy and the closing Rune
-to `comma_list`. This adapter refreshes the lexeme once after each comma
+[Parser.cod](Parser.cod) uses [Reader.commas](grammar/reader/Reader.cod)
+for a whole-token close. Its other lists can pass a closing Rune to
+`comma_list`. Both refresh the lexeme once after each comma
 consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
 production owns both delimiters, its draft and any missing node.
 
@@ -142,9 +143,11 @@ production owns both delimiters, its draft and any missing node.
   Inside a [callback header](../examples/projects/README.md#locate-the-bindings-in-callback-headers)
   a comma in place of a binding leaves an empty name there. The header
   still requires `=>` and a body. A non-name expression remains terminal.
-* [`square_list`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
+* [`Reader.squares`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
-  It requires a first item. The element rule decides how to handle a gap.
+  The binder, type argument, call clause and value bracket readers each
+  borrow the current token at `[`. The list requires a first item. The
+  element rule decides how to handle a gap.
   An immediate `]` fails in `binder`. In a routine declaration clause a
   [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
   at a comma keeps its position without using a slot. This covers
@@ -164,7 +167,7 @@ production owns both delimiters, its draft and any missing node.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
-* For a value bracket, `postfix` supplies `bracket_argument` to `square_list`.
+* For a value bracket, `postfix` supplies `bracket_argument` to `Reader.squares`.
   An index and a static element both need the operand in `a[i + ]`. That
   finding belongs to the bracket even inside a rejected callback header.
   For both value and annotation brackets, `postfix` attaches the suffix
