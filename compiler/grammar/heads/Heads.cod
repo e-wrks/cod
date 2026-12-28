@@ -215,3 +215,92 @@ func target_start(form:NameRun, source:const SourceBytes in I, next:Lexeme in L)
     }
     return target_word(source, next) || symbolic_head(source, next, false)
 }
+
+func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!spells(source, token, word)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return next.kind == (SymbolName:TokenKind)
+}
+
+enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType, HereType, LeadingHere }
+
+# After an alias named func, proc or here, symbol @name:... can start a
+# separate declaration. Only the opening ( binds the leading kind.
+func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "proc") && !spells(source, token, "here") && !spells(source, token, "func")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "symbol")) return false
+    scan(source, next.past, source.size, next)
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
+}
+
+# After export, ptr or view can be a standalone mark before a new
+# declaration symbol @q:T. A region symbol after in or an owner
+# clause distinguishes the borrowed form. Leave the clause itself
+# to the declaration reader.
+func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:bool)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (record) {
+        if (!spells(source, next, "[")) return false
+        const ref word = new_lexeme() where [here -> L]
+        if (!name_run(ClauseNames:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+    } else {
+        if (!spells(source, next, "in")) return false
+        scan(source, next.past, source.size, next)
+        if (next.kind == (SymbolName:TokenKind)) return true
+        if (!identifier(source, next)) return false
+    }
+    scan(source, next.past, source.size, next)
+    if (!quantifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "[")
+}
+
+# A selector named symbol can precede @x() or @x <- value.
+# The colon establishes a declaration. A callable type needs
+# the opening ( to distinguish it from a type named proc or here.
+func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, published:bool)
+    -> SymbolStart ∀[const owner I, const owner L] {
+    if (spells(source, token, "func") && callable_symbol(source, token)) return VariableStart:SymbolStart
+    if (spells(source, token, "here") && callable_symbol(source, token)) return LeadingHere:SymbolStart
+    val bare <- spells(source, token, "symbol")
+    val record <- spells(source, token, "view")
+    val borrowed <- record || spells(source, token, "ptr")
+    if (!bare && !borrowed && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!bare) {
+        if (!spells(source, next, "symbol")) return NoSymbol:SymbolStart
+        scan(source, next.past, source.size, next)
+    }
+    if (next.kind != (SymbolName:TokenKind)) return NoSymbol:SymbolStart
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ":")) return NoSymbol:SymbolStart
+    if (borrowed && published && !borrowed_clause(source, next, record)) return NoSymbol:SymbolStart
+    if (bare) {
+        scan(source, next.past, source.size, next)
+        val procedure <- spells(source, next, "proc")
+        if (procedure || spells(source, next, "here")) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "(")) {
+                return if (procedure) { ProcedureType:SymbolStart } else { HereType:SymbolStart }
+            }
+        }
+    }
+    return VariableStart:SymbolStart
+}
+
+func symbol_definition(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return symbol_start(source, token, false) != (NoSymbol:SymbolStart)
+}
