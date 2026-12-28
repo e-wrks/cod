@@ -335,7 +335,9 @@ export data DefaultGroup {
     first:ByteOffset, past:ByteOffset, ptr entries:DefaultEntry, ptr last:DefaultEntry, ptr next:DefaultGroup,
 }
 
-export data ExportName { first:ByteOffset, kind:SelectionKind, name:ByteSpan, ptr next:ExportName }
+export data ExportName {
+    first:ByteOffset, kind:SelectionKind, name:ByteSpan, ptr members:SelectedMember, ptr next:ExportName,
+}
 
 export enum QualificationKind:UInt8 { SymbolAccess, CapAssertion, NamedCall, OperatorCall }
 # An operator suffix is the inner token. QualifiedName includes the closing parenthesis.

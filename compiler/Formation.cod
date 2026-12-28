@@ -468,7 +468,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
 
 # Equal head keys can arrive with different public operations. Only the
 # matching family gains visibility. Defaults and grants stay per spelling.
-func merge_operations(target:Binding in W, origin:const Binding in O) -> void ∀[owner W, const owner O] {
+func merge_operations(target:Binding in W, origin:const Binding in O) -> void ∀[const owner W, const owner O] {
     ptr found:Binding in W = null
     ptr cursor:const Binding in O = origin.operations
     while (true) {
@@ -492,7 +492,7 @@ func merge_operations(target:Binding in W, origin:const Binding in O) -> void �
 
 # Existing aliases already agree. Join a new contribution with them,
 # within either the receiving scope or the separate publication.
-func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[owner W] {
+func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[const owner W] {
     if (head.kind != (Constraint:Head)) return;
     ptr cursor:Binding in W = dest.first
     while (true) {
@@ -822,6 +822,12 @@ func missing_nested(parent:const Binding in D, source:const SourceBytes in I,
             else { out.append("expected a public constructor of ") }
         }
     }
+    report_member(out, parent, source, first, past, run, issue)
+}
+
+func report_member(out:StringBuilder in O, parent:const Binding in D, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner O, const owner D, const owner I, owner P] {
     append(out, parent.spelling)
     out.append(" from ")
     identify(out, parent)
@@ -1108,9 +1114,9 @@ func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
     return offered
 }
 
-# A public spelling can differ from the name on the head. The published
-# slot must describe the same family, even beside a public homonym.
-func offers_operation(head:const Binding in D, family:const Binding in D)
+# A selected spelling can differ from the name on the head. Only
+# the declaring world can see the association before publication.
+func offers_operation(head:const Binding in D, family:const Binding in D, local:bool)
     -> bool ∀[const owner D] {
     if (family.kind != (Family:Head)) return false
     ptr cursor:const Binding in D = head.operations
@@ -1119,7 +1125,7 @@ func offers_operation(head:const Binding in D, family:const Binding in D)
         case cursor of {
             null -> { more <- false };
             ref slot:const Binding in D -> {
-                if (slot.published && slot.operator_name == family.operator_name && same_head(slot, family)) return true
+                if ((local || slot.published) && slot.operator_name == family.operator_name && same_head(slot, family)) return true
                 cursor = slot.next
             }
         }
@@ -1143,7 +1149,7 @@ func selectable_operation(entries:const Bindings in D, head:const Binding in D, 
             null -> { more <- false };
             ref item:const Binding in D -> {
                 if (item.operator_name == symbolic && matches(item.spelling, source, first, past) &&
-                    offers_operation(head, item)) {
+                    offers_operation(head, item, false)) {
                     case found of {
                         null -> { found = item };
                         ref prior:const Binding in D -> {
@@ -1178,7 +1184,7 @@ func select_operations(here accept(ref member:const SelectedMember in N, ref fam
             case rows of {
                 null -> { return };
                 ref row:const Binding in D -> {
-                    if (offers_operation(offered, row)) { accept(first, row) }
+                    if (offers_operation(offered, row, false)) { accept(first, row) }
                     rows = row.next
                 }
             }
@@ -2697,7 +2703,10 @@ func public_capability(unit:const Unit in N, capability:const Binding in N, sour
         case cursor of {
             null -> { more <- false };
             ref mark:const ExportName in N -> {
-                if (matches(capability.spelling, source, mark.name.first, mark.name.past)) return true
+                case mark.members of {
+                    null -> { if (matches(capability.spelling, source, mark.name.first, mark.name.past)) return true };
+                    _ -> {}
+                }
                 cursor = mark.next
             }
         }
@@ -3255,26 +3264,144 @@ func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const So
     }
 }
 
-func mark_exports(unit:const Unit in N, scope:Bindings in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    ptr cursor:const ExportName in N = unit.exports
-    ptr item:Binding in N = null
+# The current world may have an unmarked requirement or a body for
+# this head. An ordinary binding needs a matching, visible slot as well.
+# A qualified call alone supplies no short spelling to publish.
+func publishable_operations(here offer(ref family:Binding in N) -> void,
+    scope:Bindings in N, head:Binding in N, local:bool) -> void ∀[const owner N] {
+    ptr fresh:LocalOperation in N = scope.fresh
     val more <- true
     while (more) {
-        case cursor of {
+        case fresh of {
             null -> { more <- false };
-            ref mark:const ExportName in N -> {
-                item = local_entry(scope, source, mark.name.first, mark.name.past)
-                case item of {
-                    null -> { item = fresh_family(scope, source, mark.name.first, mark.name.past, run, issue, true, "bound export name") };
-                    _ -> {}
+            ref entry:LocalOperation in N -> {
+                if (same_head(head, entry.head)) { offer(entry.family) }
+                fresh = entry.next
+            }
+        }
+    }
+    ptr cursor:Binding in N = scope.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:Binding in N -> {
+                if (offers_operation(head, item, local)) { offer(item) }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+# A shared operation can be a separate copy on several heads. Mark
+# only the selected head's slot, then share it with that head's aliases.
+func publish_operation(head:Binding in N, family:Binding in N) -> void ∀[const owner N] {
+    family.published <- true
+    ptr cursor:Binding in N = head.operations
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref slot:Binding in N -> {
+                if (same_head(slot, family)) { slot.published <- true }
+                cursor = slot.next
+            }
+        }
+    }
+}
+
+func mark_operation(scope:Bindings in N, head:Binding in N, local:bool, member:const SelectedMember in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    if (member.kind == (AllMembers:MemberSelection)) {
+        publishable_operations((family) => { publish_operation(head, family) }, scope, head, local)
+        return
+    }
+    val first <- member.name.first
+    val past <- member.name.past
+    val symbolic <- member.kind == (OperatorMember:MemberSelection)
+    ptr found:Binding in N = null
+    publishable_operations((family) => {
+        if (family.operator_name == symbolic && matches(family.spelling, source, first, past)) {
+            case found of {
+                null -> { found = family };
+                ref prior:Binding in N -> {
+                    if (!same_head(prior, family)) {
+                        conflict(prior, family, source, first, past, run, issue)
+                        return
+                    }
                 }
-                case item of {
-                    null -> {};
-                    ref entry:Binding in N -> {
-                        if (symbol_kind(entry, mark.kind, true, source, mark.name.first, mark.name.past, run, issue)) {
-                            entry.published <- true
-                        }
+            }
+        }
+    }, scope, head, local)
+    case found of {
+        null -> {
+            const ref out = make StringBuilder()
+            out.append("expected a publishable operation of ")
+            report_member(out, head, source, first, past, run, issue)
+        };
+        ref family:Binding in N -> { publish_operation(head, family) }
+    }
+}
+
+func mark_group(scope:Bindings in N, mark:const ExportName in N, first:const SelectedMember in N,
+    file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr item:Binding in N = local_entry(scope, source, mark.name.first, mark.name.past)
+    case item of {
+        null -> {
+            issue.expected_failure(source, mark.name.first, byte_distance(mark.name.first, mark.name.past),
+                Label:Expectation, "bound knowhow head")
+            run.register_diagnostic(issue)
+        };
+        ref head:Binding in N -> {
+            if (head.kind != (Constraint:Head)) {
+                type_denial("knowhow head", head, source, mark.name.first, mark.name.past, run, issue)
+                return
+            }
+            val local <- head.package == package && same(head.filename, file)
+            head.published <- true
+            ptr cursor:const SelectedMember in N = first
+            while (true) {
+                case cursor of {
+                    null -> { share_operations(scope, head); return };
+                    ref member:const SelectedMember in N -> {
+                        mark_operation(scope, head, local, member, source, run, issue)
+                        cursor = member.next
+                    }
+                }
+            }
+        }
+    }
+}
+
+func mark_name(scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    val first <- mark.name.first
+    val past <- mark.name.past
+    ptr item:Binding in N = local_entry(scope, source, first, past)
+    case item of {
+        null -> { item = fresh_family(scope, source, first, past, run, issue, true, "bound export name") };
+        _ -> {}
+    }
+    case item of {
+        null -> {};
+        ref entry:Binding in N -> {
+            if (symbol_kind(entry, mark.kind, true, source, first, past, run, issue)) { entry.published <- true }
+        }
+    }
+}
+
+func mark_exports(unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N,
+    package:Package, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const ExportName in N = unit.exports
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref mark:const ExportName in N -> {
+                case mark.members of {
+                    null -> { mark_name(scope, mark, source, run, issue) };
+                    ref first:const SelectedMember in N -> {
+                        mark_group(scope, mark, first, file, package, source, run, issue)
                     }
                 }
                 cursor = mark.next
@@ -5602,7 +5729,7 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
             }
         }
     }
-    mark_exports(unit, scope, source, run, issue)
+    mark_exports(unit, scope, file, package, source, run, issue)
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.
     symbol_contracts(scope, pending, unit, source)

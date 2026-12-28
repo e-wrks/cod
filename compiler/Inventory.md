@@ -1102,6 +1102,28 @@ constructor calls remains separate. See CoD v0.8.8
 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
+## Publish a knowhow head with its operations
+
+A [local mark](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+keeps the head and the ordered member spans on one `ExportName`.
+The shared member reader requires names with an optional trailing
+comma or a single `..`. As in a default group, it admits no aliases.
+A second opening brace or a destination list ending in `} :=` starts
+the next statement. This leaves `{ _, }` available for an operation
+named `_` and keeps `{} := report()` an empty reception.
+
+Formation matches the declaring head and operation key. This reader
+can publish a local requirement, a local implementation's family or
+a separately bound spelling of an associated visible operation. The
+last case includes a renamed operation and an explicitly shared free
+operator. Selecting just a head can permit qualified calls. In this
+subset it contributes no short spelling for a local mark. A wildcard
+with no eligible operations still publishes the head. Publication
+does not add a bare local binding. This covers knowhow families,
+leaving abstract method selection and dispatch separate. See CoD v0.8.8
+[Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
 ## Publish a selection without importing it
 
 For `export from "./Characters.cod" { initial, following }`, the

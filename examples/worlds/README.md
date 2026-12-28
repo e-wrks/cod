@@ -165,8 +165,15 @@ and [UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/lib
 ## Select distinct aliases for two operations
 
 In [Score](Score.cod), Compare publishes ByWeight and ByVolume, each
-declaring its own `cross_cmp`. Selecting the bare name would be
-ambiguous. The façade `Both.cod` uses a grouped `export import` with
+declaring its own `cross_cmp`. The requirements have no prefix.
+`export ByWeight { cross_cmp, }` and `export ByVolume {..}` each publish
+a head and its own family. Selecting the bare name would be ambiguous.
+WrongHead selects ByWeight as Scale and takes only ByVolume’s
+`cross_cmp`. Its local `export Scale { cross_cmp }` fails at [83,92)
+and identifies Compare.cod ByWeight. The public slot on Scale permits a
+qualified call, but the only short spelling belongs to ByVolume.
+
+The façade `Both.cod` uses a grouped `export import` with
 `ByWeight { cross_cmp as by_mass }` and
 `ByVolume { cross_cmp as by_volume }`. A client selects both names.
 Using `compare` for both reports the second alias at [83,90) and names
