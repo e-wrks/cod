@@ -1872,6 +1872,13 @@ can receive that expression before its delivery arrow. A
 uses the same expression boundary. If the transfer lacks a source,
 the missing operand leaves the arrow for the enclosing rule.
 
+The argument in [ReadPoint](../examples/projects/README.md#return-a-transferred-point)
+can supply a transfer with or without a label. A leading arrow still
+requests a default. An arrow after `out <-` follows a missing operand
+in a supplied expression. This also preserves the ordinary checks on
+a callback header after a call. A transfer directly inside an index
+or typed element list still needs parentheses.
+
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
