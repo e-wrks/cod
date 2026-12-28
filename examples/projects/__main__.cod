@@ -21,6 +21,8 @@ in_roots("failed", "Direct.cod", "libraries", false,
     "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nDirect.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("failed", "Marked.cod", "libraries", false,
     "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\nMarked.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
+in_roots("failed", "Short.cod", "libraries", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:8: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\nShort.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("local", "Hidden.cod", "libraries", true,
     "Hidden.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
 const ref hidden = make StringBuilder()

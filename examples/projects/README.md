@@ -44,6 +44,11 @@ Its explicit selection could supply `Builder`, so the mark on that local
 name adds no diagnostic. The mark on the original `StringBuilder` still
 fails at 3:8. Neither name becomes available through the failed request.
 
+The adjacent `Short.cod` selects members. The cap symbol written as
+`@slot` and the operation written as `mapped` account for both marks.
+Checking `E { A }` can leave `A` unbound even when the provider succeeds.
+Keep that independent finding at 4:8.
+
 A relative request stays in the selecting package. The reader first
 recognizes the written `./`, then removes one directory from the
 requester's path for each immediately following `../`. A request can

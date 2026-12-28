@@ -2,7 +2,7 @@
 default {}
 
 using "cod/operators" (==)
-using "./../Syntax.cod" { Request, Selection, SelectionKind, ExportName, publication_only }
+using "./../Syntax.cod" { Request, Selection, SelectionKind, SelectedMember, MemberAlias, MemberSelection, ExportName, publication_only }
 using "./../Spelling.cod" { starts_with, same_word }
 using "pcl" SourceBytes
 
@@ -14,11 +14,43 @@ func resource_request(source:const SourceBytes in I, request:const Request in N)
 # Keep the actual requests separate from any name admitted into the world.
 data FailedRequest { const ref request:const Request, ptr prior:const FailedRequest }
 
+func symbol_mark(mark:SelectionKind) -> bool {
+    return mark == (Variable:SelectionKind) || mark == (Procedure:SelectionKind)
+}
+
 func matches_mark(kind:SelectionKind, mark:SelectionKind) -> bool {
-    if (kind == (SymbolFrom:SelectionKind)) {
-        return mark == (Variable:SelectionKind) || mark == (Procedure:SelectionKind)
-    }
+    if (kind == (SymbolFrom:SelectionKind)) return symbol_mark(mark)
     return kind == mark
+}
+
+# A member of a type can be checked without binding any short name.
+# Cap symbols and explicitly renamed knowhow operations do bind one.
+func short_name(member:const SelectedMember in N, mark:const ExportName in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    val local <- member.name
+    case member.alias of {
+        null -> { if (member.kind != (SymbolMember:MemberSelection)) return false };
+        ref alias:const MemberAlias in N -> { local <- alias.name }
+    }
+    if (!same_word(source, local.first, local.past, mark.name.first, mark.name.past)) return false
+    if (member.kind == (SymbolMember:MemberSelection)) return symbol_mark(mark.kind)
+    if (member.kind == (OperatorMember:MemberSelection)) return mark.kind == (OperatorName:SelectionKind)
+    return member.kind == (NamedMember:MemberSelection) && mark.kind == (Ordinary:SelectionKind)
+}
+
+func requested_member(ptr cursor:const SelectedMember in N, mark:const ExportName in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref member:const SelectedMember in N -> {
+                if (short_name(member, mark, source)) return true
+                cursor = member.next
+            }
+        }
+    }
+    return false
 }
 
 func requested_name(request:const Request in N, mark:const ExportName in N, source:const SourceBytes in I)
@@ -32,6 +64,7 @@ func requested_name(request:const Request in N, mark:const ExportName in N, sour
             ref item:const Selection in N -> {
                 if (matches_mark(item.kind, mark.kind) &&
                     same_word(source, item.local.first, item.local.past, mark.name.first, mark.name.past)) return true
+                if (item.kind == (Ordinary:SelectionKind) && requested_member(item.members, mark, source)) return true
                 cursor = item.next
             }
         }
