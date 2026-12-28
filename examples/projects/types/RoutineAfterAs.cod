@@ -18,4 +18,8 @@ import "./AbsentFile.cod" P as
 proc hold(y:T,) -> T { return y }
 using "./AbsentFile.cod" N as
 proc nested(here pick(x:T) -> T, value:T {{ return keep(f()); }}) -> T { return value }
+using "./AbsentFile.cod" A as
+func T.get(x:T) -> T { return x }
+import "./AbsentFile.cod" B as
+func (T).([])(index:UInt64) -> UInt64 { return index }
 proc later() -> T { val x <- ; return 42 }

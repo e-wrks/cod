@@ -1197,7 +1197,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/__modu__.cod:6:8: error\n  export cap_declaration\n  unexpected \"cap_declaration\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/callables/Callables.cod:6:8: error\n  using \\\"./../../../TokenReader.cod\\\" { new_lexeme, identifier }\n")
     failures.append("  unexpected \"./../../../TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/callables/Callables.cod:7:8: error\n  using \\\"./../__modu__.cod\\\" { NameRun, name_run, symbolic_suffix, callable_symbol }\n")
+    failures.append("compiler/grammar/heads/callables/Callables.cod:7:8: error\n  using \\\"./../__modu__.cod\\\" { NameRun, name_run, symbolic_suffix, callable_symbol, target_follows }\n")
     failures.append("  unexpected \"./../__modu__.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/callables/__modu__.cod:4:8: error\n  using \\\"./Callables.cod\\\" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, flat_indices, empty_method, declaration_after_as }\n")
     failures.append("  unexpected \"./Callables.cod\"\n  expected label \"usable module\"\n")
@@ -1897,13 +1897,15 @@ proc routine_after_alias() -> void {
     messages.append("RoutineAfterAs.cod:16:1: error\n  func keep(x:T) -> T { return x }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
     messages.append("RoutineAfterAs.cod:18:1: error\n  proc hold(y:T,) -> T { return y }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
     messages.append("RoutineAfterAs.cod:20:1: error\n  proc nested(here pick(x:T) -> T, value:T {{ return keep(f()); }}) -> T { return value }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:21:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("RoutineAfterAs.cod:22:1: error\n  func T.get(x:T) -> T { return x }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:24:1: error\n  func (T).([])(index:UInt64) -> UInt64 { return index }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:25:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "RoutineAfterAs.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 10)
-    compiler_routines(tree.root, 8, 0, 8, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nkeep x:T -> T\n{\nreturn x\n}\nhold y:T -> T\n{\nreturn y\n}\nnested here pick(x:T)->T value:T{{return keep(f());}} -> T\n{\nreturn value\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
-    check_request(tree.root, 690:ByteLength, 10, "using ./ReadResult.cod Missing as func\n")
+    retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 12)
+    compiler_routines(tree.root, 10, 0, 10, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nkeep x:T -> T\n{\nreturn x\n}\nhold y:T -> T\n{\nreturn y\n}\nnested here pick(x:T)->T value:T{{return keep(f());}} -> T\n{\nreturn value\n}\n(T).get x:T -> T\n{\nreturn x\n}\n(T).([]) index:UInt64 -> UInt64\n{\nreturn index\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    check_request(tree.root, 840:ByteLength, 12, "using ./ReadResult.cod Missing as func\n")
 }
 
 proc symbol_gaps() -> void {
