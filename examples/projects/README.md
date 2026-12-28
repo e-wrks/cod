@@ -4269,10 +4269,13 @@ The consumer starts with the released request ID example. Its second
 routine compares `make UUID(7 -> low, 3 -> high)` and `make UUID(3, 7)`.
 The observer reads both complete operands of `==`, preserving the
 written values, arrows and labels in source order. This exercises the
-reader and grouping. Separately, the native projects caller selects
+reader and grouping. Separately, [Issued.cod](types/Issued.cod) selects
 the builtin product directly, executes both constructor orders and
-checks each high word is 3 and each low word is 7. It does not yet
-run the library's generation, parsing or equality operations.
+checks each high word is 3 and each low word is 7. [Read.cod](Read.cod)
+selects its helper and the `@request_id` symbol. Without a local `UUID`
+name it installs the same pair through the symbol's public constructor
+and reads back both words. The native client does not yet run the
+library's generation, parsing or equality operations.
 
 This example covers one typed arm with a braced body. Production checking
 of matching, labels, initialization and overload resolution remains open. See CoD v0.11.0

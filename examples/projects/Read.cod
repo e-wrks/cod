@@ -2,7 +2,6 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength }
-using "cod/lang" UUID
 using "cod/operators" { (==), (+), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
@@ -20,6 +19,8 @@ using "examples/declarations/Check.cod" { check_declarations, check_request, ret
 using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
+using "./types/Issued.cod" check_issued
+symbol from "./types/Issued.cod" @request_id
 using "./writers/Progress.cod" read_parent
 using "./writers/Restoration.cod" restoration
 using "./writers/Level.cod" check_level
@@ -3164,10 +3165,9 @@ export proc ordering_source() -> void {
 }
 
 export proc constructor_source() -> void {
-    const ref named_id = make UUID(7 -> low, 3 -> high)
-    const ref positional = make UUID(3, 7)
-    assert named_id.high == 3 && named_id.low == 7
-    assert positional.high == 3 && positional.low == 7
+    check_issued()
+    effect init @request_id(7 -> low, 3 -> high)
+    assert @request_id.high == 3 && @request_id.low == 7
 
     own region tree:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)

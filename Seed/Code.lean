@@ -446,7 +446,7 @@ structure TypeView where
 inductive SymbolValue where
   | reference (kind : LentSlot) (allocates : Bool)
   | scalar (kind : Element)
-  | bits (shape : RecordShape)
+  | bits (shape : RecordShape) (ctor : Option ProductConstructor)
   | lexical (shape : LexicalRecord) (grants : List String)
   | exit
 
