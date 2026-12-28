@@ -11,11 +11,11 @@ using "pcl/Parsing.cod" { item, recover_committed, choose, described, separated,
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
-    reserved, identifier, name, type_name, symbol_name,
+    reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader, current_reader, saved }
+using "./grammar" { Reader, reader, current_reader, saved, type_name }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use }

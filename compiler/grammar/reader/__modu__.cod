@@ -1,8 +1,9 @@
-"""Assemble the lexical reader, its factories and saved spans from the private implementation."""
+"""Assemble the lexical reader, its factories and token operations from the private implementation."""
 default {}
 
-using "./Reader.cod" { Reader, reader, current_reader, saved }
+using "./Reader.cod" { Reader, reader, current_reader, saved, type_name }
 export Reader
 export reader
 export current_reader
 export saved
+export type_name

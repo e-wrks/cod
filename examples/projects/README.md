@@ -221,8 +221,8 @@ file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
 `name`, `type_name`, `symbol_name`, `commas`, `round` and `squares`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
-selects the private type and both factories directly. The
-[grammar entry](../../compiler/grammar/__modu__.cod) forwards all three
+selects the private type, both factories, `saved` and `type_name` directly. The
+[grammar entry](../../compiler/grammar/__modu__.cod) forwards those names
 for the parser. The [reading interface](reading/__modu__.cod) forwards
 just `Reader` and `reader`. The client selects `Reader as Cursor`
 through that interface alone. The factory `reader` looks at the first token once and
@@ -3132,7 +3132,7 @@ in source order. Parser reaches TokenReader directly, through Families
 and through both the reader and head probes. The report contains the
 three private uses once, then the failed requests in Families and
 the grammar files.
-The reader entry loses its selection and all four publication marks lack a
+The reader entry loses its selection. Each publication mark lacks a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection. All its publication marks lack a binding.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and

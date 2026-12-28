@@ -1,4 +1,4 @@
-"""Offer a single current token, saved spans and list operations to grammar rules."""
+"""Offer a single current token, saved spans, type names and lists to grammar rules."""
 default {}
 
-export from "./reader" { Reader, reader, current_reader, saved }
+export from "./reader" { Reader, reader, current_reader, saved, type_name }

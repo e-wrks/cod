@@ -49,7 +49,7 @@ a fresh scratch lexeme in the requested owner at each lookahead site. A recovere
 while its unexpected token occupies several bytes.
 
 For a [type name](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names)
-already known to have that role, `TokenReader.type_name` checks the span
+already known to have that role, `type_name` checks the span
 returned by `name`, even if the next token is also forbidden or malformed.
 [`Reader.type_name`](grammar/reader/Reader.cod) supplies the same loans.
 In a `here` signature, `ref ref in O` has a forbidden target at the second
@@ -293,8 +293,10 @@ and grouping still require the selected vocabulary.
 
 [Grammar](grammar/__modu__.cod) supplies the lexical reader through
 [its reader entry](grammar/reader/__modu__.cod). [Reader.cod](grammar/reader/Reader.cod)
-defines the private type, factories and `saved` and selects Lexer and
-TokenReader relative to the compiler tree. The defining file for
+defines the private type, factories, `type_name` and `saved`. It selects
+Lexer, TokenReader and Spelling relative to the compiler tree.
+Parser selects `type_name` through grammar. Its defining file moved from
+Parser.cod to Reader.cod. The defining file for
 `saved` moved from Summaries.cod to Reader.cod. Both internal entries
 preserve that definition. Parser selects it through grammar and
 Summaries through the reader entry. `Reader.retain` copies the current

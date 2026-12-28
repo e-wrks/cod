@@ -3,9 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
-using "./../../TokenReader.cod" { look, advance, take, require, name, type_name, symbol_name }
+using "./../../TokenReader.cod" { look, advance, take, require, name, symbol_name }
 using "pcl/Parsing.cod" { separated, FirstItem }
 using "./../../Lexer.cod" { Lexeme, spells }
+using "./../../Spelling.cod" check_type_name
 
 view Reader[owner I, owner P, owner L] {
     const ref source:const SourceBytes in I,
@@ -91,6 +92,15 @@ export proc Reader[I,P,L].expect(text:const String in S)
 
 export proc Reader[I,P,L].name() -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     return name(self.source, self.run, self.issue, self.token)
+}
+
+# Only when this name is already known to be a type. A possible
+# result contract needs the binders before it can be checked.
+proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val label <- name(source, run, issue, token)
+    check_type_name(source, label.first, label.past, run, issue)
+    return label
 }
 
 export proc Reader[I,P,L].type_name() -> val ByteSpan ∀[const owner I, owner P, const owner L] {
