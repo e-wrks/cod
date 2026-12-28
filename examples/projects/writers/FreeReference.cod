@@ -9,11 +9,13 @@ export proc check_free_reference() -> void {
     val first <- 10:UInt64
     val second <- 20:UInt64
     effect @cell = first;
+    val snapshot <- (@cell)
     {{
         effect @cell = second;
         @cell <- 21
     }};
     @cell <- 11
+    assert snapshot == 10
     assert first == 11
     assert second == 21
 }

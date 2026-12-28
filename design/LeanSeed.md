@@ -589,9 +589,24 @@ rejects allocation through an installed bits field.
 The same loan rules cover [FreeReference.cod](../examples/projects/writers/FreeReference.cod).
 Both words live across both writes in the [released example](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol).
 [Read](../Seed/Read.lean) keeps the target, access and owner grant
-from either declaration. A parenthesized target selects the same place
-as the ungrouped expression. Only an empty parameter list can introduce
+from either declaration. Only an empty parameter list can introduce
 the supported `here` exit on a cap.
+
+Keep expression parentheses until the consumer establishes the category.
+Erasing them made `effect @cell = (first)` write through to `first`.
+Under CoD v0.9.0 [Parenthesized value expressions](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#parenthesized-value-expressions-and-operator-idioms),
+`(first)` projects independent scalar bits. Evaluate the operand once with
+its numeric context. A fresh `val` can hold the result, as in
+`val snapshot <- (@cell)`. An existing-place loan cannot select the
+original storage. The seed refuses projected scalar loans at both a
+reference installation and an explicit owner formal. It does not
+materialize fresh reference targets here. A transfer to `(first)`
+also fails. In `(first <- value):void` the group encloses the transfer.
+
+The same boundary preserves an admitted borrowed record's owner and
+access for a subsequent field selection. A grouped action plan in
+[Requests.cod](../examples/rules/Requests.cod) still carries its actual
+owner through composition.
 
 The free symbol `@sout` uses the same declaration syntax. Resolve its
 target in [Form](../Seed/Form.lean) with the available methods before

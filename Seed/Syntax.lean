@@ -57,6 +57,7 @@ structure CallClause where
 
 mutual
 inductive Expr where
+  | group (opening : Token) (inner : Expr)
   | nullAt (site owner : Token)
   | active (cap : Option Token) (member : Token)
   | atom (token : Token)
@@ -167,6 +168,7 @@ inductive Command where
 end
 
 def Expr.bareNumeral? : Expr → Option Token
+  | .group _ inner => inner.bareNumeral?
   | .atom t => if t.text.toNat?.isSome then some t else none
   | _ => none
 

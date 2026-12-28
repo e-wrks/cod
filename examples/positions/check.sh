@@ -334,6 +334,15 @@ printf "%s\n" "$output:8:15: call needs an active binding for @sout, found 'forw
 diff -u "$work/expected" "$work/actual"
 cp "$relay" "$work/$relay"
 
+# Projecting first to bits cannot provide the original target of @cell.
+free_ref=examples/projects/writers/FreeReference.cod
+sed 's/effect @cell = first;/effect @cell = (first);/' "$free_ref" > "$work/$free_ref"
+expect_status 1 "$seed" "$work" examples/projects/__main__.cod > "$work/projected.c" 2> "$work/actual"
+test ! -s "$work/projected.c"
+printf "%s\n" "$free_ref:11:20: expected an existing scalar place, found '('" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$free_ref" "$work/$free_ref"
+
 # Repeat the same counts with a wide session and diagnostic owner.
 sed 's/32:UInt64/64:UInt64/' "$stream" > "$work/$stream"
 printf '%s\n' 5 18446744073709551615 > "$work/expected"

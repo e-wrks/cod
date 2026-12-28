@@ -315,6 +315,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .group opening _ => opening
   | .placedRecord ty .. => ty
   | .spread t => t
   | .nullAt site _ => site
@@ -481,6 +482,7 @@ private def valueSlot? (env : Env) (base : Expr) (name : Token) :
 private partial def localValue? (view : View X) (env : Env) (e : Expr)
     (read : Expr → Build Value) : Build (Option Value) := do
   match e with
+  | .group _ inner => localValue? view env inner read
   | .call .. | .invocation .. => return some (← read e)
   | .atom name =>
     match ← localBinding env name with
@@ -523,6 +525,9 @@ private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Lo
 
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   match e with
+  -- A borrowed container keeps its owner and access. A subsequent
+  -- field or index can select a new place on that view.
+  | .group _ inner => container view env inner
   | .atom n => loan env n
   | .field parent label =>
     if let some l ← component? view env parent label then return l
@@ -981,6 +986,7 @@ private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueTyp
     unless kind == slot.valueType do throw ((exprSite e).error "incompatible scalar slot type")
     if slot.writable && !writable then throw ((exprSite e).error "expected a writable scalar slot")
   let place ← match e with
+    | .group opening _ => throw (opening.error "expected an existing scalar place")
     | .atom name =>
       match ← localBinding env name with
       | some (.slot kind target) =>
@@ -1410,6 +1416,7 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
 private partial def planAction (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) : Build ActionPlan := do
   match e with
+  | .group _ inner => planAction view env read inner
   | .atom t =>
     match ← localBinding env t with
     | some (.action a) => return ⟨some a.owner, fun _ => pure a⟩
@@ -1565,6 +1572,7 @@ private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
   let read := fun e k => value view env e (some k)
   match e with
+  | .group _ inner => reference view env inner expected
   | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
   | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
     let cond ← read test .boolean
@@ -1617,6 +1625,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false)
     (numeralDefault : Option ValueType := none) : Build Value := do
   let v ← match e with
+    | .group _ inner => return ← value view env inner expected transfer numeralDefault
     | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
     | .nullAt t _ => throw (t.error "expected a pointer context")

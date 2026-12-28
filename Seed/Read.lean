@@ -541,10 +541,11 @@ mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) (inList := false) : Parser Expr := do
   let mut prior : Option (Nat × Bool) := none
-  let mut lhs ← if ← accept "(" then do
+  let mut lhs ← if (← peek).text == "(" then do
+      let opening ← pop
       let inner ← expression ops (inList := true)
       expect ")"
-      pure inner
+      pure (.group opening inner)
     else do
       let t ← pop
       if t.text == "!" || (t.text == "not" && !nameSuffix (← peek)) then
@@ -801,7 +802,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       if ← accept "<-" then return .installBits (some cap) member (.transfer (← expression ops))
       expect "="
       -- Only the empty parameter list starts the supported here exit.
-      -- A parenthesized place still selects an ordinary reference.
+      -- Keep a nonempty group for the typed reader, including scalar projection.
       let source ← get
       if (← peek).text == "(" && source.tokens[source.next + 1]?.any (·.text == ")") then
         discard pop
@@ -820,7 +821,10 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     expect "="
     return .install symbol (← expression ops)
   let next := (← get).tokens[(← get).next + 1]?
-  if t.text == "(" && next.any (·.text == "@") then
+  if t.text == "(" && next.any (·.text == "@") &&
+      start.tokens[start.next+3]?.any (·.text == ")") &&
+      start.tokens[start.next+4]?.any (·.text == ".") &&
+      start.tokens[start.next+6]?.any (·.text == "(") then
     expect "("
     let symbol ← symbolName
     expect ")"
@@ -1032,7 +1036,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         expect "void"
       let some family := add.family | throw (op.error "expected builtin addition")
       return .store dest (.binary op family dest rhs)
-  if grouped then expect ")"
+  if grouped then
+    expect ")"
+    -- The transfer is outside the group. Only (place <- value):void
+    -- above has parentheses around the whole operation.
+    if ← accept "<-" then return .store (.group t dest) (← expression ops)
   if let .call n args := dest then return .invoke none n (args.map .expression) none
   if let .invocation (some receiver) method args clause := dest then
     if grouped && (← accept ":") then expect "void"

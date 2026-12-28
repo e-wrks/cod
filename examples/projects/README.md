@@ -2084,7 +2084,10 @@ in `Cells`. The helper allocates through the incoming owner even
 when `empty` returns null. It writes 21 to the inner word through the temporary
 binding. After restoration a direct transfer writes 11 to the outer word.
 [FreeReference.cod](writers/FreeReference.cod) keeps both words in the
-outer scope and checks both after rebinding the free symbol `@cell`.
+outer scope. The snapshot of `(@cell)` stays at 10 after both writes.
+The [independent check](../positions/check.sh) changes only the first
+installation from `first` to `(first)`. Those bits cannot supply the
+original place.
 These are execution checks in the projects client.
 
 ## Keep the invocation mode on a symbol call
