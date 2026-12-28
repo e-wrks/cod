@@ -144,10 +144,7 @@ export proc Reader[I,P,L].symbol_name() -> val ByteSpan ∀[const owner I, owner
 export proc Reader[I,P,L].commas(here element() -> void,
     close:const String in S, first:FirstItem)
     -> bool ∀[const owner I, owner P, const owner L, const owner S] {
-    return separated(element,
-        () => {{ return self.at(close) }},
-        () => {{ self.refresh() }},
-        ",":Rune, first)
+    return self.commas(element, () => {{ return self.at(close) }}, first)
 }
 
 # The caller observes its boundary without consuming it. Refresh

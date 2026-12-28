@@ -241,7 +241,9 @@ defining type as `Cursor`, so the client can call those methods.
 See CoD v0.8.8 [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#lexical-record-results).
 Both missing-item methods use the private
 `missing_site` and `start` to register a finding and leave the token
-in place. Both list methods use the private `refresh` after a comma.
+in place. The string method supplies `self.at(close)` as the observer
+to the other `commas` method. Only that method supplies the comma
+and the private `refresh` to pcl.
 The forwarding module
 itself has no local `Reader` binding from `export from`.
 
