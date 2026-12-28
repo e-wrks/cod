@@ -135,6 +135,16 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
                     assert name.past <= mark.colon.first && mark.colon.past <= mark.target.type_name.first
                     assert byte_at(text, mark.colon.first) == 58 && mark.colon.first + 1:ByteLength == mark.colon.past
                     assert mark.target.past <= arm.arrow.first
+                    case mark.target.owner_name of {
+                        null -> {};
+                        ref role:const ByteSpan in N -> {
+                            if (role.first == role.past) {
+                                val end <- mark.target.past
+                                assert end <= role.first && role.first <= arm.arrow.first
+                                assert byte_at(text, end - 2:ByteLength) == 105 && byte_at(text, end - 1:ByteLength) == 110
+                            }
+                        }
+                    }
                     append_written(out, text, mark.colon.first, mark.colon.past)
                 }
             }

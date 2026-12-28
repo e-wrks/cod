@@ -31,6 +31,11 @@ func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     }
 }
 
+func arm_boundary(view r:Reader[I,P,L], site:TypeSite)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    return site == (ArmType:TypeSite) && (r.at("->") || r.at("|") || r.at(")"))
+}
+
 # A colon or binding marker can commit to a type before its head is
 # available. Leave an enclosing delimiter with the caller.
 proc type_head(view r:Reader[I,P,L], site:TypeSite)
@@ -39,9 +44,7 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
         if (r.at(":=")) return r.missing("view contract")
         return r.name()
     }
-    if (site == (ArmType:TypeSite) && (r.at("->") || r.at("|") || r.at(")"))) {
-        return r.missing("receiver type")
-    }
+    if (arm_boundary(r, site)) return r.missing("receiver type")
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (LocalAnnotation:TypeSite) && r.at("=")) return r.missing("binding type")
     return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
@@ -113,7 +116,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A written receiver on a function-valued symbol still needs
     # its own site when the owner is missing.
     val receiver <- function && site == (SymbolType:TypeSite)
-    val gap <- (borrowed || receiver) && borrow_owner_boundary(member, r.source, r.token)
+    val gap <- arm_boundary(r, site) || ((borrowed || receiver) && borrow_owner_boundary(member, r.source, r.token))
     val role <- if (current.symbolic_owner) { r.symbol_name() }
         else {
             if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }
