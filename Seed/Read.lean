@@ -1017,26 +1017,18 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
 
 end
 
-private inductive Binder where
-  | parameter (name : Token)
-  | owner (name : Token) (allocating : Bool)
-  | demand (head argument : Token)
-
-private def binders : Parser (List Token × List (Token × Bool) × List (Token × Token)) := do
-  unless ← accept "∀" do return ([], [], [])
-  let entries ← commaList "[" "]" do
+private def binders : Parser (List Binder) := do
+  unless ← accept "∀" do
+    unless ← accept "forall" do return []
+  commaList "[" "]" do
     let readonly ← accept "const"
     if readonly || (← peek).text == "owner" then
       expect "owner"
-      return Binder.owner (← name) (!readonly)
-    let n ← name
-    if (← peek).text != "[" then return Binder.parameter n
+      return .owner (← identifier) (!readonly)
+    let n ← typeName
+    if (← peek).text != "[" then return .parameter n
     let [arg] ← typeArguments | throw (n.error "expected a unary knowhow demand")
-    return Binder.demand n arg
-  let params := entries.filterMap fun | .parameter n => some n | _ => none
-  let owners := entries.filterMap fun | .owner n a => some (n,a) | _ => none
-  let demands := entries.filterMap fun | .demand head arg => some (head,arg) | _ => none
-  return (params, owners, demands)
+    return .demand n arg
 
 private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : Option Bool := none)
     (inHead := false) (symbolic := false) : Parser Function := do
@@ -1103,8 +1095,8 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     if fields.isEmpty then throw (fn.error "expected a nonempty structural result")
     pure fields
   let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
-  let (parameters, owners, demands) ← binders
-  if accessor && !(params.isEmpty && owners.isEmpty && parameters.isEmpty && demands.isEmpty) then
+  let mut clause ← binders
+  if accessor && !(params.isEmpty && clause.isEmpty) then
     throw (fn.error "seed expects an accessor without inputs or binders")
   if native && (← peek).text != ";" then throw (fn.error "expected a bodyless C declaration")
   if (← peek).text == ";" || (inHead && (← peek).text == "}") then
@@ -1113,12 +1105,11 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     if let some (ty, args, readonly) := short then
       unless readonly && args.isEmpty && kind == .procedure && fn.text != "()" && params.isEmpty do
         throw (ty.error "seed expects a plain const proc renderer requirement")
-    return ⟨kind, fn, params, subject, parameters, owners, fields, single, [], [], !native, native, raises, none, demands⟩
-  let mut owners := owners
+    return ⟨kind, fn, params, subject, clause, fields, single, [], [], !native, native, raises, none⟩
   if let some (ty, args, readonly) := short then
     if fn.text == "()" || accessor then
       let role : Token := ⟨ty.site, "(self)"⟩
-      owners := (role, false) :: owners
+      clause := .receiverOwner role :: clause
       params := (⟨ty.site, "self"⟩, ParamType.borrow ty role false [] false) :: params
     else if readonly && ty.text == "UInt64" && args.isEmpty then
       params := (⟨ty.site, "self"⟩, ParamType.number) :: params
@@ -1135,7 +1126,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     results ← deliveries ops
     discard (accept ";")
   expect "}"
-  return ⟨kind, fn, params, subject, parameters, owners, fields, single, body.reverse, results, false, false, raises, none, demands⟩
+  return ⟨kind, fn, params, subject, clause, fields, single, body.reverse, results, false, false, raises, none⟩
 
 private def genericParameter : Parser (Token × GenericMode) := do
   if ← accept "view" then return (← name, .view)
@@ -1178,7 +1169,7 @@ private def knowhow (ops : Vocabulary) : Parser Item := do
   expect "]"
   let borrowed ← if roles.isEmpty then pure none else do
     let [role] := roles | throw (arg.error "seed supports one view owner in this pattern")
-    let ([], [(binder, false)], []) ← binders
+    let [.owner binder false] ← binders
       | throw (role.error "expected a single const owner binder on the implementation")
     unless role.text == binder.text do throw (role.error "expected the implementation owner")
     pure (some binder)
@@ -1514,8 +1505,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         expect ":"
         let ty ← name
         let roles ← typeArguments
-        let (parameters, owners, demands) ← binders
-        unless parameters.isEmpty && demands.isEmpty do throw (ty.error "expected owner roles")
+        let owners ← (← binders).mapM fun
+          | .owner n alloc => pure (n, alloc)
+          | _ => throw (ty.error "expected owner roles")
         return (sym, visible, CapContract.lexical ty roles owners)
       expect "here"
       let sym ← symbolName

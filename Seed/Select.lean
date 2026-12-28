@@ -736,7 +736,7 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
     | .borrow layout role writable => do pure (Single.borrow (← subst layout) role writable)
     | .pointer layout role writable => do pure (.pointer (← subst layout) role writable)
     | other => pure other
-  return { sig with params, single, parameters := [] }
+  return { sig with params, single, slots := [] }
 
 private def forwardHere (name : Token) (source : Callback) (actual : HereContract)
     (formal : Formal) (owners : List (String × Owner)) : Build Argument := do

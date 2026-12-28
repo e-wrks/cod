@@ -206,13 +206,18 @@ inductive FunctorHead (α : Type) where
   | plain
   | qualified (cap : α)
 
+inductive Binder where
+  | parameter (name : Token)
+  | owner (name : Token) (allocating : Bool)
+  | receiverOwner (name : Token)
+  | demand (head argument : Token)
+
 structure Function where
   kind : CallableKind
   name : Token
   params : List (Token × ParamType)
   receiver : Option Token
-  parameters : List Token
-  owners : List (Token × Bool)
+  binders : List Binder
   fields : List (Token × Token)
   single : Option ResultType
   body : List Command
@@ -221,7 +226,18 @@ structure Function where
   native : Bool
   raises : Option Token
   rule : Option (FunctorHead Token) := none
-  demands : List (Token × Token) := []
+
+def Function.parameters (f : Function) : List Token :=
+  f.binders.filterMap fun | .parameter name => some name | _ => none
+
+def Function.owners (f : Function) : List (Token × Bool) :=
+  f.binders.filterMap fun
+    | .owner name alloc => some (name, alloc)
+    | .receiverOwner name => some (name, false)
+    | _ => none
+
+def Function.demands (f : Function) : List (Token × Token) :=
+  f.binders.filterMap fun | .demand head arg => some (head, arg) | _ => none
 
 inductive ViewField where
   | fixed (target : Pattern)

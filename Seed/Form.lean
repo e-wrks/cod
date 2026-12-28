@@ -239,12 +239,14 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
     kinds := (label, kind) :: kinds
   placeFields id name kinds.reverse
 
+private def typeParameter (next : ST.Ref σ Nat) (name : Token) : Build σ Link := do
+  if ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text then
+    throw (name.error "seed cannot shadow a builtin type")
+  fresh next
+
 private def typeParameters (next : ST.Ref σ Nat) (names : List Token) :
     Build σ (List (String × Link)) :=
-  names.mapM fun name => do
-    if ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text then
-      throw (name.error "seed cannot shadow a builtin type")
-    return (name.text, ← fresh next)
+  names.mapM fun name => do return (name.text, ← typeParameter next name)
 
 private def withParameters (types : Bindings) (params : List (String × Link)) : Bindings :=
   params.map (fun (key, id) => (key, Fact.type (.parameter id) {})) ++ types
@@ -521,7 +523,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (site : Toke
   let self : Token := ⟨app.receiver.site, "self"⟩
   let owner : Token := ⟨app.receiver.site, "(self)"⟩
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [] false)], some ty,
-    [], [(owner,false)], [], some (.named app.result []), app.body, [], false, false, none, none, []⟩
+    [.receiverOwner owner], [], some (.named app.result []), app.body, [], false, false, none, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
     some (.bits last), [], [], [], false, none, none⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
@@ -1017,7 +1019,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     ofExcept (unique (fn.parameters ++ owners))
     if !fn.parameters.isEmpty && (fn.receiver.isSome || fn.requirement) then
       throw (fn.name.error "seed expects a free generic callable")
-    let parameters ← typeParameters next fn.parameters
+    -- Only declared slots participate in positional matching.
+    let slots ← fn.binders.filterMapM fun
+      | .parameter name => do return some (name.text, GenericSlot.parameter (← typeParameter next name))
+      | .owner name _ => pure (some (name.text, .owner))
+      | .demand .. | .receiverOwner .. => pure none
+    let parameters := typeSlots slots
     let localTypes := withParameters types parameters
     ofExcept (unique (fn.fields.map Prod.fst))
     let fields ← fn.fields.mapM fun (label, ty) => do
@@ -1076,7 +1083,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
             throw (fn.name.error "expected bool, UInt64 or a UInt64 brand")
         pure (.qualified (fn.name, cap))
     let sig := Signature.mk fn.kind (← fresh next) params fields single
-      allocators [] parameters fn.raises.isSome rule none
+      allocators [] slots fn.raises.isSome rule none
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")

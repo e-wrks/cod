@@ -350,6 +350,15 @@ inductive AllocationSource where
   | component (input field : Nat)
   deriving BEq
 
+inductive GenericSlot where
+  | parameter (key : Link)
+  | owner
+
+def typeSlots (slots : List (String × GenericSlot)) : List (String × Link) :=
+  slots.filterMap fun
+    | (name, .parameter key) => some (name, key)
+    | _ => none
+
 structure Signature where
   kind : CallableKind
   link : Link
@@ -359,11 +368,13 @@ structure Signature where
   allocators : List (String × AllocationSource)
   /-- Visible inventory at a selected call, including unchosen heads. -/
   family : List Link := []
-  parameters : List (String × Link) := []
+  slots : List (String × GenericSlot) := []
   throwsIO : Bool := false
   /-- A qualified direct call needs the full ceiling even if the body reads less. -/
   rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
+
+def Signature.parameters (sig : Signature) : List (String × Link) := typeSlots sig.slots
 
 def Signature.needsBacking (sig : Signature) : Bool :=
   sig.allocators.any (·.2 == .destination)
