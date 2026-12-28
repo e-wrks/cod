@@ -668,7 +668,7 @@ private def productBrand (selected : Bindings) (backing : Token) (id : Link) :
   let some (.type (.record original) members) := selected.lookup backing.text
     | throw (backing.error "seed expects UInt64 or a selected bits product")
   if original.backing.isSome then throw (backing.error "a brand cannot back a product brand")
-  let some (.product _ fields) := original.flatProduct?
+  let some (.product _ fields _) := original.flatProduct?
     | throw (backing.error "seed expects a flat bits product of words or enum tags")
   unless !original.ownerParameterized && members.contracts.isEmpty && members.methods.isEmpty do
     throw (backing.error "seed expects a plain product without owner parameters or member methods")

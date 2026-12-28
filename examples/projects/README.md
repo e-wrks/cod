@@ -4275,6 +4275,9 @@ checks each high word is 3 and each low word is 7. It also constructs
 [the compiler's TypeId](../../compiler/Identities.cod) by the same labels.
 Its `first_word` takes a TypeId by value. Passing the ordinary UUID or a
 SymbolId there would confuse two meanings with identical storage.
+The caller edits the original high or low word after conversion in
+each direction. The saved UUID and TypeId keep their original words.
+An explicit path from SymbolId to TypeId goes through UUID.
 [Read.cod](Read.cod)
 selects its helper and the `@request_id` symbol. Without a local `UUID`
 name it installs the same pair through the symbol's public constructor

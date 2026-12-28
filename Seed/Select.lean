@@ -359,6 +359,18 @@ private def readProduct (base : Loan) (name : Token) : Build Value := do
     return (i, ← load ⟨element, base, .field offset⟩)
   return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
 
+/-- An explicit conversion copies the prepared value, even when its
+    type has no local spelling. Neither padding nor a loan is copied. -/
+private def convertProduct (site : Token) (source : Value) (target : RecordShape) : Build Value := do
+  let .product id fields backing := source.kind | throw (site.error "expected a bits product")
+  let some kind := target.flatProduct? | throw (site.error "expected a flat bits product")
+  unless target.backing == some ⟨id, []⟩ || backing == some target.target do
+    throw (site.error "expected a product brand and its exact backing")
+  let parts ← fields.zipIdx.mapM fun (field, i) => do
+    let j ← fresh fun j => .project j source i field.kind
+    return (i, Value.mk field.kind (.temporary j))
+  return ⟨kind, .temporary (← fresh fun i => .product i target.link parts)⟩
+
 private def storeProduct (dest : Loan) (slots : List (Element × Measure)) (saved : Value) : Build Unit := do
   for ((element, offset), i) in slots.zipIdx do
     let id ← fresh fun j => .project j saved i element.valueType
@@ -372,7 +384,7 @@ private def actionMismatch (view : View X) (site : Token) (expected : Option Val
     | .boolean => some "bool"
     | .word => some "UInt64"
     | .brand id => some ((view.typeName id).getD "a branded word")
-    | .product id _ => view.typeName id
+    | .product id .. => view.typeName id
     | _ => none
   let formal := (expected.bind spelling).getD "a value"
   let inputs := ((shape.input.bind spelling).map (· ++ " ")).getD ""
@@ -519,7 +531,7 @@ private partial def localValue? (view : View X) (env : Env) (e : Expr)
     (read : Expr → Build Value) : Build (Option Value) := do
   let e := operandOf e
   match e with
-  | .call .. | .invocation .. => return some (← read e)
+  | .call .. | .invocation .. | .cast .. => return some (← read e)
   | .atom name =>
     match ← localBinding env name with
     | some (.bits v) => return some v
@@ -531,13 +543,13 @@ private partial def localValue? (view : View X) (env : Env) (e : Expr)
       let id ← fresh fun id => .localVal id ⟨kind, .viewField record.place i⟩
       return some ⟨kind, .temporary id⟩
     let some v ← localValue? view env base read | return none
-    let .product link fields := v.kind | throw (label.error "expected a product")
+    let .product link fields _ := v.kind | throw (label.error "expected a product")
     let some (field, index) := fields.zipIdx.find? (·.1.name == label.text)
       | return some (← readAccessor view (view.record link) label fun ty => do
           let .record shape := ty | throw (label.error "expected a record receiver")
           unless shape.flatProduct? == some v.kind do
             throw (label.error "expected a flat value receiver")
-          return .valueSelf link fields v.operand)
+          return .valueSelf link fields v)
     let id ← fresh fun i => .project i v index field.kind
     return some ⟨field.kind, .temporary id⟩
   | _ => return none
@@ -940,7 +952,7 @@ private def invokeAction (t : Token) (action : Action) (args : List Expr)
     | some k, [a] => pure (some (← read a k))
     | _, _ => throw (t.error "wrong action arity")
   for sym in action.shape.cap.ceiling do requireSymbol t sym
-  if let .product link _ := action.shape.result then
+  if let .product link .. := action.shape.result then
     modify fun s => { s with demands := .actionEntry link :: s.demands }
   let id ← fresh fun i => .runAction i action input
   return ⟨action.shape.result, .temporary id⟩
@@ -973,7 +985,7 @@ private def carriesRole (result : Option (Single String)) (role : String) : Bool
 private def slotArgument? (env : Env) (e : Expr) (layout : Layout) (role : String)
     (result : Option (Single String)) (writable : Bool) : Build (Option Loan) := do
   let .field base name := e | return none
-  let some (record, i, .product id _) ← valueSlot? env base name | return none
+  let some (record, i, .product id ..) ← valueSlot? env base name | return none
   let .record row := layout | throw (name.error "expected a concrete product input")
   unless row.link == id && row.arguments.isEmpty do throw (name.error "wrong product type")
   if carriesRole result role then throw (name.error "seed cannot return a view slot loan")
@@ -1676,6 +1688,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else readProduct (← activePayload slot sym) sym
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
+      if let some (.type (.record target) _) := lookup view t.text then
+        let converted ← convertProduct t (← value view env arg) target
+        return ← requireKind e converted expected
       let kind ← match t.text with
         | "UInt8" => pure ValueType.byte
         | "UInt32" => pure ValueType.u32
@@ -1746,12 +1761,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .construct t fields => do
       let fact ← ofExcept (resolve view t)
       if let .type (.record row) _ := fact then
-        let some (.product link members) := row.valueType? | throw (t.error "expected a bits product")
+        let some (kind@(.product link members _)) := row.valueType? | throw (t.error "expected a bits product")
         let args ← initializers members.zipIdx (·.1.name) t fields
         let parts ← args.mapM fun (_, (field, i), arg) => do
           return (i, ← transferValue view env arg field.kind)
         let id ← fresh fun i => .product i link parts
-        return ← requireKind e ⟨.product link members, .temporary id⟩ expected
+        return ← requireKind e ⟨kind, .temporary id⟩ expected
       if fact matches .storedConstructor .. then throw (t.error "stored sum requires a reference")
       let .constructor shape tag := fact | throw (t.error "expected a constructor")
       let variant := shape.variants[tag]!

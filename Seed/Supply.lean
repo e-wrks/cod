@@ -101,7 +101,7 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
   for (source, cap, target, kind) in presentations.reverse do
     admit source cap target
     let product := match kind with
-      | .product link _ => some link
+      | .product link .. => some link
       | _ => none
     unless actions.any (fun (id, a) => id == target && a.product == product) do
       -- Check every presentation above, even when its delivery code is shared.
@@ -180,7 +180,7 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
         throw (site.error "incompatible receiver specialization")
       continue
     for kind in [call.source.result, call.result] do
-      if let .product link _ := kind then entryProducts := link :: entryProducts
+      if let .product link .. := kind then entryProducts := link :: entryProducts
     receivers := call :: receivers
   return (⟨actions, entryProducts.eraseDups, receivers⟩, plans, startup)
 
