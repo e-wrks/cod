@@ -256,7 +256,7 @@ can distinguish indexing, a static array literal and type application.
 
 ## Current scope
 
-This first path accepts a sequence of `func` and `proc` bodies with named
+The examples here use a sequence of `func` and `proc` bodies with named
 parameter and result types. Initializers and returns can use names, integer and
 decimal numerals, explicit groups, positional and labeled calls, prefixes (`+`, `-`, `!`, `not`) and
 locally declared infix families. The [line queries](../projects/README.md#read-both-line-queries)
@@ -264,7 +264,7 @@ use fixed logical spellings, a call statement, named field writes and
 single returns in unbraced branches. The [fixity table reader](../projects/README.md#read-the-fixity-table-implementation)
 also checks explicit iteration scopes, reference fields, owner placement
 and a discarded transfer inside parentheses.
-The [CoD v0.8.6 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists) allows one trailing comma in a
+The [CoD v0.8.8 list rule](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists) allows one trailing comma in a
 nonempty ordinary parameter or call argument list. The same observer checks
 both spellings without changing the number of entries. Leading commas,
 interior omissions and a second trailing comma each fail at the offending comma.
@@ -277,24 +277,31 @@ without the routine.
 
 Missing initializers recover at a semicolon or their closing brace. Failed grouping
 leaves an ungrouped expression with a finding. A bare prefix without an
-operand stops at the missing expression. Postfixes include calls, fields,
-nonempty bracket lists and annotations with a simple name and optional
-list of named type arguments. The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
-also applies to these lists. The observer compares the number and
+operand can stop at the missing expression. The postfix examples here use
+calls, fields, nonempty bracket lists and annotations with a simple name
+and optional list of named type arguments. The observer compares the number and
 order of operands in an indexed read, static literal, annotation and
 [call clauses with positional and labeled names](../projects/README.md#keep-each-clause-on-its-call).
-Empty bracket lists, nested type arguments and
-other type forms remain outside this slice.
+The same reader also handles [empty value brackets](../projects/README.md#keep-the-missing-argument-in-its-slot),
+[nested type arguments](../projects/types/ReceiverApplications.cod)
+and formal defaults [at the definition](../projects/README.md#group-a-default-in-the-declaring-world)
+and [at the caller](../projects/README.md#locate-a-return-in-a-caller-default).
+The project observers visit those trees. A written `[]` in an expression
+can have zero elements. Type applications and explicit call clauses
+still require an argument.
 The [file-backed result caller](../projects/README.md#keep-each-result-list-in-source-order)
 also checks structural fields, named returns and fresh `val` receptions.
-An empty reception is valid. A doubled final comma in each of the three
-lists stops at the second comma.
+An empty reception is valid. In [Receive.cod](../projects/Receive.cod)
+doubling the final comma in each list separately reports a missing
+result field, receiver or return item at the second comma. All three
+reads reach a later declaration.
 The [line locator](../projects/README.md#keep-a-transfer-after-a-missing-source)
 exercises owner clauses, assertions, braced loops and branches. A missing
 transfer source at a semicolon retains the next assignment.
 The [supplied project](../worlds/README.md) also selects published infix
 operators across files. The [file-backed client](../sources/README.md)
 reads regular files through the shared POSIX provider. The [project reader](../projects/README.md)
-follows explicit operator, type and free family selections. Formal
-defaults, argument matching, general literal syntax, wider
-recovery and delivery through `cod` and `cfe` remain ahead.
+follows explicit operator, type and free family selections.
+Argument matching, element type inference and command delivery through
+`cod` and `cfe` remain open. The [reader inventory](../../compiler/Inventory.md#where-collection-still-stops)
+records examples where recovery still stops before a later declaration.

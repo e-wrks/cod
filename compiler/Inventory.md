@@ -2,7 +2,7 @@
 
 [Parsing decisions](../design/Parsing.md) · [Project client](../examples/projects/README.md) · [Independent seed builds](../examples/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
-[Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits)
+[Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
 
 ## What a successful read means
 
@@ -1653,6 +1653,86 @@ parents remain open. A direct result before a parenthesized head,
 as in `0 (null) -> 1`, can consume the head as call arguments and
 stop at the arrow. A terminated result, braced arm or short head
 avoids that reader limit.
+
+## Integrated reader after list recovery
+
+At [025a5d6](https://github.com/e-wrks/cod/tree/025a5d6ab26d2c2aa3e2161dbc2fada53b5ebf31)
+the reader finishes three earlier [interrupted reads](#remaining-caller-limits-at-this-cut).
+It keeps the nested [result application](../examples/projects/types/ReceiverApplications.cod)
+through the second `]` and the [positional clause](grammar/Selections.cod)
+on a call returned from a full callback. In `return m[[,],i,,j, }` it
+reports both missing elements, then the missing bracket at the brace,
+then the next declaration's missing initializer. Restoring the last
+`]` removes only the third finding. Both revisions finish with errors.
+See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
+and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+
+The [project cases](../examples/projects/README.md#keep-the-missing-argument-in-its-slot)
+check each list against its own last argument. In `m[f(g(x]` both calls
+end at the same byte. The bracket ends one byte later. In `f(m[[x)`
+the two brackets end at the insertion and the call owns the parenthesis.
+In `g([x,}` both insertions precede the brace. The finished bundle
+reports `)` then `]` at the same byte. Each insertion still fails the read.
+
+### Repeated reads and cost
+
+The [frontend](../examples/verify.py) passed with the matching pair
+of Lean 4.37.1 builds. [Independent acceptance](../examples/positions/check.sh)
+also passed on 025a5d6, including two clean builds and prior pcl cases.
+Repeating the [entry survey](#entry-and-installed-reads) gave 220 clean
+outlines. All 50 compiler files, 41 example entries and 62 other example
+modules succeeded as projects. Of 67 bundled files, the same nine failed
+as direct projects. All 67 installed wildcard requests succeeded, seven
+omitted selectors succeeded and every absent-name control failed.
+
+All four [edited entries](#what-survives-an-edit) succeeded before damage
+and after repair. TokenReader, Selections, Parser and Project again gave
+3, 97, 200 and 204 rendered findings when damaged. Only two of Project's
+204 belonged to its own revision. The cascade still spans 37 files.
+At both `-O0` and `-O2`, the 16 lifetime combinations again gave 14
+and 10 for the two fixities of the same entry. After either tree was
+released, the other kept its result through a fresh read of the released
+project.
+
+Both readers used the same verified seed and the [same measurement
+procedure](#cost-on-fixed-inputs) on each 81-file graph.
+Times are process CPU milliseconds for [647b7ff](https://github.com/e-wrks/cod/tree/647b7fface77b33120243371e549a099374cb7e5)
+and 025a5d6 in that order. Collection is part of project time.
+For a given input both readers made the same number of backing requests
+and reached the same peak. The larger graph adds 2,323 source bytes.
+The live byte counts on return were 82,884, 306,700 and 389,440 on
+both graphs. All measured backing was released after each triple.
+The comparison includes all collection work on the compiler graph.
+It does not isolate the cost of inserting a close.
+
+| Input | Read | Source bytes | Project ms | Collection ms | Backing requests | Peak live bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 647b7ff | Original | 890,083 | 169.94 / 169.48 | 147.91 / 147.58 | 298,907 | 3,449,231 |
+| 647b7ff | Damaged | 890,214 | 167.02 / 167.97 | 146.98 / 147.57 | 292,516 | 3,522,265 |
+| 647b7ff | Repaired | 890,214 | 169.23 / 170.54 | 147.20 / 148.09 | 298,984 | 3,757,523 |
+| 025a5d6 | Original | 892,406 | 168.47 / 172.71 | 146.78 / 149.79 | 299,714 | 3,478,071 |
+| 025a5d6 | Damaged | 892,537 | 164.70 / 167.92 | 145.80 / 148.28 | 293,311 | 3,551,617 |
+| 025a5d6 | Repaired | 892,537 | 168.44 / 169.47 | 146.85 / 147.41 | 299,791 | 3,786,363 |
+
+### Where collection still stops
+
+* In `return g(m[x;` the inner bracket lacks a direct statement boundary.
+  The missing `]` is terminal. Restoring either close lets the other
+  list recover and preserves the next declaration. The same distinction
+  holds for `return m[g(x;`.
+* In `return g(x) where [T;`, the clause probe lacks a complete positional
+  list or a labelled arrow. The reader reports “labeled call clause or
+  indexed transfer” at `where` and a missing `]` at the semicolon, then
+  stops. That wording omits supported positional clauses. A separator
+  before `where` starts an independent index and preserves later findings.
+* `m[}` and `g(x + }` still need an expression. An unfinished type
+  application in `func f(x:Box[Box[T]) -> T {return 0}` and an empty
+  routine binder clause in `func f()->T forall[] { return 1 }` also
+  stop before the next declaration.
+* `func main()->UInt64 {return missing(1)}` still reads cleanly.
+  [Name and type checking](../design/Checking.md), diagnostic delivery
+  and [command integration](../design/Building.md#one-compiler-two-entries)
+  remain open. These measurements cover the shared reader.
 
 ## Integrated reader after the grammar split
 
