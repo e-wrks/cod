@@ -166,8 +166,8 @@ production owns both delimiters, its draft and any missing node.
   share `BeforeArrow`. A prefix or infix missing its operand there
   leaves the exact `->` for the enclosing rule.
   For call gaps, edit `call_argument`. It tries `forward_name` before reading an expression.
-  `SuppliedItem` and `BracketArgument` both preserve the delivery arrow
-  after an incomplete operand.
+  `SuppliedItem`, `BracketArgument` and `ConstructorArgument` preserve
+  the delivery arrow after an incomplete operand.
   Only calls defer the finding. An ordinary constructor reports it before
   reading the label. At a comma, `constructor_value` reports a whole
   [missing argument](../examples/projects/README.md#keep-the-missing-argument-in-its-slot).
@@ -192,7 +192,12 @@ production owns both delimiters, its draft and any missing node.
   and value brackets carry the enclosing expression's `host` through
   [nested lists](../examples/projects/README.md#keep-a-transfer-after-a-missing-source).
   Only `list_boundary` consults it. The immediate edge still determines
-  the nearer closer. A new expression in a group, constructor input,
+  the nearer closer. After a prefix or infix the operand reader uses
+  the same boundary as its ordinary call or value bracket list. Both
+  the missing operand and missing delimiter can then end at that byte.
+  A constructor still requires its own written close. An ordinary call
+  inside a constructor has its own argument list and can recover there.
+  A new expression in a group, constructor input,
   guard or callee default starts with its own position.
   At EOF the same missing close stops the read.
   With `f(x,,y) => {}` the same comma gets just
@@ -266,8 +271,9 @@ production owns both delimiters, its draft and any missing node.
   `BracketInRound` carries it through nested bracket elements. A call
   in such an element can still leave a nearer `]` for its own caller.
   A written `]` still ends the list at its own past. The reader needs a
-  real first element or `]` in the absence of a comma. An unfinished
-  operand in `m[x + }` remains terminal. Annotation brackets still
+  real first element or `]` in the absence of a comma. In `m[x + }`
+  the written operator leaves an operand gap before the missing
+  bracket. In `m[}` the expression never starts. Annotation brackets still
   require a written close.
   At a statement boundary `g() where []` supplies no actual for a
   [call clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
@@ -1748,7 +1754,8 @@ These observations are pinned to 025a5d6. The subsequent
 The [routine binder change](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
 and [formal application change](../examples/projects/types/FormalCloses.cod)
 also preserve the next declaration after `forall[]` and `Box[Box[T])`
-respectively.
+respectively. The same list boundary now preserves the operand and
+closing gaps in `g(x + }`. The unstarted `m[}` still stops.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other

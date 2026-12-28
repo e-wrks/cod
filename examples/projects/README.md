@@ -4309,12 +4309,12 @@ In `[[x]}` the inner literal ends at the same byte as the insertion.
 The [visitor](../syntax/Infix.cod) requires a written close to extend
 past the last argument. It renders the missing outer close as
 `<missing ]>`. In `m[[x}` both lists end at that insertion and both
-have a finding. A brace immediately after `[` or after an unfinished
-operator still leaves a missing expression and stops this read.
+have a finding. A brace immediately after `[` still leaves a missing
+expression and stops this read.
 
-Only an operand after an operator gets operand recovery, at the separator
-or close of a parenthesized argument list or value bracket list, or
-the close of an explicit group. The same role decision applies to directly missing operands.
+An operator can lack its operand at a list separator or close, at the
+close of an explicit group or at a token where an ordinary call or
+value bracket list can insert its own close.
 A rejected callback header reports its binding name. A conditional
 keeps the operand finding for a single condition. A nested call
 keeps its own findings in either case.
@@ -4343,9 +4343,23 @@ bundle, so the observer expects `)` then `]` and still reaches the
 later initializer. In `nested`, both ordinary calls in `m[f(g(x]`
 end at the same insertion site. Only the index consumes the `]`.
 A completed bracket in an earlier argument of `f(m[x],g(x]` gives
-the second argument no such boundary. In `g(}` and `g(x + }` a required
-expression still
-fails before the reader can insert a close.
+the second argument no such boundary. In `g(}` no expression starts.
+
+In `missing_right`, the operand after `+` and the close of `g` in
+`m[k,g(x + ]` both end at the start of the written `]`. The call
+waits to report its operand gap until it can rule out a callback
+header. It registers the missing `)` first, so the finished bundle
+shows the operand before `)`. In `missing_prefix`, the bracket in
+`g(y,m[- )` owns the operand after `-` immediately. It registers the
+operand gap first, so the bundle shows `]` before the operand. In
+each case the enclosing list consumes its own close and the reader
+reaches the initializer in `later`.
+
+The same boundary applies at a routine brace in `g(x + }` and at a
+return separator in `return m[x + ;`. A direct constructor input in
+`make T(x + }` still needs an expression. In `make T(g(x + }` the
+inner call recovers both gaps, but the constructor still requires
+its own `)`.
 
 In `stopped`, the semicolon in `g(x,; return m[x;` ends the call
 statement after its trailing comma. The second semicolon ends the
@@ -5138,8 +5152,8 @@ A closing brace also works for an ordinary enclosed statement. A
 groups transfer sources at the usual [rank 100](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
 At module level only the semicolon serves this purpose. A missing initializer or
 transfer source with no expression remains a different finding.
-A bare return has no expression. An unfinished call, group or index
-still needs its own close. The reader makes no insertion from a line
+A bare return has no expression. An explicit group still needs its
+own close. The reader makes no insertion from a line
 break alone. See CoD v0.8.6 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#delimiters-and-literals)
 and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
 
