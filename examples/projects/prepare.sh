@@ -91,6 +91,15 @@ sed -n '/^func (<-)(init val var /,/^}/ {
     s/^func (<-)/export func func/
     p
 }' bundled/os/path/PathComponents.cod > "$work/types/Initialize.cod"
+# Keep the relative path to the exception product. Repair only the member
+# selection so that the independent edit inside emitRepr stays visible.
+mkdir -p "$work/adapter/diagnostics"
+cp bundled/os/path/PathComponents.cod "$work/adapter/"
+sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
+     s/val reason <- self.reason;/val reason <- ;/' \
+    bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"
+sed 's/EmptyComponen /EmptyComponent /' "$work/adapter/diagnostics/Damaged.cod" > "$work/adapter/diagnostics/Repaired.cod"
+
 mkdir -p "$work/vector"
 cp examples/projects/vector/*.cod "$work/vector/"
 # Keep the entry bytes at their own path without shadowing the installed catalog.

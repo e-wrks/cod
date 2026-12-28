@@ -2798,21 +2798,29 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
     }
 }
 
-func nominal(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
-    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
+func synonym_named(aliases:Synonyms in N, source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+    -> ptr SynonymHead in N ∀[const owner N, const owner I] {
     ptr cursor:SynonymHead in N = aliases.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref other:SynonymHead in N -> {
-                if (matches(other.name, source, first, past)) {
-                    return resolve(other, aliases, scope, source, run, issue)
-                }
+                if (matches(other.name, source, first, past)) return other
                 cursor = other.next
             }
         }
+    }
+    return null in N
+}
+
+func nominal(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
+    ptr alias:SynonymHead in N = synonym_named(aliases, source, first, past)
+    case alias of {
+        null -> {};
+        ref head:SynonymHead in N -> { return resolve(head, aliases, scope, source, run, issue) }
     }
     ptr binding:const Binding in N = lookup(scope, source, first, past)
     case binding of {
@@ -3035,6 +3043,21 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
     }
 }
 
+# A failed import can explain a missing target. A real spelling,
+# including a local synonym that did not resolve, has its own checks.
+func withheld_product(aliases:Synonyms in N, scope:const Bindings in N, source:const SourceBytes in I, name:ByteSpan)
+    -> bool ∀[const owner N, const owner I] {
+    ptr candidate:const Binding in N = withheld(scope, source, name)
+    case candidate of {
+        null -> { return false };
+        ref item:const Binding in N -> {
+            if (!item.extend || item.shape != (Plain:ProductShape)) return false
+        }
+    }
+    ptr alias:SynonymHead in N = synonym_named(aliases, source, name.first, name.past)
+    case alias of { null -> { return true }; _ -> { return false } }
+}
+
 # A selected spelling has its own grant. Local synonyms have not merged
 # yet. Only a synonym of a product defined here shares its authority.
 func product_target(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
@@ -3052,6 +3075,8 @@ func product_target(aliases:Synonyms in N, scope:Bindings in N, file:const Sourc
     ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
     case alias of {
         null -> {
+            val name <- make ByteSpan { first <- first; past <- past }
+            if (withheld_product(aliases, scope, source, name)) return null in N
             issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "local or imported plain product")
             run.register_diagnostic(issue)
         };
@@ -3306,7 +3331,7 @@ func requires_view_owner(item:const Binding in N) -> bool ∀[const owner N] {
 
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
-func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
+func check_receiver(aliases:Synonyms in N, scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- receiver.type_name.first
     val past <- receiver.type_name.past
@@ -3333,6 +3358,10 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
             type_denial("nominal receiver declared here or imported", item, source, first, past, run, issue)
             return
         }
+    }
+    case receiver.brackets of {
+        null -> { if (withheld_product(aliases, scope, source, receiver.type_name)) return };
+        _ -> {}
     }
     issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "nominal receiver declared here or imported")
     run.register_diagnostic(issue)
@@ -6134,8 +6163,8 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
                         if (routine.operator_name) { operator_body(scope, file, package, routine, source, run, issue) }
                     };
                     ref receiver:const TypeUse in N -> {
-                        if (receiver.operator_name) { check_receiver(products, receiver, source, run, issue) }
-                        else { check_receiver(scope, receiver, source, run, issue) }
+                        if (receiver.operator_name) { check_receiver(aliases, products, receiver, source, run, issue) }
+                        else { check_receiver(aliases, scope, receiver, source, run, issue) }
                     }
                 }
                 members = routine.next
