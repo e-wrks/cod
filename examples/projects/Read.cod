@@ -988,7 +988,6 @@ func check_tokens(doc:const Document in N, errors:UInt64, inherited:bool, symbol
 func check_parser(doc:const Document in N, errors:UInt64, inherited:bool) -> void ∀[const owner N] {
     const ref expected = make StringBuilder()
     if (inherited) { expected.append("pcl Parsing not\npcl/Parsing.cod offset offset\ncap Grammar extends not\n") }
-    else { expected.append("pcl Parsing Parsing\n") }
     expected.append("comma_list here element()->void first:FirstItem close:Rune source:const SourceBytes in I run:ParseSession in P token:Lexeme in L -> void const owner I owner P const owner L\n")
     if (inherited) {
         expected.append("Grammar::functor cursor -> ByteOffset\n{\nreturn offset()\n}\n")
@@ -1011,7 +1010,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/reader/Reader.cod:7:8: error\n  using \\\"./../../TokenReader.cod\\\" { look, advance, take, require, name, symbol_name }\n")
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/reader/__modu__.cod:4:8: error\n  using \\\"./Reader.cod\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet }\n")
+    failures.append("compiler/grammar/reader/__modu__.cod:4:8: error\n  using \\\"./Reader.cod\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }\n")
     failures.append("  unexpected \"./Reader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/reader/__modu__.cod:5:8: error\n  export Reader\n  unexpected \"Reader\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/reader/__modu__.cod:6:8: error\n  export reader\n  unexpected \"reader\"\n  expected label \"bound export name\"\n")
@@ -1019,7 +1018,8 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/reader/__modu__.cod:8:8: error\n  export saved\n  unexpected \"saved\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/reader/__modu__.cod:9:8: error\n  export type_name\n  unexpected \"type_name\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/reader/__modu__.cod:10:8: error\n  export leading_doclet\n  unexpected \"leading_doclet\"\n  expected label \"bound export name\"\n")
-    failures.append("compiler/grammar/__modu__.cod:4:14: error\n  export from \\\"./reader\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet }\n")
+    failures.append("compiler/grammar/reader/__modu__.cod:11:8: error\n  export reject_span\n  unexpected \"reject_span\"\n  expected label \"bound export name\"\n")
+    failures.append("compiler/grammar/__modu__.cod:4:14: error\n  export from \\\"./reader\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }\n")
     failures.append("  unexpected \"./reader\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/Heads.cod:6:8: error\n  using \\\"./../../TokenReader.cod\\\" { new_lexeme, identifier }\n")
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
@@ -1136,7 +1136,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span, operator_call, call_spelling }\n")
     failures.append("  unexpected \"./Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/Parser.cod:18:8: error\n  using \\\"./grammar\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet }\n")
+    failures.append("compiler/Parser.cod:18:8: error\n  using \\\"./grammar\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }\n")
     failures.append("  unexpected \"./grammar\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:19:8: error\n  using \\\"./grammar/heads\\\" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }\n")
     failures.append("  unexpected \"./grammar/heads\"\n  expected label \"usable module\"\n")

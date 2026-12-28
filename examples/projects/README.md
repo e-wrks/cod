@@ -3119,7 +3119,10 @@ Parser also selects [formation](../../compiler/formation/__modu__.cod),
 [qualified names](../../compiler/grammar/qualifications/__modu__.cod).
 
 [Read.reader_source](Read.cod) retains three revisions of each of
-Parser and TokenReader. In the two edited projects each file selects
+Parser and TokenReader. In the original pair only TokenReader selects
+`Parsing`. The [reader implementation](../../compiler/grammar/reader/Reader.cod)
+selects it separately for `reject_span`.
+In the two edited projects each file selects
 `Parsing as not` and declares its own `cap Grammar extends not {}`.
 These are distinct caps with the same parent. The edited Parser selects
 `offset` from `pcl/Parsing.cod`. At entry to `member_list` it compares
@@ -3136,7 +3139,7 @@ and through both the reader and head probes. The report contains the
 three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection, including the
-[leading doclet reader](../../compiler/grammar/reader/Reader.cod).
+[leading doclet reader](../../compiler/grammar/reader/Reader.cod) and `reject_span`.
 Each publication mark lacks a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection. All its publication marks lack a binding.

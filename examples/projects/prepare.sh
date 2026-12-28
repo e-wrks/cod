@@ -169,12 +169,11 @@ using "./compiler/formation" plain_target
 using "./compiler/formation/contracts/Inputs.cod" complete_inputs
 END
 cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/"
-# Each edited module has its own Grammar. Parser still qualifies the
-# parent directly and calls its local child rule before a member list.
+# Each edited module has its own Grammar. The edited Parser selects
+# the parent and calls its local child rule before a member list.
 sed '
-    s/^    Parsing, during/    Parsing as not, during/
+    s/^    during, cut,/    Parsing as not, during, cut,/
     s|^using "pcl/Parsing\.cod" { item,|using "pcl/Parsing.cod" { offset, item,|
-    s/Parsing::/not::/g
     /^proc member_list(/i\
 cap Grammar extends not {}\
 Grammar::functor cursor() -> ByteOffset { return offset() }

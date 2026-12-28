@@ -1,9 +1,9 @@
 """Borrow the current token, save spans and register missing items without advancing."""
 default {}
 
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" (==)
-using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation }
+using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation, ParseOutcome, Parsing }
 using "./../../TokenReader.cod" { look, advance, take, require, name, symbol_name }
 using "pcl/Parsing.cod" { separated, FirstItem }
 using "./../../Lexer.cod" { Lexeme, TokenKind, spells }
@@ -60,6 +60,16 @@ func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:
 export const func Reader[I,P,L].retain() -> ref const ByteSpan in P
     ∀[const owner I, owner P, const owner L] {
     return retained(self.token) where [P -> N]
+}
+
+# The current token can already be past the offending span.
+# Report the saved site without moving the residual cursor.
+proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    first:ByteOffset, past:ByteOffset, label:const String in T) -> ⊥ ∀[const owner I, owner P, const owner T] {
+    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
+    run.error.offset <- first
+    run.outcome <- EmptyFailure:ParseOutcome
+    behave Parsing::@reject()
 }
 
 func Reader[I,P,L].missing_site(kind:Expectation, text:const String in S)
