@@ -1496,8 +1496,7 @@ mutual
 private partial def suppliedLoan? (view : View X) (env : Env) (e : Expr) : Build (Option Loan) := do
   let .call name args := e | return none
   let some (.observer cb contract) ← localBinding env name | return none
-  let read := fun e k => value view env e (some k)
-  return some (← observeLoan read (reference view env) name cb contract (args.map .expression))
+  return some (← observeLoan (transferValue view env) (reference view env) name cb contract (args.map .expression))
 
 private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -1651,8 +1650,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let id ← fresh fun i => .construct i shape tag payload
       pure ⟨.sum shape.link, .temporary id⟩
     | .invocation (some receiver) name args clause => do
-      let read := fun a k => value view env a (some k)
-      if let some result ← fieldCall? env receiver name args read clause then
+      if let some result ← fieldCall? env receiver name args (transferValue view env) clause then
         pure result
       else
         let sig ← method view env receiver name args
@@ -1668,9 +1666,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
         match arg with
-        | .observer cb contract => observeBool read (reference view env) t cb contract (args.map .expression)
+        | .observer cb contract =>
+          observeBool (transferValue view env) (reference view env) t cb contract (args.map .expression)
         | .action action =>
-          invokeAction t action args read
+          invokeAction t action args (transferValue view env)
         | .predicate input target =>
           let [a] := args | throw (t.error "expected one predicate argument")
           let operand ← read a input
@@ -2039,8 +2038,8 @@ private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr
     return Binding.bits ⟨v.kind, .temporary id⟩
   if let .invocation receiver name args clause := e then
     if let some base := receiver then
-      let read := fun a k => value view env a (some k)
-      if let some v ← fieldCall? env base name args read clause then return ← scalar v
+      if let some v ← fieldCall? env base name args (transferValue view env) clause then
+        return ← scalar v
     let (sig, receipt) ← invokeResult view env e
     match sig.single with
     | some (.lexical shape) => return .lexical (← receivedView name shape receipt)
@@ -2195,17 +2194,17 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | throw (label.error "unknown result label")
         env ← bindVal env dest ⟨sig.fields[i].2, .component id i.val⟩
     | .discardCall callee args clause =>
-      let read := fun e k => value view env e (some k)
+      let transfer := transferValue view env
       let binding ← localBinding env callee
       if let some (.observer cb contract) := binding then
         closedCall clause
         if contract.result matches .borrow .. then
-          discard (observeLoan read (reference view env) callee cb contract args)
-        else discard (observeBool read (reference view env) callee cb contract args)
+          discard (observeLoan transfer (reference view env) callee cb contract args)
+        else discard (observeBool transfer (reference view env) callee cb contract args)
         continue
       if let some (.action action) := binding then
         closedCall clause
-        discard (invokeAction callee action (← actionInputs callee args) read)
+        discard (invokeAction callee action (← actionInputs callee args) transfer)
         continue
       let sig ← signature view env callee args
       unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
@@ -2240,7 +2239,6 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       discard (invoke view env callee
         { sig with family := [sig.link] } args)
     | .invoke receiver callee args clause =>
-      let read := fun e k => value view env e (some k)
       let (sig, actuals) ← if let some base := receiver then do
         pure (← method view env base callee args, .expression base :: args)
       else do
@@ -2248,7 +2246,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         if let some (.observer cb contract) := binding then
           closedCall clause
           unless contract.result matches .void do throw (callee.error "expected a void callback")
-          let actuals ← hereArguments read (reference view env) callee cb contract.inputs args
+          let actuals ← hereArguments (transferValue view env) (reference view env) callee cb contract.inputs args
           emit (.observe cb actuals .void)
           continue
         if binding.isSome then throw (callee.error "expected a callable")

@@ -92,6 +92,7 @@ export proc quota(input:const array[UInt8, UInt64] in B, expected:UInt64, commit
     # Establish the default outside the parser.
     Ordinary::action initial = make DefaultQuota { value <- 64 }
     Ordinary::action cap_value = make Ceiling { limit <- 42 }
+    assert cap_value(17:UInt8) == 17
     action bounded = initial >>= cap_value
     val maximum <- bounded()
 

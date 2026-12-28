@@ -521,6 +521,16 @@ succeed can the seed arrange the invocation in formal order. A failure
 in the first written operand skips the second even when its label
 denotes the first formal.
 
+The [quota reader](../examples/rules/Fields.cod) passes a byte to a
+bound action taking a word. That input has its type from the action
+contract. Use the same value transfer when reading a result from a
+stored action field and when supplying a `here` input. Explicit discard
+of a bound action or callback result still prepares the inputs.
+A callback returning a loan keeps its declared result owner and access. A callback
+taking [a byte offset](../bundled/pcl/Parsing.cod) still needs that
+brand. The shared expression reader also checks UTF-8 offsets and
+predicate inputs, which keep their existing checks.
+
 ### Reach one installation through several cap names
 
 [Restoration](../examples/projects/writers/Restoration.cod) selects

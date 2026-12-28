@@ -1589,6 +1589,7 @@ export proc fields_source() -> void {
     out.append("{\nconst ref source make SourceBytes(input.size:ByteOffset,0)\nval count<- := copy_source(input,source)\n")
     out.append("const ref lines make SourceLines(count,0:ByteOffset)\ncall index_lines(source,lines)\nown region run:ParseRun fresh_run(width)\n")
     out.append("Ordinary::action initial make DefaultQuota{value<-64}\nOrdinary::action cap_value make Ceiling{limit<-42}\n")
+    out.append("assert (cap_value(17:UInt8)==17)\n")
     out.append("action bounded (initial>>=cap_value)\nval maximum bounded()\n")
     out.append("Parsing::action amount make Quota{maximum<-maximum;permitted<-recognized}\n")
     out.append("Parsing::action legacy make Legacy{amount<-17;permitted<-!{commit}}\nParsing::action check make Check{expected<-expected}\n")
