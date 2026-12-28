@@ -272,6 +272,9 @@ func both() -> T { return m[[x}
 func index() -> T { return m[g(x,]}
 func tied() -> T { return g([x,}
 func nested() -> T { return m[f(g(x]}
+proc names() -> void { for (name in ["Jo", "Lin") {} }
+func input() -> T { return f(m[x,) }
+func add() -> T { return f(x + [y) }
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'

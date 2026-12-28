@@ -4301,6 +4301,15 @@ keeps the operand finding for a single condition. A nested call
 keeps its own findings in either case.
 An empty slot still belongs to the list.
 
+In `names`, removing the closing bracket from the loop over
+`["Jo", "Lin"]` leaves the parenthesis for `for`. The visitor still
+sees both elements and the loop body. In `input` the trailing comma of
+`f(m[x,)` stays with the index. In `add`, the literal in `f(x + [y)`
+is the right operand of the selected operator. Each missing bracket
+ends at the parenthesis and the enclosing call or loop consumes it.
+In `return f(x)[y)` the call has already closed, so the unexpected
+parenthesis still stops the read.
+
 The [postfix reader](../../compiler/Parser.cod) also uses `value_list`
 for ordinary calls. In `index`, `m[g(x,]` keeps one argument on `g`.
 The missing `)` is at the start of the `]` and the index ends after it.
@@ -4419,14 +4428,16 @@ token for `squares`.
 Value brackets accept an empty list both at the start of
 a literal and after a head. Their reader checks for an immediate `]`
 and otherwise requires an element. It supplies the other `commas`
-method with a test for `]` or `}` after a separator. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+method with a test for the written `]` or a delimiter owned by the
+[enclosing rule](#keep-the-missing-argument-in-its-slot) after a separator.
+[pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
 adds no item. The element decides how to handle a gap. The list makes
 no cut. Its returned `ByteSpan` ends just after the written `]`, even
 when the next token is several lines away. A binder needs only the end.
 A field retains the full span in the tree. A value bracket uses
 the expression reader. Its suffix joins the chain at the written end
-or at the missing close before the current brace.
+or at an insertion before `}` or an enclosing `)`.
 
 [NestedGaps.cod](types/NestedGaps.cod) puts a gap, a trailing comma
 and a comment at each depth. The [client](Read.cod) checks both comma

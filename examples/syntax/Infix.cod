@@ -544,7 +544,7 @@ func show_brackets(out:StringBuilder in D, text:const String in T, value:const E
     if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 93) {
         out.append("]")
     } else {
-        assert byte_at(text, value.past) == 125
+        assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 41
         out.append("<missing ]>")
     }
 }
