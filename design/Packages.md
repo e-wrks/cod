@@ -78,6 +78,56 @@ two stable branches. Preserve the route through the requested package
 even when both uses lead to one actual text. Use the same resolved origin
 for linked access errors, including the definition in a valid provider.
 
+### What the dictionary exercise established
+
+A disposable version of the shared [project reader](../compiler/Project.cod)
+used in-memory package facts and the ordinary bundled file API. Billing
+and Reports each exported the `dict` they selected above. The entry
+selected both and also selected `KeyedStore` from the aggregate.
+FastDict supplied the [dictionary source](../bundled/containers/dict/__modu__.cod)
+with one extra requirement, `using "Support.cod" Marker`. Only its
+dependency context provided that module.
+
+Both request orders gave the following results. The post-read visitor
+could see the requested target and actual provider at Billing's
+selection and at the aggregate's forwarding site.
+
+| Edit | What the author sees | Files reached |
+| --- | --- | --- |
+| Activate FastDict | The two exports agree. The requests at Billing 1:8 and [containers 27:14](../bundled/containers/__modu__.cod#L27) both identify `containers/dict` through FastDict. | One dictionary, one Support and one Store. The old dictionary's exclusive dependency stayed unexpanded. |
+| Omit the dictionary module from FastDict's inventory but leave its file on disk | Both sites report that FastDict replaces `containers/dict` but does not supply the requested module. | Neither dictionary file was opened. Neither site has a revision. |
+| Remove the listed source file | Both sites identify FastDict and the missing listed source. | One attempted read, no dictionary revision. |
+| Put `val independent <- ;` in that source | The initializer finding belongs to FastDict. Both clients can follow their dependency failure. | One failed dictionary revision. Repairing it restores both routes. |
+| Give only the displaced package access to Support | The request for Support fails in FastDict. | Both routes reach the failed provider. No fallback. |
+
+A misspelled `export dic` in Billing still produced its own finding.
+A transitive claim alone left the old dictionary in use when FastDict
+was visible only by alias. Exposing both providers to Billing instead
+failed preparation. The exercise also refused competing direct claims,
+chains, cycles, a builtin target, self-replacement and a provider
+depending back on itself through its target. Those refusals tested the
+decision before entry, without implementing author-facing manifest
+diagnostics.
+
+A third consumer selected a second copy of the same dictionary bytes
+in its own context. Both definitions could be received under different
+names. Selecting both as `dict` conflicted. The exercise used distinct
+package objects and distinct source paths. Those paths cannot tell
+whether a worktree moved or two stable branches point to one commit.
+That requires the [actual package identity](#select-before-looking-in-the-cache).
+The copied names in the visitor establish no authority to reuse an
+interpretation. The trial adds no supported package input or installation
+format.
+
+The [Iterable edit](../examples/projects/writers/Interfaces.cod) exercises the
+other half of [route validation](CoDIR.md#when-the-provider-or-route-changes)
+in the ordinary reader. Direct, interfaces and aggregate selections
+reach one `cod/lang` file. Withdrawing the aggregate re-export breaks
+that route even when the entry also selects Iterable directly.
+Replacing the interfaces re-export with a lookalike breaks the
+[String conformance](../bundled/string/__modu__.cod). The builtin
+declaration did not change in either edit.
+
 ### Migrate the current readers
 
 On [114fb060](https://github.com/e-wrks/cod/tree/114fb060), add just
@@ -127,9 +177,20 @@ fixtures migrate.
   integrated command behavior and independent builds separately. Neither
   a clean read nor a current source role establishes builtin authority.
 
-**Next review.** Exercise the real selections and failures above before
-choosing a durable representation, lookup index or acquisition strategy.
-Manifest encoding, dependency alias syntax and installation remain open.
+**Current two-root boundary.** The [seed](../Main.lean) and
+[shared reader](../compiler/Discovery.cod) now refuse conflicting
+candidates and the checked builtin takeovers at requested logical paths.
+The [ordering vocabulary](../bundled/ordering/Vocabulary.cod) and
+[collection aggregate](../bundled/containers/__modu__.cod) use logical
+requests across the affected boundaries. The readers still distinguish
+roots and a limited set of builtin files. They cannot establish conflict
+freedom over complete package inventories, distinguish all installed
+package boundaries or activate FastDict.
+
+**Next review.** Check a real resolver supplying identities and access
+routes before choosing a durable representation, lookup index or
+acquisition strategy. Manifest encoding, dependency alias syntax and
+installation remain open.
 Persistent reuse follows the delivery order below.
 
 ## Select before looking in the cache

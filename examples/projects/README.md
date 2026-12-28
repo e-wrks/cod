@@ -1743,9 +1743,11 @@ A lookalike declaration there also fails the String parent check.
 
 This exercises the production two-root reader. Stable package identity,
 checking the required `.iter()` member and direct array iteration remain
-separate. Translating a native seed client of `cod/lang` still stops on
-the parameters of `@reuse`. An isolated `export type Iterable[T];`
-also stops at its type parameter list.
+separate. The native [projects entry](__main__.cod) now reads the
+full catalog through Policy, including [the unary abstract head](../../design/LeanSeed.md#select-an-unapplied-abstract-type)
+and [the empty family](../../design/LeanSeed.md#select-an-empty-procedure-family).
+The [dictionary exercise](../../design/Packages.md#what-the-dictionary-exercise-established)
+uses in-memory package facts separately from this two-root caller.
 
 The same client selects the installed interfaces and the [output library](../../bundled/string/Output.cod)
 under different spellings of the same builtins. The two public spellings
