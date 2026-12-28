@@ -1163,8 +1163,9 @@ unary view operation heads. No local grant or vocabulary entry is added.
 After `using "./Names.cod"`, the line `const ptr current:Node in O = start`
 starts a fixed binding even if the file exports a function called `const`.
 For `val`, `ref`, `ptr` and the supported `const` and `raw` prefixes,
-edit `binding_or_transfer` in [Parser](Parser.cod). Its bounded lookahead
-reads whole lexemes without moving the session or staging a request.
+edit `binding_or_transfer` in [Bindings](grammar/heads/bindings/Bindings.cod).
+Its bounded lookahead reads whole lexemes without moving the session
+or staging a request. See CoD v0.8.8 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement).
 
 * `BesideSelector` requires the name and distinguishing marker. Omitted
   selections, interrupted groups and alias recovery use this decision
@@ -1172,6 +1173,14 @@ reads whole lexemes without moving the session or staging a request.
 * `InStatement` lets the binding reader report a missing marker after
   `ptr current`. The fixed pointer still requires its colon. The reader
   retains the binding qualifier separately from target access.
+
+The [bindings entry](grammar/heads/bindings/__modu__.cod) shares
+these probes with Parser. For example, `action` can finish a selector
+before `x = value`. At a statement the same text can bind an action.
+`installation_or_transfer` asks callables for `method_arrow` on an
+unqualified symbol with a list. A qualified `effect Cap::@name = x`
+needs the symbol and transfer marker. Parser still chooses the
+statement kind and reads the written raw pointer markers.
 
 The [callables entry](grammar/heads/callables/__modu__.cod) supplies
 the shared declaration, receiver and method probes. Their definitions

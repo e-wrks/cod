@@ -3111,6 +3111,7 @@ None of the three project roots supplies a local pcl file.
 Parser also selects [grammar](../../compiler/grammar/__modu__.cod),
 [contextual probes](../../compiler/grammar/heads/__modu__.cod),
 [callable probes](../../compiler/grammar/heads/callables/__modu__.cod),
+[binding probes](../../compiler/grammar/heads/bindings/__modu__.cod),
 [type readers](../../compiler/grammar/types/__modu__.cod),
 [named targets](../../compiler/grammar/targets/__modu__.cod),
 [action contracts](../../compiler/grammar/signatures/actions/__modu__.cod),
@@ -3179,6 +3180,9 @@ forwarding and cannot select or publish `cap_declaration`.
 [Callables](../../compiler/grammar/heads/callables/Callables.cod)
 loses TokenReader and the heads entry. Its own entry loses the
 selection and all nine names.
+[Bindings](../../compiler/grammar/heads/bindings/Bindings.cod) loses
+TokenReader and the heads and callables entries. Its interface loses
+the selection and all eight names.
 Only the failed requests in Parser itself count
 toward that revision's findings. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8

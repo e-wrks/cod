@@ -1,0 +1,12 @@
+"""Distinguish bindings, transfers and installations in statements and beside module selectors."""
+default {}
+
+using "./Bindings.cod" { HeadSite, binding_or_transfer, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding }
+export HeadSite
+export binding_or_transfer
+export begins_binding
+export throw_head
+export installation_or_transfer
+export view_head
+export transfer_marker
+export value_binding
