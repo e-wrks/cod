@@ -1220,6 +1220,13 @@ unqualified symbol with a list. A qualified `effect Cap::@name = x`
 needs the symbol and transfer marker. Parser still chooses the
 statement kind and reads the written raw pointer markers.
 
+For a [following receipt](../examples/projects/types/ReceivePosition.cod),
+`separate_braces` leaves the actual opening untouched. It accepts a
+second opening for a new scope or temporary receipt. Otherwise
+`single_receipt` probes the flat list through `} :=`. The same private
+scan in Bindings serves `temporary_list`, which requires both closes.
+Only the committed reader checks the individual destinations.
+
 The [callables entry](grammar/heads/callables/__modu__.cod) supplies
 the shared declaration, receiver and method probes. Their definitions
 moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).

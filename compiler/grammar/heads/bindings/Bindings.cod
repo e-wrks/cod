@@ -119,3 +119,46 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
     }
     return ValueTransfer:StatementKind
 }
+
+# Leave the scratch token at the first possible closing brace.
+func destination_end(source:const SourceBytes in I, next:Lexeme in L)
+    -> void ∀[const owner I, const owner L] {
+    while (identifier(source, next) || spells(source, next, ",") ||
+        spells(source, next, ":") || spells(source, next, "<-") || spells(source, next, "=")) {
+        scan(source, next.past, source.size, next)
+    }
+}
+
+# A comma after _ alone cannot decide between operations and destinations.
+# A second opening belongs to the following statement in either case.
+func separate_braces(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, next, "{")) return true
+    return single_receipt(source, next)
+}
+
+# Scratch starts just inside the brace. On success leave it at :=.
+# On failure it holds the first token that ruled out this receipt.
+func single_receipt(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    destination_end(source, next)
+    if (!spells(source, next, "}")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ":=")
+}
+
+# The second opening brace is already in next. Only a flat list
+# followed by both closes and := distinguishes a temporary reception
+# from a full scope or a group that starts with an ordinary reception.
+func temporary_list(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    destination_end(source, next)
+    if (!spells(source, next, "}")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "}")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, ":=")
+}

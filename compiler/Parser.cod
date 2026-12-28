@@ -17,7 +17,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding }
+using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding, separate_braces, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, standalone, public_selection, default_prefix, SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -1653,42 +1653,6 @@ func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     return spells(source, next, "{") && !starts_receipt(source, next)
-}
-
-# Leave the scratch token at the first possible closing brace.
-func destination_end(source:const SourceBytes in I, next:Lexeme in L)
-    -> void ∀[const owner I, const owner L] {
-    while (identifier(source, next) || spells(source, next, ",") ||
-        spells(source, next, ":") || spells(source, next, "<-") || spells(source, next, "=")) {
-        scan(source, next.past, source.size, next)
-    }
-}
-
-# A comma after _ alone cannot decide between operations and destinations.
-# A second opening belongs to the following statement in either case.
-func separate_braces(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, next, "{")) return true
-    destination_end(source, next)
-    if (!spells(source, next, "}")) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, ":=")
-}
-
-# The second opening brace is already in next. Only a flat list
-# followed by both closes and := distinguishes a temporary reception
-# from a full scope or a group that starts with an ordinary reception.
-func temporary_list(source:const SourceBytes in I, next:Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    scan(source, next.past, source.size, next)
-    destination_end(source, next)
-    if (!spells(source, next, "}")) return false
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, "}")) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, ":=")
 }
 
 # In a group or after a call, a single brace and a first receiver
