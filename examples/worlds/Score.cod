@@ -218,7 +218,9 @@ proc type_defaults() -> void {
 
 proc operation_aliases() -> void {
     const ref sources = make Sources { first = null }
-    supply(sources, "Compare.cod", "default { ByWeight {..}, ByVolume {..} }\nexport knowhow ByWeight[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nexport knowhow ByVolume[T] { export func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }")
+    supply(sources, "Compare.cod", "default { ByWeight {..}, ByVolume {..} }\nknowhow ByWeight[T] { func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nknowhow ByVolume[T] { func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nexport ByWeight { cross_cmp, }\nexport ByVolume {..}")
+    rejected(sources, "WrongHead.cod", "using \"./Compare.cod\" { ByWeight as Scale, ByVolume { cross_cmp } }\nexport Scale { cross_cmp }",
+        83:ByteOffset, 92:ByteOffset, "expected a publishable operation of Scale from Compare.cod ByWeight")
     supply(sources, "Both.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
     supply(sources, "Client.cod", "using \"./Both.cod\" { by_mass, by_volume }")
     supply(sources, "Relay.cod", "export from \"./Compare.cod\" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }")

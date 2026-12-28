@@ -76,7 +76,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data TypeDeclaration form:TypeForm operator_name:bool published:bool ptr doclet:const ByteSpan ptr default_export:const ByteSpan first:ByteOffset past:ByteOffset name:ByteSpan ptr axis:const ByteSpan ptr relation:const ByteSpan ptr base:const ByteSpan ptr arguments:const Argument ptr binders:Binder ptr members:Member ptr variants:Variant ptr next:TypeDeclaration\n")
     expected.append("data DefaultEntry kind:SelectionKind name:ByteSpan ptr members:SelectedMember ptr next:DefaultEntry\n")
     expected.append("data DefaultGroup first:ByteOffset past:ByteOffset ptr entries:DefaultEntry ptr last:DefaultEntry ptr next:DefaultGroup\n")
-    expected.append("data ExportName first:ByteOffset kind:SelectionKind name:ByteSpan ptr next:ExportName\n")
+    expected.append("data ExportName first:ByteOffset kind:SelectionKind name:ByteSpan ptr members:SelectedMember ptr next:ExportName\n")
     expected.append("enum QualificationKind:UInt8 SymbolAccess CapAssertion NamedCall OperatorCall\n")
     expected.append("data Qualification qualifier:ByteSpan separator:ByteSpan suffix:ByteSpan kind:QualificationKind ptr next:Qualification\n")
     expected.append("data FunctionMember keyword:ByteSpan const ref signature:const FunctionType\n")
