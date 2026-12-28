@@ -72,14 +72,19 @@ func requested_name(request:const Request in N, members:bool, kind:SelectionKind
     return false
 }
 
-func blocked_selection(ptr failed:const FailedRequest in N, members:bool, kind:SelectionKind, word:ByteSpan,
+# A relation only needs the right head to be visible. An implementation
+# needs an import of the head. Neither can use a short member alias.
+enum RequestUse:UInt8 { Mark, VisibleHead, Extension }
+
+func blocked_selection(ptr failed:const FailedRequest in N, use:RequestUse, kind:SelectionKind, word:ByteSpan,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
     val more <- true
     while (more) {
         case failed of {
             null -> { more <- false };
             ref loss:const FailedRequest in N -> {
-                if (requested_name(loss.request, members, kind, word, source)) return true
+                if ((use != (Extension:RequestUse) || loss.request.extend) &&
+                    requested_name(loss.request, use == (Mark:RequestUse), kind, word, source)) return true
                 failed = loss.prior
             }
         }
@@ -89,12 +94,17 @@ func blocked_selection(ptr failed:const FailedRequest in N, members:bool, kind:S
 
 func blocked_name(ptr failed:const FailedRequest in N, kind:SelectionKind, word:ByteSpan,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
-    return blocked_selection(failed, true, kind, word, source)
+    return blocked_selection(failed, Mark:RequestUse, kind, word, source)
 }
 
 # A short operation alias can explain a missing publication mark.
 # It cannot supply the type in a conformance declaration.
 func blocked_type(ptr failed:const FailedRequest in N, word:ByteSpan, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
-    return blocked_selection(failed, false, Ordinary:SelectionKind, word, source)
+    return blocked_selection(failed, VisibleHead:RequestUse, Ordinary:SelectionKind, word, source)
+}
+
+func blocked_import(ptr failed:const FailedRequest in N, word:ByteSpan, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    return blocked_selection(failed, Extension:RequestUse, Ordinary:SelectionKind, word, source)
 }

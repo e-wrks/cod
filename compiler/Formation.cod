@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -5678,7 +5678,15 @@ func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey 
     return false
 }
 
-func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
+func require_local_head(out:StringBuilder in B, rule:const KnowhowRelation in N)
+    -> void ∀[owner B, const owner N] {
+    case rule.mapping of {
+        null -> { out.append("local type knowhow without a previous fallback") };
+        _ -> { out.append("local type knowhow without a previous reduction") }
+    }
+}
+
+func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
     source:const SourceBytes in I, file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[owner N, const owner I, owner P] {
     val local <- head.package == package && same(head.filename, file) && !head.cap_parameter
@@ -5692,8 +5700,7 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
     }
     if (!local) {
         const ref out = make StringBuilder()
-        if (diagonal) { out.append("local type knowhow without a previous reduction") }
-        else { out.append("local type knowhow without a previous fallback") }
+        require_local_head(out, rule)
         append_rename(out, head)
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
@@ -5721,7 +5728,7 @@ func relate(scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation i
     }
     ptr target:Binding in N = local_entry(scope, source, rule.head.first, rule.head.past)
     case target of {
-        null -> {};
+        null -> { if (blocked_type(failed, rule.head, source)) return false };
         ref right:Binding in N -> {
             if (right.kind == (Constraint:Head) && !right.cap_parameter && right.binary == has_second(rule.arguments)) {
                 const ref key = make DefinitionKey in N {
@@ -5804,7 +5811,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     return false
 }
 
-func implement(scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
+func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
     file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr target:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
@@ -5812,14 +5819,19 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
     val allowed <- false
     case target of {
         null -> {
-            # A rejected import of { Monad, Alternativ } explains the
-            # absence of Monad, but gives no evidence for Alternative.
-            ptr candidate:const Binding in N = withheld(scope, source, decl.name)
-            case candidate of {
-                null -> {};
-                ref refused:const Binding in N -> {
-                    if (refused.kind == (Constraint:Head) && refused.extend) return
-                }
+            # Only an implementation can use an imported head. Neither
+            # a rejected group nor a failed provider can explain the
+            # absence of the local left head of a relation.
+            case decl.relation of {
+                null -> {
+                    case withheld(scope, source, decl.name) of {
+                        null -> { if (blocked_import(failed, decl.name, source)) return };
+                        ref refused:const Binding in N -> {
+                            if (refused.kind == (Constraint:Head) && refused.extend) return
+                        }
+                    }
+                };
+                _ -> {}
             }
         };
         ref head:Binding in N -> {
@@ -5828,7 +5840,7 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
                 case decl.relation of {
                     null -> { allowed <- actual_argument(scope, head, decl, source, run, issue) };
                     ref rule:const KnowhowRelation in N -> {
-                        allowed <- relate(scope, head, rule, decl, source, file, package, run, issue)
+                        allowed <- relate(failed, scope, head, rule, decl, source, file, package, run, issue)
                     }
                 }
                 if (allowed && decl.published) {
@@ -5840,7 +5852,10 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
     }
     if (!granted) {
         const ref out = make StringBuilder()
-        out.append("extendible knowhow binding")
+        case decl.relation of {
+            null -> { out.append("extendible knowhow binding") };
+            ref rule:const KnowhowRelation in N -> { require_local_head(out, rule) }
+        }
         case target of { null -> {}; ref head:const Binding in N -> { append_rename(out, head) } }
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
@@ -6236,7 +6251,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
             ref head:const Knowhow in N -> {
                 if (head.implementation) {
                     executable <- true
-                    implement(scope, head, source, file, package, run, issue)
+                    implement(failed, scope, head, source, file, package, run, issue)
                 }
                 heads = head.next
             }
