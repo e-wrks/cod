@@ -1,0 +1,16 @@
+"""Distinguish module selectors, standalone marks and the declarations that follow them."""
+default {}
+
+using "./Publication.cod" { declaration_head, type_start, declaration_start, standalone, public_selection, default_prefix, SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind }
+export declaration_head
+export type_start
+export declaration_start
+export standalone
+export public_selection
+export default_prefix
+export SelectionBoundary
+export following_item
+export interrupted_alias
+export omitted
+export rule_or_qualified_call
+export selector_kind
