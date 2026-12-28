@@ -276,8 +276,15 @@ and grouping still require the selected vocabulary.
 
 [Grammar](grammar/__modu__.cod) supplies the lexical reader through
 [its reader entry](grammar/reader/__modu__.cod). [Reader.cod](grammar/reader/Reader.cod)
-defines the private type and factories and selects Lexer and TokenReader
-relative to the compiler tree. Collection owns one current token and
+defines the private type, factories and `saved` and selects Lexer and
+TokenReader relative to the compiler tree. The defining file for
+`saved` moved from Summaries.cod to Reader.cod. Both internal entries
+preserve that definition. Parser selects it through grammar and
+Summaries through the reader entry. `Reader.retain` copies the current
+token's span into P without advancing. A syntax reader can instead
+save a completed span in N and keep it after the session ends.
+
+Collection owns one current token and
 [performs its first look inside pcl's item](../design/GrammarRules.md#enter-the-grammar-once).
 The declaration loop borrows the record and uses its methods for the
 optional semicolon. It passes the same reader to `declaration` and on
@@ -329,7 +336,7 @@ application reader. Only formals and case arms there use the nested
 form. Forwarding a name with `...` remains an argument rule.
 
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
-`contract_set`, `owner_boundary`, `saved` and `function_type` from
+`contract_set`, `owner_boundary` and `function_type` from
 [Summaries](grammar/types/Summaries.cod). The enum and routines retain
 their original names and that file as their defining path. Action and
 routine summaries borrow the reader at the keyword. A function type

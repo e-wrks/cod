@@ -7,17 +7,13 @@ using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../Syntax.cod" { ContractSet, FunctionType }
 using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier }
-using "./../reader" Reader
+using "./../reader" { Reader, saved }
 using "./../../Spelling.cod" check_type_name
 
 enum ClauseSite:UInt8 {
     ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
     ActionFormal, ActionField, ActionOperation, NestedInput, NestedOutput,
     RoutineTerms, MethodTerms, DeclarationTerms
-}
-
-func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
-    return make ByteSpan in N { first <- span.first; past <- span.past }
 }
 
 # The same boundary applies when probing past in and after consuming it.

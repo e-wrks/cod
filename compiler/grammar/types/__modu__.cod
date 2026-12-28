@@ -1,9 +1,8 @@
 """Read function types and summaries at their enclosing signature sites."""
 default {}
 
-using "./Summaries.cod" { ClauseSite, contract_set, owner_boundary, saved, function_type }
+using "./Summaries.cod" { ClauseSite, contract_set, owner_boundary, function_type }
 export ClauseSite
 export contract_set
 export owner_boundary
-export saved
 export function_type
