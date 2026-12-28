@@ -3060,8 +3060,9 @@ three project roots supplies a local pcl file.
 [Read.reader_source](Read.cod) retains three revisions of each of
 Parser and TokenReader. In the two edited projects each file selects
 `Parsing as not` and declares its own `cap Grammar extends not {}`.
-These are distinct caps with the same parent. In Parser, `member_list`
-reads its entry offset through the local
+These are distinct caps with the same parent. The edited Parser selects
+`offset` from `pcl/Parsing.cod`. At entry to `member_list` it compares
+`r.token.first` with `cursor()` through the local
 `Grammar::functor cursor() -> ByteOffset { return offset() }` rule.
 In TokenReader, `fail_at` uses `not::@reject` directly and `reject`
 uses `Grammar::@reject` twice. Both names identify the parent's symbol.
@@ -3075,7 +3076,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all three publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its nine names.
+also loses its selection and its twelve names.
 [Summaries](../../compiler/grammar/types/Summaries.cod) needs TokenReader,
 heads and the reader entry, so all three requests fail. The types entry
 loses its selection and its five names. Only the final five failed
@@ -3097,8 +3098,13 @@ endpoints, the cap, separator and keyword of [the stateless rule](../../compiler
 result and body bounds, and the end of the chain. Intervening
 declarations such as `Outline` have separate extents. Inserting or renaming
 a private helper needs no matching name list. The explicit expectations
-cover the `comma_list` supplier signature, the grouped body and changed
-symbol in `fail_at`, and the span saved before `advance` in `take`. Moving a reported error still changes its expected site.
+cover the selected names and paths for `Parsing` and `offset`, the parent
+of `Grammar`, the `cursor` rule and its return, and the first condition in
+`member_list`. The original condition reads `r.run.state.offset`. Both edited
+trees must call `cursor()` there. The checks also cover the `comma_list`
+signature, the grouped body and changed symbol in `fail_at`, and the span
+saved before `advance` in `take`. Moving a reported error still changes its
+expected site.
 This is a syntax and formation check. The native reader is still built
 with the Lean seed.
 

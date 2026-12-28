@@ -173,11 +173,12 @@ cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/
 # parent directly and calls its local child rule before a member list.
 sed '
     s/^    Parsing, during/    Parsing as not, during/
+    s|^using "pcl/Parsing\.cod" { item,|using "pcl/Parsing.cod" { offset, item,|
     s/Parsing::/not::/g
     /^proc member_list(/i\
 cap Grammar extends not {}\
 Grammar::functor cursor() -> ByteOffset { return offset() }
-    /^proc member_list(/,/^}/s/offset()/cursor()/
+    /^proc member_list(/,/^}/s/r\.run\.state\.offset/cursor()/
 ' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
 cp "$work/repaired-reader/compiler/Parser.cod" "$work/damaged-reader/compiler/"
 # Only the dependency changes between damage and repair. Its first

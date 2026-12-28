@@ -972,7 +972,8 @@ export proc control_source(path:const String in T, size:ByteOffset, expected:con
 func check_tokens(doc:const Document in N, errors:UInt64, inherited:bool, symbol:const String in S)
     -> void ∀[const owner N, const owner S] {
     const ref expected = make StringBuilder()
-    if (inherited) { expected.append("cap Grammar extends not\n") }
+    if (inherited) { expected.append("pcl Parsing not\ncap Grammar extends not\n") }
+    else { expected.append("pcl Parsing Parsing\n") }
     expected.append("fail_at run:ParseSession in P issue:Diagnostic in P at:ByteOffset message:const String in T -> ⊥ owner P const owner T\n{\n")
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
     expected.append(symbol)
@@ -985,8 +986,13 @@ func check_tokens(doc:const Document in N, errors:UInt64, inherited:bool, symbol
 
 func check_parser(doc:const Document in N, errors:UInt64, inherited:bool) -> void ∀[const owner N] {
     const ref expected = make StringBuilder()
-    if (inherited) { expected.append("cap Grammar extends not\n") }
+    if (inherited) { expected.append("pcl Parsing not\npcl/Parsing.cod offset offset\ncap Grammar extends not\n") }
+    else { expected.append("pcl Parsing Parsing\n") }
     expected.append("comma_list here element()->void first:FirstItem close:Rune source:const SourceBytes in I run:ParseSession in P token:Lexeme in L -> void const owner I owner P const owner L\n")
+    if (inherited) {
+        expected.append("Grammar::functor cursor -> ByteOffset\n{\nreturn offset()\n}\n")
+        expected.append("(r.token.first!=cursor())\n")
+    } else { expected.append("(r.token.first!=r.run.state.offset)\n") }
     const ref text = make String(expected)
     check_fixture(GrammarSource:Fixture, doc, errors, text)
 }
