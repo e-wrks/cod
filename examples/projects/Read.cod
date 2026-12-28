@@ -17,6 +17,8 @@ using "examples/declarations/Check.cod" { check_declarations, check_request, ret
 using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
+using "./writers/Progress.cod" read_parent
+using "./writers/Restoration.cod" restoration
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -2113,6 +2115,8 @@ proc progress() -> void {
     out.append("assert Grammar::@diag_progress_state.reported_here\n}\n")
     const ref expected = make String(out)
     results(tree.root, expected)
+    read_parent()
+    restoration()
 }
 
 proc suppliers() -> void {

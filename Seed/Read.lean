@@ -648,6 +648,12 @@ private partial def recordFields (ops : Vocabulary) : Parser (List (Token × Ini
     expect "<-"
     return Initializer.transfer (← expression ops)
 
+private partial def ctorInputs (ops : Vocabulary) : Parser (List (Expr × Option Token)) :=
+  commaList "(" ")" do
+    let arg ← expression ops (inList := true)
+    let label ← if ← accept "->" then pure (some (← identifier)) else pure none
+    return (arg, label)
+
 private partial def construct (ops : Vocabulary) : Parser Command := do
   expect "ref"
   let n ← name
@@ -661,10 +667,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
     if ty.text == "bool" then return .makeBool n ty value
     return .makeWord n ty value
   if (← peek).text == "(" then
-    let args ← commaList "(" ")" do
-      let arg ← expression ops (inList := true)
-      let label ← if ← accept "->" then pure (some (← identifier)) else pure none
-      return (arg, label)
+    let args ← ctorInputs ops
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
     return .makeByCtor n ty args owner
   let args ← typeArguments
@@ -767,6 +770,13 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   if ← accept "effect" then
     if (← peek).isName then
       let cap ← name
+      -- In effect init::@s the first word names the cap.
+      if cap.text == "init" && (← peek).isName then
+        let target ← identifier
+        expect "::"
+        let sym ← symbolName
+        if (← peek).text == "(" then return .initBits target sym (.ctor (← ctorInputs ops))
+        return .initBits target sym (.fields (← recordFields ops))
       expect "::"
       let member ← symbolName
       expect "="
@@ -1020,7 +1030,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     let cmd ← statement ops (block ops) scope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
-      let borrowed := cmd matches .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
+      let borrowed := cmd matches .initBits .. | .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
         | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then restrictedStatement false cmd else
           simple || borrowed || (restricted && restrictedStatement callback cmd)) do
@@ -1533,6 +1543,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     else pure none
     let members ← commaList "{" "}" do
       let visible ← accept "export"
+      if ← accept "val" then
+        let sym ← symbolName
+        expect ":"
+        return (sym, visible, CapContract.bits (← typeName))
       if ← accept "view" then
         let sym ← symbolName
         expect ":"

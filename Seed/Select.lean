@@ -381,6 +381,13 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
+private def payloadField (view : View X) (cap sym label : Token) : Build Place := do
+  let slot ← capSlot view cap sym
+  let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
+  requireSymbol sym slot.toSymbolRef
+  let id ← fresh fun i => .readBits i slot.link
+  field ⟨.record shape, .payload id, true, .temporary id⟩ label
+
 private def activeComponent (view : View X) (cap sym label : Token) :
     Build (CapSlot × ViewTarget String × Nat × Owner) := do
   let slot ← capSlot view cap sym
@@ -649,6 +656,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .frame => captureBacking none .here
   | .region i => return .region i
   | .scope _ => throw (site.error "seed has no nested scope backing")
+  | .payload _ => throw (site.error "a symbol payload supplies no allocation backing")
   | .parameter binder => captureBacking (some binder) (← allocator site binder)
   | .restricted _ => throw (site.error "view role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
@@ -1701,6 +1709,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | some (.action action) => throw (actionMismatch view t expected action.shape)
           | _ => throw (t.error "expected a scalar")
+    | .field (.active cap sym) f => load (← payloadField view cap sym f)
     | .field n f => do
       if let some v ← localValue? view env e (fun arg => value view env arg) then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
@@ -1770,6 +1779,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
+    | .field (.active cap sym) f => payloadField view cap sym f
     | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
     | .index n idx =>
       element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
@@ -2046,6 +2056,23 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let p ← field (← container view env base) label
       unless p.base.writable && (p.kind matches .word) do throw (label.error "expected a writable UInt64 field")
       env ← bind env n (.alias p)
+    | .initBits cap sym init =>
+      unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
+      let slot ← capSlot view cap sym
+      let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
+      -- The executing frame owns this private destination even in a full
+      -- callback. Only publication changes the supply seen by helpers.
+      let id ← fresh fun i => .record i sym.site .here shape.size
+      let dest : Loan := ⟨.record shape, .payload id, true, .temporary id⟩
+      match init with
+      | .fields writes => initializeRecord view env dest sym shape writes
+      | .ctor args =>
+        let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
+        let .type _ { ctor := some ctor, .. } := view.read row
+          | throw (sym.error "no visible product constructor")
+        runConstructor view env sym dest ctor args
+      emit (.installBits slot.link dest.operand)
+      modify fun s => { s with supplied := slot.link :: s.supplied }
     | .installRecord cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← capSlot view cap sym

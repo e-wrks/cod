@@ -2031,10 +2031,14 @@ and the two Boolean arguments in order. Both keep the written
 `init` and the qualified target. The writes in `report_failure`
 use ordinary field destinations.
 
-This checks [syntax and location](../../design/GrammarRules.md#direct-symbol-initialization).
-The [rules for installation and field access](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol)
-also require checking storage, access and scope and executing the
-constructor or block. Those are separate from this read.
+After checking [syntax and location](../../design/GrammarRules.md#direct-symbol-initialization),
+the same client invokes `read_parent` from that file. The helper sets
+both flags. The child observes only the first set. On return the parent
+sees both again. [Restoration.cod](writers/Restoration.cod) adds a second
+installation that edits a different slot, cleanup on normal return and
+rejection, and a failed constructor argument after an earlier edit.
+See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
+and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
 ## Keep the invocation mode on a symbol call
 

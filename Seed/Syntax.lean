@@ -84,6 +84,10 @@ inductive Initializer where
   | transfer (value : Expr)
   | bind (source : Expr)
 
+inductive BitsInit where
+  | fields (writes : List (Token × Initializer))
+  | ctor (inputs : List (Expr × Option Token))
+
 /-- Rebinding the slot and writing through its target are independent. -/
 structure EdgeMode where
   fixed : Bool
@@ -114,6 +118,7 @@ inductive SumField where
 
 inductive Command where
   | alias (name : Token) (target : Expr)
+  | initBits (cap member : Token) (init : BitsInit)
   | installRecord (cap member source : Token)
   | installExit (cap member value : Token)
   | exit (cap member : Token)
@@ -253,6 +258,7 @@ def ViewField.name : ViewField → Token
   | .bits n _ => n
 
 inductive CapContract where
+  | bits (ty : Token)
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
   | exit
 
