@@ -523,6 +523,23 @@ This step covers simple named field types, named return items and fresh
 `val` receipts. Other modes, forwarding checks and result delivery remain
 outside the syntax observation.
 
+## Return a transferred point
+
+[Point.cod](types/Point.cod) writes a point with one `UInt64` field
+in two ways. In `update`, `return out <- input` returns a readonly
+view of the written destination under CoD v0.11.0
+[Transfer, Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
+No operator import is needed for this pure bits product. In `store`,
+`out <- input` remains a separate statement before `return out`.
+
+The [observer](Read.cod) checks a binary operation under the first
+return and the destination, marker and source of the separate statement.
+A [prepared edit](prepare.sh) removes the first source before a semicolon
+and breaks an initializer in the second body. The reader reports the
+missing operand at 5:19, then the initializer at 11:18. Both routines
+and the last return survive with the two holes in their own roles.
+Checking the readonly result and executing the writes remain separate.
+
 ## Keep a transfer after a missing source
 
 The observer walks `locate_source_position` in the original file and a

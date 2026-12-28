@@ -1370,9 +1370,14 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     -> bool ∀[const owner I, const owner L] {
     if (token.kind == (Dot:TokenKind)) return !spells(source, token, "...")
     if (token.kind == (Symbolic:TokenKind)) {
-        # In a source, pkg <- source can itself select a child. A
-        # destination still ends before the outer assignment marker.
-        if (transfer_source(edge) && spells(source, token, "<-")) return true
+        # A payload can itself be a transfer, as in return out <- input.
+        # Only a source with an outer marker also owes its rank check.
+        # A statement destination still ends before its marker.
+        if (spells(source, token, "<-")) {
+            return transfer_source(edge) || edge == (Parenthesized:Edge) ||
+                edge == (GroupValue:Edge) || edge == (TailValue:Edge) ||
+                edge == (CodeItem:Edge) || edge == (ModuleItem:Edge)
+        }
         return !spells(source, token, "->") && (edge == (Parenthesized:Edge) || !transfer_marker(source, token))
     }
     if (token.kind == (Word:TokenKind)) {
