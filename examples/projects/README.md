@@ -559,6 +559,15 @@ label. By contrast, a leading arrow as in `adjust(5, -> scale, bias -> bias)`
 in [Adjust.cod](types/Adjust.cod) requests the declared default.
 See [CoD v0.11.0 Calls, Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
 
+In `ChoosePoint.cod` the author chooses which point to copy. The
+returned `if` delivers the destination from the taken branch. The
+statement `case` uses the transfer in a direct arm. In the edited
+file the reader reports missing operands at the first branch close
+(4:31), the arm separator (8:35) and the case close (8:49).
+The [visitor](Read.cod) checks all four alternatives after both reads.
+An empty statement arm still has no missing result. See
+[CoD v0.11.0 Source, Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
 ## Keep a transfer after a missing source
 
 The observer walks `locate_source_position` in the original file and a
@@ -4855,8 +4864,8 @@ A single expression default `{ g(x; }` has no such boundary.
 
 The two direct statement arms in `arms` have the same missing
 closers before semicolons. Each arm stores the expression itself.
-The [visitor](Results.cod) checks that its extent ends at the
-separator, then checks the next head and the final block containing
+The [visitor](Results.cod) checks the missing closes and the
+order of the arms, including the next head and the final block containing
 `h()`. The case subject and the guard have their own delimiters.
 
 In `tests`, each of `if (! )`, `while (x + )` and `for (n in - )`

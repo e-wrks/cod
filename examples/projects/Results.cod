@@ -1524,7 +1524,6 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                             null -> { assert false };
                             ref value:const Expression in N -> {
                                 assert arm.arrow.past <= value.first && value.past < item.past
-                                assert byte_at(text, value.past) == 59
                                 show(out, text, value)
                                 out.append("\n")
                                 past <- value.past

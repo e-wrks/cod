@@ -91,7 +91,7 @@ proc formal_default(input:Parameter in N, draft:Draft in N, source:const SourceB
         input.default_value = caller_default(first, draft, source, run, issue, token)
         return
     }
-    const ref value = default_expression(DefaultExpression:Edge, "default expression", draft, source, run, issue, token)
+    const ref value = default_expression(BeforeBrace:Edge, "default expression", draft, source, run, issue, token)
     val past <- token.past
     expect("}", source, run, issue, token)
     const ref written = make FormalDefault in N {
@@ -289,8 +289,7 @@ func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:co
     if (edge == (BracketArgument:Edge) && spells(source, token, "]")) return true
     if (edge == (BracketInRound:Edge) && spells(source, token, ")")) return true
     if (!spells(source, token, ";")) return spells(source, token, "}")
-    return admits_tail(host) || host == (GroupDestination:Edge) ||
-        host == (StatementArm:Edge) || operand_boundary(host, source, token)
+    return operand_boundary(host, source, token)
 }
 
 # The opener is current. Only a written close admits an empty
@@ -322,13 +321,13 @@ proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val then_first <- token.first
     advance(source, run, token)
-    const ref yes = expression(draft, source, run, issue, token, SingleExpression:Edge)
+    const ref yes = expression(draft, source, run, issue, token, BeforeBrace:Edge)
     val then_past <- token.past
     expect("}", source, run, issue, token)
     expect("else", source, run, issue, token)
     val else_first <- token.first
     expect("{", source, run, issue, token)
-    const ref no = expression(draft, source, run, issue, token, SingleExpression:Edge)
+    const ref no = expression(draft, source, run, issue, token, BeforeBrace:Edge)
     val past <- token.past
     expect("}", source, run, issue, token)
     const ref arms = make Alternatives in N {
@@ -426,16 +425,20 @@ func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in 
     return ends_statement(GroupItem:StatementSite, source, token)
 }
 
+# A direct arm can be followed by another head, but a statement
+# destination cannot start in any of these expression slots.
+func single_value(edge:Edge) -> bool {
+    return expression_list(edge) || edge == (ControlTest:Edge) ||
+        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge) ||
+        edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge)
+}
+
 # Inside an expression list the next statement cannot start here.
 # In an ordinary group a dot or call can extend an indexed destination.
 # In a value block even a bare index can supply the final expression.
 func positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # Each site requires one expression. A direct arm can be followed
-    # by another head, but an indexed statement cannot start here.
-    if (expression_list(edge) || edge == (ControlTest:Edge) ||
-        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge) ||
-        edge == (StatementArm:Edge) || edge == (BracedItem:Edge) || edge == (DefaultExpression:Edge)) return true
+    if (single_value(edge)) return true
     # A named case can start the next statement after an ordinary call.
     # Even standalone behave can have a supplier with a written =>.
     val standalone_behave <- edge == (Invocation:Edge)
@@ -1374,7 +1377,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # Only a source with an outer marker also owes its rank check.
         # A statement destination still ends before its marker.
         if (spells(source, token, "<-")) {
-            return transfer_source(edge) || expression_list(edge) || edge == (BeforeArrow:Edge) ||
+            return transfer_source(edge) || single_value(edge) ||
                 edge == (GroupValue:Edge) || edge == (TailValue:Edge) ||
                 edge == (CodeItem:Edge) || edge == (ModuleItem:Edge)
         }
@@ -1526,7 +1529,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
         return ends_statement(GroupItem:StatementSite, source, token)
     }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
-    if (edge == (DefaultExpression:Edge)) return spells(source, token, "}")
+    if (edge == (BeforeBrace:Edge)) return spells(source, token, "}")
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
@@ -2003,10 +2006,9 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
             value = gap
         } else {
-            # Both arms can take a call clause. Only the direct result
-            # can leave an operand gap at the separator.
-            val edge <- if (result) { BracedItem:Edge } else { StatementArm:Edge }
-            value = expression(draft, source, run, issue, token, edge)
+            # Once an operator needs an operand, either arm can leave
+            # the separator or closing brace to the surrounding case.
+            value = expression(draft, source, run, issue, token, BracedItem:Edge)
         }
     }
     const ref arm = make CaseArm in N {

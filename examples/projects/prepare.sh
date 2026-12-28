@@ -137,6 +137,20 @@ func transfer_then_read(out:Point in D, input:const Point in S) -> UInt64
 }
 COD
 sed 's/out <- input -> value/out <- -> value/' "$work/types/ReadPoint.cod" > "$work/types/NoInput.cod"
+cat > "$work/types/ChoosePoint.cod" <<'COD'
+using "./WritePoint.cod" { Point, (<-) }
+func choose(flag:bool, out:Point in D, a:const Point in S, b:const Point in S)
+    -> ref const Point in D ∀[owner D, const owner S] {
+    return if (flag) { out <- a } else { out <- b }
+}
+proc assign(flag:bool, out:Point in D, a:const Point in S, b:const Point in S)
+    -> void ∀[owner D, const owner S] {
+    case flag of { true -> out <- a; _ -> out <- b }
+}
+COD
+sed 's/out <- a /out <- /
+     s/out <- a;/out <- ;/
+     /case flag/s/out <- b }/out <- }/' "$work/types/ChoosePoint.cod" > "$work/types/MissingChoices.cod"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"

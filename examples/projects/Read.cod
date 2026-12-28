@@ -2921,6 +2921,24 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc point_choices() -> void {
+    own region clean:SyntaxTree <- new_tree(32)
+    own region damaged:SyntaxTree <- new_tree(32)
+    const ref errors = make StringBuilder()
+    errors.append("MissingChoices.cod:4:31: error\n      return if (flag) { out <- } else { out <- b }\n  unexpected \"}\"\n  expected label \"operand\"\n")
+    errors.append("MissingChoices.cod:8:35: error\n      case flag of { true -> out <- ; _ -> out <- }\n  unexpected \";\"\n  expected label \"operand\"\n")
+    errors.append("MissingChoices.cod:8:49: error\n      case flag of { true -> out <- ; _ -> out <- }\n  unexpected \"}\"\n  expected label \"operand\"\n")
+    const ref expected = make String(errors)
+    try {
+        observe("types", "ChoosePoint.cod", "bundled", true, "", clean.root)
+        observe("types", "MissingChoices.cod", "bundled", false, expected, damaged.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(clean.root, 2, 0, 2,
+        "choose flag:bool out:Point in D a:const Point in S b:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn if(flag){(out<-a)}else{(out<-b)}\n}\nassign flag:bool out:Point in D a:const Point in S b:const Point in S -> void owner D const owner S\n{\ncase flag\ntrue ->\n(out<-a)\n_ ->\n(out<-b)\n}\n")
+    compiler_routines(damaged.root, 2, 0, 2,
+        "choose flag:bool out:Point in D a:const Point in S b:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn if(flag){(out<-<operand>)}else{(out<-b)}\n}\nassign flag:bool out:Point in D a:const Point in S b:const Point in S -> void owner D const owner S\n{\ncase flag\ntrue ->\n(out<-<operand>)\n_ ->\n(out<-<operand>)\n}\n")
+}
+
 proc point_argument() -> void {
     own region clean:SyntaxTree <- new_tree(32)
     own region damaged:SyntaxTree <- new_tree(32)
@@ -2956,6 +2974,7 @@ proc point_transfer() -> void {
 proc operator_calls() -> void {
     point_transfer()
     point_argument()
+    point_choices()
     own region transfer:SyntaxTree <- new_tree(32)
     try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }
     catch (failure:const IOException) { assert false }

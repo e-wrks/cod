@@ -221,9 +221,11 @@ production owns both delimiters, its draft and any missing node.
   At a statement semicolon `list_boundary` permits insertion for both
   calls and value brackets. It uses the current statement or payload
   position, including nonfinal statements and caller defaults.
-  `StatementArm` also leaves a semicolon for `read_arm` while retaining
-  the operand decisions of `Free`. Direct arms and defaults each admit a
-  positional clause on their call. Ordinary call arguments
+  Both kinds of direct case arm leave a semicolon or close to
+  `read_arm` after a missing operand. Only a result arm admits a
+  missing result. An expression branch of `if` and a single expression
+  default use the closing brace alone. Direct arms and defaults each
+  admit a positional clause on their call. Ordinary call arguments
   and value brackets carry the enclosing expression's `host` through
   [nested lists](../examples/projects/README.md#keep-a-transfer-after-a-missing-source).
   `list_boundary` uses it at a semicolon. At a shared destination or
@@ -1881,6 +1883,13 @@ directly too. In [Midpoint](../examples/projects/README.md#keep-a-transfer-after
 the transfer is the index of `lines`. When the bracket itself is a
 destination, any following assignment marker belongs to the surrounding
 statement. Interpreting a bracket head as a type or a value is separate.
+
+[ChoosePoint](../examples/projects/README.md#return-a-transferred-point)
+uses a transfer directly in `if` branches and direct case arms. The
+same expression positions as for positional call clauses admit it,
+including defaults, control tests and case subjects. A subject ending
+in `<- of {` can still stop the read. The word `of` can itself be the
+source of the transfer.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
