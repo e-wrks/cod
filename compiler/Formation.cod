@@ -2007,7 +2007,6 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
     }
     const ref item = define_head(scope, file, package, source, first, past, kind, published)
     item.defaulted <- defaulted
-    item.operator_name <- kind == (Family:Head) && named(source, first, past, "<-")
     return item
 }
 
@@ -5554,13 +5553,12 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- routine.name.first
     val past <- routine.name.past
-    if (named(source, first, past, "<-")) return;
     ptr binding:Binding in N = local_entry(scope, source, first, past)
     case binding of {
         null -> {
-            # A bracket family needs no infix declaration. Look for
-            # selections before the first local overload creates it.
-            if (indexed_family(source, first, past)) {
+            # Neither transfer nor a bracket family needs a local
+            # fixity. Only a miss lets this overload start a family.
+            if (named(source, first, past, "<-") || indexed_family(source, first, past)) {
                 const ref local = define_head(scope, file, package, source, first, past, Family:Head, routine.published)
                 local.operator_name <- true
                 local.defaulted <- routine.default_family
@@ -6170,7 +6168,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
     case routine.receiver of { null -> {}; _ -> { return } }
     case routine.symbol of {
         null -> {
-            if (routine.operator_name && !named(source, first, past, "<-")) return;
+            if (routine.operator_name) return;
             if (product_operation(scope, source, routine)) {
                 constructor_prefix(routine, source, run, issue)
                 return
