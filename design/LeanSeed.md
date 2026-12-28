@@ -1083,6 +1083,24 @@ a forwarding consumer print 3 and the entry print 42. Selecting both
 files in either order gives 1, 2, 3, 42. If the first call registers a
 cleanup printing 9 and fails after 1, the output ends at 1, 9.
 
+### Select a standard exception by its defining name
+
+The [file observer](../examples/files/Read.cod) passes a checked I/O
+failure through a procedure and handles it at a typed catch. Calling
+the selected type `FileFailure` changes neither operation. Replacing
+that selection with `PostPublishSyncException as FileFailure` still
+selects a public type, but its narrower promise cannot cover every
+I/O failure. The [positions check](../examples/positions/check.sh)
+compares the first translation and requires refusal on the second.
+
+The seed has a closed key for each of the 22 [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output).
+The receiving name locates the fact. Repeated selections compare its
+key, including through a source publication. The only checked departure
+and catch supported by the native seed remain those for `IOException`.
+This does not implement general exception layouts, classification,
+subtype matching or trace construction. The keys are local to the seed
+and do not assign UUIDs to the compiler's defining records.
+
 ### Select host output with the other symbols
 
 In the [output entry](../examples/output/__main__.cod), select the

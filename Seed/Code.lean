@@ -547,10 +547,19 @@ structure ProcedureSymbol extends SymbolRef where
 def ProcedureSymbol.method (symbol : ProcedureSymbol) : Option Signature :=
   symbol.family.bind (·.method)
 
+/-- Closed builtin identities for seed selection. No layout or handling is implied. -/
+inductive StandardException where
+  | root | error | assertionFailed | typeAssertionFailed | unsoundRuntimeTyping
+  | staticallyUnknownType | inexact | nullPointer | indexOutOfBounds | invalidSliceStep
+  | unexpectedCase | missingReturn | invalidCapacity | regionCapacityExceeded | outOfMemory
+  | diskSpaceExhausted | backingIO | io | postPublishSync | rethrownException
+  | rethrownError | unhandledDefer
+  deriving BEq
+
 inductive Fact where
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
-  | ioException
+  | exceptionType (identity : StandardException)
   | hostPrint (symbol : SymbolRef)
   | handle (identity : Link)
   | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
