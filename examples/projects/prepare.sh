@@ -422,3 +422,7 @@ COD
 # bytes and string sources that the isolated declaration reads use.
 mkdir -p "$work/clients"
 cp "$work/types/"*.cod "$work/clients/"
+# Keep the real exported operation and damage only the import group.
+sed -e 's|\./Vocabulary.cod|ordering/Vocabulary.cod|g' -e '/^import /s/Comparable;/{ Comparable, Absent };/' \
+    bundled/ordering/RuneOrder.cod > "$work/clients/Withheld.cod"
+echo 'val later <- ;' >> "$work/clients/Withheld.cod"

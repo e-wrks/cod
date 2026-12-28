@@ -4352,6 +4352,15 @@ operation's publication leaves a real error on `cmp`. These sites stay
 in the local read. A present public entry still gets its member checks.
 See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults).
 
+In `Withheld.cod`, the provider is healthy. Removing `Absent` from
+the import restores both publications. The reader reports 3:48 and
+the unrelated initializer at 18:14. For a checked but withheld head
+the operation must actually match. The head's own requirements can
+be private. A shared family needs its extension grant. These checks
+explain a missing default without adding an implementation or making
+a private requirement callable. For a separate export mark, the
+withheld candidate must pass the same kind check as an admitted name.
+
 The [equality fallback](../../bundled/cod/operators/Vocabulary.cod)
 and the reductions above need visible right heads. An explicit request
 for the missing head under its receiving spelling explains that absence.
