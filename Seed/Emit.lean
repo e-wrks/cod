@@ -784,7 +784,7 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot)
   let fixed := slots.map fun slot => match slot.contract with
     | .reference kind _ => s!"    {slotType kind} s{slot.link.index};\n"
     | .scalar kind => s!"    {cType kind.valueType} s{slot.link.index};\n"
-    | .bits _ => s!"    Ref s{slot.link.index};\n"
+    | .bits .. => s!"    Ref s{slot.link.index};\n"
     | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
     | .exit => s!"    ReturnSite s{slot.link.index};\n"
   let fields := fields ++ fixed ++ handlers.map fun (id, _) => s!"    const Handler{id.index} *s{id.index};\n"

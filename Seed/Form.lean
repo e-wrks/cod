@@ -675,7 +675,7 @@ private def bitsSymbol (ty : Token) (resolved : Option Fact) : Except String Sym
   unless shape.arguments.isEmpty && !shape.ownerParameterized &&
       shape.fields.all (·.kind matches .bits ..) do
     throw (ty.error "seed needs a bits product with scalar fields")
-  return .bits shape
+  return .bits shape none
 
 private def scalarReference (target : ReferenceContract) (resolved : Option Fact) :
     Except String SymbolValue := do
@@ -717,6 +717,22 @@ private def checkSymbolKind (name : Token) (kind : SymbolKind) (fact : Fact) : E
   | .procedure, .procedure _ | .procedure, .hostPrint _ | .variable, .variable _ | .variable, .writer _ => pure ()
   | .procedure, _ => throw (name.error "expected a procedure symbol")
   | .variable, _ => throw (name.error "expected a variable symbol")
+
+/-- A selected slot keeps the behavior of its product even without a
+    local spelling. Only the defining product supplies a constructor.
+    Forwarding a slot alone preserves the already filtered operation. -/
+private def slotBehavior (types : Bindings) (fact : Fact) : Fact :=
+  let complete := fun (slot : SymbolSlot) => Id.run do
+    let .bits shape none := slot.contract | return slot
+    for (_, candidate) in types do
+      if let .type (.record other) { ctor := some ctor, .. } := candidate then
+        if shape.target == other.target then
+          return { slot with contract := .bits shape (some ctor) }
+    return slot
+  match fact with
+  | .variable slot => .variable (complete slot)
+  | .cap cap members => .cap cap (members.map fun (name, slot) => (name, complete slot))
+  | _ => fact
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
@@ -1399,8 +1415,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let exposed := match exposed with
       | .viewHead f => if privateOperations.contains f.operation then .viewHead { f with callable := false } else exposed
       | _ => exposed
-    exports := (name.text, exposed) :: exports
-  return (⟨bindings, definitions, templates.reverse, products.reverse⟩, ⟨exports, qualifiedOnly⟩, accessible, sums.reverse)
+    exports := (name.text, slotBehavior accessible exposed) :: exports
+  -- Private constructors belong only to the defining body environment.
+  let localRows := bindings.map fun (key, fact) => (key, slotBehavior bindings fact)
+  return (⟨localRows, definitions, templates.reverse, products.reverse⟩, ⟨exports, qualifiedOnly⟩, accessible, sums.reverse)
 
 private def sameDeclaration (a b : Fact) : Bool :=
   match a, b with

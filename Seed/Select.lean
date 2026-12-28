@@ -465,7 +465,7 @@ private def activeReference (slot : SymbolSlot) (sym : Token) : Build (LentSlot 
   return (kind, .selected id owner kind)
 
 private def activePayload (slot : SymbolSlot) (sym : Token) : Build Loan := do
-  let .bits shape := slot.contract | throw (sym.error "expected a product symbol")
+  let .bits shape _ := slot.contract | throw (sym.error "expected a product symbol")
   requireSymbol sym slot.toSymbolRef
   let ctx ← get
   let owner := match ctx.associations.lookup slot.link with
@@ -2352,7 +2352,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let saved ← transferValue view env rhs kind.valueType
         emit (.installScalar slot.link saved)
       else
-        let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
+        let .bits shape ctor := slot.contract | throw (sym.error "expected a bits symbol")
         -- The executing frame owns this private destination even in a full
         -- callback. Only publication changes the supply seen by helpers.
         let install := fun (prepare : Loan → Build Unit) => do
@@ -2371,9 +2371,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | .fields writes =>
           install fun dest => initializeRecord view env dest sym shape writes
         | .ctor args => install fun dest => do
-          let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
-          let .type _ { ctor := some ctor, .. } := view.read row
-            | throw (sym.error "no visible product constructor")
+          let some ctor := ctor | throw (sym.error "no visible product constructor")
           runConstructor view env sym dest ctor args
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .bindMember cap sym source =>
