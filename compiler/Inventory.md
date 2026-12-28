@@ -173,8 +173,12 @@ production owns both delimiters, its draft and any missing node.
   A first or intervening comma still requires an expression. Only head
   resolution can distinguish typed arrays, applications and indexed
   reads. See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals).
-  This covers a postfix only. A bare array such as `["Jo", "Lin"]`
-  still stops at the opening bracket in operand position.
+  In operand position `primary` reads a bare array such as `["Jo", "Lin"]`
+  as `ArrayLiteral`. It starts at `[` and has no child. The same
+  `value_brackets` reader keeps all its elements. A bare `[]` is
+  syntactically present. Checking independent element-type evidence
+  remains open. A following suffix keeps the whole literal as its head.
+  A newline between a name and `[` still permits an indexed read.
   An index and a static element both need the operand in `a[i + ]`. That
   finding belongs to the bracket even inside a rejected callback header.
   For both value and annotation brackets, `postfix` attaches the suffix
@@ -1224,7 +1228,9 @@ finding on a bare mode and leaves the next statement or value tail alone.
 An isolated `x:ref T` in a return can still stop at a missing transfer marker.
 The [free bracket families](../examples/projects/README.md#select-the-free-bracket-families)
 `([])`, `([]<-)` and `([]=)` retain their inner spellings. They can be
-declared, selected, published and called without a fixity. Internal trivia,
+declared, selected, published and called without a fixity. In operand
+position `([])` alone groups an empty literal, and `([i])(m)` calls a
+group. In `([])(m,i)` the call head is the bracket operator. Internal trivia,
 renaming, indexed methods and resolution of indexed uses remain open.
 The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
 distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
