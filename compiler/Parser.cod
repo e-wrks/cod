@@ -219,7 +219,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             advance(source, run, token)
         }
         view r := current_reader(source, run, issue, token)
-        const ref ty = named_type(r, PossibleContract:TypeSite) where [N -> N]
+        const ref ty = named_type(r, DirectResult:TypeSite) where [N -> N]
         draft.result_type = ty
         return make ByteSpan { first <- first; past <- ty.past }
     }

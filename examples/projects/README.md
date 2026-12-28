@@ -2209,6 +2209,27 @@ the second `in` introduces a missing owner. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 The reader does not establish which actual owner can be installed.
 
+## Read past a missing output on a returned function
+
+[ForwardResult](types/ForwardResult.cod) removes the last `val`
+before the binder clause of [forward](types/ResultNames.cod).
+The inner arrow retains its own end. Both the empty output and
+the end of the outer result are at the quantifier. The later
+`view val` binder still supplies the result contract on `h`.
+The body and the next routine's initializer error survive.
+
+The reader also recognizes the missing output immediately before
+`{`. It needs the opening bracket to recognize either generic
+introducer here. A bare `forall` remains a result name. As in
+`func(UInt64)->forall ∀[view val, view forall]`, the enclosing
+binders determine whether it names a result contract. Without that
+binder the reader reports a type-name error. A procedure symbol
+can use the binder boundary before its terminator. A bare semicolon
+after this inner arrow still stops the reader. See CoD v0.8.8
+[Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers),
+[View and argument contract binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#view-and-argument-contract-binders)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

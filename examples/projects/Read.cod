@@ -2216,6 +2216,18 @@ proc score_result() -> void {
         "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc forward_result() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ForwardResult.cod:1:53: error\n  func forward(h:func(UInt64)->val) -> func(UInt64)-> ∀[view val] { return h }\n  unexpected \"∀\"\n  expected label \"function result\"\n")
+    messages.append("ForwardResult.cod:2:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ForwardResult.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "forward h:func(UInt64)->val -> func(UInt64)->? view val\n{\nreturn h\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc formal_result() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2737,6 +2749,7 @@ export proc missing_signature_parts() -> void {
     summary_result()
     adjust_result()
     owner_result()
+    forward_result()
     formal_result()
     score_result()
     receiver_gaps()
