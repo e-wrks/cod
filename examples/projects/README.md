@@ -4467,6 +4467,16 @@ needed for its owner map. The qualified use of `Read::@one` still fails.
 
 ## Keep the routine after an unfinished alias
 
+[ExportAfterAs.cod](types/ExportAfterAs.cod) first selects `Missing` as
+`export` from [ReadResult.cod](types/ReadResult.cod). The following
+`default { X }` stands on its own. The next `as` lacks an alias before
+`export H { do_it, }`. The [publication probe](../../compiler/grammar/heads/publication/Publication.cod)
+leaves that mark for its reader. The project reports the missing alias
+at `export` and the later missing initializer, without requesting
+AbsentFile. After the session ends, the observer checks both requests
+from ReadResult in order, the tail at the second path, and the spans
+of the mark, its head and its one operation.
+
 In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
 can finish before the annotated call `f():void`. The arrow
 in `X as proc f() -> T` establishes a new declaration. After a singleton

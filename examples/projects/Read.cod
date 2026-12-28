@@ -14,7 +14,7 @@ using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
-using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind }
+using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 
@@ -1233,11 +1233,11 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./../../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/publication/Publication.cod:7:8: error\n  using \\\"./../../../Families.cod\\\" operator_call\n")
     failures.append("  unexpected \"./../../../Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/publication/Publication.cod:9:8: error\n  using \\\"./../__modu__.cod\\\" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }\n")
+    failures.append("compiler/grammar/heads/publication/Publication.cod:9:8: error\n  using \\\"./../__modu__.cod\\\" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }\n")
     failures.append("  unexpected \"./../__modu__.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/publication/Publication.cod:10:8: error\n  using \\\"./../callables\\\" { const_method, accessor_head, symbol_method_head, declaration_after_as }\n")
     failures.append("  unexpected \"./../callables\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/publication/Publication.cod:11:8: error\n  using \\\"./../bindings\\\" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker }\n")
+    failures.append("compiler/grammar/heads/publication/Publication.cod:11:8: error\n  using \\\"./../bindings\\\" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }\n")
     failures.append("  unexpected \"./../bindings\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/publication/__modu__.cod:4:8: error\n  using \\\"./Publication.cod\\\" { declaration_head, type_start, declaration_start, standalone, public_selection, default_prefix, SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind }\n")
     failures.append("  unexpected \"./Publication.cod\"\n  expected label \"usable module\"\n")
@@ -1934,6 +1934,51 @@ proc standalone_default() -> void {
     results(tree.root, "export [view]\nview -> UInt64\n{\nreturn 1\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
 }
 
+func export_sites(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            case rev.syntax.last_selection of {
+                null -> { assert false };
+                ref last:const Request in N -> {
+                    assert last.path.first == 212:ByteOffset && last.path.past == 228:ByteOffset
+                    case last.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+            case rev.syntax.exports of {
+                null -> { assert false };
+                ref mark:const ExportName in N -> {
+                    assert mark.first == 185:ByteOffset
+                    assert mark.name.first == 192:ByteOffset && mark.name.past == 193:ByteOffset
+                    case mark.next of { null -> {}; _ -> { assert false } }
+                    case mark.members of {
+                        null -> { assert false };
+                        ref member:const SelectedMember in N -> {
+                            assert member.kind == (NamedMember:MemberSelection)
+                            assert member.name.first == 196:ByteOffset && member.name.past == 201:ByteOffset
+                            case member.next of { null -> {}; _ -> { assert false } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc export_after_alias() -> void {
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("ExportAfterAs.cod:6:1: error\n  export H { do_it, }\n  unexpected \"export\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("ExportAfterAs.cod:8:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "ExportAfterAs.cod", "installed", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_request(tree.root, 252:ByteLength, 2,
+        "using ./ReadResult.cod Missing as export\nusing ./ReadResult.cod Result\n")
+    export_sites(tree.root)
+    executable_prefix(tree.root, "val later ?\n", 2, true)
+}
+
 proc routine_after_alias() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -2592,6 +2637,7 @@ export proc missing_signature_parts() -> void {
     const ref two = make String(later)
     standalone_default()
     routine_after_alias()
+    export_after_alias()
     parameter_lists()
     cap_gaps()
     cap_names()
