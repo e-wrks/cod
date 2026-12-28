@@ -444,6 +444,7 @@ structure TypeView where
   contracts : List Link := []
 
 inductive SymbolValue where
+  | reference (kind : LentSlot) (allocates : Bool)
   | scalar (kind : Element)
   | bits (shape : RecordShape)
   | lexical (shape : LexicalRecord) (grants : List String)
@@ -625,6 +626,9 @@ inductive Owner where
   | slot (place : ViewPlace) (index : Nat)
   | restricted (actual : Owner)
   | incoming (depth : Nat) (symbol : Link) (role : String)
+  /-- Two reads can agree on the owner even though each prepared its
+      own reference. The selected slot carries the controller on use. -/
+  | reference (depth : Nat) (symbol : Link) (slot : Nat)
   | scope (index : Nat)
   | region (index : Nat)
   | handle (acquisition : Nat)
@@ -637,6 +641,7 @@ def Owner.shares : Owner → Owner → Bool
   | .restricted a, b => a.shares b
   | a, .restricted b => a.shares b
   | .slot a i, .slot b j => a == b && i == j
+  | .reference d s _, .reference e t _ => d == e && s == t
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
   | .scope i, .scope j | .region i, .region j | .handle i, .handle j => i == j
   | .parameter a, .parameter b => a == b
@@ -690,12 +695,14 @@ inductive Backing where
   | destination
   | captured (index : Nat)
   | scope (owner : Nat)
+  | selected (slot : Nat)
   | region (index : Nat)
   | here
   | borrowed (source : Operand)
   deriving Inhabited
 
 inductive Slot where
+  | selected (index : Nat) (owner : Owner) (kind : LentSlot)
   | managed (index : Nat) (owner : Owner) (kind : LentSlot)
   | scoped (index region : Nat) (storage : Backing)
   | localVal (index : Nat) (storage : Backing)
@@ -705,12 +712,12 @@ inductive Slot where
 
 def Slot.owner : Slot → Owner
   | .scoped _ region _ => .scope region
-  | .captured _ _ owner | .managed _ owner _ => owner
+  | .selected _ owner _ | .captured _ _ owner | .managed _ owner _ => owner
   | .forwarded _ binder _ => .parameter binder
   | .localVal .. => .frame
 
 def Slot.writable : Slot → Bool
-  | .forwarded _ _ kind | .managed _ _ kind | .captured _ (.lent kind) _ => kind.writable
+  | .selected _ _ kind | .forwarded _ _ kind | .managed _ _ kind | .captured _ (.lent kind) _ => kind.writable
   | _ => true
 
 inductive Callback where
@@ -820,6 +827,8 @@ inductive Step where
   | ruleAction (id : Nat) (site : Site) (owner : Backing) (rule : Link)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
+  | readReference (id : Nat) (symbol : Link) (kind : LentSlot)
+  | installReference (symbol : Link) (kind : LentSlot) (target : Slot)
   | installRecord (symbol : Link) (components : List Loan)
   | installScalar (symbol : Link) (source : Value)
   | readScalar (id : Nat) (symbol : Link) (kind : Element)

@@ -551,6 +551,47 @@ cleanup as product installations. The separate `perform` and `behave`
 observations in [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol)
 still need handler capture and replay.
 
+### Rebind a scalar reference in a cap
+
+In [CheckReference.cod](../examples/projects/writers/CheckReference.cod),
+`effect Cells::@cell = second` selects a writable word inside a full scope.
+The helper allocates a row in the [word's actual owner](#lend-a-local-from-its-declaring-full-scope)
+and writes 21. On leaving, `Cells::@cell <- 11` reaches the first word.
+Keeping a copy of the bits would lose the writes. Keeping a reference
+to the table row for an earlier argument would redirect that loan on
+replacement. See CoD v0.9.0 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#installing-a-declared-symbol).
+
+Use the ordinary scalar loan for a required reference. [Select](../Seed/Select.lean)
+prepares the target once under the preceding supply, checking its exact
+type and access. An allocating contract also requires evidence from the
+actual owner. The defining link selects the row and supplies no grant.
+A `const owner` can carry a writable word without permission to allocate.
+A readonly target stays readonly even with an allocating owner. With a
+repeated owner binder both actuals must establish equality and the
+weaker permission survives in either order.
+
+In `take(empty(Cells::@cell))`, a null result has no target from which
+to recover a controller. The incoming reference's prepared loan still
+carries it. Two reads of the same incoming role can agree on the owner
+with different receipt IDs. Retain the selected receipt for allocation.
+If a later callback uses the earlier result, relay that controller from
+the selection site. A new read inside the callback sees the current
+binding, which can belong to another owner.
+
+[Emit](../Seed/Emit.lean) publishes only after preparation. A managed
+field retains its controller and offset across growth. A read, store or
+loan selects the current target before later operands run. Restoring
+the row leaves both referents' edits intact. The comparison forces
+movement with a flag and word installed at both regional widths and
+rejects allocation through an installed bits field.
+
+This step covers cap members with one owner binder and targets supported
+by the scalar loan path (UInt64, its numeric brands, Boolean and UInt8
+enum tags). Byte loans, free scalar references, nullable symbols and
+handler snapshots are separate work. A constant bits expression cannot
+supply an existing writable slot.
+
 ### Transfer into a selected destination
 
 In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8

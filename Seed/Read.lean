@@ -805,7 +805,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         discard (accept ";")
         expect "}"
         return .installExit cap member v
-      return .installRecord cap member (← name)
+      return .bindMember cap member (← expression ops)
     let symbol ← symbolName
     if ← accept "<-" then return .installBits none symbol (.transfer (← expression ops))
     expect "="
@@ -1046,7 +1046,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     let cmd ← statement ops (block ops) scope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
-      let borrowed := cmd matches .installBits .. | .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
+      let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
         | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then restrictedStatement false cmd else
           simple || borrowed || (restricted && restrictedStatement callback cmd)) do
@@ -1563,6 +1563,16 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         let sym ← symbolName
         expect ":"
         return (sym, visible, CapContract.bits (← typeName))
+      if ← accept "ref" then
+        let sym ← symbolName
+        expect ":"
+        let readonly ← accept "const"
+        let ty ← typeName
+        expect "in"
+        let role ← identifier
+        let [.owner binder allocates] ← binders | throw (role.error "expected one owner binder")
+        unless role.text == binder.text do throw (role.error "unbound reference owner")
+        return (sym, visible, CapContract.reference ty (!readonly) allocates)
       if ← accept "view" then
         let sym ← symbolName
         expect ":"

@@ -73,6 +73,7 @@ private inductive Destination where
   | outwardValue (kind : ValueType)
 
 private inductive Association where
+  | reference (owner : Owner)
   | view (roles : List (String × Owner))
   | payload (owner : PayloadOwner)
 
@@ -413,6 +414,19 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
+-- Read the live receipt once. A later operand may shadow this symbol.
+-- An incoming installation has passed the same grant check as a local one.
+private def activeReference (slot : SymbolSlot) (sym : Token) : Build (LentSlot × Slot) := do
+  let .reference kind allocates := slot.contract | throw (sym.error "expected a reference symbol")
+  requireSymbol sym slot.toSymbolRef
+  let ctx ← get
+  let id ← fresh fun i => .readReference i slot.link kind
+  let actual := match ctx.associations.lookup slot.link with
+    | some (.reference owner) => owner
+    | _ => Owner.reference ctx.depth slot.link id
+  let owner := if allocates then actual else .restricted actual
+  return (kind, .selected id owner kind)
+
 private def activePayload (slot : SymbolSlot) (sym : Token) : Build Loan := do
   let .bits shape := slot.contract | throw (sym.error "expected a product symbol")
   requireSymbol sym slot.toSymbolRef
@@ -688,6 +702,8 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
   unless ctx.inObserver do return source
   if let .scope owner := role then
     if ctx.localScopes.contains owner then return source
+  if let .reference depth .. := role then
+    if depth == ctx.depth then return source
   if let some i := ctx.capturedRoles.findIdx? (·.shares role) then return .captured i
   modify fun s => { s with capturedRoles := s.capturedRoles.push role }
   return .captured ctx.capturedRoles.size
@@ -697,9 +713,10 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .frame => captureBacking .frame .here
   | .region i => return .region i
   | .scope id => captureBacking owner (.scope id)
+  | .reference _ _ id => captureBacking owner (.selected id)
   | .payload _ => throw (site.error "a symbol payload supplies no allocation backing")
   | .parameter binder => captureBacking owner (← allocator site binder)
-  | .restricted _ => throw (site.error "view role does not grant allocation")
+  | .restricted _ => throw (site.error "owner role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
   | .slot .. => throw (site.error "view slot does not grant allocation")
   | .image => throw (site.error "cannot allocate in the image")
@@ -717,7 +734,7 @@ private def lendSlot (target : Slot) : Build Slot := do
 -- The selected loan itself carries the actual backing across reinstallation.
 private def requireAllocator (site : Token) (owner : Owner) : Build Unit := do
   match owner with
-  | .incoming .. | .frame | .scope _ => pure ()
+  | .incoming .. | .reference .. | .frame | .scope _ => pure ()
   | .parameter binder => discard (allocator site binder)
   | _ => discard (backing site owner)
 
@@ -970,6 +987,10 @@ private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueTyp
         check kind target.writable
         return ← lendSlot target
       | _ => throw (name.error "expected a scalar slot")
+    | .active cap sym =>
+      let (kind, target) ← activeReference (← symbolSlot view cap sym) sym
+      check kind.valueType kind.writable
+      return target
     | .field (.active cap sym) label => activeField view cap sym label
     | .field base label => field (← object view env base read) label
     | _ => throw ((exprSite e).error "expected a scalar slot")
@@ -1601,7 +1622,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .nullAt t _ => throw (t.error "expected a pointer context")
     | .active cap sym => do
       let slot ← symbolSlot view cap sym
-      if let .scalar kind := slot.contract then
+      if slot.contract matches .reference .. then
+        let (kind, target) ← activeReference slot sym
+        pure ⟨kind.valueType, .temporary (← fresh fun i => .readSlot i kind.valueType target)⟩
+      else if let .scalar kind := slot.contract then
         requireSymbol sym slot.toSymbolRef
         let id ← fresh fun i => .readScalar i slot.link kind
         pure ⟨kind.valueType, .temporary id⟩
@@ -1848,6 +1872,11 @@ private partial def call (view : View X) (env : Env) (callee : Token) (args : Li
   return (id, sig)
 
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
+  if let .active cap sym := dest then
+    let (kind, target) ← activeReference (← symbolSlot view cap sym) sym
+    unless kind.writable do throw (sym.error "readonly reference target")
+    emit (.assign target (← transferValue view env e kind.valueType))
+    return
   if let .atom n := dest then
     match ← localBinding env n with
     | some (.slot kind target) =>
@@ -2226,20 +2255,29 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             | throw (sym.error "no visible product constructor")
           runConstructor view env sym dest ctor args
       modify fun s => { s with supplied := slot.link :: s.supplied }
-    | .installRecord cap sym source =>
+    | .bindMember cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view (some cap) sym
-      let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
-      let (record, roles) ← borrowView env source shape true []
-      for role in grants do
-        let some owner := roles.lookup role | throw (sym.error "unbound view role")
-        requireAllocator sym owner
-      let refs ← record.components.zipIdx.mapM fun ((_, part), i) => do
-        let .fixed target := part | throw (sym.error "expected fixed view references")
-        return record.field i target
-      emit (.installRecord slot.link refs)
+      let association ← match slot.contract with
+        | .reference kind allocates => do
+          let target ← scalarArgument view env (fun e k => value view env e (some k)) source kind
+          if allocates then requireAllocator sym target.owner
+          emit (.installReference slot.link kind target)
+          pure (Association.reference target.owner)
+        | .lexical shape grants => do
+          let .atom source := source | throw (sym.error "expected a lexical record name")
+          let (record, roles) ← borrowView env source shape true []
+          for role in grants do
+            let some owner := roles.lookup role | throw (sym.error "unbound view role")
+            requireAllocator sym owner
+          let refs ← record.components.zipIdx.mapM fun ((_, part), i) => do
+            let .fixed target := part | throw (sym.error "expected fixed view references")
+            return record.field i target
+          emit (.installRecord slot.link refs)
+          pure (.view roles)
+        | _ => throw (sym.error "expected a reference or view symbol")
       modify fun s =>
-        { s with supplied := slot.link :: s.supplied, associations := (slot.link, .view roles) :: s.associations }
+        { s with supplied := slot.link :: s.supplied, associations := (slot.link, association) :: s.associations }
     | .installExit cap sym v =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       unless result matches some (.bits .boolean) do throw (sym.error "seed requires a Boolean supplier")

@@ -48,6 +48,7 @@ private def slot : Slot → Access
   | .localVal i _ | .scoped i _ _ => .direct s!"v{i}"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
   | .managed i _ k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
+  | .selected i _ k => .receipt k s!"v{i}"
   | .forwarded i _ k => .receipt k s!"p{i}"
   | .captured i (.lent k) _ => .receipt k s!"self->slots[{i}].{slotField k}"
 
@@ -61,6 +62,7 @@ private def controller : Backing → String
   | .captured i => s!"self->allocators[{i}]"
   | .here => "&frame"
   | .scope owner => s!"scope{owner}"
+  | .selected i => s!"v{i}.relative.frame"
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
 
@@ -329,7 +331,7 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
   "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
 
 private def installedSlot : Step → Option Link
-  | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
+  | .installReference sym .. | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
   | .install writer .. => some writer.link
   | _ => none
 
@@ -547,6 +549,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         let enter := s!"Frame local{owner} = \{0}; Frame *const scope{owner} = &local{owner};\n"
         "{\n" ++ indent (enter ++ steps body exits ++ release ++ "\n") ++ "}\n"
       | .readComponent i sym index => s!"Ref v{i} = active->s{sym.index}[{index}];\n(void)v{i};\n"
+      | .readReference i sym kind => s!"{slotType kind} v{i} = active->s{sym.index}; (void)v{i};\n"
+      | .installReference sym kind target => s!"active->s{sym.index} = {slotTarget target kind};\n"
       | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
       | .installScalar sym source => s!"active->s{sym.index} = {scalar source};\n"
       | .readBits i sym => s!"Ref v{i} = active->s{sym.index};\n"
@@ -709,6 +713,7 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot) : Stri
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
   let fixed := slots.map fun slot => match slot.contract with
+    | .reference kind _ => s!"    {slotType kind} s{slot.link.index};\n"
     | .scalar kind => s!"    {cType kind.valueType} s{slot.link.index};\n"
     | .bits _ => s!"    Ref s{slot.link.index};\n"
     | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
@@ -718,7 +723,7 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot) : Stri
   "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings *, Ref, Ref);\n" ++
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
-private def observerTypes := r#"
+private def slotTypes := r#"
 /* Only automatic scalar slots have a direct address. A managed scalar
    keeps its owner and offset even when forwarded through another call.
    Both forms carry the actual owner in relative.frame. */
@@ -749,6 +754,9 @@ static inline void store_tag(TagSlot slot, uint8_t value) {
     else write8(slot.relative, 0, value);
 }
 
+"#
+
+private def observerTypes := r#"
 typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; TagSlot tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
@@ -844,7 +852,7 @@ def program (p : Program) : String :=
       (specialize shape).map fun result => (some result, fn)
   let types := String.join (p.products.map productType) ++ deliveryType products
   runtime types ++ savedType (p.products.map Prod.fst) p.records ++
-  bindingType p.writers p.slots ++ observerTypes ++
+  slotTypes ++ bindingType p.writers p.slots ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
