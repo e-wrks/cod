@@ -275,6 +275,7 @@ func nested() -> T { return m[f(g(x]}
 proc names() -> void { for (name in ["Jo", "Lin") {} }
 func input() -> T { return f(m[x,) }
 func add() -> T { return f(x + [y) }
+func matrix() -> T { return f(m[[x)}
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'

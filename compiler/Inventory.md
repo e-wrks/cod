@@ -244,6 +244,8 @@ production owns both delimiters, its draft and any missing node.
   ends at the start of that delimiter and registers the missing token
   there. The enclosing rule keeps its delimiter. `ControlTest` supplies
   this boundary while preserving the other decisions of `Free`.
+  `BracketInRound` carries it through nested bracket elements. A call
+  in such an element can still leave a nearer `]` for its own caller.
   A written `]` still ends the list at its own past. The reader needs a
   real first element or `]` in the absence of a comma. An unfinished
   operand in `m[x + }` remains terminal. Annotation brackets still
