@@ -150,6 +150,14 @@ export proc Reader[I,P,L].commas(here element() -> void,
         ",":Rune, first)
 }
 
+# The caller observes its boundary without consuming it. Refresh
+# after a comma before asking the caller about the next token.
+export proc Reader[I,P,L].commas(here element() -> void,
+    here at_close() -> bool, first:FirstItem)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    return separated(element, at_close, () => {{ self.refresh() }}, ",":Rune, first)
+}
+
 # RequireFirst leaves a missing first position to the element, even at ].
 # Save the written end before advancing over trivia.
 export proc Reader[I,P,L].squares(here element() -> void, policy:FirstItem)
