@@ -128,6 +128,8 @@ sed -n '/^func (<-)(init val var /,/^}/ {
 # selection so that the independent edit inside emitRepr stays visible.
 mkdir -p "$work/adapter/diagnostics"
 cp bundled/os/path/PathComponents.cod "$work/adapter/"
+sed 's/^func (<-)/default export func (<-)/' bundled/os/path/PathComponents.cod > "$work/adapter/Published.cod"
+printf 'using "./Published.cod";\nexport (<-);\n' > "$work/adapter/Transfer.cod"
 sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
      s/val reason <- self.reason;/val reason <- ;/' \
     bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"

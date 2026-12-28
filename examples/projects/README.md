@@ -3696,7 +3696,13 @@ field writes in source order. The observer also checks the independent
 gives eight missing `==` sites and one missing `<` site. Clients must
 select their own comparison families.
 
-This slice covers direct selection of `(<-)`, a separate publication
+In the [prepared adapter](prepare.sh), changing that one declaration
+to `default export func (<-)` lets a client omit the selector and then
+publish `(<-)`. The mark selects the family without changing the fixed
+rank. See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
+
+This slice also covers direct selection of `(<-)`, a separate publication
 mark and the braced throw without a cause. Transfer renaming, explicit
 operator calls, graph policies, other exception operands, checking and
 overload resolution for transfer remain open.
