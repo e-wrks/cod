@@ -1609,7 +1609,15 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     case expr.operation of {
                         null -> { assert false };
                         ref op:const Operation in N -> {
-                            assert op.right.kind == (MissingOperand:ExpressionKind)
+                            if (op.right.kind != (MissingOperand:ExpressionKind)) {
+                                assert item.first == op.left.first && op.left.past <= op.first
+                                assert op.first < op.past && op.past <= op.right.first
+                                assert op.right.past == expr.past && expr.past <= item.past
+                                out.append("binary ")
+                                show(out, text, expr)
+                                out.append("\n")
+                                return
+                            }
                             assert op.right.first == expr.past && op.right.past == expr.past
                             assert byte_at(text, expr.past) == 59 && expr.past + 1:ByteLength == item.past
                         }

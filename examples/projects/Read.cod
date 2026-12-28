@@ -2923,6 +2923,10 @@ proc operator_calls() -> void {
     try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(transfer.root, 1, 0, 1, "copy_spelling init val var out:String in D input:const String in S -> void owner D const owner S\n{\ncall (<-)(out,input)\n}\n")
+    own region reported:SyntaxTree <- new_tree(32)
+    try { observe("adapter", "Reported.cod", "bundled", true, "", reported.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(reported.root, 1, 0, 1, "copy_and_emit init val var out:String in D input:const String in S -> void owner D const owner S\n{\nbinary (out<+>input)\ncall emit(out)\n}\n")
     own region renamed:SyntaxTree <- new_tree(32)
     try { observe("clients", "MemberAliases.cod", "bundled", true, "", renamed.root) }
     catch (failure:const IOException) { assert false }
