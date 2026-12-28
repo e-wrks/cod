@@ -5148,10 +5148,18 @@ select a field of the result. The reader still diagnoses
 `build() where [N](input)` at `where`. An explicit semicolon permits
 an independent indexed call. For a statement in a full scope or
 grouped value arm, a [following brace](#recognize-a-temporary-reception)
-also establishes the positional clause. In a value block, `build(); where[i]`
-can end with an indexed value. The reader leaves that bare positional
-suffix without the separator outside this expansion. Compound actuals
-and checking the signature remain open.
+also establishes the positional clause.
+
+In a full callback, [read_request](../../compiler/grammar/Selections.cod)
+returns `selection(r, published, level) where [N]` from its producer.
+The first slot of `selection` is `owner N`. The call keeps its positional
+clause before the close, a semicolon or another `where [`. The same
+applies to a final call and to a transfer source. A second clause
+on the same call is an error. A separate write through `where[i].p`
+still owns its index. Compare `build() where [i]` with `build(); where[i]`.
+Only the second ends in an independent indexed value. A variable named
+`forall` can still supply the indexed tail in `build() forall[i]`.
+Compound actuals and checking the signature remain open.
 
 Likewise a positional construction and a bare `null` take a placement
 only when `in` is followed by an owner name. This leaves `in(1)` and
