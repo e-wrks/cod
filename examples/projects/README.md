@@ -3084,7 +3084,7 @@ dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
 [formation](../../compiler/formation/__modu__.cod),
 [grammar](../../compiler/grammar/__modu__.cod),
 [the contextual probes](../../compiler/grammar/heads/__modu__.cod) and
-[the summary reader](../../compiler/grammar/types/__modu__.cod). Parser and the
+[the type readers](../../compiler/grammar/types/__modu__.cod). Parser and the
 first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
@@ -3109,10 +3109,11 @@ the grammar files.
 The reader entry loses its selection and all four publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection and its twelve names.
-[Summaries](../../compiler/grammar/types/Summaries.cod) needs TokenReader,
-heads and the reader entry, so all three requests fail. The types entry
-loses its selection and its four names. The reader entry now supplies
-`saved` to both Summaries and the grammar entry. Only the final five failed
+[Summaries](../../compiler/grammar/types/Summaries.cod) and
+[Applications](../../compiler/grammar/types/Applications.cod) each need
+TokenReader, heads and the reader entry. All three requests fail in each
+file. The types entry loses both selections and all seven names. The
+reader entry supplies `saved` to both files and the grammar entry. Only the final five failed
 requests belong to the Parser revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
@@ -4201,13 +4202,12 @@ and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spe
 The [grammar](../../compiler/Parser.cod) shares
 [Reader.squares](../../compiler/grammar/reader/Reader.cod) across binder
 lists, type arguments, call clauses and expression brackets. Each caller
-borrows the current `[` without another scan. For example, the type
-argument reader supplies the element rule for a flat or nested list.
+borrows the current `[` without another scan. The [type argument reader](../../compiler/grammar/types/Applications.cod)
+receives that borrow and passes it on at each nested application.
 
 ```cod
-view r := current_reader(source, run, issue, token)
 return r.squares(RequireFirst:FirstItem) {{
-    name_argument(site, args, source, run, issue, token)
+    name_argument(r, site, args)
 }}
 ```
 

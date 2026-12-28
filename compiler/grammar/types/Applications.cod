@@ -1,0 +1,74 @@
+"""Read committed type arguments and recognize a forwarded name in a call."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "pcl/Parsing.cod" FirstItem
+using "./../../Lexer.cod" { scan, spells }
+using "./../../TokenReader.cod" { new_lexeme, identifier }
+using "./../../Syntax.cod" { Expression, ExpressionKind, Argument }
+using "./../../Grouping.cod" { Arguments, leaf }
+using "./../../Spelling.cod" check_type_name
+using "./../heads" { element_mode, followed_by_name }
+using "./../reader" { Reader, saved }
+
+enum ArgumentSite:UInt8 { FlatArgument, NestedArgument }
+
+proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
+    -> ref const Expression in N ∀[const owner I, owner P, const owner L, owner N] {
+    val ty <- r.name()
+    val applied <- site == (NestedArgument:ArgumentSite) && r.at("[")
+    if (marked || applied) { check_type_name(r.source, ty.first, ty.past, r.run, r.issue) }
+    if (!applied) return leaf(Name:ExpressionKind, ty.first, ty.past) where [N -> N]
+
+    const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+    val extent <- type_arguments(r, site, inner)
+    return make Expression in N {
+        kind <- AppliedType:ExpressionKind; first <- ty.first; past <- extent.past
+        label = saved(ty) where [N -> N]; type_arguments = inner.first
+        placement = null; manager = null; access = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; options = null; qualification = null; literal = null
+    }
+}
+
+proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    if (r.at(",") || r.at("]")) {
+        val at <- r.missing("application argument")
+        args.append_value(leaf(MissingTypeArgument:ExpressionKind, at.first, at.past) where [N -> N])
+        return
+    }
+    val pointer <- site == (NestedArgument:ArgumentSite) && r.at("ptr")
+    val marked <- (pointer || element_mode(r.source, r.token)) && followed_by_name(r.source, r.token)
+    ptr mode:const ByteSpan in N = null
+    if (marked) { mode = saved(r.take()) where [N -> N] }
+    const ref item = argument_value(r, site, marked) where [N -> N]
+    args.append(make Argument in N { mode = mode; value = item; ellipsis = null; label = null; marker = null; next = null })
+}
+
+proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
+    return r.squares(RequireFirst:FirstItem) {{
+        name_argument(r, site, args)
+    }}
+}
+
+# Only a bare name and an exact ellipsis at an argument boundary
+# forward a parameter. Leave the reader untouched on a miss.
+proc forward_name(view r:Reader[I,P,L], args:Arguments in N)
+    -> bool ∀[const owner I, owner P, const owner L, owner N] {
+    if (!identifier(r.source, r.token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(r.source, r.token.past, r.source.size, next)
+    if (!spells(r.source, next, "...")) return false
+    scan(r.source, next.past, r.source.size, next)
+    if (!spells(r.source, next, ")") && !spells(r.source, next, ",")) return false
+
+    val ty <- r.take()
+    const ref item = leaf(Name:ExpressionKind, ty.first, ty.past) where [N -> N]
+    args.append(make Argument in N {
+        mode = null; value = item; ellipsis = saved(r.take()) where [N -> N]
+        label = null; marker = null; next = null
+    })
+    return true
+}

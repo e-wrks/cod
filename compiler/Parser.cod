@@ -17,7 +17,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved }
 using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
-using "./grammar/types" { ClauseSite, contract_set, owner_boundary, function_type }
+using "./grammar/types" { ClauseSite, contract_set, owner_boundary, function_type, ArgumentSite, type_arguments, forward_name }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -298,7 +298,8 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
-        const ref extent = application(list, args, source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref extent = saved(type_arguments(r, list, args)) where [N -> N]
         current.brackets = extent
         current.arguments = args.first
         current.past <- extent.past
@@ -1133,7 +1134,8 @@ proc binder(site:BinderSite, list:Binders in N, source:const SourceBytes in I, r
             }
             if (applicable && spells(source, token, "[")) {
                 const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-                const ref extent = application(FlatArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
+                view r := current_reader(source, run, issue, token)
+                const ref extent = saved(type_arguments(r, FlatArgument:ArgumentSite, args)) where [N -> N]
                 bound.brackets = extent
                 bound.arguments = args.first
                 current.past <- extent.past
@@ -1282,83 +1284,6 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
     val past <- token.past
     expect("}", source, run, issue, token)
     return make ByteSpan { first <- first; past <- past }
-}
-
-enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, ForwardedName }
-
-proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val expand <- site == (ForwardedName:ArgumentSite)
-    ptr mode:const ByteSpan in N = null
-    # Only a committed type application reaches this branch. The
-    # surrounding list consumes its own comma or closing bracket.
-    if (!expand && (spells(source, token, ",") || spells(source, token, "]"))) {
-        const ref gap = missing_expression(MissingTypeArgument:ExpressionKind, "application argument",
-            source, run, issue, token) where [N -> N]
-        args.append_value(gap)
-        return
-    }
-    val pointer <- site == (NestedArgument:ArgumentSite) && spells(source, token, "ptr")
-    val marked <- !expand && (pointer || element_mode(source, token)) && followed_by_name(source, token)
-    if (marked) {
-        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-        mode = mark
-        advance(source, run, token)
-    }
-    val ty <- name(source, run, issue, token)
-    val applied <- site == (NestedArgument:ArgumentSite) && spells(source, token, "[")
-    if (marked || applied) { check_type_name(source, ty.first, ty.past, run, issue) }
-    const ref item = make Expression in N {
-        kind <- Name:ExpressionKind; first <- ty.first; past <- ty.past
-        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-    }
-    if (applied) {
-        const ref head = make ByteSpan in N { first <- ty.first; past <- ty.past }
-        const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val extent <- type_arguments(site, inner, source, run, issue, token)
-        item.kind <- AppliedType:ExpressionKind
-        item.label = head
-        item.type_arguments = inner.first
-        item.past <- extent.past
-    }
-    const ref written = make Argument in N { ellipsis = null; mode = mode; value = item; label = null; marker = null; next = null }
-    if (expand) {
-        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-        written.ellipsis = mark
-        advance(source, run, token)
-    }
-    args.append(written)
-}
-
-# A bracket immediately after the type name belongs to that type.
-proc application(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const ByteSpan in N ∀[owner N, const owner I, owner P, const owner L] {
-    val span <- type_arguments(site, args, source, run, issue, token)
-    const ref extent = make ByteSpan in N { first <- span.first; past <- span.past }
-    return extent
-}
-
-proc type_arguments(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
-    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    view r := current_reader(source, run, issue, token)
-    return r.squares(RequireFirst:FirstItem) {{
-        name_argument(site, args, source, run, issue, token)
-    }}
-}
-
-# A final bare name followed by the exact ellipsis at an argument
-# boundary forwards the parameter. Leave longer infix tokens intact.
-func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "...")) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, ")") || spells(source, next, ",")
 }
 
 func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {
@@ -1685,10 +1610,8 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
         labeled_argument(args, request, arrow, label)
         return missing
     }
-    if (forwarding(source, token)) {
-        name_argument(ForwardedName:ArgumentSite, args, source, run, issue, token)
-        return false
-    }
+    view r := current_reader(source, run, issue, token)
+    if (forward_name(r, args)) return false
     const ref value = expression(draft, source, run, issue, token, SuppliedItem:Edge)
     if (!operand_gap(value)) return supplied(args, value, source, run, issue, token)
     incomplete_argument(args, value, source, run, issue, token)
@@ -1890,7 +1813,8 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         }
     }
     if (kind == (Annotation:ExpressionKind)) {
-        val span <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+        view r := current_reader(source, run, issue, token)
+        val span <- type_arguments(r, FlatArgument:ArgumentSite, args)
         append_postfix(chain, kind, first, span.past, args)
         return
     }
@@ -1971,7 +1895,8 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     val past <- ty.past
     ptr types:const Argument in N = null
     if (spells(source, token, "[")) {
-        val span <- type_arguments(NestedArgument:ArgumentSite, args, source, run, issue, token)
+        view r := current_reader(source, run, issue, token)
+        val span <- type_arguments(r, NestedArgument:ArgumentSite, args)
         types = args.first
         args.first = null
         args.last = null
@@ -4451,7 +4376,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             } else {
                 if (spells(source, token, "[")) {
                     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-                    const ref extent = application(NestedArgument:ArgumentSite, args, source, run, issue, token) where [N -> N]
+                    view r := current_reader(source, run, issue, token)
+                    const ref extent = saved(type_arguments(r, NestedArgument:ArgumentSite, args)) where [N -> N]
                     entry.brackets = extent
                     entry.type_arguments = args.first
                 }
@@ -4633,7 +4559,8 @@ proc type_declaration(source:const SourceBytes in I,
         val applied_parent <- parent_clause && spells(source, token, "[")
         if (applied_parent || (decl.form == (Synonym:TypeForm) && spells(source, token, "["))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-            val span <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+            view r := current_reader(source, run, issue, token)
+            val span <- type_arguments(r, FlatArgument:ArgumentSite, args)
             decl.arguments = args.first
             decl.past <- span.past
         }
@@ -5396,7 +5323,8 @@ proc implementation_pattern(params:KnowhowNames in N, source:const SourceBytes i
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const KnowhowApplication in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-    val inner <- type_arguments(FlatArgument:ArgumentSite, args, source, run, issue, token)
+    view r := current_reader(source, run, issue, token)
+    val inner <- type_arguments(r, FlatArgument:ArgumentSite, args)
     if (spells(source, token, ",")) { advance(source, run, token) }
     params.past <- token.past
     expect("]", source, run, issue, token)

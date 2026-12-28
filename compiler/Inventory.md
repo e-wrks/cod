@@ -127,7 +127,7 @@ production owns both delimiters, its draft and any missing node.
   has neither marker nor label. Named return values and case guards
   share `BeforeArrow`. A prefix or infix missing its operand there
   leaves the exact `->` for the enclosing rule.
-  For call gaps and forwarding, edit `call_argument`.
+  For call gaps, edit `call_argument`. It tries `forward_name` before reading an expression.
   `SuppliedItem` preserves the delivery arrow after an incomplete operand.
   Only calls defer the finding. An ordinary constructor reports it before
   reading the label. A first input on `make region`, an option and a
@@ -344,7 +344,24 @@ takes the current reader at the opening parenthesis and keeps it through
 any inner summary. The field checks its output immediately. Formal and
 result sites can defer that check until their binders are known.
 A missing term registers its finding in P. The separator and second term, when present, have their
-own spans in N. Named type arguments and binders remain in Parser.
+own spans in N.
+
+The same entry selects `ArgumentSite`, `type_arguments` and `forward_name`
+from [Applications](grammar/types/Applications.cod). That file defines
+all three. Parser borrows the current reader at each application. A
+named type, binder bound or field saves the bracket span in N. An
+annotation, construction, type declaration or implementation pattern
+uses it directly. Only a nested list admits an applied argument. Its
+`AppliedType` keeps the head spelling and ends at the inner close.
+An interrupted list can leave earlier arguments allocated. A gap and
+a wrong close each keep their own finding, but the wrong close still
+stops this reader. Binder reading remains in Parser.
+
+At a call argument, `forward_name` first checks a bare name, exact
+`...` and a following comma or closing parenthesis without advancing.
+It then saves the name and ellipsis separately. This includes `x..., y`.
+Pack use is a later question. See CoD v0.8.8
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 TokenReader keeps the scratch token aligned with the significant byte
 in one source. It recognizes reserved words. Parser decides which part

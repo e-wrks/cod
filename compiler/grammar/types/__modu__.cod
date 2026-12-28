@@ -1,8 +1,12 @@
-"""Read function types and summaries at their enclosing signature sites."""
+"""Read type arguments, function types and summaries in their enclosing grammar."""
 default {}
 
 using "./Summaries.cod" { ClauseSite, contract_set, owner_boundary, function_type }
+using "./Applications.cod" { ArgumentSite, type_arguments, forward_name }
 export ClauseSite
 export contract_set
 export owner_boundary
 export function_type
+export ArgumentSite
+export type_arguments
+export forward_name
