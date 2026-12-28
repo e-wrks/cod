@@ -438,7 +438,7 @@ func decide(case:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
 }
 proc later() -> T { val x <- 1; return 42 }
 END
-sed '/case diagnostic.custom of/ { s/case diagnostic.custom of/case of/; s/_ -> true }/_ -> }/; }
+sed '/case diagnostic.custom of/ { s/case diagnostic.custom of/case of/; s/null -> false/-> false/; s/_ -> true }/_ -> }/; }
      s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/case case case of/case case of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)

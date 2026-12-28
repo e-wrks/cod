@@ -111,6 +111,7 @@ export data CaseArm {
     ptr prefix:const ByteSpan,
     # The optional outer pair stops before any guard. In (), head
     # is empty at the closing parenthesis. In (_), it spans the underscore.
+    # Without a pair, an empty head at the arrow is a missing pattern.
     ptr parentheses:const ByteSpan,
     # A literal head includes an adjacent minus. Its digits and any
     # written numeric type remain individually addressable.
