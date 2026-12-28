@@ -1691,7 +1691,8 @@ Type checking, refinements and access checks remain open.
 ## Assemble a parent namespace
 
 The [grammar interface](graph/grammar/__modu__.cod) selects `identify`,
-the lexical record `Signature` and the enum `ActionSite` through [the signatures interface](graph/grammar/signatures/__modu__.cod)
+the lexical record `Signature`, the enum `ActionSite` and the plain
+product `Draft` through [the signatures interface](graph/grammar/signatures/__modu__.cod)
 and directly from [Leaf.cod](graph/grammar/signatures/Leaf.cod). The
 project observer checks both requests and their shared spellings.
 The [entry](graph/__main__.cod) receives `Head` and a fresh record
@@ -1703,12 +1704,19 @@ original at 42, as required by CoD v0.8.8
 The spelling `Place` arrives through `Site` and
 directly from the leaf. Both denote the type of the input to `describe`.
 Passing `Formal:Place` returns 42 and `Field:Place` returns 13 without
-exposing the helper `detail`. The [native check](../positions/check.sh) expects
+exposing the helper `detail`.
+
+Both selections of `Draft` arrive as `Nodes`, one through `Chain`.
+The entry links two nodes with codes 13 and 42. The marked method
+`next_code` follows the first link to 42 and returns zero at the end.
+This checks the stored target and method through the shared spelling.
+The [native check](../positions/check.sh) expects
 42. Marking `read` keeps its helper `raw` private to the defining file.
 [Private.cod](graph/Private.cod) loads the interface first, then fails
 at its own direct request for the private name.
 
-For named ordinary families, enums and lexical records, [discovery](../../compiler/Discovery.cod)
+For named ordinary families, enums, lexical records and plain products,
+[discovery](../../compiler/Discovery.cod)
 checks the written `./`, the actual selecting `__modu__.cod` and the
 resolved package and directory. A climb can leave that directory.
 [Formation](../../compiler/Formation.cod) checks the public spelling
@@ -1717,9 +1725,16 @@ copy of the child's private binding. This includes an alias selected
 privately by the child. The receiving verb determines extension permission.
 Omission, wildcards and direct `export from` still see only public entries.
 Other private types, operators, methods and symbols are outside this step.
-The seed keeps a private enum call operator in the body environment
-where it was declared. A publication-only path can forward a public
-enum under an alias without adding a local binding.
+A product with an owner binder or an applied schema remains outside
+this private selection subset even if its fields have the same layout.
+This is a compiler limit on the v0.8.8 [parent rule](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+The seed keeps a private call operator on an enum or plain product in
+the defining body environment. It filters the operator by declaration
+link on every outgoing spelling, including a synonym. An importing
+client can contribute a different operator there under
+[Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#visibility-and-family-identity).
+A publication-only path can forward a public enum or plain product
+under an alias without adding a local binding.
 The production reader checks the name and declaration key. It keeps a
 zero-role lexical record distinct from both an ordinary product and a
 view with owner arguments. The seed checks method calls on the selected

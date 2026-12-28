@@ -1,5 +1,5 @@
 using "cod/operators" (==)
-using "./grammar" { identify, Head, signature, Place, describe }
+using "./grammar" { identify, Head, signature, Place, describe, Nodes }
 symbol from "std:io" @print
 view head := signature()
 assert head.read() == identify()
@@ -9,4 +9,7 @@ other.code <- 13
 assert other.read() == 13 && head.read() == 42
 assert describe(Formal:Place) == identify()
 assert describe(Field:Place) == 13
+const ref last = make Nodes in here { next = null; code <- 42 }
+const ref first = make Nodes in here { next = last; code <- 13 }
+assert first.next_code() == 42 && last.next_code() == 0
 behave @print(head.read())
