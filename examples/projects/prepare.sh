@@ -158,7 +158,7 @@ done
 # All three compiler revisions select the unmodified installed pcl entry.
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler"
-    cp compiler/Files.cod compiler/Project.cod "$work/$project/compiler/"
+    cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod "$work/$project/compiler/"
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp -R compiler/formation compiler/grammar "$work/$project/compiler/"
 done
@@ -168,18 +168,18 @@ using "./compiler/formation/contracts" plain_target
 using "./compiler/formation" plain_target
 using "./compiler/formation/contracts/Inputs.cod" complete_inputs
 END
-cp compiler/Parser.cod compiler/TokenReader.cod "$work/original-reader/compiler/"
-# Each edited module has its own Grammar. The edited Parser selects
+cp compiler/TokenReader.cod "$work/original-reader/compiler/"
+# Each edited module has its own Grammar. The edited Selections file selects
 # the parent and calls its local child rule before a member list.
 sed '
-    s/^    during, cut,/    Parsing as not, during, cut,/
-    s|^using "pcl/Parsing\.cod" { item,|using "pcl/Parsing.cod" { offset, item,|
+    s/Expectation, cut,/Expectation, Parsing as not, cut,/
+    s|^using "pcl/Parsing\.cod" { recover_committed,|using "pcl/Parsing.cod" { offset, recover_committed,|
     /^proc member_list(/i\
 cap Grammar extends not {}\
 Grammar::functor cursor() -> ByteOffset { return offset() }
     /^proc member_list(/,/^}/s/r\.run\.state\.offset/cursor()/
-' compiler/Parser.cod > "$work/repaired-reader/compiler/Parser.cod"
-cp "$work/repaired-reader/compiler/Parser.cod" "$work/damaged-reader/compiler/"
+' compiler/grammar/Selections.cod > "$work/repaired-reader/compiler/grammar/Selections.cod"
+cp "$work/repaired-reader/compiler/grammar/Selections.cod" "$work/damaged-reader/compiler/grammar/"
 # Only the dependency changes between damage and repair. Its first
 # rejection uses the parent alias and the next two use the local child.
 sed '

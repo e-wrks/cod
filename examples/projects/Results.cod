@@ -2352,11 +2352,11 @@ func fixture_name(source:const SourceBytes in N, start:ByteOffset) -> ByteOffset
 }
 
 # Only the bodies with independent grouping and signature expectations.
-export enum Fixture:UInt8 { GrammarSource, TokenSource, FormationSource, DiscoverySource, SpellingSource }
+export enum Fixture:UInt8 { GrammarSource, SelectionSource, TokenSource, FormationSource, DiscoverySource, SpellingSource }
 
 func inspect_body(fixture:Fixture, source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner N] {
-    if (fixture == (GrammarSource:Fixture)) return named(source, first, past, "cursor")
+    if (fixture == (SelectionSource:Fixture)) return named(source, first, past, "cursor")
     if (fixture == (TokenSource:Fixture)) {
         return named(source, first, past, "fail_at") || named(source, first, past, "take")
     }
@@ -2420,7 +2420,7 @@ func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String 
                 for (at in body.first .. body.past) { assert source[at] != 10 }
             }
             if (check_body) { statements(out, text, body) }
-            if (fixture == (GrammarSource:Fixture) && named(source, first, past, "member_list")) {
+            if (fixture == (SelectionSource:Fixture) && named(source, first, past, "member_list")) {
                 case body.body of {
                     null -> { assert false };
                     ref entry:const Statement in N -> {
@@ -2480,7 +2480,7 @@ export func fixture_routines(fixture:Fixture, rev:const Revision in N, expected:
     assert try_append_utf8_span(copy, rev.source, 0:ByteOffset, rev.source.size)
     const ref text = make String(copy)
     const ref out = make StringBuilder()
-    if (fixture == (GrammarSource:Fixture) || fixture == (TokenSource:Fixture)) {
+    if (fixture == (SelectionSource:Fixture) || fixture == (TokenSource:Fixture)) {
         parsing_names(out, text, rev)
         ptr caps:const Cap in N = rev.syntax.caps
         val more <- true

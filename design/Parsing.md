@@ -110,7 +110,7 @@ requires it. No caller needs to interpret a flag to restore a checkpoint.
 For a grammar edit, write the lexical and grammar functors and their
 composition first. Use `look_ahead` when success should leave the input
 for another rule. Leave retry to choice and commit only on distinguishing
-evidence in the relevant recovery item. In [selection](../compiler/Parser.cod)
+evidence in the relevant recovery item. In [selection](../compiler/grammar/Selections.cod)
 the opening brace after a path commits a grouped selection. Keep the
 request private through its closing brace. On damage, check the offending
 span, absence of an abandoned dependency and the next independent finding.
@@ -203,7 +203,7 @@ new public pcl operation with an independent caller.
 ### Recognize the complete dot spelling
 
 For a member wildcard, accept exactly `..`. The first alternative in
-[member_list](../compiler/Parser.cod) checks the complete
+[member_list](../compiler/grammar/Selections.cod) checks the complete
 [lexeme](../compiler/Lexer.cod) before calling `advance`. It saves both
 endpoints before the next scan. Matching a prefix with `token("..")`
 alone would consume two bytes of `..=` or `...`.

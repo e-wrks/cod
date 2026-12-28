@@ -3135,15 +3135,16 @@ Parser also selects [grammar](../../compiler/grammar/__modu__.cod),
 [knowhow names](../../compiler/grammar/binders/knowhow/__modu__.cod).
 [Caps](../../compiler/grammar/Caps.cod) selects the written input
 predicate through [formation](../../compiler/formation/__modu__.cod).
-Only its parent assembles the private cap reader.
+The same grammar entry assembles its private cap reader and the three
+readers from [Selections](../../compiler/grammar/Selections.cod).
 
-[Read.reader_source](Read.cod) retains three revisions of each of
-Parser and TokenReader. In the original pair only TokenReader selects
-`Parsing`. The [reader implementation](../../compiler/grammar/reader/Reader.cod)
+[Read.reader_source](Read.cod) retains three revisions each of Parser,
+Selections and TokenReader. Of the three original files, only TokenReader
+selects `Parsing`. The [reader implementation](../../compiler/grammar/reader/Reader.cod)
 selects it separately for `reject_span`.
-In the two edited projects each file selects
-`Parsing as not` and declares its own `cap Grammar extends not {}`.
-These are distinct caps with the same parent. The edited Parser selects
+In the two edited projects Selections and TokenReader each select
+`Parsing as not` and declare their own `cap Grammar extends not {}`.
+These are distinct caps with the same parent. The edited Selections file selects
 `offset` from `pcl/Parsing.cod`. At entry to `member_list` it compares
 `r.token.first` with `cursor()` through the local
 `Grammar::functor cursor() -> ByteOffset { return offset() }` rule.
@@ -3188,8 +3189,7 @@ and all three names. [Binders](../../compiler/grammar/binders/Binders.cod)
 loses TokenReader and the reader, heads, types and knowhow entries.
 Its entry loses the selection and all four names.
 Caps loses TokenReader and the reader, heads, types, targets, signatures,
-qualifications and binders entries. The grammar entry loses its reader
-forwarding and cannot select or publish `cap_declaration`.
+qualifications and binders entries.
 [Callables](../../compiler/grammar/heads/callables/Callables.cod)
 loses TokenReader and the heads entry. Its own entry loses the
 selection and all nine names.
@@ -3199,19 +3199,22 @@ the selection. All its publication marks lack a binding.
 [Publication](../../compiler/grammar/heads/publication/Publication.cod)
 loses TokenReader, Families, heads, callables and bindings. Its entry
 loses the selection and all twelve names.
-Only the failed requests in Parser itself count
-toward that revision's findings. Restoring
+Selections loses TokenReader, Families, reader, bindings and publication.
+The grammar entry loses its reader forwarding and cannot select or
+publish the operations from Caps and Selections. Each entry read counts
+only its own findings on the retained revision. The damaged TokenReader
+has three, Selections has five and Parser has fifteen. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
-After all six reads finish, [fixture_routines](Results.cod) walks
+After all nine reads finish, [fixture_routines](Results.cod) walks
 each revision's line starts and routine chain together, newest tree
 first. For this fixture, routine headers start in column one with
 `func `, `proc `, `functor ` or `Cap::functor `, optionally preceded by `export `. The name abuts
 the opening parenthesis. A multiline body ends at its first column-one
 closing brace. A one-line body can close on the same line as its opening
-brace. These conventions apply to the Parser, TokenReader, Formation, Discovery and Spelling fixtures in this client.
+brace. These conventions apply to the Parser, Selections, TokenReader, Formation, Discovery and Spelling fixtures in this client.
 
 The observer checks each header start including any `export`, both name
 endpoints, the cap, separator and keyword of [the stateless rule](../../compiler/Inventory.md#call-a-stateless-rule),
@@ -3221,8 +3224,8 @@ a private helper needs no matching name list. The explicit expectations
 cover the selected names and paths for `Parsing` and `offset`, the parent
 of `Grammar`, the `cursor` rule and its return, and the first condition in
 `member_list`. The original condition reads `r.run.state.offset`. Both edited
-trees must call `cursor()` there. The checks also cover the `comma_list`
-signature, the grouped body and changed symbol in `fail_at`, and the span
+trees must call `cursor()` there in Selections. The checks also cover
+the `comma_list` signature in Parser, the grouped body and changed symbol in `fail_at`, and the span
 saved before `advance` in `take`. Moving a reported error still changes its
 expected site.
 This is a syntax and formation check. The native reader is still built

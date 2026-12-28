@@ -530,7 +530,7 @@ in the original source. `new_request` leaves both list ends, `next` and
 `shadow` null. Preserve the actual path spelling for [parent access](CompilerModules.md).
 `extend` is set by `import`, including `export import`. `export from`
 introduces no local binding. A `symbol from` request takes one symbol.
-`omitted` uses the existing [contextual boundaries](../compiler/Parser.cod)
+`omitted` uses the existing [contextual boundaries](../compiler/grammar/heads/publication/Publication.cod)
 on independent scratch. At end of input, a semicolon or a witnessed
 next declaration, leave the selector list empty. A possible name such
 as `proc` followed by `@score` still needs the method-head distinction.
@@ -709,7 +709,7 @@ only for avoiding a duplicate malformed-byte report. Use the reader's
 working issue to allocate separate diagnostic scratch in P.
 
 Scan significant tokens. Braces in comments and strings have no
-effect. [SelectionLevel](../compiler/Parser.cod) records the list the
+effect. [SelectionLevel](../compiler/grammar/Selections.cod) records the list the
 grammar actually entered. Save the enclosing level and restore it only
 on a successful member close. This local fact survives a failed named
 arm and has no part in deciding retry.
@@ -935,7 +935,7 @@ owner arguments in declaration order on the outer invocation.
 Use labels or group a positional call where a following index could
 instead supply the final expression of a value block.
 
-[Parser.cod](../compiler/Parser.cod) now calls `recover_committed`
+[Selections.cod](../compiler/grammar/Selections.cod) calls `recover_committed`
 in `read_request`. Only this caller receives both the optional result
 and the unit. It appends and advances both counters directly in the
 present arm. The sketch names these operations `append_request` and
@@ -954,6 +954,10 @@ arm appends completed names one by one. The default caller passes
 `false` for aliases and uses the item boundary at a name. Its outer
 `AllowEmpty` list takes the end from `r.expect("}").past`. Only a
 completed initial group can receive the module doclet.
+[Parser](../compiler/Parser.cod) makes that decision after receiving
+the detached group through [grammar](../compiler/grammar/__modu__.cod).
+It also links a standalone mark only after `export_name` returns.
+A grouped mark uses the same member list with aliases disabled.
 Preserve the result type and destination owner through calls, forwarding,
 rejection and cleanup. A required reference
 can become optional at the recovery boundary. A callback may not escape

@@ -87,7 +87,7 @@ See CoD v0.8.8 Calls, [Direct lexical access](https://github.com/e-wrks/cod-lang
 and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses),
 and Storage, [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#owner-qualified-construction).
 
-The [reader](../../compiler/Parser.cod) gives each selection its own
+The [reader](../../compiler/grammar/Selections.cod) gives each selection its own
 [pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state).
 In `read_request`, [`recover_committed`](../../bundled/pcl/Parsing.cod)
 delivers a complete request on ordinary success and null after successful
