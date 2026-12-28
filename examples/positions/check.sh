@@ -343,6 +343,24 @@ printf "%s\n" "$output:4:22: conflicting selections, found '@print'" > "$work/ex
 diff -u "$work/expected" "$work/actual"
 cp "$output" "$work/$output"
 
+# The selected host input gives 7 its type and widens the one returned byte.
+cat > "$work/examples/output/Byte.cod" <<'COD'
+using "std:text-storage" utf8_byte
+symbol from "std:io" @print
+export proc once() -> UInt8 {
+    behave @print(7)
+    return utf8_byte("*", 0)
+}
+COD
+cat > "$work/$output" <<'COD'
+using "./Byte.cod" once
+symbol from "std:io" @print
+behave @print((once()))
+COD
+printf '%s\n' 7 42 > "$work/expected"
+run_case output_byte "$output"
+cp "$output" "$work/$output"
+
 # Projecting first to bits cannot provide the original target of @cell.
 free_ref=examples/projects/writers/FreeReference.cod
 sed 's/effect @cell = first;/effect @cell = (first);/' "$free_ref" > "$work/$free_ref"

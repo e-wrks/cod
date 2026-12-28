@@ -2298,7 +2298,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         unless (← get).caller == .procedure do throw (sym.error "symbol use requires a procedure")
         let .hostPrint output ← ofExcept (resolve view sym) | throw (sym.error "expected the host output symbol")
         requireSymbol sym output
-        emit (.print (← requireKind arg (← value view env arg) (some .word)))
+        emit (.print (← transferValue view env arg .word))
       | _, _ => throw (sym.error "unsupported handler arguments")
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")

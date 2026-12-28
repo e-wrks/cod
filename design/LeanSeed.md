@@ -708,6 +708,13 @@ entry, after those checks. The seed cannot rebind the host operation,
 so an installed handler retains the requirement without saving a mutable
 row for it.
 
+The seed supports a UInt64 input here. That selected destination gives
+a bare integer its context and accepts the ordinary lossless transfers.
+The [output check](../examples/positions/check.sh) prints 7 in the
+producer and 42 from its returned byte. An extra evaluation would
+print 7 again. A departure from the producer skips the outer output.
+The released output example does not enumerate all possible signatures.
+
 ### Transfer into a selected destination
 
 In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8
