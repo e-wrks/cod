@@ -388,23 +388,27 @@ private def actionParameter? : Parser (Option (Token × ParamType)) := do
 
 private def parameter : Parser (Token × ParamType) := do
   let cursor ← get
-  if (← peek).text == "handle" && cursor.tokens[cursor.next+1]?.any (·.isName) then
+  -- In both lists of a constructor, ref: and here: introduce ordinary
+  -- parameters. A marker needs a following name.
+  let marked := cursor.tokens[cursor.next+1]?.any (·.isName)
+  if (← peek).text == "handle" && marked then
     discard pop
-    let n ← name
+    let n ← identifier
     expect ":"
     let ty ← name
     expect "in"
     return (n, .handle ty (← name))
-  if (← peek).text == "view" && cursor.tokens[cursor.next+1]?.any (·.isName) then
+  if (← peek).text == "view" && marked then
     discard pop
-    let n ← name
+    let n ← identifier
     expect ":"
     let readonly ← accept "const"
     let ty ← name
     return (n, .lexical ty (← typeArguments) (!readonly))
   if let some p ← actionParameter? then return p
-  if ← accept "here" then
-    let n ← name
+  if (← peek).text == "here" && marked then
+    discard pop
+    let n ← identifier
     let inputs ← commaList "(" ")" do
       if ← accept "ref" then return Sum.inr (← pointerPattern)
       let input ← name
@@ -421,12 +425,12 @@ private def parameter : Parser (Token × ParamType) := do
     return (n, .observer inputs .void)
   let fixed := (← peek).text == "const" && cursor.tokens[cursor.next+1]?.any (·.text == "ptr")
   if fixed then discard pop
-  if fixed || ((← peek).text == "ptr" && cursor.tokens[cursor.next+1]?.any (·.isName)) then
+  if fixed || ((← peek).text == "ptr" && marked) then
     discard pop
     let p ← pointerPattern
     return (p.name, .pointer p fixed)
-  let byRef ← accept "ref"
-  let n ← name
+  let byRef ← if marked then accept "ref" else pure false
+  let n ← identifier
   expect ":"
   if !byRef then
     if ← accept "UInt64" then return (n, .number)
@@ -659,7 +663,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   if (← peek).text == "(" then
     let args ← commaList "(" ")" do
       let arg ← expression ops (inList := true)
-      let label ← if ← accept "->" then pure (some (← name)) else pure none
+      let label ← if ← accept "->" then pure (some (← identifier)) else pure none
       return (arg, label)
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
     return .makeByCtor n ty args owner
