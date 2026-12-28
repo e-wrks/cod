@@ -216,6 +216,20 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
     return null in N
 }
 
+# Explicit calls to the free bracket operators need an ordinary
+# binding. Neither an indexing method nor a fixity supplies it.
+export func selected_operator(scope:const Bindings in N, source:const SourceBytes in I, word:const ByteSpan in N)
+    -> bool ∀[const owner N, const owner I] {
+    ptr found:const Binding in N = lookup(scope, source, word.first, word.past)
+    case found of {
+        null -> { return false };
+        ref family:const Binding in N -> {
+            if (family.kind != (Family:Head) || !family.operator_name) return false
+            case family.declaring of { null -> { return true }; _ -> { return false } }
+        }
+    }
+}
+
 func operator_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, digits:const SourceBytes in W,
     direction:Associativity) -> ref const Operator in W ∀[owner W] {
     const ref row = make Operator in W {

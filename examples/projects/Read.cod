@@ -1048,7 +1048,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/types/__modu__.cod:9:8: error\n  export function_type\n  unexpected \"function_type\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/Parser.cod:12:8: error\n  using \\\"./TokenReader.cod\\\" {\n")
     failures.append("  unexpected \"./TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span, operator_call }\n")
+    failures.append("compiler/Parser.cod:16:8: error\n  using \\\"./Families.cod\\\" { NameSite, family_name, operator_span, operator_call, call_spelling }\n")
     failures.append("  unexpected \"./Families.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:18:8: error\n  using \\\"./grammar\\\" { Reader, reader, current_reader }\n")
     failures.append("  unexpected \"./grammar\"\n  expected label \"usable module\"\n")

@@ -7,7 +7,7 @@ using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings }
+using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings, selected_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
@@ -103,7 +103,8 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
         case cursor of {
             null -> { more <- false };
             ref chain:Chain in N -> {
-                group_chain(chain, table, ranks, source, run, scratch)
+                group_chain((word) => {{ return selected_operator(scope, source, word) }},
+                    chain, table, ranks, source, run, scratch)
                 cursor = chain.previous
             }
         }

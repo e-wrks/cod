@@ -13,7 +13,7 @@ using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
     reserved, identifier, name, symbol_name,
 }
-using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
+using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader }
 using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
@@ -2181,7 +2181,7 @@ proc qualified_name(site:QualificationSite, kind:QualificationKind,
     # Leave the close for primary to record the whole callee.
     if (operator) { advance(source, run, token) }
     val suffix <- if (operator) {
-        operator_span(source, run, issue, token)
+        call_spelling(source, run, issue, token)
     } else {
         if (site == (CapInclusion:QualificationSite) && member_delimiter(source, token)) {
             missing_name("symbol name", source, run, issue, token)
@@ -2242,7 +2242,7 @@ proc primary(draft:Draft in N, source:const SourceBytes in I, run:ParseSession i
         }
         advance(source, run, token)
         if (operator_call(source, token)) {
-            val spelling <- operator_span(source, run, issue, token)
+            val spelling <- call_spelling(source, run, issue, token)
             const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
             past <- token.past
             expect(")", source, run, issue, token)

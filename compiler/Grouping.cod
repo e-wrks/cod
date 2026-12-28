@@ -4,6 +4,7 @@ default {}
 using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
+using "./Spelling.cod" indexed_family
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
@@ -251,20 +252,29 @@ func operator_row(first:ByteOffset, past:ByteOffset, table:const InfixTable in G
 
 # An explicit operator callee uses the visible spelling but contributes
 # no rank. Its call is an ordinary postfix.
-func visible_operand(value:const Expression in N, table:const InfixTable in G,
+func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
+    value:const Expression in N, table:const InfixTable in G,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner N, const owner G, const owner I, owner P] {
     if (value.kind != (OperatorName:ExpressionKind)) return true
     case value.label of {
         null -> { assert false };
         ref word:const ByteSpan in N -> {
+            if (indexed_family(source, word.first, word.past)) {
+                if (selected(word)) return true
+                issue.expected_failure(source, word.first, byte_distance(word.first, word.past),
+                    Label:Expectation, "visible bracket family")
+                run.register_diagnostic(issue)
+                return false
+            }
             return operator_row(word.first, word.past, table, source, run, issue) != table.count
         }
     }
     return true
 }
 
-export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
+export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
+    chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
     ptr cursor:Step in N = chain.first
@@ -274,7 +284,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
     case chain.value of {
         null -> {};
         ref initial:const Expression in N -> {
-            grouping <- visible_operand(initial, table, source, run, issue)
+            grouping <- visible_operand(selected, initial, table, source, run, issue)
         }
     }
     val more <- true
@@ -297,7 +307,7 @@ export func group_chain(chain:Chain in N, table:const InfixTable in G, ranks:con
                 case step.operand of {
                     null -> {};
                     ref atom:const Expression in N -> {
-                        if (!visible_operand(atom, table, source, run, issue)) { grouping <- false }
+                        if (!visible_operand(selected, atom, table, source, run, issue)) { grouping <- false }
                     }
                 }
                 if (grouping && step.kind != (Binary:ExpressionKind)) {

@@ -1199,11 +1199,13 @@ An initial `[-> S]` gives no such commitment and can still stop the read.
 An [explicit operator call](../examples/projects/README.md#keep-each-clause-on-its-call)
 such as `(<|>)(p,q)` retains an `OperatorName` expression. Its extent
 includes the parentheses and its label covers the symbol. Grouping checks
-the written spelling in the completed infix vocabulary. The call still
+a symbolic spelling in the completed infix vocabulary. For `([])`,
+`([]<-)` and `([]=)` it asks whether the completed scope contains the
+corresponding free family. These operations need no infix rank. The call still
 has [ordinary postfix rank](../examples/syntax/README.md#group-after-reading-the-declarations).
 This form requires an operand position and a following argument list,
 ignoring trivia. The qualified form checks the head separately. Isolated
-operator values, fixed transfers and bracket-family calls remain open.
+operator values and an explicit call to `(<-)` remain open.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
@@ -1222,7 +1224,7 @@ finding on a bare mode and leaves the next statement or value tail alone.
 An isolated `x:ref T` in a return can still stop at a missing transfer marker.
 The [free bracket families](../examples/projects/README.md#select-the-free-bracket-families)
 `([])`, `([]<-)` and `([]=)` retain their inner spellings. They can be
-declared, selected and published without a fixity. Internal trivia,
+declared, selected, published and called without a fixity. Internal trivia,
 renaming, indexed methods and resolution of indexed uses remain open.
 The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
 distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
