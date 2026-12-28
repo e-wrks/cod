@@ -2,13 +2,18 @@
 default {}
 
 using "cod/lang" UUID
+using "compiler/Identities.cod" TypeId
 using "cod/operators" (==)
 
 export val symbol @request_id:UUID;
+
+func first_word(id:TypeId) -> UInt64 { return id.high }
 
 export func check_issued() -> void {
     const ref named_id = make UUID(7 -> low, 3 -> high)
     const ref positional = make UUID(3, 7)
     assert named_id.high == 3 && named_id.low == 7
     assert positional.high == 3 && positional.low == 7
+    const ref key = make TypeId(7 -> low, 3 -> high)
+    assert first_word(key) == 3 && key.low == 7
 }

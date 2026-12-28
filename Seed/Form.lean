@@ -247,7 +247,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
 private def builtinType (name : Token) : Bool :=
   ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text
 
-private def checkAbstractHead (name : Token) : Except String Unit := do
+private def checkTypeSpelling (name : Token) : Except String Unit := do
   -- A formal can also spell an intrinsic array application.
   if builtinType name || name.text == "array" then
     throw (name.error "seed cannot shadow a builtin type")
@@ -639,6 +639,10 @@ private def namedType (ty : Layout) : Bool :=
   | .record shape => shape.arguments.isEmpty && !shape.ownerParameterized
   | _ => false
 
+-- Only the generated call carries the reserved destination. It has
+-- no source name and grants no authority to allocate in its owner.
+private def destination (ty : Layout) : Formal := .borrow ty "(destination)" true
+
 private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (fn : Function)
     (header : List (Token × ParamType)) : Except String ProductConstructor := do
   unique (header.map Prod.fst)
@@ -653,11 +657,26 @@ private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (f
     unless (← scalar localName input) == kind do throw (localName.error "constructor arm parameter mismatch")
     if (ty.field? localName.text).isSome then throw (localName.error "arm parameter shadows an initialization place")
     params := Formal.bits kind :: params
-  -- Only the generated call carries the reserved destination. It has
-  -- no source name and grants no authority to allocate in its owner.
-  let inputs := params.reverse ++ [.borrow ty "(destination)" true]
+  let inputs := params.reverse ++ [destination ty]
   let sig := Signature.mk .function link inputs [] none [] [link] [] false none none
   return ⟨header.map (·.1.text), sig⟩
+
+/-- Keep the selected constructor family and method. Only the hidden
+    destination changes. The backing is not an additional parent. -/
+private def productBrand (selected : Bindings) (backing : Token) (id : Link) :
+    Except String (RecordShape × TypeView × List ProductField) := do
+  let some (.type (.record original) members) := selected.lookup backing.text
+    | throw (backing.error "seed expects UInt64 or a selected bits product")
+  if original.backing.isSome then throw (backing.error "a brand cannot back a product brand")
+  let some (.product _ fields) := original.flatProduct?
+    | throw (backing.error "seed expects a flat bits product of words or enum tags")
+  unless !original.ownerParameterized && members.contracts.isEmpty && members.methods.isEmpty do
+    throw (backing.error "seed expects a plain product without owner parameters or member methods")
+  let shape := { original with link := id, backing := some original.target }
+  let ctor := members.ctor.map fun c =>
+    let params := c.signature.params.take c.labels.length ++ [destination (.record shape)]
+    { c with signature := { c.signature with params } }
+  return (shape, { ctor }, fields)
 
 private def bitsSymbol (ty : Token) (resolved : Option Fact) : Except String SymbolValue := do
   let shape ← match resolved with
@@ -739,6 +758,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut types := selected.visible
   let mut publish : List Token := []
   let mut sums := []
+  let mut products := []
   let mut functions := []
   let mut synonyms := []
   let mut applications := []
@@ -879,7 +899,18 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           types := (ctor.text, .constructor shape tag) :: types
         sums := shape :: sums
         pure (name, Layout.sum shape)
-      | .brand name => pure (name, Layout.brand (← fresh next))
+      | .brand name backing =>
+        let id ← fresh next
+        if backing.text == "UInt64" && (types.lookup backing.text).isNone then
+          pure (name, Layout.brand id)
+        else
+          ofExcept (checkTypeSpelling name)
+          if (types.lookup name.text).isSome then throw (name.error "duplicate type")
+          let (shape, surface, fields) ← ofExcept (productBrand selected.visible backing id)
+          types := (name.text, .type (.record shape) surface) :: types
+          products := (id, fields) :: products
+          if d.published then publish := name :: publish
+          continue
       | .enumeration name members => do
         ofExcept (unique members)
         if members.isEmpty || members.length > 256 then throw (name.error "invalid UInt8 enum size")
@@ -889,10 +920,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         conformances := (name, parent) :: conformances
         continue
       | .contract name none =>
-        ofExcept (checkAbstractHead name)
+        ofExcept (checkTypeSpelling name)
         pure (name, Layout.contract (← fresh next))
       | .contract name (some _) =>
-        ofExcept (checkAbstractHead name)
+        ofExcept (checkTypeSpelling name)
         if (types.lookup name.text).isSome then throw (name.error "duplicate type")
         if d.published then publish := name :: publish
         types := (name.text, .unaryContract (← fresh next)) :: types
@@ -990,7 +1021,6 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     !region && elements.any (fun (_, _, element) => element.text == name.text)
   -- Only definitions contribute C types. Layout order puts every embedded
   -- product before its containers, independently of imports and synonyms.
-  let mut products := []
   for (name, id, fields, ownerParameterized, _) in rows do
     let shape ← ofExcept (recordLayout types ceilings direct heads id name fields ownerParameterized)
     if let some members := shape.product then products := (id, members) :: products
@@ -1053,7 +1083,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if (types.lookup name.text).isSome then throw (name.error "duplicate type")
     let some (fact@(.type ..)) := nominals.lookup target.text
       | throw (target.error "expected a declared type")
-    if fact matches .type (.contract _) _ then ofExcept (checkAbstractHead name)
+    if fact matches .type (.contract _) _ | .type (.record { backing := some _, .. }) _ then
+      ofExcept (checkTypeSpelling name)
     types := (name.text, fact) :: types
 
   let arguments := types
@@ -1525,11 +1556,11 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
       let fact := match fact, item.kind with
         | .procedure symbol, none => Fact.procedure { symbol with family := none }
         | _, _ => fact
-      -- Receiving an abstract type by another name preserves its published
+      -- Receiving a named type by another name preserves its published
       -- requirements. It changes no parent's private selection rights.
       let named ← match fact with
-        | .unaryContract _ | .type (.contract _) _ => do
-          checkAbstractHead item.binding
+        | .unaryContract _ | .type (.contract _) _ | .type (.record { backing := some _, .. }) _ => do
+          checkTypeSpelling item.binding
           pure true
         | .lexical .. => pure true
         | .type ty _ => pure (namedType ty)

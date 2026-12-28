@@ -351,7 +351,7 @@ inductive Item where
   | schema (name : Token) (parameters : List (Token × Option Token))
       (fields : List (Token × FieldMode × Token × List Token))
   | sum (name : Token) (variants : List (Token × List (Token × SumField)))
-  | brand (name : Token)
+  | brand (name backing : Token)
   | enumeration (name : Token) (members : List Token)
   | region (name : Token) (roots : List (Token × FieldMode × Token))
   | record (name : Token) (parent : Option Token) (ownerParameterized : Bool)

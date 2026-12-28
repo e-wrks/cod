@@ -344,6 +344,24 @@ constructor and call operator links before exporting the type or
 providing its constructor through a slot. A constructor mark publishes
 neither a free family nor the type itself. See [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity).
 
+[Identities.cod](../compiler/Identities.cod) defines the five roles for
+[CoD IR](CoDIR.md#start-at-publication). Under CoD v0.11.0
+[Nominal brands of bits products](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-brands-of-bits-products),
+a TypeId and a SymbolId must remain distinct as values and loan targets.
+Each has a fresh nominal link and retains its exact backing target.
+Reuse the backing's fields, permissions and offsets. Following
+[Methods of a nominal brand](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#methods-of-a-nominal-brand),
+adapt only the constructor's hidden destination. Its labels, explicit
+inputs, family and implementation stay the same.
+
+This path currently requires a selected plain product with a flat
+value representation of words, branded words or enum tags. It excludes
+owner parameters and additional member methods or conformances.
+Local and applied backings, conversions, product patterns, sum fields
+and further derived behavior remain separate steps. The seed's
+builtin spelling guard also applies to the new product brand and its
+aliases so a formal cannot silently acquire a scalar representation.
+
 The seed currently supports one function arm on a local, nongeneric
 product with scalar fields and scalar parameters. The body
 initializes each field once by direct transfer. The comparison above

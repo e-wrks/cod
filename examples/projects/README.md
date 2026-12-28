@@ -4271,7 +4271,11 @@ The observer reads both complete operands of `==`, preserving the
 written values, arrows and labels in source order. This exercises the
 reader and grouping. Separately, [Issued.cod](types/Issued.cod) selects
 the builtin product directly, executes both constructor orders and
-checks each high word is 3 and each low word is 7. [Read.cod](Read.cod)
+checks each high word is 3 and each low word is 7. It also constructs
+[the compiler's TypeId](../../compiler/Identities.cod) by the same labels.
+Its `first_word` takes a TypeId by value. Passing the ordinary UUID or a
+SymbolId there would confuse two meanings with identical storage.
+[Read.cod](Read.cod)
 selects its helper and the `@request_id` symbol. Without a local `UUID`
 name it installs the same pair through the symbol's public constructor
 and reads back both words. The native client does not yet run the
