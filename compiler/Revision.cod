@@ -10,6 +10,7 @@ using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings, selected_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, discover, record_source }
 using "./Vocabulary.cod" vocabulary
+using "./grammar" with_progress
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
@@ -54,16 +55,18 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
     dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
-    const ref unit = new_unit() where [N -> N]
-    # Keep a terminal syntax failure intact through grouping and publication.
-    const ref scratch = diagnostic_scratch(issue)
-    const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, sources, path, role)
-    val usable <- complete(run, source) && run.state.registered == 0
-    const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
-    const ref bundle = run.finish_diagnostics(issue)
-    val clean <- retain(dest, unit, source, lines, run, bundle.size)
-    record_source(sources, path, role, entries, clean)
-    return bundle
+    return with_progress() where [DiagnosticBundle -> T, P -> O] {{
+        const ref unit = new_unit() where [N -> N]
+        # Keep a terminal syntax failure intact through grouping and publication.
+        const ref scratch = diagnostic_scratch(issue)
+        const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, sources, path, role)
+        val usable <- complete(run, source) && run.state.registered == 0
+        const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
+        const ref bundle = run.finish_diagnostics(issue)
+        val clean <- retain(dest, unit, source, lines, run, bundle.size)
+        record_source(sources, path, role, entries, clean)
+        return bundle
+    }}
 }
 
 # Use a fresh document and run. The caller visits the findings while P is live.
@@ -75,8 +78,7 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     const ref lines = make SourceLines(count, 0:ByteOffset) in N
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
-    parse_unit(unit, source, lines, run, issue)
-    const ref bundle = run.finish_diagnostics(issue)
+    const ref bundle = parse_unit(unit, source, lines, run, issue)
     val clean <- retain(dest, unit, source, lines, run, bundle.size)
     return bundle
 }
@@ -112,12 +114,16 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     return scope
 }
 
+# The finished bundle borrows the run in P. Visit it before P retires.
 export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> ref const DiagnosticBundle in P ∀[owner N, const owner I, owner P] {
     const ref empty = make Sources { first = null }
-    const ref scratch = diagnostic_scratch(issue)
-    const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, empty, "", ProjectFile:SourceRole)
-    if (has_defaults(unit)) {
-        const ref entries = public_bindings(scope, false, unit, source, run, scratch) where [here -> B]
-    }
+    return with_progress() where [DiagnosticBundle -> T, P -> O] {{
+        const ref scratch = diagnostic_scratch(issue)
+        const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, empty, "", ProjectFile:SourceRole)
+        if (has_defaults(unit)) {
+            const ref entries = public_bindings(scope, false, unit, source, run, scratch) where [here -> B]
+        }
+        return run.finish_diagnostics(issue)
+    }}
 }

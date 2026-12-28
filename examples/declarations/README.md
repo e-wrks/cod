@@ -79,6 +79,28 @@ turns each empty outcome into a consumed one when it skips the prefix.
 Both failures finish with a single `routine declaration` expectation
 at the unmatched token. No declaration or gap has been registered.
 
+The lower-level `collect` needs the module's progress installation.
+[Check.collected](Check.cod) selects `with_progress` and `reported_here`
+from [compiler/grammar](../../compiler/grammar/__modu__.cod). A direct
+caller can return the collected unit in its own owner N.
+
+```cod
+return with_progress() where [Unit -> T, N -> O] {{
+    const ref unit = new_unit() where [N -> N]
+    collect(unit, source, lines, session, issue):void
+    return unit
+}}
+```
+
+The two unmatched closes set local progress at the end of collection
+without registering an extra finding. A missing initializer alone leaves
+one registration. Adding a stray close leaves that registration and a
+terminal failure. `export Missing` is clean at this boundary because
+checking the binding belongs to formation. Each case starts both a failed
+and a clean nested outline and checks that the outer answer survives.
+The regular [revision operations](../../compiler/Revision.cod) and
+`read_outline` establish their own installations.
+
 `entry_outcome` receives the bundle from
 `run.session.finish_diagnostics(run.issue)`. Only the readonly result
 goes to `entry_reports`. The [seed](../../Seed/Select.lean) uses the declared

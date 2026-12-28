@@ -3387,7 +3387,10 @@ loses TokenReader, Families, heads, callables and bindings. Its entry
 loses the selection and all twelve names.
 Selections loses TokenReader, Families, reader, bindings and publication.
 The grammar entry loses its reader forwarding and cannot select or
-publish the operations from Caps and Selections. Each entry read counts
+publish the operations from Caps and Selections. Its separate selection
+from [Progress](../../compiler/grammar/Progress.cod) still succeeds.
+Revision needs both Parser and the grammar entry, so both requests
+report the dependency failure in this comparison. Each entry read counts
 only its own findings on the retained revision. The damaged TokenReader
 has three, Selections has five and Parser has fifteen. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
@@ -3424,7 +3427,9 @@ The installed pcl entry also selects the
 [ParseRun](../../bundled/pcl/Run.cod) declarations.
 [Revision.cod](../../compiler/Revision.cod) reaches the parser through
 the same graph and shares the entry with SourcePosition and Parser.
-Its `parse_source` receives the saved chains from the parser, forms
+The [module progress installation](../../design/Parsing.md#keep-progress-for-one-module)
+surrounds the read through publication. Its `parse_source` receives
+the saved chains from the parser, forms
 the world and groups the chains. It shares diagnostic scratch with
 the default check, leaving a pending syntax failure intact. The
 [observer](Read.cod) checks this input and the request callback on

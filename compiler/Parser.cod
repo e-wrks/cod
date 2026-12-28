@@ -14,7 +14,7 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
-using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
+using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
 using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding, temporary_list }
@@ -3713,8 +3713,8 @@ proc declarations(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     end_of_input(r.run, r.issue, r.source)
 }
 
-# Only the completed chains need a later vocabulary. The caller owns the
-# unit and chains together. The collection draft stays private to this pass.
+# Run inside with_progress. Only completed chains need a later vocabulary.
+# The caller owns the unit and chains together. The draft stays private.
 export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
@@ -3730,6 +3730,7 @@ export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const S
             view r := reader(source, run, issue, token)
             declarations(r, unit, pending)
         }}
+        note_syntax(run.outcome)
     }}
     return pending.latest
 }
@@ -3753,10 +3754,11 @@ export data Outline {
 
 export proc read_outline(source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P) -> ref const Outline in N ∀[owner N, owner P] {
-    const ref unit = new_unit() where [N -> N]
-    ptr ungrouped:Chain in N = collect(unit, source, lines, run, issue)
-    const ref outline = make Outline in N {
-        source = source; lines = lines; requests = unit.selections; types = unit.types
-    }
-    return outline
+    return with_progress() where [Outline -> T, N -> O] {{
+        const ref unit = new_unit() where [N -> N]
+        collect(unit, source, lines, run, issue):void
+        return make Outline in N {
+            source = source; lines = lines; requests = unit.selections; types = unit.types
+        }
+    }}
 }

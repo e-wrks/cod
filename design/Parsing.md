@@ -346,6 +346,43 @@ three retained revisions. This comparison includes file input and
 formation. It measures the same source bytes in both readers. Keep
 the checks when evaluating ways to reduce generated call overhead.
 
+## Keep progress for one module
+
+A child can fail while its caller is still reading a declaration list.
+Giving both the same flags would turn the parent into an origin. Putting
+the flags in a parser checkpoint would let a retry forget an earlier
+committed cause. Following the [CoD v0.9.0 example](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#keeping-diagnostic-progress-across-parser-calls),
+[Progress.cod](../compiler/grammar/Progress.cod) keeps both fields on
+a private bits symbol of `Grammar extends Parsing`. Each `with_progress`
+[initializes](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#initializing-a-bits-symbol)
+one fresh value. The helper [edits the installed field](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#writing-a-field-of-an-installed-bits-value)
+and synchronous return restores the earlier installation.
+
+[Revision](../compiler/Revision.cod) owns the scope for `read_module`
+and `parse_unit`. Keep collection, formation, grouping and the decision
+to publish inside it. Both operations return one finished bundle in
+the run's P. Visit that bundle before P retires. The temporary default
+check for `parse_unit` uses the [callback's own here](LeanSeed.md#lend-a-local-from-its-declaring-full-scope).
+[Parser](../compiler/Parser.cod) starts a separate scope for
+`read_outline`. A [direct collection caller](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+supplies its own scope. None of these clients needs access to the symbol.
+
+For now `collect` calls `note_syntax` after the outer `item`, inside
+`during`. The [pcl query](../bundled/pcl/README.md#observe-registrations-in-the-current-run)
+answers whether the active history has registrations. Passing the whole
+session to the helper also permits that test but exposes the cursor,
+history and retry machinery. Pass only the completed outcome to cover
+a terminal rejection independently. Neither observation registers
+a diagnostic.
+
+This establishes local syntax progress. Formation still performs discovery
+and can add both local findings and dependency notes. Its final report count
+cannot establish origin. Before using progress to control continuation,
+observe committed reports before each recursive request and separate
+propagation from local causes through formation. `dependency_failed`
+remains clear at this step. Existing publication and completion rules
+still apply.
+
 ## Report a failed dependency
 
 The [damaged compiler read](../compiler/Inventory.md#integrated-reader-after-the-grammar-split)

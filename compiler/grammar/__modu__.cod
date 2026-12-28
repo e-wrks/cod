@@ -1,10 +1,15 @@
-"""Supply the shared reader, cap declarations and module selections to the unit reader."""
+"""Supply the unit reader and keep progress for a single module read."""
 default {}
 
 export from "./reader" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark }
 using "./Caps.cod" cap_declaration
 using "./Selections.cod" { read_request, defaults, export_name }
+using "./Progress.cod" { with_progress, note_syntax, reported_here }
 export cap_declaration
 export read_request
 export defaults
 export export_name
+
+export with_progress
+export note_syntax
+export reported_here
