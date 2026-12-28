@@ -16,6 +16,25 @@ func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     return identifier(source, next)
 }
 
+# A pair of contextual words such as raw ptr or init val needs a
+# following identifier. The same probe preserves the target in ref in in O.
+func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
+    -> bool ∀[const owner I, const owner L, const owner A, const owner B] {
+    if (!spells(source, token, first)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, second)) return false
+    scan(source, next.past, source.size, next)
+    return identifier(source, next)
+}
+
+func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "val") || spells(source, token, "ref") || spells(source, token, "ptr") ||
+        spells(source, token, "view") || spells(source, token, "region") || spells(source, token, "handle") ||
+        spells(source, token, "action")
+}
+
 func quantifier(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "∀") || spells(source, token, "forall")
