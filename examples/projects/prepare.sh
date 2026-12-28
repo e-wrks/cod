@@ -315,7 +315,10 @@ END
 sed 's/(FollowHost:RootParentMode)//; s/= log }/= }/; s/<- 1;/<- ;/' "$work/writers/WholeEffects.cod" > "$work/writers/Effects.cod"
 cp examples/output/Field.cod examples/output/Relay.cod "$work/writers/output/"
 
-sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/MissingGuard.cod"
+sed 's/| following(value) ->/| ->/' bundled/pcl/ByteInput.cod > "$work/types/pcl/BareBar.cod"
+sed 's/| following(value) ->/| following(value) \&\& ->/
+    /^export proc match_keyword(/,/^}/s/val past <- first + count;/val past <- first + ;/' \
+    bundled/pcl/ByteInput.cod > "$work/types/pcl/UnfinishedGuard.cod"
 
 sed '/^export proc match_keyword(/,/^}/ {
     s/val past <- first + count;/val past <- first + ;/

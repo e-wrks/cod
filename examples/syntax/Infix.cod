@@ -299,12 +299,14 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
                 null -> {};
                 ref list:const Receipt in N -> { assert list.past <= guard.bar.first }
             }
-            assert guard.bar.past <= guard.test.first && guard.test.past <= arm.arrow.first
             append_written(out, text, guard.bar.first, guard.bar.past)
-            if (guard.test.kind == (MissingGuard:ExpressionKind)) {
-                assert guard.test.first == arm.arrow.first && guard.test.past == arm.arrow.first
-                out.append("<missing>")
-            } else { show(out, text, guard.test) }
+            case guard.test of {
+                null -> { assert guard.bar.past <= arm.arrow.first };
+                ref test:const Expression in N -> {
+                    assert guard.bar.past <= test.first && test.past <= arm.arrow.first
+                    show(out, text, test)
+                }
+            }
             out.append(" ")
         }
     }
