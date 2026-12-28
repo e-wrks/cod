@@ -188,8 +188,12 @@ production owns both delimiters, its draft and any missing node.
   calls and value brackets. It uses the current statement or payload
   position, including nonfinal statements and caller defaults.
   `StatementArm` also leaves a semicolon for `read_arm` while retaining
-  the operand and clause decisions of `Free`. A nested list inside an
-  argument and a callee default lack this evidence.
+  the operand and clause decisions of `Free`. Ordinary call arguments
+  and value brackets carry the enclosing expression's `host` through
+  [nested lists](../examples/projects/README.md#keep-a-transfer-after-a-missing-source).
+  Only `list_boundary` consults it. The immediate edge still determines
+  the nearer closer. A new expression in a group, constructor input,
+  guard or callee default starts with its own position.
   At EOF the same missing close stops the read.
   With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
@@ -1715,6 +1719,9 @@ It does not isolate the cost of inserting a close.
 | 025a5d6 | Repaired | 892,537 | 168.44 / 169.47 | 146.85 / 147.41 | 299,791 | 3,786,363 |
 
 ### Where collection still stops
+
+These observations are pinned to 025a5d6. The subsequent
+[nested list change](#change-a-list-rule) handles the first pair.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other

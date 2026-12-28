@@ -267,7 +267,7 @@ func report_operand(value:const Expression in N, width:ByteLength, source:const 
     }
 }
 
-proc bracket_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc bracket_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
@@ -277,18 +277,18 @@ proc bracket_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:c
     }
     # An index and a static element both own this operand, even when
     # the surrounding call later turns out to be a callback header.
-    const ref value = expression(draft, source, run, issue, token, edge)
+    const ref value = expression(draft, source, run, issue, token, edge, host)
     report_operand(value, 1:ByteLength, source, run, issue)
     args.append_value(value)
 }
 
 # A brace ends either list. A semicolon needs a statement position.
 # Even a nonfinal statement can leave it for the enclosing block.
-func list_boundary(view r:Reader[I,P,L], edge:Edge)
+func list_boundary(view r:Reader[I,P,L], host:Edge)
     -> bool ∀[const owner I, const owner P, const owner L] {
     if (!r.at(";")) return r.at("}")
-    return admits_tail(edge) || edge == (Destination:Edge) || edge == (GroupDestination:Edge) ||
-        edge == (Invocation:Edge) || edge == (StatementArm:Edge) || operand_boundary(edge, r.source, r.token)
+    return admits_tail(host) || host == (Destination:Edge) || host == (GroupDestination:Edge) ||
+        host == (Invocation:Edge) || host == (StatementArm:Edge) || operand_boundary(host, r.source, r.token)
 }
 
 # The opener is current. Only a written close admits an empty
@@ -304,7 +304,7 @@ proc value_list(here element() -> void, view r:Reader[I,P,L],
     return make ByteSpan { first <- first; past <- end.past }
 }
 
-proc value_brackets(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
@@ -312,9 +312,9 @@ proc value_brackets(edge:Edge, args:Arguments in N, draft:Draft in N, source:con
         BracketInRound:Edge
     } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
-        return list_boundary(r, edge) || (item == (BracketInRound:Edge) && r.at(")"))
+        return list_boundary(r, host) || (item == (BracketInRound:Edge) && r.at(")"))
     }}) {{
-        bracket_argument(item, args, draft, source, run, issue, token)
+        bracket_argument(item, host, args, draft, source, run, issue, token)
     }}
 }
 
@@ -575,7 +575,7 @@ proc incomplete_argument(args:Arguments in N, value:const Expression in N, sourc
     linked <- true
 }
 
-proc call_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc call_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
@@ -595,7 +595,7 @@ proc call_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:cons
     }
     view r := current_reader(source, run, issue, token)
     if (forward_name(r, args)) return false
-    const ref value = expression(draft, source, run, issue, token, edge)
+    const ref value = expression(draft, source, run, issue, token, edge, host)
     if (!operand_gap(value)) return supplied(args, value, source, run, issue, token)
     incomplete_argument(args, value, source, run, issue, token)
     return true
@@ -694,7 +694,7 @@ proc access_site(colon:ByteSpan, source:const SourceBytes in I, run:ParseSession
     }
 }
 
-proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -710,9 +710,9 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
         val extent <- value_list(r, ")", () => {{
-            return list_boundary(r, chain.edge) || (input == (BracketArgument:Edge) && r.at("]"))
+            return list_boundary(r, host) || (input == (BracketArgument:Edge) && r.at("]"))
         }}) {{
-            if (call_argument(input, args, draft, source, run, issue, token)) { gaps <- true }
+            if (call_argument(input, host, args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- r.at(",")
         }}
         val past <- extent.past
@@ -808,7 +808,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
         return
     }
     # Only resolution can tell a typed array from indexing or application.
-    val span <- value_brackets(chain.edge, args, draft, source, run, issue, token)
+    val span <- value_brackets(chain.edge, host, args, draft, source, run, issue, token)
     append_postfix(chain, kind, first, span.past, args)
 }
 
@@ -1087,14 +1087,14 @@ proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes 
     return use
 }
 
-proc primary(edge:Edge, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     val past <- token.past
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val span <- value_brackets(edge, args, draft, source, run, issue, token)
+        val span <- value_brackets(edge, host, args, draft, source, run, issue, token)
         return make Expression in N {
             kind <- ArrayLiteral:ExpressionKind; first <- span.first; past <- span.past; arguments = args.first
             label = null; placement = null; manager = null; access = null; child = null; clause = null
@@ -1275,7 +1275,7 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     return Ungrouped:ExpressionKind
 }
 
-proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
+proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- start
@@ -1304,11 +1304,11 @@ proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:co
         chain.result.child = gap
         return
     }
-    const ref atom = primary(chain.edge, draft, source, run, issue, token)
+    const ref atom = primary(chain.edge, host, draft, source, run, issue, token)
     set_operand(chain, atom)
 }
 
-proc continuation(chain:Chain in N, range:bool, draft:Draft in N, source:const SourceBytes in I,
+proc continuation(chain:Chain in N, range:bool, host:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
@@ -1319,7 +1319,7 @@ proc continuation(chain:Chain in N, range:bool, draft:Draft in N, source:const S
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past)
     }
-    operand(prefix(source, token), chain, draft, source, run, issue, token)
+    operand(prefix(source, token), chain, host, draft, source, run, issue, token)
 }
 
 func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
@@ -1359,12 +1359,20 @@ func final_item(source:const SourceBytes in I, token:const Lexeme in L)
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, edge:Edge)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    return expression(draft, source, run, issue, token, edge, edge)
+}
+
+# Only ordinary call arguments and value brackets pass on the enclosing
+# expression position. The current item still owns its operands and labels.
+proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
     val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
     if (start == (Ungrouped:ExpressionKind)) {
-        const ref atom = primary(edge, draft, source, run, issue, token)
+        const ref atom = primary(edge, host, draft, source, run, issue, token)
         if (!continues(source, token, edge)) return atom
         initial = atom
     }
@@ -1378,7 +1386,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     draft.latest = chain
     case initial of {
         null -> {
-            operand(start, chain, draft, source, run, issue, token)
+            operand(start, chain, host, draft, source, run, issue, token)
             if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
         };
         _ -> {}
@@ -1391,9 +1399,9 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         if (range || token.kind == (Word:TokenKind) ||
             (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
             if (range) { last_range <- token.first }
-            continuation(chain, range, draft, source, run, issue, token)
+            continuation(chain, range, host, draft, source, run, issue, token)
         } else {
-            postfix(chain, draft, source, run, issue, token)
+            postfix(chain, host, draft, source, run, issue, token)
         }
     }
     if (last_range != source.size && spells(source, token, "by")) {
@@ -2134,7 +2142,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     expect("(", source, run, issue, token)
     expect("opt", source, run, issue, token)
     if (token.kind != (Quoted:TokenKind)) { reject(source, run, issue, token, Label:Expectation, "quoted option name") }
-    const ref option = primary(Free:Edge, draft, source, run, issue, token)
+    const ref option = primary(Free:Edge, Free:Edge, draft, source, run, issue, token)
     expect(")", source, run, issue, token)
     const ref block = code_block(draft, source, run, issue, token)
     val past <- token.past
