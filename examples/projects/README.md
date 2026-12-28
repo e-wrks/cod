@@ -2076,6 +2076,12 @@ owners across a full callback and a grouping callback. In another
 scope the only word comes from a case arm inside the inner callback.
 Each write reaches the original slot.
 
+[CheckReference.cod](writers/CheckReference.cod) installs a
+[scalar reference](../../design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)
+in `Cells`. The helper writes 21 to the inner word through the temporary
+binding. After restoration a direct transfer writes 11 to the outer word.
+These are execution checks in the projects client.
+
 ## Keep the invocation mode on a symbol call
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the

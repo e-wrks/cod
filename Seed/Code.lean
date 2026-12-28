@@ -444,6 +444,7 @@ structure TypeView where
   contracts : List Link := []
 
 inductive SymbolValue where
+  | reference (kind : LentSlot) (allocates : Bool)
   | scalar (kind : Element)
   | bits (shape : RecordShape)
   | lexical (shape : LexicalRecord) (grants : List String)
@@ -696,6 +697,7 @@ inductive Backing where
   deriving Inhabited
 
 inductive Slot where
+  | selected (index : Nat) (owner : Owner) (kind : LentSlot)
   | managed (index : Nat) (owner : Owner) (kind : LentSlot)
   | scoped (index region : Nat) (storage : Backing)
   | localVal (index : Nat) (storage : Backing)
@@ -705,12 +707,12 @@ inductive Slot where
 
 def Slot.owner : Slot → Owner
   | .scoped _ region _ => .scope region
-  | .captured _ _ owner | .managed _ owner _ => owner
+  | .selected _ owner _ | .captured _ _ owner | .managed _ owner _ => owner
   | .forwarded _ binder _ => .parameter binder
   | .localVal .. => .frame
 
 def Slot.writable : Slot → Bool
-  | .forwarded _ _ kind | .managed _ _ kind | .captured _ (.lent kind) _ => kind.writable
+  | .selected _ _ kind | .forwarded _ _ kind | .managed _ _ kind | .captured _ (.lent kind) _ => kind.writable
   | _ => true
 
 inductive Callback where
@@ -820,6 +822,8 @@ inductive Step where
   | ruleAction (id : Nat) (site : Site) (owner : Backing) (rule : Link)
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
+  | readReference (id : Nat) (symbol : Link) (kind : LentSlot)
+  | installReference (symbol : Link) (kind : LentSlot) (target : Slot)
   | installRecord (symbol : Link) (components : List Loan)
   | installScalar (symbol : Link) (source : Value)
   | readScalar (id : Nat) (symbol : Link) (kind : Element)

@@ -120,7 +120,7 @@ inductive SumField where
 inductive Command where
   | alias (name : Token) (target : Expr)
   | installBits (cap : Option Token) (member : Token) (source : BitsSource)
-  | installRecord (cap member source : Token)
+  | bindMember (cap member : Token) (source : Expr)
   | installExit (cap member value : Token)
   | exit (cap member : Token)
   | receiveView (name callee : Token) (args : List Expr)
@@ -259,6 +259,7 @@ def ViewField.name : ViewField → Token
   | .bits n _ => n
 
 inductive CapContract where
+  | reference (ty : Token) (writable allocates : Bool)
   | bits (ty : Token)
   | lexical (ty : Token) (roles : List Token) (owners : List (Token × Bool))
   | exit

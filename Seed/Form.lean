@@ -1015,6 +1015,14 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     for (sym, publicName, decl) in head.members, symbol in head.direct.ceiling do
       let contract ← match decl with
         | .bits ty => ofExcept (bitsSymbol types ty)
+        | .reference ty writable allocates => do
+          let kind ← match ← ofExcept (bitsSymbol types ty) with
+            | .scalar .word => pure (LentSlot.word none writable)
+            | .scalar (.brand id) => pure (.word (some id) writable)
+            | .scalar (.enumeration id) => pure (.enumeration id writable)
+            | .scalar .boolean => pure (.boolean writable)
+            | _ => throw (ty.error "expected a supported scalar reference target")
+          pure (.reference kind allocates)
         | .exit => pure SymbolValue.exit
         | .lexical ty roles owners => do
           ofExcept (unique (owners.map Prod.fst))

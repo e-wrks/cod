@@ -1,0 +1,28 @@
+"""Install a local reference and restore the original target."""
+default {}
+
+using "cod/operators" { (==), (+) }
+
+cap Cells { ref @cell:UInt64 in O ∀[owner O] }
+
+data Row { before:UInt64 }
+
+func increment(ref n:UInt64 in O) -> void ∀[owner O] {
+    const ref row = make Row in O { before <- n }
+    n <- row.before + 1
+}
+
+proc update() -> void { increment(Cells::@cell) }
+
+export proc check_reference() -> void {
+    val first <- 10:UInt64
+    effect Cells::@cell = first;
+    {{
+        val second <- 20:UInt64
+        effect Cells::@cell = second;
+        update()
+        assert second == 21
+    }};
+    Cells::@cell <- 11
+    assert first == 11
+}
