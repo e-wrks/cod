@@ -24,6 +24,11 @@ echo 'export data Local { n:UInt64 }' > "$work/local/string/Builder.cod"
 echo 'export data Local { n: }' > "$work/failed/string/Builder.cod"
 echo 'using "string/Builder.cod" StringBuilder' > "$work/fallback/Direct.cod"
 cp "$work/fallback/Direct.cod" "$work/failed/"
+cat > "$work/failed/Marked.cod" <<'EOF'
+using "string/Builder.cod" StringBuilder as Builder
+export Builder
+export StringBuilder
+EOF
 echo 'using "string/Builder.cod" Local' > "$work/local/First.cod"
 echo 'using "writers/Facade.cod" Output' >> "$work/local/First.cod"
 echo 'using "writers/Facade.cod" Output' > "$work/local/Reverse.cod"

@@ -1,11 +1,55 @@
-"""Route every std: spelling to resource selection, including unknown ones."""
+"""Classify requests and match written names blocked by a failed provider."""
 default {}
 
-using "./../Syntax.cod" Request
-using "./../Spelling.cod" starts_with
+using "cod/operators" (==)
+using "./../Syntax.cod" { Request, Selection, SelectionKind, ExportName, publication_only }
+using "./../Spelling.cod" { starts_with, same_word }
 using "pcl" SourceBytes
 
 func resource_request(source:const SourceBytes in I, request:const Request in N)
     -> bool ∀[const owner I, const owner N] {
     return starts_with(source, request.path.first, request.path.past, "std:")
+}
+
+# Keep the actual requests separate from any name admitted into the world.
+data FailedRequest { const ref request:const Request, ptr prior:const FailedRequest }
+
+func matches_mark(kind:SelectionKind, mark:SelectionKind) -> bool {
+    if (kind == (SymbolFrom:SelectionKind)) {
+        return mark == (Variable:SelectionKind) || mark == (Procedure:SelectionKind)
+    }
+    return kind == mark
+}
+
+func requested_name(request:const Request in N, mark:const ExportName in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (publication_only(request)) return false
+    ptr cursor:const Selection in N = request.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Selection in N -> {
+                if (matches_mark(item.kind, mark.kind) &&
+                    same_word(source, item.local.first, item.local.past, mark.name.first, mark.name.past)) return true
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func blocked_name(ptr failed:const FailedRequest in N, mark:const ExportName in N,
+    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    val more <- true
+    while (more) {
+        case failed of {
+            null -> { more <- false };
+            ref loss:const FailedRequest in N -> {
+                if (requested_name(loss.request, mark, source)) return true
+                failed = loss.prior
+            }
+        }
+    }
+    return false
 }

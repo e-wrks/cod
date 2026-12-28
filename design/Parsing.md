@@ -433,6 +433,23 @@ observed entries and parent access to the existing transactional
 `select_group`. The sequence must be exhausted before grouping. It lives
 until D retires. It cannot supply a retained dependency revision.
 
+**Standalone publication marks.** When a completed provider has no
+usable entries, keep the failed request in the receiving syntax owner N.
+At a standalone mark, look for the real local entry and search the fresh
+families as usual. Only the final absence can be a consequence of the
+failed read. Match the local spelling of an explicit selection and its
+written role. A symbol identity alone leaves either role possible.
+A renamed selection gives no evidence for the old name. An omitted list,
+a wildcard and a publication-only request give no explicit local name.
+See CoD v0.9.0 Modules, [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#public-selectors).
+
+The [request comparison](../compiler/formation/Requests.cod) suppresses
+that one missing-name finding. It creates no entry and confers no access.
+Real conflicts and kind errors remain visible. This first comparison
+covers the outer selector only. A member check can succeed without
+introducing a short name. A later comparison must distinguish these
+checks from actual local bindings before suppressing member diagnostics.
+
 Give each module read its own installation of diagnostic progress.
 A dependency failure sets `dependency_failed`. Only finding a cause in
 this module sets `reported_here`. Both survive parser rollback within
