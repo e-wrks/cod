@@ -2042,6 +2042,9 @@ of an earlier item under the cap literally named `init`.
 The item helper and cleanup also edit a [private free checkpoint](../../design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
 After either exit the caller sees both edits. Leaving that caller
 restores the enclosing checkpoint.
+[Level.cod](writers/Level.cod) checks a [scalar transfer](../../design/LeanSeed.md#read-a-scalar-at-its-evaluation).
+The caller observes 10 after rejection whether or not the nested scope
+publishes 20. The helper’s edit to a separate product survives both paths.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 

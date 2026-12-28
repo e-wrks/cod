@@ -651,7 +651,18 @@ private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (f
   return ⟨header.map (·.1.text), sig⟩
 
 private def bitsSymbol (types : Bindings) (ty : Token) : Except String SymbolValue := do
-  let .record shape ← layout types ty | throw (ty.error "expected a bits product")
+  let shape ← match types.lookup ty.text with
+    | some (.type (.brand id) _) => return .scalar (.brand id)
+    | some (.type (.enumeration id _) _) => return .scalar (.enumeration id)
+    | some (.type .word _) => return .scalar .word
+    | some (.type (.record shape) _) => pure shape
+    | none =>
+      match ty.text with
+      | "UInt64" => return .scalar .word
+      | "bool" => return .scalar .boolean
+      | "UInt8" => return .scalar .byte
+      | _ => throw (ty.error "expected a bits type")
+    | _ => throw (ty.error "expected a bits type")
   unless shape.arguments.isEmpty && !shape.ownerParameterized &&
       shape.fields.all (·.kind matches .bits ..) do
     throw (ty.error "seed needs a bits product with scalar fields")

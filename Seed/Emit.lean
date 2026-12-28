@@ -328,7 +328,7 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
   "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
 
 private def installedSlot : Step → Option Link
-  | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
+  | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
   | .install writer .. => some writer.link
   | _ => none
 
@@ -537,6 +537,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no pending) ++ "}") ++ "\n"
       | .scope body => "{\n" ++ indent (steps body pending) ++ "}\n"
       | .readComponent i sym index => s!"Ref v{i} = active->s{sym.index}[{index}];\n(void)v{i};\n"
+      | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
+      | .installScalar sym source => s!"active->s{sym.index} = {scalar source};\n"
       | .readBits i sym => s!"Ref v{i} = active->s{sym.index};\n"
       | .installBits sym dest => s!"active->s{sym.index} = {operand dest};\n"
       | .installRecord sym fields =>
@@ -697,6 +699,7 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot) : Stri
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
   let fixed := slots.map fun slot => match slot.contract with
+    | .scalar kind => s!"    {cType kind.valueType} s{slot.link.index};\n"
     | .bits _ => s!"    Ref s{slot.link.index};\n"
     | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
     | .exit => s!"    ReturnSite s{slot.link.index};\n"
