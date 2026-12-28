@@ -3971,7 +3971,11 @@ proc declaration(here committed(ref request:Request in N) -> void,
         }
         if (published) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "private native handle constructor") }
     }
-    if (!candidate && !grouped) {
+    # An ordinary definition can go straight from its inputs to the
+    # remaining clauses or body. Leave result inference to checking.
+    val omitted <- ordinary && (r.at("{") || r.at("throws") || r.at("throwing") ||
+        r.at("from") || quantifier(r.source, r.token))
+    if (!candidate && !grouped && !omitted) {
         if (ordinary && r.at("yields")) {
             marker_kind <- Yields:ResultMarker
         } else {
@@ -4019,7 +4023,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
             const ref required = contract_set(r, site) where [N -> N]
             incoming = required
         }
-        val clause <- if ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
+        val clause <- if (omitted || ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker))) {
             ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }
         val misplaced <- ordinary && marker_kind == (ResultArrow:ResultMarker) && misplaced_where(r.source, r.token)
@@ -4050,7 +4054,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
                 _ -> {}
             }
         } else {
-            val site <- if (ordinary && !procedure && marker_kind == (ResultArrow:ResultMarker)) {
+            val site <- if (ordinary && !procedure && marker_kind != (Yields:ResultMarker)) {
                 FunctionBody:StatementSite
             } else { GroupItem:StatementSite }
             const ref written = read_group(site, draft, r.source, r.run, r.issue, r.token)

@@ -1987,6 +1987,12 @@ without a separator. In `job_id <- 10u64 <- 2` the field `u64` can
 itself own the second marker. This diagnostic does not cover numeric
 pattern heads, enum codes or fixity ranks.
 
+An ordinary named `proc` or `func` [can omit its result](../examples/projects/README.md#keep-an-omitted-routine-result)
+before a body, `throws`, `throwing`, `from` or a quantifier. The reader
+keeps `NoMarker` and the ordinary function or procedure body. A written
+arrow still requires a result. This coverage does not add omission on
+methods, operators, callable symbols or bodyless declarations.
+
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
