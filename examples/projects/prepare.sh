@@ -266,6 +266,7 @@ proc first() -> T { return source[at + ,g(i),token.first + ] }
 proc feed() -> void { for (word in String[]) {} }
 proc words() -> void { for (name in ["Jo", "Lin"]) {} }
 func pick() -> T { return m[[r, c,],] }
+func gaps() -> T { return m[[,],i,,j,] }
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'

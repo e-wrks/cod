@@ -167,10 +167,12 @@ production owns both delimiters, its draft and any missing node.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
-* For a value bracket, `postfix` supplies `bracket_argument` to `Reader.squares`.
+* For value brackets, `value_brackets` supplies `bracket_argument` to `Reader.squares`.
   It allows a zero-item suffix. In `String[]` the grouped expression
   retains the head as its child and ends after `]` with no argument.
-  A first or intervening comma still requires an expression. Only head
+  At a leading or repeated comma the element reader registers an
+  expression finding and supplies a zero-width `MissingArgument`.
+  The list consumes the comma. A trailing comma adds no slot. Only head
   resolution can distinguish typed arrays, applications and indexed
   reads. See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals).
   In operand position `primary` reads a bare array such as `["Jo", "Lin"]`
@@ -1024,10 +1026,13 @@ recognizes an exact result arrow after an ordinary routine name or its
 empty list. For a grouped constructor it looks for `of { (` after an
 empty or flat `name:type` list on `func`. It leaves `one as func`
 available before a call, including one with annotated arguments.
-It shares the module statement's bracket probe. `func([])` can call
-a contextual name with one empty array, while `func ([])(` opens
-a bracket declaration and `export ([])` alone marks a family. See
-[CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+See [CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+
+The same check shares the module statement's bracket probe.
+`func([])` can call a contextual name with one empty array, while
+`func ([])(` opens a bracket declaration and `export ([])` alone marks a
+family. See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 ## Change a spelling or a grant
 

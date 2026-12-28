@@ -505,7 +505,8 @@ func show_arguments(out:StringBuilder in D, text:const String in T, value:const 
             null -> { more <- false };
             ref arg:const Argument in N -> {
                 if (arg.value.kind == (MissingArgument:ExpressionKind)) {
-                    assert call_kind(kind) && arg.value.first == arg.value.past
+                    assert call_kind(kind) || kind == (ArrayLiteral:ExpressionKind) || kind == (Brackets:ExpressionKind)
+                    assert arg.value.first == arg.value.past
                     assert value.first < arg.value.first && arg.value.past < value.past
                     assert byte_at(text, arg.value.first) == 44
                     out.append("?")
