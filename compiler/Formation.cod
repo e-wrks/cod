@@ -102,18 +102,20 @@ data Requirement {
     const ref contract:const Contract, ptr next:Requirement,
 }
 
-# The admitted native constructor is private. Only this world's head
-# refers to its written declaration.
-data LocalHandle { ptr constructor:const Routine }
+# Only a local handle can accept one native constructor.
+enum HandleConstructor:UInt8 { NotLocalHandle, Available, Declared }
 enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
 enum ProductShape:UInt8 { Other, Plain, Unary, General, ByMode }
 
+# A callable alternative must repeat the non-owner slots. Its placement
+# owner is inherited, so the full binder count would reject composition.
+type MemberArity =: UInt64
 data LocalModes {
-    const ref parameter:const Binder, first:ByteSpan, second:ByteSpan,
-    ptr left:const TypeDeclaration, ptr right:const TypeDeclaration,
+    callable:bool, arity:MemberArity, first:ByteSpan, second:ByteSpan,
+    left_declared:bool, right_declared:bool,
 }
 # The use fixes the kind here. A product argument names a nominal
 # type, a fallback prerequisite a knowhow, and an owned procedure its cap.
@@ -155,7 +157,7 @@ data Binding {
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
     cap_parameter:bool, binary:bool, ptr prerequisite:const DefinitionKey, ptr reduction:const Reduction,
-    ptr local_modes:LocalModes, ptr local_handle:LocalHandle,
+    ptr local_modes:LocalModes, constructor:HandleConstructor,
     ptr ceiling:CapLayer, ptr rule_cap:const DefinitionKey,
     # A selected cap symbol refers to the requirement in this world.
     # A supported free declaration retains its own detached contract.
@@ -489,7 +491,8 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
-        kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- origin.kind; nominal_form <- origin.nominal_form; parents = null; spelling = name; fixity = fixity; enumeration <- origin.enumeration; defaulted <- false; nested_names = null; ceiling = null
+        local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         package <- origin.package; filename = filename; original = original
         published <- published; extend <- extend; next = null
     }
@@ -1936,7 +1939,8 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
-        kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
+        local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         published <- role == (OperatorCatalog:SourceRole); extend <- true; next = scope.first
     }
     scope.first = item
@@ -1958,7 +1962,8 @@ func named_head(file:const SourceBytes in N, package:Package, name:const SourceB
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
-        kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = original; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = original; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
+        local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         published <- published; extend <- true; next = null
     }
     return item
@@ -2572,7 +2577,7 @@ func fresh_family(scope:Bindings in N, source:const SourceBytes in I, first:Byte
 # inherit the placement owner and admit only complete owner binders.
 # A view needs individual slot checks and cannot supply a cap map
 # if it has a type, an empty position or an unnamed owner.
-func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
+func member_slots(first:const Binder in N) -> MemberArity ∀[const owner N] {
     val count <- 0:UInt64
     ptr cursor:const Binder in N = first
     val more <- true
@@ -2588,28 +2593,30 @@ func member_slots(first:const Binder in N) -> UInt64 ∀[const owner N] {
             }
         }
     }
-    return count
+    return count:MemberArity
 }
 
 # Only the two-choice family has local slots for narrower heads.
 func local_modes(parameter:const Binder in N, choices:const ModeChoices in N)
-    -> ptr LocalModes in N ∀[owner N] {
+    -> ptr LocalModes in W ∀[const owner N, owner W] {
     case choices.rest of {
-        null -> { return null in N };
+        null -> { return null in W };
         ref rest:const ModeTail in N -> {
-            case rest.last of { null -> {}; _ -> { return null in N } }
-            const ref modes = make LocalModes in N {
-                parameter = parameter; first <- choices.first; second <- rest.name
-                left = null; right = null
+            case rest.last of { null -> {}; _ -> { return null in W } }
+            const ref modes = make LocalModes in W {
+                callable <- parameter.kind == (CallableParameter:BinderKind)
+                arity <- member_slots(parameter)
+                first <- choices.first; second <- rest.name
+                left_declared <- false; right_declared <- false
             }
             return modes
         }
     }
 }
 
-func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceBytes in I,
+func specialize(head:Binding in W, modes:LocalModes in W, source:const SourceBytes in I,
     decl:const TypeDeclaration in N, slot:const Binder in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val first <- slot.name.first
     val past <- slot.name.past
     case slot.prefix of {
@@ -2618,25 +2625,21 @@ func specialize(head:Binding in N, modes:LocalModes in N, source:const SourceByt
     }
     val left <- same_word(source, first, past, modes.first.first, modes.first.past)
     val right <- same_word(source, first, past, modes.second.first, modes.second.past)
-    val callable <- modes.parameter.kind == (CallableParameter:BinderKind)
+    val callable <- modes.callable
     if ((!left && !right) || (!callable && slot.kind != (NarrowMode:BinderKind)) ||
         (callable && slot.past != slot.name.past)) {
         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "declared product alternative")
         run.register_diagnostic(issue)
         return
     }
-    if (callable && member_slots(slot) != member_slots(modes.parameter)) {
+    if (callable && member_slots(slot) != modes.arity) {
         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "same number of member arguments")
         run.register_diagnostic(issue)
         return
     }
-    val repeated <- false
-    if (left) {
-        case modes.left of { null -> { modes.left = decl }; _ -> { repeated <- true } }
-    } else {
-        case modes.right of { null -> { modes.right = decl }; _ -> { repeated <- true } }
-    }
+    val repeated <- if (left) { modes.left_declared } else { modes.right_declared }
     if (!repeated) {
+        if (left) { modes.left_declared <- true } else { modes.right_declared <- true }
         head.published <- head.published || decl.published
         case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
         return
@@ -2742,7 +2745,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                 null -> { parent.nominal_form <- PlainView:NominalForm };
                 ref first:const Binder in N -> {
                     parent.nominal_form <- ViewFamily:NominalForm
-                    if (member_slots(first) != 0) { parent.type_slots = type_slots(decl.form, first) }
+                    if (member_slots(first) != 0:MemberArity) { parent.type_slots = type_slots(decl.form, first) }
                 }
             }
         }
@@ -2762,7 +2765,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                         null -> {};
                         ref choices:const ModeChoices in N -> {
                             parent.shape <- ByMode:ProductShape
-                            parent.local_modes = local_modes(parameter, choices)
+                            parent.local_modes = local_modes(parameter, choices) where [N -> W]
                         }
                     }
                     case parameter.next of {
@@ -2775,8 +2778,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             }
         }
         if (decl.form == (Handle:TypeForm)) {
-            const ref local = make LocalHandle in N { constructor = null }
-            parent.local_handle = local
+            parent.constructor <- Available:HandleConstructor
         }
         case decl.default_export of {
             null -> {};
@@ -2871,7 +2873,8 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         shape <- Other:ProductShape; type_slots = null; argument = key
         kind <- Nominal:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
-        fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null; local_modes = null; local_handle = null
+        fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
+        local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         published <- false; extend <- false; next = null
     }
     return member
@@ -4421,7 +4424,7 @@ func view_contract(here accept(ref contract:const Contract in N) -> void, here i
     case decl.binders of {
         null -> {};
         ref first:const Binder in N -> {
-            if (member_slots(first) != 0) {
+            if (member_slots(first) != 0:MemberArity) {
                 if (!consistent_unmapped_view(first, ty, bound, source)) { invalid() }
                 return
             }
@@ -5445,25 +5448,24 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
     run.register_diagnostic(issue)
 }
 
-func native_constructor(scope:Bindings in N, source:const SourceBytes in I, routine:const Routine in N,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+func native_constructor(scope:Bindings in W, source:const SourceBytes in I, routine:const Routine in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val first <- routine.name.first
     val past <- routine.name.past
-    ptr found:Binding in N = local_entry(scope, source, first, past)
+    ptr found:Binding in W = local_entry(scope, source, first, past)
     case found of {
         null -> {};
-        ref head:Binding in N -> {
-            case head.local_handle of {
-                null -> {};
-                ref resource:LocalHandle in N -> {
-                    case resource.constructor of {
-                        null -> { resource.constructor = routine return };
-                        _ -> {
-                            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique handle constructor")
-                            run.register_diagnostic(issue)
-                            return
-                        }
-                    }
+        ref head:Binding in W -> {
+            case head.constructor of {
+                NotLocalHandle -> {};
+                Available -> {
+                    head.constructor <- Declared:HandleConstructor
+                    return
+                };
+                Declared -> {
+                    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "unique handle constructor")
+                    run.register_diagnostic(issue)
+                    return
                 }
             }
         }
