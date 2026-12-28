@@ -9,7 +9,7 @@ using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" { (+), (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
+using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
 using "./formation" { resource_request, append_filename }
@@ -21,11 +21,18 @@ export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
 enum Availability:UInt8 { Absent, Present, Reading, Complete }
 
+# File acquisition precedes selector checks. A provider can supply a
+# public table even when the written group is rejected by formation.
+export enum RequestOutcome:UInt8 { Available, FailedProvider, Cycle, MissingFile, PresenceOnly }
+export data FileOrigin { package:Package, const ref path:const SourceBytes }
+export data FileRoute { site:ByteSpan, outcome:RequestOutcome, ptr target:const FileOrigin }
+
 type DependencyDepth =: UInt64
 
 data Publication {
     state:Availability,
-    package:Package, const ref path:const SourceBytes, ptr entries:const Bindings,
+    const ref origin:const FileOrigin, ptr entries:const Bindings,
+    ptr requests:const Resolution,
     ptr via:const Publication, depth:DependencyDepth,
     ptr next:Publication,
 }
@@ -40,7 +47,7 @@ func find(sources:Sources in D, path:const SourceBytes in L, package:Package)
         case cursor of {
             null -> { more <- false };
             ref item:Publication in D -> {
-                if (item.package == package && same(item.path, path)) return item
+                if (item.origin.package == package && same(item.origin.path, path)) return item
                 cursor = item.next
             }
         }
@@ -68,7 +75,8 @@ export func note_source(sources:Sources in D, path:const String in T, demand:Dem
         }
     }
     const ref file = make Publication in D {
-        state <- state; package <- package; path = filename; entries = null
+        state <- state; origin = make FileOrigin in D { package <- package; path = filename }
+        entries = null; requests = null
         via = null; depth <- 0:DependencyDepth; next = sources.first
     }
     sources.first = file
@@ -77,11 +85,37 @@ export func note_source(sources:Sources in D, path:const String in T, demand:Dem
 # One read owns this sequence. Keep its cursor independent of Sources.
 # A later publication at the same path cannot complete a cycle observed here.
 data Resolution {
-    first:ByteOffset, state:Availability, parent:bool,
+    const ref route:FileRoute, parent:bool,
     ptr entries:const Bindings, ptr next:Resolution,
 }
 
-export data Resolutions { ptr first:Resolution, ptr last:Resolution, ptr via:const Publication }
+export data Resolutions {
+    ptr first:Resolution, ptr last:Resolution, ptr current:Resolution, ptr via:const Publication,
+}
+
+# Revisit the observations of this read after even a cyclic target has
+# finished. Its final publication cannot change the earlier disposition.
+export func file_requests(here visit(ref route:const FileRoute in D) -> void,
+    sources:Sources in D, path:const SourceBytes in S, role:SourceRole)
+    -> void ∀[const owner D, const owner S] {
+    ptr cursor:const Resolution in D = null
+    case find(sources, path, file_package(role)) of {
+        null -> { assert false };
+        ref file:const Publication in D -> {
+            assert file.state == (Complete:Availability)
+            cursor = file.requests
+        }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref answer:const Resolution in D -> {
+                visit(answer.route)
+                cursor = answer.next
+            }
+        }
+    }
+}
 
 # Only copied facts survive the source tree. A completed file without
 # usable entries blocks fallback, including when another path reaches it.
@@ -108,7 +142,8 @@ export func record_source(sources:Sources in D, path:const String in T, role:Sou
         null -> {
             const ref file = make Publication in D {
                 state <- Complete:Availability
-                package <- package; path = filename; entries = visible
+                origin = make FileOrigin in D { package <- package; path = filename }
+                entries = visible; requests = pending.first
                 via = via; depth <- depth; next = sources.first
             }
             sources.first = file
@@ -116,6 +151,7 @@ export func record_source(sources:Sources in D, path:const String in T, role:Sou
         ref file:Publication in D -> {
             assert file.state == (Reading:Availability)
             file.entries = visible
+            file.requests = pending.first
             file.via = via
             file.depth <- depth
             file.state <- Complete:Availability
@@ -222,7 +258,7 @@ export func report_dependency(pending:const Resolutions in D, run:ParseSession i
         case cursor of {
             null -> { more <- false };
             ref file:const Publication in D -> {
-                append_filename(out, file.path, file.package)
+                append_filename(out, file.origin.path, file.origin.package)
                 cursor = file.via
                 case cursor of { null -> {}; _ -> { out.append(" -> ") } }
             }
@@ -241,12 +277,14 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
     if (resource_request(source, request)) return;
     val first <- request.path.first
     val past <- request.path.past
+    const ref route = make FileRoute in D {
+        site <- request.path; outcome <- MissingFile:RequestOutcome; target = null
+    }
     const ref answer = make Resolution in D {
-        first <- first; state <- Absent:Availability; parent <- false
-        entries = null; next = null
+        route = route; parent <- false; entries = null; next = null
     }
     case pending.last of {
-        null -> { pending.first = answer };
+        null -> { pending.first = answer; pending.current = answer };
         ref last:Resolution in D -> { last.next = answer }
     }
     pending.last = answer
@@ -275,7 +313,7 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
         case candidate of {
             null -> {};
             ref item:const Publication in D -> {
-                answer.state <- item.state
+                if (item.state != (Present:Availability)) { route.target = item.origin }
                 answer.entries = item.entries
                 case item.entries of {
                     null -> {
@@ -283,11 +321,18 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                         # An edge to a synchronous ancestor closes a cycle
                         # here. Presence alone also lacks a child result.
                         if (item.state == (Complete:Availability)) {
+                            route.outcome <- FailedProvider:RequestOutcome
                             remember(pending, item)
                             dependency_failed()
-                        } else { invalid() }
+                        } else {
+                            route.outcome <- if (item.state == (Reading:Availability)) { Cycle:RequestOutcome } else { PresenceOnly:RequestOutcome }
+                            invalid()
+                        }
                     }
-                    _ -> { answer.parent <- relative && package == item.package && parent_entry(file, item.path) }
+                    _ -> {
+                        route.outcome <- Available:RequestOutcome
+                        answer.parent <- relative && package == item.origin.package && parent_entry(file, item.origin.path)
+                    }
                 }
                 return
             }
@@ -302,11 +347,11 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, const owner I, const owner N, owner P] {
     val first <- request.path.first
-    case pending.first of {
+    case pending.current of {
         null -> { assert false };
         ref answer:Resolution in D -> {
-            assert answer.first == first
-            pending.first = answer.next
+            assert answer.route.site.first == first && answer.route.site.past == request.path.past
+            pending.current = answer.next
             case answer.entries of {
                 null -> {};
                 ref entries:const Bindings in D -> {
@@ -314,13 +359,13 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
                     return
                 }
             }
-            if (answer.state == (Complete:Availability)) return;
+            if (answer.route.outcome == (FailedProvider:RequestOutcome)) return;
             val width <- byte_distance(first, request.path.past)
-            if (answer.state == (Reading:Availability)) {
+            if (answer.route.outcome == (Cycle:RequestOutcome)) {
                 issue.custom_failure(first, "cyclic module selection is not yet supported")
                 issue.unexpected_at(source, first, width)
             } else {
-                if (answer.state == (Absent:Availability)) { issue.expected_failure(source, first, width, Label:Expectation, "module path") }
+                if (answer.route.outcome == (MissingFile:RequestOutcome)) { issue.expected_failure(source, first, width, Label:Expectation, "module path") }
                 else { issue.expected_failure(source, first, width, Label:Expectation, "usable module") }
             }
             run.register_diagnostic(issue)

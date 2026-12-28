@@ -1,13 +1,19 @@
 using "bytes" ByteOffset
 using "./Reading.cod" check_reader
 using "./writers/Replay.cod" proc @initial_level
-using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
 symbol from "std:io" @print
 
-behave @print(check())
+const ref out = make StringBuilder()
+out.append("low/Math.cod:5:14: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/Math.cod:5:25: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/__modu__.cod:1:1: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  Dependency failed through low/Math.cod\n")
+out.append("Main.cod:1:1: error\n  using \\\"low\\\" (⊙) as (⊗)\n  Dependency failed through low/Math.cod\n")
+const ref expected = make String(out)
+behave @print(check(expected))
 check_reader(32)
 check_reader(64)
 in_roots("fallback", "Direct.cod", "libraries", true, "")
@@ -34,18 +40,10 @@ const ref inspected = make String(hidden)
 in_roots("local", "Inspect.cod", "libraries", false, inspected)
 check_io()
 
-const ref out = make StringBuilder()
-out.append("low/Math.cod:5:14: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
-out.append("low/Math.cod:5:25: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
-out.append("low/__modu__.cod:1:1: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  Dependency failed through low/Math.cod\n")
-out.append("Main.cod:1:1: error\n  using \\\"low\\\" (⊙) as (⊗)\n  Dependency failed through low/Math.cod\n")
-const ref expected = make String(out)
-reports("broken", "Main.cod", false, expected)
 reports("examples/projects/graph", "__main__.cod", true, "")
 reports("examples/projects/graph", "Private.cod", false,
     "Private.cod:2:39: error\n  using \\\"./grammar/signatures/Leaf.cod\\\" identify\n  unexpected \"identify\"\n  expected label \"published name\"\n")
-reports("examples/projects/graph", "Loop.cod", false,
-    "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:1: error\n  using \\\"Again.cod\\\" (+)\n  Dependency failed through Again.cod\n")
+cycle_report("Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:1: error\n  using \\\"Again.cod\\\" (+)\n  Dependency failed through Again.cod\n")
 reports("examples/projects/graph", "Relative.cod", false,
     "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
 reports("shadow-tree", "Standard.cod", true,

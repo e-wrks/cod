@@ -10,11 +10,11 @@ using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, re
     ParseSession, UnexpectedKind, SourcePosition, locate_source_position, render_position }
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, ReachedText, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" { source_lines, SourceLines }
-using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
-using "./Formation.cod" { DeniedAccess, file_package, report_path }
+using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
+using "./Formation.cod" { DeniedAccess, Package, file_package, report_path }
 using "./formation" { append_filename, append }
 using "./Spelling.cod" { text_bytes, same, matches }
 
@@ -163,6 +163,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
             messages.append(": missing entry\n")
         };
         _ -> {
+            link_texts(reached, sources)
             dest.conflicts = reached.conflicts
             report_conflicts(dest.conflicts, messages)
         }
@@ -170,7 +171,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     return clean
 }
 
-data Reached { ptr first:const ReachedText, ptr conflicts:DeclarationConflict }
+data Reached { ptr first:ReachedText, ptr conflicts:DeclarationConflict }
 
 # The entry revision already owns its text and line starts.
 func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
@@ -178,7 +179,7 @@ func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
     -> void ∀[owner S, const owner T] {
     reached.first = make ReachedText in S {
         role <- role; path = text_bytes(path) where [S -> W]
-        source = source; lines = lines; denied = denied; next = reached.first
+        source = source; lines = lines; denied = denied; requests = null; next = reached.first
     }
 }
 
@@ -222,18 +223,60 @@ func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRo
 # A project file can share a relative path with a bundled declaration.
 func declared_in(ptr first:const ReachedText in S, access:const DeniedAccess in S)
     -> ptr const ReachedText in S ∀[const owner S] {
+    return reached_file(first, access.package, access.path)
+}
+
+func reached_file(ptr first:const ReachedText in S, package:Package, path:const SourceBytes in D)
+    -> ptr const ReachedText in S ∀[const owner S, const owner D] {
     ptr cursor:const ReachedText in S = first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref text:const ReachedText in S -> {
-                if (file_package(text.role) == access.package && same(text.path, access.path)) return text
+                if (file_package(text.role) == package && same(text.path, path)) return text
                 cursor = text.next
             }
         }
     }
     return null in S
+}
+
+# Resolve recorded origins against this session's texts only after
+# the root returns. A back edge can now point to the ancestor itself.
+func link_texts(reached:Reached in S, sources:Sources in D) -> void ∀[owner S, const owner D] {
+    ptr cursor:ReachedText in S = reached.first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref client:ReachedText in S -> {
+                link_requests(client, reached, sources)
+                cursor = client.next
+            }
+        }
+    }
+}
+
+func link_requests(client:ReachedText in S, reached:const Reached in S, sources:Sources in D)
+    -> void ∀[owner S, const owner D] {
+    ptr last:FileUse in S = null
+    file_requests((route) => {
+        const ref use = make FileUse in S {
+            site <- route.site; outcome <- route.outcome; provider = null; next = null
+        }
+        case route.target of {
+            null -> {};
+            ref origin:const FileOrigin in D -> {
+                use.provider = reached_file(reached.first, origin.package, origin.path)
+                assert case use.provider of { null -> false; _ -> true }
+            }
+        }
+        case last of {
+            null -> { client.requests = use };
+            ref prior:FileUse in S -> { prior.next = use }
+        }
+        last = use
+    }, sources, client.path, client.role)
 }
 
 # The run still holds the history selected by read_module. A terminal
