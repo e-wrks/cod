@@ -418,6 +418,21 @@ for project in parameters parameters-fixed; do
 done
 
 printf 'adjust(5, -> # 界\r\n, 3)\nproc later() -> T { val x <- ; return 42 }\n' > "$work/types/RequestGap.cod"
+cat > "$work/types/Retry.cod" <<'END'
+proc send_job(id:UInt64) -> void throws UploadInterrupted {
+    try { upload_parts(id) }
+    catch (e:UploadInterrupted) {
+        case e.status of {
+            Pending -> { record_attempt(id) }
+            () -> throw;
+        }
+        case retry(id) of {
+            true -> { enqueue(id) }
+            () -> { throw; }
+        }
+    }
+}
+END
 cat > "$work/types/Outer.cod" <<'END'
 proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }
 END

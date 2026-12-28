@@ -81,12 +81,14 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 # After a path or as, throw can finish the selector before a call T().
-# In a statement, throw T() constructs a positional exception.
+# In a statement, throw T() constructs a positional exception and
+# throw; forwards a caught failure. A selector can itself end in ;.
 func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "throw")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    if (spells(source, next, ";")) return site == (InStatement:HeadSite)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))

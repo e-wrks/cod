@@ -5525,6 +5525,23 @@ components, check a call or run the binding operations. See CoD v0.8.5
 [Formal parameter packs](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#formal-parameter-packs)
 and [Binding one argument](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#binding-one-argument).
 
+## Forward a caught failure
+
+The [prepared upload](prepare.sh) compares two cases inside the same
+typed catch. In the status check, reaching `() -> throw;` requests a
+fresh `UnexpectedCaseError`. In the retry decision, `() -> { throw; }`
+forwards the incoming failure unchanged. The [visitor](Returns.cod)
+finds the direct fallback at bytes [214,219) and the bare statement,
+including its terminator, at [315,321). A bare `rethrow;` would
+construct a wrapper and remains separate.
+
+This caller uses an explicit `-> void` and `UInt64` for the job ID.
+The [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)
+omits its result, which the reader still requires before `throws`.
+The reader retains the propagation request. Later checking must
+establish that the catch still owns the incoming exception.
+See CoD v0.11.0 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

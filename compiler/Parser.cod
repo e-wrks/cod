@@ -2700,7 +2700,9 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         kind == (Throw:StatementKind) || kind == (Assertion:StatementKind)) {
         val end <- token.past
         advance(source, run, token)
-        if (kind == (Fallthrough:StatementKind) || (kind == (Return:StatementKind) && ends_statement(context, source, token))) {
+        if (kind == (Fallthrough:StatementKind) ||
+            (kind == (Return:StatementKind) && ends_statement(context, source, token)) ||
+            (kind == (Throw:StatementKind) && spells(source, token, ";"))) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
                 binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; placement = null; group = null; qualification = null; alternative = null; arms = null; handler = null; next = null

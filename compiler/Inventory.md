@@ -1968,8 +1968,8 @@ the direct arm keeps a `ThrowingFallback` leaf at the written `throw`
 and a separate semicolon. This recognition requires an unguarded
 `_`, `(_)` or `()` and the actual terminator. A missing head at the
 arrow supplies no fallback. The reader leaves error construction and
-completion to later stages. A braced bare throw still lacks its own
-statement reading.
+completion to later stages. Inside braces a [bare throw](../examples/projects/README.md#forward-a-caught-failure)
+has statement kind `Throw` with no value.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
@@ -2034,8 +2034,10 @@ an omitted block and general type-level application remain open. See
 CoD v0.8.8 [Compile-time selection of ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements).
 
 The reader preserves a completed
-selector or alias named `throw` before an ordinary call. Explicit causes,
-rethrow and propagation of existing exceptions remain open.
+selector or alias named `throw` before an ordinary call or a semicolon.
+The statement reader recognizes `throw;` with a written semicolon.
+Explicit causes, `rethrow;`, `throw e;` and checking the lifetime of
+the incoming exception remain open.
 
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)
