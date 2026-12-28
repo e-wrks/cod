@@ -279,8 +279,10 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    # A brace after the spelling can start its member list or a
+    # following receipt. Neither introduces a prefixed definition.
     if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
-        spells(source, next, ";")) return true
+        spells(source, next, ";") || spells(source, next, "{")) return true
     # A complete functor Name( starts the next item. In export func
     # functor(...) the word functor instead names the current routine.
     if (owned_rule(name_form(source, next))) return true
