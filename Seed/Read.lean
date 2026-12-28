@@ -991,7 +991,9 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     while !(← accept "}") do
       let ctor ← name
       let fields ← if (← peek).text == "{" then commaList "{" "}" payloadBinding else pure []
-      let test ← if ← accept "|" then pure (some (← expression ops)) else pure none
+      let test ← if (← accept "|") && (← peek).text != "->" then
+          pure (some (← expression ops))
+        else pure none
       expect "->"
       arms := (ctor, fields, test, ← block scope) :: arms
       discard (accept ";")
