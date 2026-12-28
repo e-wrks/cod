@@ -9,7 +9,7 @@ Two adapters publish the same `Parcel`. One adds `Handling` with a minimum of 13
 ```cod
 using "./Handling.cod" Parcel as Packed
 using "./Peak.cod" Parcel as Timed
-using symbol "std:io" @print;
+symbol from "std:io" @print;
 
 behave @print(Packed::minimum());  # 130
 behave @print(Timed::minimum());   # 130
