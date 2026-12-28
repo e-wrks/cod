@@ -3020,7 +3020,10 @@ Removing the member list leaves the mark without a bound export name.
 After the run, [private_sites](Read.cod) checks both written names
 against their own revision. Each denial records the name span of
 `Parsing::@active` in [Parsing.cod](../../bundled/pcl/Parsing.cod).
-The failed selection still leaves `P` unbound.
+The failed selection still leaves `P` unbound. A second read prepends
+a UTF-8 comment and CRLF to the bundled declaration. After reading a
+repaired client using `@reject`, the two earlier documents locate
+`@active` at 33:10 and 34:10 in their respective texts.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
@@ -3680,8 +3683,13 @@ but fails the selection at `compiler/Project.cod:9:79`.
 This graph reaches 24 pcl files, including the entry. The separate
 [Rules](../../bundled/pcl/Rules.cod) child is outside these selections.
 The eight other dependencies are the operator catalog, both files in
-`bytes`, path and file storage, Input, Builder and Output. Only copied publication
-facts cross worlds. No dependency shares its parser with a caller.
+`bytes`, path and file storage, Input, Builder and Output. Each dependency
+has its own parser. Selection uses copied publication facts. For diagnostics,
+[the caller](../../compiler/Project.cod) also keeps one text and line index
+for each reached file, including the failed TokenReader. After repair the
+observer follows all three denied uses back to the one reached Parsing text.
+The [child syntax](../../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
+still retires on return from its request.
 
 The client repeats the entry read after the [TokenReader edit](#read-the-compilers-parser)
 and its repair. Three private-member findings precede the failed
@@ -3701,7 +3709,7 @@ Both keep their own parameter and arrow spans and their written block.
 The following case remains a separate statement.
 
 In a second copy, remove the initializers for `run` and `rendered` and
-leave the two semicolons in place. The read fails at 96:32 and 100:21.
+leave the two semicolons in place. The read fails at 105:32 and 109:21.
 The retained tree keeps both zero-width initializer sites, the region
 type, the two suppliers and the following case after the clean read.
 

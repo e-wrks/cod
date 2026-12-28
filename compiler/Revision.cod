@@ -9,6 +9,7 @@ using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, Resolutions, discover, deliver, report_dependency, record_source }
+using "./Reached.cod" ReachedText
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
 using "./Spelling.cod" text_bytes
@@ -21,12 +22,12 @@ export data Revision {
     const ref syntax:const Unit, errors:UInt64, complete:bool, ptr denied:const DeniedAccess,
 }
 
-export data Document { ptr revision:const Revision }
+export data Document { ptr revision:const Revision, ptr texts:const ReachedText }
 export region SyntaxTree { ref root:Document }
 
 export func new_tree(width:UInt64) -> own region :SyntaxTree {
     return make region(width -> ptr_bits) {
-        root = make Document { revision = null }
+        root = make Document { revision = null; texts = null }
     }
 }
 

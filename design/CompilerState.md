@@ -88,9 +88,20 @@ copied publication facts. The visitor used the caller's retained tree.
 In [Project.request](../compiler/Project.cod) the child tree instead dies
 on return from the request. `analyze` renders the bundle while the run
 is live. [Discovery](../compiler/Discovery.cod) keeps availability and
-copied publication facts. This suffices for the current selection but
-loses the child revision for later visits. Moving all worlds into the
-entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
+copied publication facts. The caller’s fresh `Document` also keeps
+[the texts reached in that read](../compiler/Reached.cod). Its entry
+shares the bytes and line starts of the retained revision. Each actual
+child read supplies a copy before disposal, including the denied-access
+sites in a failed child. A probe or absence supplies no text. A second
+request for a completed file uses the existing record.
+
+For [Private.cod](../examples/projects/writers/Private.cod), follow
+`declared_in` from each denial to the matching package and resolved path.
+Both arguments belong to the same read. Location uses that copy’s line
+starts even after a second read moves the member. The diagnostic copy
+grants no access. This interim choice leaves the child syntax and its
+interpretation unavailable after request return. Moving all worlds into
+the entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
 currently stores links to syntax beside local bindings in pending symbol,
 cap and operation checks. Review those lifetimes before changing owners.
 The physical representation remains open.

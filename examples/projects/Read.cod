@@ -2,18 +2,18 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength }
-using "cod/operators" { (==), (-), (<=) }
+using "cod/operators" { (==), (+), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
-using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project }
+using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project, ReachedText, DeniedAccess, declared_in }
 
 # The file and syntax observers below also inspect individual compiler stages.
-using "compiler/Formation.cod" { DeniedAccess, Package }
+using "compiler/Formation.cod" Package
 using "compiler/Spelling.cod" named
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
-using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
+using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan, SourcePosition, locate_source_position }
 using "examples/worlds/Score.cod" result
 using "examples/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
 using "compiler/Syntax.cod" { Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
@@ -89,9 +89,23 @@ export proc in_roots(root:const String in R, entry:const String in T, libraries:
     try { observe(root, entry, libraries, ok, expected, tree.root) } catch (failure:const IOException) { assert false }
 }
 
+func check_origin(doc:const Document in N, denial:const DeniedAccess in N, line:UInt64) -> void ∀[const owner N] {
+    ptr found:const ReachedText in N = declared_in(doc.texts, denial)
+    case found of {
+        null -> { assert false };
+        ref provider:const ReachedText in N -> {
+            val name <- denial.declaration
+            assert named(provider.source, name.first, name.past, "@active")
+            const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
+            locate_source_position(provider.source, provider.lines, name.first, position)
+            assert position.line == line && position.byte_column == 10
+        }
+    }
+}
+
 # The selection fails before P can become a binding. Both spellings
 # still lead to the private declaration behind Grammar.
-func check_private(doc:const Document in N) -> void ∀[const owner N] {
+func check_private(doc:const Document in N, line:UInt64) -> void ∀[const owner N] {
     case doc.revision of {
         null -> { assert false };
         ref rev:const Revision in N -> {
@@ -108,7 +122,7 @@ func check_private(doc:const Document in N) -> void ∀[const owner N] {
                         assert denial.package == (Bundled:Package)
                         assert named(denial.path, 0:ByteOffset, denial.path.size, "pcl/Parsing.cod")
                         assert named(denial.head, 0:ByteOffset, denial.head.size, "Parsing")
-                        assert denial.declaration.first == 1218:ByteOffset && denial.declaration.past == 1225:ByteOffset
+                        check_origin(doc, denial, line)
                         cursor = denial.prior
                     }
                 }
@@ -119,9 +133,15 @@ func check_private(doc:const Document in N) -> void ∀[const owner N] {
 
 export proc private_sites(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(32)
-    try { observe("writers", "Private.cod", "bundled", false, expected, tree.root) }
-    catch (failure:const IOException) { assert false }
-    check_private(tree.root)
+    own region shifted:SyntaxTree <- new_tree(64)
+    own region repaired:SyntaxTree <- new_tree(32)
+    try {
+        observe("writers", "Private.cod", "bundled", false, expected, tree.root)
+        observe("writers", "Private.cod", "shifted", false, expected, shifted.root)
+        observe("writers", "Allowed.cod", "shifted", true, "", repaired.root)
+    } catch (failure:const IOException) { assert false }
+    check_private(shifted.root, 34)
+    check_private(tree.root, 33)
 }
 
 proc unavailable() -> void throws IOException {
@@ -1175,9 +1195,9 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata Document ptr revision:const Revision ptr texts:const ReachedText\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 8, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
@@ -1189,10 +1209,51 @@ export proc regional_sources() -> void {
     compiler_routines(session.root, 2, 0, 1, fresh)
 }
 
+func token_accesses(doc:const Document in N, reader:const ReachedText in N, expected:UInt64) -> void ∀[const owner N] {
+    ptr cursor:const DeniedAccess in N = reader.denied
+    val count <- 0:UInt64
+    while (true) {
+        case cursor of {
+            null -> { assert count == expected; return };
+            ref denial:const DeniedAccess in N -> {
+                assert named(reader.source, denial.site.first, denial.site.past, "@active")
+                check_origin(doc, denial, 33)
+                count <-:+ 1
+                cursor = denial.prior
+            }
+        }
+    }
+}
+
+# Revision and Files both depend on the parser. Even the failed reader
+# remains available once, with all three private accesses after repair.
+func reached_reader(doc:const Document in N, expected:UInt64) -> void ∀[const owner N] {
+    ptr cursor:const ReachedText in N = doc.texts
+    val reader <- false
+    val provider <- false
+    while (true) {
+        case cursor of {
+            null -> { assert reader && provider; return };
+            ref text:const ReachedText in N -> {
+                if (named(text.path, 0:ByteOffset, text.path.size, "compiler/TokenReader.cod")) {
+                    assert !reader && text.role == (ProjectFile:SourceRole)
+                    reader <- true
+                    token_accesses(doc, text, expected)
+                }
+                if (named(text.path, 0:ByteOffset, text.path.size, "pcl/Parsing.cod")) {
+                    assert !provider && text.role == (BundledFile:SourceRole)
+                    provider <- true
+                }
+                cursor = text.next
+            }
+        }
+    }
+}
+
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:96:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
-    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:100:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
+    damage.append("compiler/DamagedProject.cod:105:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
+    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:109:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
     damage.append("  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
@@ -1217,6 +1278,9 @@ export proc input_sources() -> void {
         observe("original-reader", "compiler/Files.cod", "bundled", true, "", files.root)
     } catch (failure:const IOException) { assert false }
 
+    reached_reader(project.root, 0)
+    reached_reader(repaired.root, 0)
+    reached_reader(changed.root, 3)
     check_declarations(input.root, "private handle type InputFile\n")
     const ref shared = make StringBuilder()
     shared.append("func \"C\" InputFile()\n;\n")
@@ -1250,20 +1314,20 @@ export proc input_sources() -> void {
 
 func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
     const ref driver = make StringBuilder()
-    driver.append("append_path\nhost_file\nrequest query:const FileRequest in K root:const String in R bundled:const String in B sources:Sources in D messages:StringBuilder in M -> void throws IOException const owner K const owner R const owner B owner D owner M\n")
-    driver.append("same_path\ninstalled_role\nshadows\nanalyze source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner M\n")
+    driver.append("append_path\nhost_file\nrequest query:const FileRequest in K root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> void throws IOException const owner K const owner R const owner B owner D owner S owner M\n")
+    driver.append("same_path\ninstalled_role\nshadows\nanalyze source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner S owner M\n")
     driver.append("{\nown region run:ParseRun ")
     if (damaged) { driver.append("?") }
     else { driver.append("fresh_run(64)") }
     driver.append("\nconst ref lines source_lines(source) where [N->B]\n")
-    driver.append("const ref reports read_module((query)=> group { request(query, root, bundled, sources, messages) },dest,source,lines,run.session,run.issue,sources,path,role)\n")
+    driver.append("const ref reports read_module((query)=> group { request(query, root, bundled, sources, reached, messages) },dest,source,lines,run.session,run.issue,sources,path,role)\n")
     driver.append("val rendered ")
     if (damaged) { driver.append("?") }
     else { driver.append("false") }
     driver.append("\nval installed (role!=[ProjectFile:SourceRole])\ncall reports.visit() (error)=> group {\n")
     driver.append("        report_path(messages, path, installed)\n        messages.append(\":\")\n        rendered <- render_diagnostic(messages, error, source, lines)\n        assert rendered\n    }\n")
     driver.append("case dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\ncall shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
-    driver.append("load root:const String in R bundled:const String in B path:const String in T demand:Demand dest:Document in N sources:Sources in D messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner M\n")
+    driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
     const ref read = make String(driver)
     compiler_routines(doc, 9, 6, 7, read)
