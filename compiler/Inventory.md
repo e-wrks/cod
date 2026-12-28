@@ -701,10 +701,15 @@ admitted transfer family gives its alias right grouping at rank 100.
 As a standalone statement the grouped binary keeps its operation
 and both operands. This reader admits that form when the root is a
 selected transfer. Its general restriction on other binary statements
-is a coverage limit. In a statement `out <+> input <- last`, collection
-still splits at the first written `<-`. Grouping then asks for
-parentheses at `<+>` even though both operators group right at 100.
-Reversing those spellings or writing `out <+> (input <- last)` works.
+is a coverage limit.
+
+For [RelayPoint](../examples/projects/README.md#return-a-transferred-point),
+the destination chain keeps the provisional statement at the written
+`<-`. Its source is available before that chain groups. After reducing
+tighter operands, a pending right tie at 100 takes the written transfer
+on its right. The selected root authorizes the resulting binary
+statement. An ordinary destination keeps the separate marker and
+source. There is no additional source scan.
 A missing right operand before a semicolon in a nonfinal procedure
 statement can still stop the read.
 

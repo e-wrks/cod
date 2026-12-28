@@ -9,7 +9,7 @@ using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Spelling.cod" indexed_family
-using "./Syntax.cod" { Expression, ExpressionKind, Operation, Argument, CallClause, CallbackLiteral, AccessSite }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, Statement, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
 # have the same ordinal even when they occupy different rows.
@@ -60,7 +60,7 @@ export enum Edge:UInt8 {
 export data PossibleStep { range:ByteOffset, first:ByteOffset, past:ByteOffset }
 
 export data Chain {
-    edge:Edge, ptr following:const PossibleStep,
+    edge:Edge, ptr following:const PossibleStep, ptr split:Statement,
     const ref result:Expression, ptr value:const Expression,
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
@@ -112,10 +112,11 @@ export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffs
     step.suffix = suffix
 }
 
-func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:const Expression in N)
+func reduce(chain:Chain in N, first:ByteOffset, past:ByteOffset, ptr negation:const ByteSpan in N,
+    left:const Expression in N, right:const Expression in N)
     -> void ∀[owner N] {
     const ref op = make Operation in N {
-        first <- step.first; past <- operator_end(step); negation = step.negation; left = left; right = right
+        first <- first; past <- past; negation = negation; left = left; right = right
     }
     const ref node = make Expression in N {
         kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
@@ -163,7 +164,7 @@ func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
                     }
                     chain.value = unary
                 };
-                ref left:const Expression in N -> { reduce(chain, step, left, right) }
+                ref left:const Expression in N -> { reduce(chain, step.first, operator_end(step), step.negation, left, right) }
             }
         }
     }
@@ -309,6 +310,28 @@ func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
     return true
 }
 
+# In a <+> b <- c the collected destination ends at b. The source
+# has its own chain, grouped before this one. Use b from the stack,
+# never the unfinished destination result that will hold the whole.
+func join_transfer(chain:Chain in N, item:const Statement in N) -> void ∀[owner N] {
+    case item.transfer of {
+        null -> { assert false };
+        ref target:const Transfer in N -> {
+            case item.value of {
+                null -> { assert false };
+                ref source:const Expression in N -> {
+                    case chain.value of {
+                        null -> { assert false };
+                        ref left:const Expression in N -> {
+                            reduce(chain, target.marker.first, target.marker.past, null in N, left, source)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     here blocked(first:ByteOffset, past:ByteOffset) -> bool,
@@ -372,6 +395,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
         }
     }
     if (!grouping) return;
+    val joined <- false
     more <- true
     while (more) {
         case chain.top of {
@@ -389,9 +413,22 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                         }
                     }
                 }
+                # Tighter operands have already reduced. A right tie
+                # takes the written transfer on its right, even if
+                # this interior operator is not itself a transfer.
+                case chain.split of {
+                    null -> {};
+                    ref item:Statement in N -> {
+                        if (!joined && top.kind == (Binary:ExpressionKind) && rank_of(table, top) == ranks.transfer &&
+                            table.rows[top.row].associativity == (Rightward:Associativity)) {
+                            join_transfer(chain, item)
+                            joined <- true
+                        }
+                    }
+                }
                 case top.below of {
                     null -> {
-                        if (!fits(chain.edge, top, table, ranks)) {
+                        if (!fits(chain.edge, top, table, ranks) && !(joined && transfers(top.first, top.past))) {
                             issue.expected_failure(source, top.first, byte_distance(top.first, top.past), Label:Expectation,
                                 "parenthesized transfer operand")
                             run.register_diagnostic(issue)
@@ -419,6 +456,17 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                     issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "call or explicit discard")
                     run.register_diagnostic(issue)
                     return
+                }
+            }
+            if (joined) {
+                case chain.split of {
+                    null -> { assert false };
+                    ref item:Statement in N -> {
+                        chain.result.past <- done.past
+                        item.kind <- ExpressionStatement:StatementKind
+                        item.transfer = null
+                        item.value = chain.result
+                    }
                 }
             }
             chain.result.kind <- done.kind

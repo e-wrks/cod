@@ -540,6 +540,14 @@ missing operand at 5:19, then the initializer at 11:18. Both routines
 and the last return survive with the two holes in their own roles.
 Checking the readonly result and executing the writes remain separate.
 
+The prepared `WritePoint.cod` publishes a transfer that writes the
+field and returns its destination with readonly access. In
+`RelayPoint.cod`, `out <+> middle <- input` uses it under two names.
+After selection the [observer](Read.cod) finds
+`out <+> (middle <- input)` before the semicolon, then a separate
+return. See CoD v0.11.0 [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity)
+and [Transfer results and chaining](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#transfer-results-and-chaining).
+
 ## Keep a transfer after a missing source
 
 The observer walks `locate_source_position` in the original file and a
@@ -551,8 +559,10 @@ a source. The marker groups right at
 [rank 100](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary).
 The [syntax observer](../syntax/__main__.cod) checks both operand boundaries.
 A right-associative operator at 100 can stay on the source side. Opposing
-ties need parentheses, and groupings that would nest the transfer inside
-another expression remain unsupported. An initializer has no such boundary.
+ties need parentheses. On the destination side a selected transfer
+alias can itself take the written transfer on its right, as in
+[RelayPoint](#return-a-transferred-point). Other looser statement
+roots remain unsupported. An initializer has no such boundary.
 
 In both files the observer requires the first top-level transfer in
 `locate_source_position`. Its destination `result.line` occupies bytes [1373,1384) and `<-` occupies

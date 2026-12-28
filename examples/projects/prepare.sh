@@ -110,6 +110,23 @@ sed 's/return out <- input/return out <- ;/
      /    out <- input/a\
     val later <- ;
 ' "$work/types/Point.cod" > "$work/types/MissingPoint.cod"
+sed -n '1s/^data/export data/p' "$work/types/Point.cod" > "$work/types/WritePoint.cod"
+cat >> "$work/types/WritePoint.cod" <<'COD'
+export func (<-)(out:Point in D, input:const Point in S) -> ref const Point in D
+    ∀[owner D, const owner S] {
+    out.n <- input.n
+    return out
+}
+COD
+cat > "$work/types/RelayPoint.cod" <<'COD'
+using "./WritePoint.cod" { Point, (<-), (<-) as (<+>) }
+proc relay(out:Point in D, middle:Point in D, input:const Point in S) -> void
+    ∀[owner D, const owner S] {
+    out <+> middle <- input # Keep the intermediate destination.
+    ;
+    return
+}
+COD
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"
