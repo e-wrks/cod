@@ -43,7 +43,10 @@ file must still diagnose a competing provider. [Main](../Main.lean)
 resolves each use before checking the completed publication list. A
 relative request stays in the caller's root. A logical file present in
 both roots fails at that request with both origins. Neither order nor a
-previously completed publication settles it.
+previously completed publication settles it. A probe distinguishes a
+missing final directory entry from a dangling link. Follow an existing
+link and require a regular file. Propagate metadata errors and reject a
+directory before reporting a conflict. Compare the [file client](../examples/files/README.md#delivery-and-cleanup).
 
 Keep the builtin paths exact. For example, a project
 `ordering/Scalar.cod` conflicts with the builtin definition even in a

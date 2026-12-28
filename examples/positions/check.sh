@@ -606,6 +606,14 @@ test ! -s "$work/rejected.c"
 printf '%s\n' "$revisions:3:7: conflicting providers of $client: project/$client and bundled/$client" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 rm "$work/bundled/$client"
+# A dangling link still occupies the other path. Do not silently select
+# the previously completed project file.
+ln -s Missing.cod "$work/bundled/$client"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "$work/bundled/$client" "$work/actual"
+if grep -Fq 'conflicting providers' "$work/actual"; then exit 1; fi
+rm "$work/bundled/$client"
 printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
 run_case converged "$revisions"
 sed '3a\

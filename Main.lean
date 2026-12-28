@@ -37,13 +37,15 @@ private def sourceName (file : String) : Bool :=
   file.endsWith ".cod" && (file.splitOn "/").all fun part =>
     !part.isEmpty && part != "." && part != ".."
 
+-- A missing directory entry permits another candidate. A final link
+-- occupies that entry, so a failure following it must propagate.
 private def present (file : System.FilePath) : IO Bool := do
-  try
-    discard file.metadata
-    return true
-  catch e =>
+  let entry ← try file.symlinkMetadata catch e =>
     if let .noFileOrDirectory .. := e then return false
     throw e
+  let info ← if entry.type == .symlink then file.metadata else pure entry
+  unless info.type == .file do throw (IO.userError s!"not a regular source file: {file}")
+  return true
 
 private def operatorEntry := "cod/operators/__modu__.cod"
 
@@ -75,13 +77,14 @@ private def resolve (root : System.FilePath) (caller : Source) (path : Token) : 
     if builtinModule caller.logical != builtinModule file then
       throw s!"{path.site.describe}: relative request crosses the builtin package boundary: {file}"
     return distributed
+  let localFile ← input (present project.file)
   if builtinModule file then
-    if ← input (present project.file) then
+    if localFile then
       throw s!"{path.site.describe}: project/{file} conflicts with builtin {file}"
     unless relative do return distributed
   if relative then return project
   if ← input (present distributed.file) then
-    if ← input (present project.file) then
+    if localFile then
       throw s!"{path.site.describe}: conflicting providers of {file}: project/{file} and bundled/{file}"
     return distributed
   return project
