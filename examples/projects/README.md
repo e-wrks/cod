@@ -3712,10 +3712,18 @@ only `import` to `using` leaves the name visible but denies the new
 overload at `Denied.cod:3:14`. See CoD v0.11.0
 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity).
 
+In `Reported.cod`, `copy_and_emit` writes `out <+> input` before calling
+`emit(out)`. The spelling comes both from `Forward.cod` and directly
+from the published transfer. The [observer](Read.cod) reads the binary
+operation and the following call after the parse. Under CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity),
+the selected alias groups right at 100. The original transfer spelling
+keeps its fixed rank even in a world without this selection.
+
 This slice also covers direct selection of `(<-)`, a separate publication
-mark and the braced throw without a cause. Transfer renaming, other
-exception operands, checking and overload resolution for transfer remain
-open. [Graph policy declarations](#retain-a-borrowed-region-field) have separate
+mark and the braced throw without a cause. Other exception operands,
+checking and overload resolution for transfer remain open. [Graph policy declarations](#retain-a-borrowed-region-field) have separate
 syntax coverage.
 
 ### Add the path diagnostic to a selected product

@@ -137,6 +137,17 @@ func copy_spelling(init val var out:String in D, input:const String in S) -> voi
         <- )(out, input)
 }
 COD
+echo 'export from "./Transfer.cod" (<-) as (<+>);' > "$work/adapter/Forward.cod"
+cat > "$work/adapter/Reported.cod" <<'COD'
+using "./Forward.cod" (<+>);
+using "./Published.cod" (<-) as (<+>);
+using "string/Output.cod" emit
+proc copy_and_emit(init val var out:String in D, input:const String in S) -> void
+    ∀[owner D, const owner S] {
+    out <+> input;
+    emit(out)
+}
+COD
 cat > "$work/adapter/PathText.cod" <<'COD'
 import "./Published.cod";
 data PathText { const ref spelling:String }

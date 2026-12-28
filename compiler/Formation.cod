@@ -257,6 +257,20 @@ export func selected_operator(scope:const Bindings in N, source:const SourceByte
     }
 }
 
+func transfer_family(item:const Binding in W) -> bool ∀[const owner W] {
+    return item.operator_name && named(item.original, 0:ByteOffset, item.original.size, "<-")
+}
+
+# A binary statement must name the actual transfer family. Neither
+# the token chosen for its alias nor a matching rank establishes that.
+export func selected_transfer(scope:const Bindings in N, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset) -> bool ∀[const owner N, const owner I] {
+    case lookup(scope, source, first, past) of {
+        null -> { return false };
+        ref item:const Binding in N -> { return transfer_family(item) }
+    }
+}
+
 # A real family without a rank still owes a fixity. A failed request
 # can explain a missing spelling only when the binding itself is absent.
 export func blocked_operator(scope:const Bindings in N, ptr failed:const FailedRequest in N,
@@ -292,6 +306,12 @@ func fixed(scope:Bindings in W, spelling:const String in T, rank:const String in
     const ref name = text_bytes(spelling) where [W -> W]
     const ref digits = text_bytes(rank) where [W -> W]
     const ref row = operator_row(true, scope, name, digits, direction)
+}
+
+func transfer_rank(visible:bool, scope:Bindings in W, spelling:const SourceBytes in W)
+    -> ref const Operator in W ∀[owner W] {
+    const ref digits = text_bytes("100") where [W -> W]
+    return operator_row(visible, scope, spelling, digits, Rightward:Associativity)
 }
 
 func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row:const Operator in O)
@@ -447,9 +467,15 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     const ref original = copy(dest, origin.original, 0:ByteOffset, origin.original.size)
     const ref filename = copy(dest, origin.filename, 0:ByteOffset, origin.filename.size)
     ptr fixity:const Operator in W = null
-    case origin.fixity of {
-        null -> {};
-        ref row:const Operator in O -> { fixity = copy_row(visible, dest, name, row) }
+    # Every executable world already supplies the fixed spelling.
+    # An alias gets that rank only with the selected transfer family.
+    if (transfer_family(origin)) {
+        if (!same(name, origin.original)) { fixity = transfer_rank(visible, dest, name) }
+    } else {
+        case origin.fixity of {
+            null -> {};
+            ref row:const Operator in O -> { fixity = copy_row(visible, dest, name, row) }
+        }
     }
     ptr argument:const DefinitionKey in W = null
     case origin.argument of {
@@ -1469,12 +1495,11 @@ func select_entry(entries:const Bindings in D, scope:Admission in W, source:cons
                 !matches(item.spelling, source, select.local.first, select.local.past)) {
                 val indexed <- indexed_family(source, select.original.first, select.original.past) ||
                     indexed_family(source, select.local.first, select.local.past)
-                val transfer <- named(source, select.original.first, select.original.past, "<-") ||
-                    named(source, select.local.first, select.local.past, "<-")
-                if (indexed || transfer) {
+                val reserved <- named(source, select.local.first, select.local.past, "<-") && !transfer_family(item)
+                if (indexed || reserved) {
                     const ref out = make StringBuilder()
                     if (indexed) { out.append("unrenamed bracket family for (") }
-                    else { out.append("unrenamed transfer family for (") }
+                    else { out.append("transfer family for (") }
                     val ok <- try_append_utf8_span(out, source, select.local.first, select.local.past)
                     assert ok
                     out.append(") from ")
@@ -6446,7 +6471,8 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     }
     if (executable) {
         fixed(scope, "=", "100", Rightward:Associativity)
-        fixed(scope, "<-", "100", Rightward:Associativity)
+        const ref transfer = text_bytes("<-") where [N -> W]
+        transfer_rank(true, scope, transfer):void
         fixed(scope, "<-:+", "100", Rightward:Associativity)
         fixed(scope, "||", "1000", Leftward:Associativity)
         fixed(scope, "or", "1000", Leftward:Associativity)

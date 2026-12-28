@@ -310,6 +310,7 @@ func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
 }
 
 export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
+    here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     here blocked(first:ByteOffset, past:ByteOffset) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -408,9 +409,17 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
         ref done:const Expression in N -> {
             if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) &&
                 !handler_call(done.kind) && done.kind != (Discard:ExpressionKind)) {
-                issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "call or explicit discard")
-                run.register_diagnostic(issue)
-                return
+                # A transfer alias keeps its written binary node. Only
+                # the root operation can make the chain a transfer.
+                val transfer <- case done.operation of {
+                    null -> false;
+                    ref op:const Operation in N -> transfers(op.first, op.past)
+                }
+                if (!transfer) {
+                    issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "call or explicit discard")
+                    run.register_diagnostic(issue)
+                    return
+                }
             }
             chain.result.kind <- done.kind
             chain.result.label = done.label
