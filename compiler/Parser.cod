@@ -1455,6 +1455,7 @@ func ends_statement(site:StatementSite, source:const SourceBytes in I, token:con
 func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (admits_tail(edge)) return final_item(source, token)
+    if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (DefaultExpression:Edge)) return spells(source, token, "}")
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
@@ -1821,8 +1822,8 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
         binding = variable
         expect("in", source, run, issue, token)
     }
-    # Only the bracket reader needs the closing parenthesis here.
-    # Keep the ordinary Free decisions for calls, transfers and operands.
+    # A bracket or a pending operator can leave the current ) for control.
+    # Keep the ordinary Free decisions for calls and transfers.
     const ref condition = expression(draft, source, run, issue, token, ControlTest:Edge)
     expect(")", source, run, issue, token)
     const ref body = control_body(context, kind, draft, source, run, issue, token)

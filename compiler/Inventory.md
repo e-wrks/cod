@@ -266,8 +266,10 @@ production owns both delimiters, its draft and any missing node.
   missing `]`. So does `)` in a parenthesized expression, an argument
   in a round list or the test of `if`, `while` or `for`. The value bracket
   ends at the start of that delimiter and registers the missing token
-  there. The enclosing rule keeps its delimiter. `ControlTest` supplies
-  this boundary while preserving the other decisions of `Free`.
+  there. The enclosing rule keeps its delimiter. `ControlTest` also
+  lets `operand_boundary` leave that `)` after a prefix or infix.
+  A wholly absent test still fails. The clause and transfer decisions
+  remain those of `Free`.
   `BracketInRound` carries it through nested bracket elements. A call
   in such an element can still leave a nearer `]` for its own caller.
   A written `]` still ends the list at its own past. The reader needs a

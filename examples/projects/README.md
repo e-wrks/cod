@@ -4376,6 +4376,17 @@ The [visitor](Results.cod) checks that its extent ends at the
 separator, then checks the next head and the final block containing
 `h()`. The case subject and the guard have their own delimiters.
 
+In `tests`, each of `if (! )`, `while (x + )` and `for (n in - )`
+keeps a zero-width operand at the written `)`. The statement reader
+consumes that token and reads the body. The first guard retains
+`return;` as a single return and the braced `else` as its alternative.
+The loop bodies and the initializer error in `later` remain visible.
+An empty test has no pending operator. A comma cannot close a test.
+The conditional in an expression still [distinguishes a condition
+from a callback header](#keep-the-supplied-value-and-arrow).
+See CoD v0.8.8 [Conditional loops](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#conditional-loops)
+and [Direct iteration over an iterable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#direct-iteration-over-an-iterable).
+
 A closing brace after a local initializer marker, transfer or reference
 assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)

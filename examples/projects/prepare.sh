@@ -281,6 +281,7 @@ func stopped() -> T { g(x,; return m[x; }
 proc arms() -> void { case m of { A -> g(x; B -> m[x; _ -> { h() } } }
 func missing_right() -> T { return m[k,g(x + ] }
 func missing_prefix() -> T { return g(y,m[- ) }
+proc tests() -> void { if (! ) return; else {} while (x + ) {} for (n in - ) {} }
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'
