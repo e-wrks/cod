@@ -501,7 +501,7 @@ private def placedRecord : Command → Bool
   | _ => false
 
 private partial def restrictedStatement (callback : Bool) : Command → Bool
-  | .localVal .. | .store .. | .check .. | .invoke .. | .qualifiedCall .. | .discardCall .. => true
+  | .localVal .. | .store .. | .check .. | .invoke .. | .handler .. | .qualifiedCall .. | .discardCall .. => true
   | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
   | .presence _ _ absent present =>
     callback && absent.all (restrictedStatement true) && present.all (restrictedStatement true)
@@ -536,6 +536,19 @@ private def callClause (inList : Bool) : Parser (Option CallClause) := do
 -- right operand of a word operator. A newline alone decides neither.
 private def nameSuffix (t : Token) : Bool :=
   [".", "::", ":", "[", "=", "<-", "<-:+"].contains t.text
+
+private def handlerMode (verb : Token) (next : Option Token) : Option HandlerCall := do
+  guard (next.any (·.text == "@"))
+  match verb.text with
+  | "perform" => some .perform
+  | "behave" => some .behave
+  | _ => none
+
+private def handlerTarget : Parser Token := do
+  let symbol ← symbolName
+  expect "("
+  expect ")"
+  return symbol
 
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
@@ -605,6 +618,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           pure (Expr.rune t scalar)
         else
           pure (Expr.text t (← decodeText t))
+      else if let some mode := handlerMode t (some (← peek)) then
+        pure (.handler mode (← handlerTarget))
       else if t.text == "@" then do
         let sym ← symbolAfter t
         if (← peek).text == "(" then invocation ops none sym inList
@@ -778,6 +793,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let n ← name
     expect "->"
     return .alias n (← expression ops)
+  if let some mode := handlerMode t start.tokens[start.next + 1]? then
+    discard pop
+    let sym ← handlerTarget
+    if ← accept ":" then expect "void"
+    return .handler mode sym
   if ← accept "behave" then
     let cap ← name
     expect "::"
@@ -788,6 +808,8 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
   if ← accept "effect" then
     if (← peek).isName then
       let cap ← name
+      if cap.text == "proc" && (← peek).text == "@" then
+        return .activate (← symbolName)
       -- In effect init::@s the first word names the cap.
       if cap.text == "init" && (← peek).text != "::" then
         let target ← if (← peek).text == "@" then pure none else do
@@ -1065,6 +1087,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
+        | .activate .. | .handler ..
         | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then restrictedStatement false cmd else
           simple || borrowed || (restricted && restrictedStatement callback cmd)) do
@@ -1813,9 +1836,11 @@ private def commands (ops : Vocabulary) : Parser (List Command) := do
     discard (accept ";")
   let mut cmds := []
   while !(← peek).text.isEmpty do
-    if ← accept "behave" then
+    let cursor ← get
+    if hasPrint && (← peek).text == "behave" && cursor.tokens[cursor.next + 1]?.any (·.text == "@") &&
+        cursor.tokens[cursor.next + 2]?.any (·.text == "print") then
+      discard pop
       let t ← printSymbol
-      unless hasPrint do throw (t.error "select @print from std:io before use")
       expect "("
       let arg ← expression ops
       expect ")"

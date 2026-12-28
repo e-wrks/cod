@@ -322,6 +322,7 @@ private def literal (t : Token) (kind : ValueType) : Build Value := do
   return ⟨kind, .literal n.toUInt64⟩
 
 private def exprSite : Expr → Token
+  | .handler _ symbol => symbol
   | .group opening _ => opening
   | .placedRecord ty .. => ty
   | .spread t => t
@@ -421,6 +422,25 @@ private def symbolSlot (view : View X) (qualifier : Option Token) (name : Token)
 private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
+
+private def procedureSymbol (view : View X) (name : Token) : Build ProcedureSymbol := do
+  if (← get).caller != .procedure then throw (name.error "symbol use requires a procedure")
+  let .procedure symbol ← ofExcept (resolve view name)
+    | throw (name.error "expected a procedure symbol")
+  return symbol
+
+private def requireFamily (env : Env) (name : Token) (symbol : ProcedureSymbol) : Build Signature := do
+  let method ← applicable env name symbol.method.toList []
+  modify fun s => { s with demands := .call name method.family s.supplied none :: s.demands }
+  return method
+
+private def callHandler (view : View X) (name : Token) (mode : HandlerCall) : Build Value := do
+  let symbol ← procedureSymbol view name
+  requireSymbol name symbol.toSymbolRef
+  if mode matches .behave then
+    modify fun s => { s with demands := .call name symbol.incoming s.supplied none :: s.demands }
+  let id ← fresh fun i => .handler i mode symbol.link
+  return ⟨.word, .temporary id⟩
 
 -- Read the live receipt once. A later operand may shadow this symbol.
 -- An incoming installation has passed the same grant check as a local one.
@@ -1632,6 +1652,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     (expected : Option ValueType := none) (transfer := false)
     (numeralDefault : Option ValueType := none) : Build Value := do
   let v ← match e with
+    | .handler mode sym => callHandler view sym mode
     | .group _ inner => return ← value view env inner expected transfer numeralDefault
     | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
@@ -2263,6 +2284,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       unless target matches .field .. do throw (n.error "seed expects a field alias")
       let selected ← scalarArgument view env (fun e k => value view env e (some k)) target (.word none true)
       env ← bind env n (.slot .word selected)
+    | .activate name =>
+      unless site matches .callable | .full do throw (name.error "expected a full installation scope")
+      let symbol ← procedureSymbol view name
+      let method ← requireFamily env name symbol
+      emit (.activate symbol.link)
+      modify fun s => { s with supplied := symbol.link :: s.supplied,
+                               demands := .capture name symbol.link method :: s.demands }
+    | .handler mode sym => discard (callHandler view sym mode)
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view cap sym
@@ -2490,6 +2519,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           | .cast ty arg => if ty.text == "void" then (operandOf arg, VoidUse.discard) else (e, VoidUse.returned)
           | _ => (e, VoidUse.returned)
         match operand with
+        | .handler mode sym =>
+          unless use matches .discard do throw (sym.error "expected a void result")
+          discard (callHandler view sym mode)
         | .call name args => voidCall view env none name (args.map .expression) none use
         | .invocation receiver name args clause => voidCall view env receiver name args clause use
         | _ => throw (site.error "expected a void call")

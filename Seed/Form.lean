@@ -1077,7 +1077,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     discard <| ofExcept (procedureResult types result)
     let link ← fresh next
     localSymbols := link :: localSymbols
-    bindings := (name.text, .procedure ⟨⟨link, name.text⟩, none⟩) :: bindings
+    bindings := (name.text, .procedure ⟨⟨link, name.text⟩, [], none⟩) :: bindings
   for (head, actual, borrowed, fn) in viewBodies do
     let some (.viewHead family) := bindings.lookup head.text | throw (head.error "expected a view operation head")
     unless selected.imports.contains head.text || viewHeads.any (fun h => h.1.text == head.text) do
@@ -1230,7 +1230,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           rule.isNone && !fn.native && single.isSome do
         throw (fn.name.error "incompatible symbolic procedure method")
       if publicHead then publish := fn.name :: publish
-      let fact := Fact.procedure { symbol with method := some sig }
+      let fact := Fact.procedure { symbol with incoming := [sig.link], method := some sig }
       bindings := (fn.name.text, fact) :: bindings.filter (·.1 != fn.name.text)
     else if rule.isSome then
       let key := fn.name.text
@@ -1506,12 +1506,16 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut sums := []
   let mut earlier := #[]
   let mut work := #[]
+  let mut procedures := []
   for lib in libraries do
     let (selected, forwarded) ← ofExcept (merge earlier lib.uses)
     let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations
     work := work.push localBodies
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
+      if let .procedure symbol := fact then
+        unless procedures.any (fun (s : SymbolRef) => s.link == symbol.link) do
+          procedures := symbol.toSymbolRef :: procedures
       if let .lexical _ shape _ := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
       let selectedSlots := match fact with
@@ -1536,9 +1540,10 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
-  let symbols := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
-  let actions ← ofExcept (checkSupply definitions symbols demands)
-  return ⟨actions, slots, writers, records, products, sums, definitions, entry⟩
+  let variables := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
+  let (actions, plans) ← ofExcept (checkSupply definitions variables procedures slots demands)
+  let handlers := procedures.map fun s => (s.link, plans.lookup s.link)
+  return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (marks : List Token)
     (cmds : List Command) :

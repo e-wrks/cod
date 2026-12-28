@@ -2094,10 +2094,12 @@ These are execution checks in the projects client.
 
 [Replay.cod](writers/Replay.cod) exercises the [lexical call](../../design/LeanSeed.md#call-a-procedure-symbol-lexically)
 in the executable projects client. The body of `@read` calls `current()`.
-With no handler installed, the three calls observe 10, 20 and 10 as
-the inner binding of `@level` comes and goes. This stage exercises only
-the bare call in execution. The following client checks all three
-spellings in retained syntax.
+The bare calls observe 10, 20 and 10 as the inner binding of `@level`
+comes and goes. The first needs no handler. Install `@read` at 10 and
+[replay it](../../design/LeanSeed.md#replay-an-installed-procedure)
+twice under 20. Both `perform` calls observe 10, the intervening
+`behave` observes 20, and `current()` still gives 20. The following
+client checks all three spellings in retained syntax.
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the
 fourth call. The first binding calls `@quote()` directly. The second

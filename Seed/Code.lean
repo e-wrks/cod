@@ -523,6 +523,10 @@ abbrev BrandMethods := List ((Link × Link) × Signature)
 /-- The declaration can precede any implementation. This seed path
     admits a single niladic method with the declared word result. -/
 structure ProcedureSymbol extends SymbolRef where
+  /-- In the nonextending subset every possible installation uses this
+      inventory. Its requirements survive an identity-only selection,
+      which cannot supply a lexical signature. -/
+  incoming : List Link
   method : Option Signature := none
 
 inductive Fact where
@@ -838,6 +842,8 @@ inductive Step where
   | installReference (symbol : Link) (kind : LentSlot) (target : Slot)
   | installRecord (symbol : Link) (components : List Loan)
   | installScalar (symbol : Link) (source : Value)
+  | activate (symbol : Link)
+  | handler (id : Nat) (mode : HandlerCall) (symbol : Link)
   | readScalar (id : Nat) (symbol : Link) (kind : Element)
   | installBits (symbol : Link) (dest : Operand)
   | readBits (id : Nat) (symbol : Link)
@@ -920,6 +926,7 @@ structure ReceiverCall where
 
 /-- Facts recorded at each use, separate from the installed runtime loan. -/
 inductive Demand where
+  | capture (site : Token) (symbol : Link) (method : Signature)
   | receiver (site : Token) (body : ReceiverCall)
   | dispatch (product : Link)
   | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
@@ -960,8 +967,18 @@ structure ActionDispatch where
   invoked : List Link
   receivers : List ReceiverCall
 
+inductive CapturedSlot where
+  | scalar (kind : Element)
+  | exit
+  | handler
+
+structure HandlerPlan where
+  method : Link
+  captures : List (Link × CapturedSlot)
+
 structure Program where
   actions : ActionDispatch
+  handlers : List (Link × Option HandlerPlan)
   slots : List SymbolSlot
   writers : List Writer
   records : List LexicalRecord

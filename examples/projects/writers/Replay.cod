@@ -1,4 +1,4 @@
-"""Call the lexical procedure with the current value."""
+"""Call a procedure directly, under its saved bindings and under the current ones."""
 default {}
 
 using "cod/operators" (==)
@@ -10,11 +10,18 @@ proc current() -> UInt64 { return @level }
 proc @read() -> UInt64 { return current() }
 
 export proc replay() -> void {
-    effect @level <- 10
+    val source <- 10:UInt64
+    effect @level <- source
+    source <- 99
     assert @read() == 10
+    effect proc @read;
     {{
         effect @level <- 20
         assert @read() == 20
+        assert (perform @read()) == 10
+        assert (behave @read()) == 20
+        assert (perform @read()) == 10
+        assert current() == 20
     }};
     assert @read() == 10
 }

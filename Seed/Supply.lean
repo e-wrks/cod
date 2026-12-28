@@ -20,8 +20,11 @@ private inductive Need where
 /-- Each missing symbol can reach a call directly or through invocation of
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
-def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
-    (entry : List Demand) : Except String ActionDispatch := do
+def checkSupply (definitions : List Definition) (variables procedures : List SymbolRef)
+    (slots : List SymbolSlot) (entry : List Demand) :
+    Except String (ActionDispatch × List (Link × HandlerPlan)) := do
+  let symbols := variables ++ procedures
+  let mut captures := []
   let mut dispatch := []
   let mut presentations := []
   let mut presented := []
@@ -34,6 +37,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
       let site : BodyKey := ⟨owner, index⟩
       for use in uses do
         match use with
+        | .capture source symbol method => captures := (source, symbol, method) :: captures
         | .receiver site call => presented := (site, call) :: presented
         | .dispatch product => dispatch := product :: dispatch
         | .present source cap target kind =>
@@ -111,6 +115,7 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
 
   for use in entry.reverse do
     match use with
+    | .capture source symbol method => captures := (source, symbol, method) :: captures
     | .dispatch product => dispatch := product :: dispatch
     | .receiver site call => presented := (site, call) :: presented
     | .present .. => pure ()
@@ -122,6 +127,28 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
           unless supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
+  -- Read the family's own requirements before subtracting anything
+  -- supplied by its installer. The ordinary call edge checked the latter.
+  let mut plans : List (Link × HandlerPlan) := []
+  for (site, symbol, method) in captures do
+    if let some prior := plans.lookup symbol then
+      unless prior.method == method.link do throw (site.error "expected one handler implementation")
+      continue
+    let mut saved := []
+    for sym in symbols do
+      unless method.family.any (fun head =>
+          (known.getD (⟨head.index, none⟩, sym.link.index) []).contains .read) do continue
+      let contract : Option SymbolValue := (slots.find? (·.link == sym.link)).map (·.contract)
+      let kind ← match contract with
+        | some (.scalar k) => pure (CapturedSlot.scalar k)
+        | some .exit => pure .exit
+        | none =>
+          unless procedures.any (·.link == sym.link) do
+            throw (site.error s!"unsupported handler capture of {sym.name}")
+          pure .handler
+        | _ => throw (site.error s!"unsupported handler capture of {sym.name}")
+      saved := (sym.link, kind) :: saved
+    plans := (symbol, ⟨method.link, saved⟩) :: plans
   -- A method needs one place to read the stored target tag *before*
   -- selecting its typed case. Only then can the layout of a saved
   -- argument depend on the monomorphic target's signature.
@@ -139,6 +166,6 @@ def checkSupply (definitions : List Definition) (symbols : List SymbolRef)
     for kind in [call.source.result, call.result] do
       if let .product link _ := kind then dispatch := link :: dispatch
     receivers := call :: receivers
-  return ⟨actions, dispatch.eraseDups, receivers⟩
+  return (⟨actions, dispatch.eraseDups, receivers⟩, plans)
 
 end Seed

@@ -468,9 +468,8 @@ read or an incoming requirement from a helper must fail.
 This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
-and deferred actions inside the initializer remain open. The seed still
-needs independent coverage of reference installations and
-procedure-handler replay. The grammar's own
+and deferred actions inside the initializer remain open. Replaying an editable product through a
+procedure handler still needs a fresh snapshot for each invocation. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
 
 ### Transfer a snapshot into a new binding
@@ -549,7 +548,7 @@ zero and false. The right operand still needs the preceding supply in
 the row. Normal return and abrupt exit use the same [live table](ControlFlow.md#borrow-the-actors-live-bindings)
 cleanup as product installations. The separate `perform` and `behave`
 observations in [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol)
-still need handler capture and replay.
+run in [Replay.cod](../examples/projects/writers/Replay.cod).
 
 ### Rebind a scalar reference in a cap
 
@@ -644,7 +643,49 @@ visible family. Merge these contributions by declaring link across
 aliases in the receiving world. A sibling selecting only the identity
 still has no method. The seed currently admits a free symbol with one
 niladic UInt64 method and refuses extension of a selected family.
-Explicit activation, entry installation and replay are separate steps.
+An identity alone suffices to dispatch an installed handler. Neither
+`effect proc @read` nor a bare call can use that route.
+
+### Replay an installed procedure
+
+[Replay.cod](../examples/projects/writers/Replay.cod) installs `@read`
+at 10. Under a later 20, `perform` sees 10 on each invocation and
+`behave` sees 20. Both require the handler. Only `behave` adds the
+method's current requirements at the call. See CoD v0.9.0
+[Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#installing-a-declared-symbol)
+and [family-wide requirements](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20).
+
+[Supply](../Seed/Supply.lean) uses the existing fixed point for two
+questions. Which incoming requirements remain after the method's own
+supplies? Capture those rows at installation. Which ones must the
+installer itself receive? Its local supplies can discharge any of them.
+Subtracting those supplies from the capture would lose `@level`.
+Even a helper with only `symbol from` must contribute the current
+requirements for `behave`. Formation retains the method link for that
+edge separately from the lexical signature. Revisit this summary and
+the single implementation per symbol before admitting extensions or
+anonymous methods with different requirements.
+
+[Emission](../Seed/Emit.lean) prepares an immutable record in the
+installing scope, then publishes a pointer in the live table. A required
+handler contributes its installed pointer. Saving the address of its row
+would follow a later replacement. In a nested check, install `@read` at
+7, install an outer handler at 10, replace `@read` at 20 and change the
+level to 30. An identity-only helper performing `@read` gives 7 under
+outer replay and 20 under outer `behave`. With the helper using
+`behave`, those results are 10 and 30.
+
+Save and restore just the affected rows around the invocation. The
+invoked code drains under replay. Restore the caller before propagating
+a departure to its own cleanup. A captured
+[synchronous exit](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#bottom-returning-here-symbols)
+retains its actual supplying activation. With two live suppliers of one
+niladic exit, replay reaches the earlier one and `behave` the current
+one. The record and its prerequisites stay on the synchronous chain
+through cleanup. There is no escaping exit or direct replay of a here
+symbol. This step admits scalar values, handlers and those exits in
+the capture. Entry installation, product snapshots and retained
+reference targets are separate work.
 
 ### Transfer into a selected destination
 

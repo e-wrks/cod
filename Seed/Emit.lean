@@ -331,6 +331,7 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
   "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
 
 private def installedSlot : Step → Option Link
+  | .activate sym => some sym
   | .installReference sym .. | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
   | .install writer .. => some writer.link
   | _ => none
@@ -552,6 +553,14 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .readReference i sym kind => s!"{slotType kind} v{i} = active->s{sym.index}; (void)v{i};\n"
       | .installReference sym kind target => s!"active->s{sym.index} = {slotTarget target kind};\n"
       | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
+      | .activate sym =>
+        let n := sym.index
+        s!"const Handler{n} handler{depth} = capture{n}(active);\nactive->s{n} = &handler{depth};\n"
+      | .handler i mode sym =>
+        let entry := match mode with
+          | .perform => "perform"
+          | .behave => "behave"
+        s!"uint64_t v{i} = 0;\n" ++ checked pending s!"active->s{sym.index}->{entry}(active, &v{i})"
       | .installScalar sym source => s!"active->s{sym.index} = {scalar source};\n"
       | .readBits i sym => s!"Ref v{i} = active->s{sym.index};\n"
       | .installBits sym dest => s!"active->s{sym.index} = {operand dest};\n"
@@ -708,7 +717,38 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
   String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
   receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
-private def bindingType (writers : List Writer) (slots : List SymbolSlot) : String :=
+private def capturedType (id : Link) : CapturedSlot → String
+  | .scalar k => cType k.valueType
+  | .exit => "ReturnSite"
+  | .handler => s!"const struct Handler{id.index} *"
+
+private def handlerType (id : Link) (plan : Option HandlerPlan) : String :=
+  let fields := plan.toList.flatMap (·.captures)
+  s!"typedef struct Handler{id.index} \{\n    Departure (*perform)(Bindings *, uint64_t *);\n" ++
+  "    Departure (*behave)(Bindings *, uint64_t *);\n" ++
+  String.join (fields.map fun (sym, k) => s!"    {capturedType sym k} s{sym.index};\n") ++
+  s!"} Handler{id.index};\n"
+
+-- The callee drains under replay. Restore before its caller inspects
+-- the departure, even if it targets an earlier synchronous supplier.
+private def handlerCode (id : Link) (plan : HandlerPlan) : String :=
+  let n := id.index
+  let fields := plan.captures
+  let save := fields.map fun (sym, k) =>
+    s!"    {capturedType sym k} old{sym.index} = active->s{sym.index};\n" ++
+    s!"    active->s{sym.index} = handler->s{sym.index};\n"
+  let restore := fields.reverse.map fun (sym, _) => s!"    active->s{sym.index} = old{sym.index};\n"
+  let capture := fields.map fun (sym, _) => s!", .s{sym.index} = active->s{sym.index}"
+  s!"static inline Departure replay{n}(Bindings *active, uint64_t *out) \{\n" ++
+  s!"    const Handler{n} *handler = active->s{n};\n" ++ String.join save ++
+  "    Departure result = handler->behave(active, out);\n" ++ String.join restore ++
+  "    return result;\n}\n" ++
+  s!"static inline Handler{n} capture{n}(Bindings *active) \{\n    (void)active;\n" ++
+  s!"    return (Handler{n})\{.perform = replay{n}, .behave = call{plan.method.index}" ++
+  String.join capture ++ "};\n}\n"
+
+private def bindingType (writers : List Writer) (slots : List SymbolSlot)
+    (handlers : List (Link × Option HandlerPlan)) : String :=
   let fields := writers.map fun writer =>
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
@@ -718,9 +758,10 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot) : Stri
     | .bits _ => s!"    Ref s{slot.link.index};\n"
     | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
     | .exit => s!"    ReturnSite s{slot.link.index};\n"
-  let fields := fields ++ fixed
+  let fields := fields ++ fixed ++ handlers.map fun (id, _) => s!"    const Handler{id.index} *s{id.index};\n"
   "typedef struct { Frame *frame; bool value; } ReturnSite;\n" ++
   "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings *, Ref, Ref);\n" ++
+  String.join (handlers.map fun (id, plan) => handlerType id plan) ++
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def slotTypes := r#"
@@ -852,10 +893,11 @@ def program (p : Program) : String :=
       (specialize shape).map fun result => (some result, fn)
   let types := String.join (p.products.map productType) ++ deliveryType products
   runtime types ++ savedType (p.products.map Prod.fst) p.records ++
-  slotTypes ++ bindingType p.writers p.slots ++ observerTypes ++
+  slotTypes ++ bindingType p.writers p.slots p.handlers ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
+  String.join (p.handlers.filterMap fun (id, plan) => plan.map (handlerCode id)) ++
   String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
   (if p.actions.receivers.isEmpty then "" else
     String.join ((none :: dispatch.map some).map fun result => dispatcher result ++ ";\n")) ++

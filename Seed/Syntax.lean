@@ -55,8 +55,13 @@ structure CallClause where
   keyword : Token
   actuals : List (Token × Option Token)
 
+inductive HandlerCall where
+  | perform | behave
+  deriving Inhabited
+
 mutual
 inductive Expr where
+  | handler (mode : HandlerCall) (symbol : Token)
   | group (opening : Token) (inner : Expr)
   | nullAt (site owner : Token)
   | active (cap : Option Token) (member : Token)
@@ -119,6 +124,8 @@ inductive SumField where
   | loan (ty : Token)
 
 inductive Command where
+  | activate (symbol : Token)
+  | handler (mode : HandlerCall) (symbol : Token)
   | alias (name : Token) (target : Expr)
   | installBits (cap : Option Token) (member : Token) (source : BitsSource)
   | bindMember (cap member : Token) (source : Expr)
