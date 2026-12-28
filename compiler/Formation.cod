@@ -184,6 +184,10 @@ data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
 data Contested { const ref spelling:const SourceBytes, ptr next:const Contested }
 data Refused { const ref candidates:const Bindings, ptr conflicts:const Contested, ptr prior:const Refused }
 
+# A missing publication can explain a default only at its written
+# name and role. No binding can be recovered from this evidence.
+data BlockedPublication { name:ByteSpan, kind:SelectionKind, ptr prior:const BlockedPublication }
+
 # One-based position in this read's committed diagnostic history.
 type DenialPosition =: UInt64
 
@@ -198,7 +202,7 @@ export data DeniedAccess {
 
 export data Bindings {
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
-    ptr rejected:const Refused, ptr denied:const DeniedAccess,
+    ptr rejected:const Refused, ptr blocked:const BlockedPublication, ptr denied:const DeniedAccess,
     # Separate from the public names, even when an ordinary client
     # happens to finish reading a dependency before its parent does.
     ptr private_names:Bindings,
@@ -207,7 +211,7 @@ export data Bindings {
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
     const ref scope = make Bindings in B {
-        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; denied = null; operators = rows
+        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
     }
     return scope
 }
@@ -623,7 +627,7 @@ export func public_bindings(scope:const Bindings in W, usable:bool, unit:const U
     const ref entries = bindings() where [B -> B]
     if (usable || has_defaults(unit)) {
         publish(entries, scope, usable)
-        check_defaults(unit, entries, source, run, issue)
+        check_defaults(unit, entries, scope.blocked, source, run, issue)
     }
     return entries
 }
@@ -3526,11 +3530,32 @@ func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:cons
     }
 }
 
-func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner N, const owner I, owner P] {
+func block_publication(scope:Bindings in N, name:ByteSpan, kind:SelectionKind) -> void ∀[owner N] {
+    scope.blocked = make BlockedPublication in N { name <- name; kind <- kind; prior = scope.blocked }
+}
+
+func publication_blocked(ptr blocked:const BlockedPublication in W, entry:const DefaultEntry in N,
+    source:const SourceBytes in I) -> bool ∀[const owner W, const owner N, const owner I] {
+    while (true) {
+        case blocked of {
+            null -> { return false };
+            ref lost:const BlockedPublication in W -> {
+                if (lost.kind == entry.kind && same_word(source, lost.name.first, lost.name.past,
+                    entry.name.first, entry.name.past)) return true;
+                blocked = lost.prior
+            }
+        }
+    }
+    return false
+}
+
+func check_default(entries:Bindings in D, entry:const DefaultEntry in N, ptr blocked:const BlockedPublication in W,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner D, const owner N, const owner W, const owner I, owner P] {
     ptr found:Binding in D = local_entry(entries, source, entry.name.first, entry.name.past)
     case found of {
         null -> {
+            if (publication_blocked(blocked, entry, source)) return;
             issue.expected_failure(source, entry.name.first, byte_distance(entry.name.first, entry.name.past),
                 Label:Expectation, "published name")
             run.register_diagnostic(issue)
@@ -3579,8 +3604,9 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
     }
 }
 
-func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner D, const owner N, const owner I, owner P] {
+func check_defaults(unit:const Unit in N, entries:Bindings in D, ptr blocked:const BlockedPublication in W,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner D, const owner N, const owner W, const owner I, owner P] {
     ptr groups:const DefaultGroup in N = unit.defaults
     ptr cursor:const DefaultEntry in N = null
     val more <- true
@@ -3596,7 +3622,7 @@ func check_defaults(unit:const Unit in N, entries:Bindings in D, source:const So
                 }
             };
             ref entry:const DefaultEntry in N -> {
-                check_default(entries, entry, source, run, issue)
+                check_default(entries, entry, blocked, source, run, issue)
                 cursor = entry.next
             }
         }
@@ -3795,7 +3821,7 @@ func withheld(scope:const Bindings in N, source:const SourceBytes in I, name:Byt
 }
 
 func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- mark.name.first
     val past <- mark.name.past
     ptr item:Binding in N = local_entry(scope, source, first, past)
@@ -3812,7 +3838,9 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
             ptr candidate:const Binding in N = withheld(scope, source, mark.name)
             case candidate of {
                 null -> {
-                    if (!blocked_name(failed, mark.kind, mark.name, source)) {
+                    if (blocked_name(failed, mark.kind, mark.name, source)) {
+                        block_publication(scope, mark.name, mark.kind)
+                    } else {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "bound export name")
                         run.register_diagnostic(issue)
                     }
@@ -3830,7 +3858,7 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
 
 func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N,
     package:Package, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:const ExportName in N = unit.exports
     while (true) {
         case cursor of {
@@ -5811,6 +5839,25 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     return false
 }
 
+# RuneOrder publishes both Comparable and its own cmp implementation.
+# Each export has its own site, even when the head was blocked.
+func blocked_implementation(scope:Bindings in N, decl:const Knowhow in N) -> void ∀[owner N] {
+    if (decl.published) { block_publication(scope, decl.name, Ordinary:SelectionKind) }
+    ptr cursor:const KnowhowOperation in N = decl.operations
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref op:const KnowhowOperation in N -> {
+                if (op.published) {
+                    if (op.operator_name) { block_publication(scope, op.name, OperatorName:SelectionKind) }
+                    else { block_publication(scope, op.name, Ordinary:SelectionKind) }
+                }
+                cursor = op.next
+            }
+        }
+    }
+}
+
 func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
     file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -5825,7 +5872,12 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
             case decl.relation of {
                 null -> {
                     case withheld(scope, source, decl.name) of {
-                        null -> { if (blocked_import(failed, decl.name, source)) return };
+                        null -> {
+                            if (blocked_import(failed, decl.name, source)) {
+                                blocked_implementation(scope, decl)
+                                return
+                            }
+                        };
                         ref refused:const Binding in N -> {
                             if (refused.kind == (Constraint:Head) && refused.extend) return
                         }

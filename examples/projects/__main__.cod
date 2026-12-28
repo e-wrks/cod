@@ -728,7 +728,7 @@ fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
 lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\n")
-lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;denied=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;blocked=null;denied=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
 lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
 lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")
@@ -860,6 +860,8 @@ constructor_source()
 equality_source()
 in_roots("relations", "Imported.cod", "bundled", false,
     "Imported.cod:3:45: error\n  import \\\"cod/operators/Vocabulary.cod\\\" { Eq, Absent }\n  unexpected \"Absent\"\n  expected label \"published name\"\nImported.cod:4:9: error\n  knowhow Eq[T] defaults via Comparable[T] ∀[T] {\n  unexpected \"Eq\"\n  expected label \"local type knowhow without a previous fallback\"\nImported.cod:11:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("ordering-edit", "Use.cod", "bundled", false,
+    "bundled/cod/operators/Vocabulary.cod:4:8: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp }\n  project/ordering/Scalar.cod conflicts with builtin ordering/Scalar.cod\nbundled/ordering/Vocabulary.cod:1:1: error\n  \\\"\\\"\\\"Compare values of one type or pairs of independently authored types.\\\"\\\"\\\"\n  Dependency failed through bundled/cod/operators/Vocabulary.cod\nbundled/ordering/Vocabulary.cod:4:8: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp };\n  project/ordering/Scalar.cod conflicts with builtin ordering/Scalar.cod\nbundled/ordering/RuneOrder.cod:1:1: error\n  \\\"\\\"\\\"Compare Runes by Unicode scalar value.\\\"\\\"\\\"\n  Dependency failed through bundled/ordering/Vocabulary.cod\nbundled/ordering/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Select natural and directional comparison and cross-type equality.\\\"\\\"\\\"\n  Dependency failed through bundled/ordering/Vocabulary.cod\nUse.cod:1:1: error\n  using \\\"ordering\\\" Ordering\n  Dependency failed through bundled/ordering/__modu__.cod -> bundled/ordering/Vocabulary.cod\nUse.cod:2:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 ordering_source()
 rune_order()
 enum_sources()
