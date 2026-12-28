@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -3094,25 +3094,40 @@ func product_target(aliases:Synonyms in N, scope:Bindings in N, file:const Sourc
     return null in N
 }
 
+# A missing parent has its own spelling. A rejected product cannot
+# explain it, but the parent's own selection may have failed.
+func blocked_parent(ptr failed:const FailedRequest in N, scope:const Bindings in N,
+    source:const SourceBytes in I, parent:const ByteSpan in N) -> bool ∀[const owner N, const owner I] {
+    val name <- make ByteSpan { first <- parent.first; past <- parent.past }
+    ptr candidate:const Binding in N = withheld(scope, source, name)
+    case candidate of {
+        null -> { return blocked_type(failed, name, source) };
+        ref item:const Binding in N -> { return item.nominal_form == (PlainAbstract:NominalForm) }
+    }
+}
+
 # The parent only needs to be visible and can be named through a synonym.
-func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
-    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, parent:const ByteSpan in N,
+# The two names can be checked independently. Only the link needs both.
+func adapt_product(ptr failed:const FailedRequest in N, aliases:Synonyms in N, scope:Bindings in N,
+    file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset, parent:const ByteSpan in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr selected:Binding in N = product_target(aliases, scope, file, package, source, first, past, run, issue)
-    case selected of {
-        null -> {};
-        ref target:Binding in N -> {
-            ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
-            case resolved of {
-                null -> {
-                    issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "plain abstract parent")
-                    run.register_diagnostic(issue)
-                };
-                ref capability:const Binding in N -> {
-                    if (capability.nominal_form != (PlainAbstract:NominalForm)) {
-                        type_denial("plain abstract parent", capability, source, parent.first, parent.past, run, issue)
-                        return
-                    }
+    ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
+    case resolved of {
+        null -> {
+            if (blocked_parent(failed, scope, source, parent)) return;
+            issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "plain abstract parent")
+            run.register_diagnostic(issue)
+        };
+        ref capability:const Binding in N -> {
+            if (capability.nominal_form != (PlainAbstract:NominalForm)) {
+                type_denial("plain abstract parent", capability, source, parent.first, parent.past, run, issue)
+                return
+            }
+            case selected of {
+                null -> {};
+                ref target:Binding in N -> {
                     add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                 }
             }
@@ -3120,8 +3135,8 @@ func adapt_product(aliases:Synonyms in N, scope:Bindings in N, file:const Source
     }
 }
 
-func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, role:SourceRole,
-    source:const SourceBytes in I,
+func contribute(ptr failed:const FailedRequest in N, unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N,
+    file:const SourceBytes in N, role:SourceRole, source:const SourceBytes in I,
     decl:const TypeDeclaration in N, parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     case decl.default_export of {
@@ -3171,7 +3186,7 @@ func contribute(unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N
     val builtin <- named(source, first, past, "UInt64") || named(source, first, past, "String") ||
         (collections && named(source, first, past, "UInt32"))
     if (!decl.published && ((!render && !collections) || !builtin)) {
-        adapt_product(aliases, scope, file, file_package(role), source, first, past, parent, run, issue)
+        adapt_product(failed, aliases, scope, file, file_package(role), source, first, past, parent, run, issue)
         return
     }
     if (decl.published) {
@@ -6111,7 +6126,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
                     case decl.base of {
                         null -> { assert false };
                         ref parent:const ByteSpan in N -> {
-                            contribute(unit, aliases, scope, file, role, source, decl, parent, run, issue)
+                            contribute(failed, unit, aliases, scope, file, role, source, decl, parent, run, issue)
                         }
                     }
                 }

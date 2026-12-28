@@ -294,6 +294,8 @@ in_roots("types", "PathClient.cod", "bundled", true, "")
 in_roots("types", "PathViews.cod", "bundled", true, "")
 in_roots("adapter", "diagnostics/Damaged.cod", "bundled", false,
     "diagnostics/Damaged.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Damaged.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("adapter", "diagnostics/Parent.cod", "bundled", false,
+    "diagnostics/Parent.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Parent.cod:7:39: error\n  data InvalidPathComponentException <: DiagnosticRenderabl;\n  unexpected \"DiagnosticRenderabl\"\n  expected label \"plain abstract parent\"\ndiagnostics/Parent.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("adapter", "diagnostics/Repaired.cod", "bundled", false,
     "diagnostics/Repaired.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("types", "PathGraph.cod", "bundled", true, "")
