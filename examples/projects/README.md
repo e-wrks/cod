@@ -4086,6 +4086,15 @@ It has no argument. A comma at the first position still needs an
 expression. See CoD v0.8.8 [Array iteration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#array-iteration)
 and [Direct iteration over an iterable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#direct-iteration-over-an-iterable).
 
+The following routine visits `["Jo", "Lin"]` directly. The visitor
+renders the literal as `<array>["Jo","Lin"]` and checks both bracket
+bytes and the absence of a head. In `m[[r, c,],]` the outer brackets
+have a head and just one argument, the literal with two elements.
+Neither trailing comma adds an element. See CoD v0.8.8
+[Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
+An empty `[]` is also a literal. Its element type must come from
+independent evidence during checking.
+
 Only an operand after an operator gets this recovery, at the separator
 or close of a parenthesized argument list or value bracket list, or
 the close of an explicit group. The same role decision applies to directly missing operands.
@@ -4181,8 +4190,8 @@ return r.squares(RequireFirst:FirstItem) {{
 
 The rule reads both brackets. It passes the first-item policy and `"]"`
 to `Reader.commas`. Binders, type arguments and call clauses require a
-first item. The expression suffix accepts an empty list so that a later
-consumer can resolve the head. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+first item. Value brackets accept an empty list both at the start of
+a literal and after a head. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
 adds no item. The element decides how to handle a gap. The list makes
 no cut. Its returned `ByteSpan` ends just after the written `]`, even

@@ -495,6 +495,38 @@ export func show_use(out:StringBuilder in D, text:const String in T, use:const Q
     } else { append_written(out, text, use.qualifier.first, use.suffix.past) }
 }
 
+func show_arguments(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val kind <- value.kind
+    ptr cursor:const Argument in N = value.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                if (arg.value.kind == (MissingArgument:ExpressionKind)) {
+                    assert call_kind(kind) && arg.value.first == arg.value.past
+                    assert value.first < arg.value.first && arg.value.past < value.past
+                    assert byte_at(text, arg.value.first) == 44
+                    out.append("?")
+                } else {
+                    if (arg.value.kind != (DefaultRequest:ExpressionKind)) { show(out, text, arg.value) }
+                }
+                show_label(out, text, value, arg)
+                case arg.ellipsis of {
+                    null -> {};
+                    ref mark:const ByteSpan in N -> {
+                        assert call_kind(kind) && arg.value.past <= mark.first && mark.past < value.past
+                        append_written(out, text, mark.first, mark.past)
+                    }
+                }
+                cursor = arg.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+}
+
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
@@ -502,6 +534,14 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     # Only the argument's arrow and label carry a default request.
     assert value.kind != (DefaultRequest:ExpressionKind)
     val kind <- value.kind
+    if (kind == (ArrayLiteral:ExpressionKind)) {
+        case value.child of { null -> {}; _ -> { assert false } }
+        assert byte_at(text, value.first) == 91 && byte_at(text, value.past - 1:ByteLength) == 93
+        out.append("<array>[")
+        show_arguments(out, text, value)
+        out.append("]")
+        return
+    }
     if (kind == (Ungrouped:ExpressionKind)) {
         case value.operation of { null -> {}; _ -> { assert false } }
         out.append("<ungrouped ")
@@ -885,33 +925,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         out.append("[")
                     }
                 }
-                ptr cursor:const Argument in N = value.arguments
-                val more <- true
-                while (more) {
-                    case cursor of {
-                        null -> { more <- false };
-                        ref arg:const Argument in N -> {
-                            if (arg.value.kind == (MissingArgument:ExpressionKind)) {
-                                assert call_kind(kind) && arg.value.first == arg.value.past
-                                assert value.first < arg.value.first && arg.value.past < value.past
-                                assert byte_at(text, arg.value.first) == 44
-                                out.append("?")
-                            } else {
-                                if (arg.value.kind != (DefaultRequest:ExpressionKind)) { show(out, text, arg.value) }
-                            }
-                            show_label(out, text, value, arg)
-                            case arg.ellipsis of {
-                                null -> {};
-                                ref mark:const ByteSpan in N -> {
-                                    assert call_kind(kind) && arg.value.past <= mark.first && mark.past < value.past
-                                    append_written(out, text, mark.first, mark.past)
-                                }
-                            }
-                            cursor = arg.next
-                            case cursor of { null -> {}; _ -> { out.append(",") } }
-                        }
-                    }
-                }
+                show_arguments(out, text, value)
                 if (call_kind(kind)) {
                     out.append(")")
                     val suffix <- child.past
