@@ -1,7 +1,11 @@
+using "cod/lang" Iterable
 using "containers/interfaces" {
     Iterable, Hashable, String as Key, UInt32, UInt64,
     map, set, series, sorted_map, sorted_set,
 }
 using "string/Output.cod" { String, UInt64 as Count }
+using "containers" Iterable as Traversal
+using "cod/lang" Iterable as Traversal
 export Key
 export Count
+export Traversal

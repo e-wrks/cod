@@ -1701,11 +1701,12 @@ owners between the damaged bounds, and the original grouped return.
 
 The [installed string entry](../../bundled/string/__modu__.cod) imports
 `String` from its output library and selects `Iterable` from the collection
-interfaces. Formation checks the grant on that spelling of the builtin
-and resolves the parent by its original bundled declaration, including
+interfaces. They re-export the declaration from [cod/lang](../../bundled/cod/lang/__modu__.cod).
+Formation checks the grant on that spelling of String and resolves
+the parent by its original builtin declaration, including
 through a [transparent synonym](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#values-and-member-types).
 A local synonym for `String` gains no import grant. Only the
-installed string entry can add this [traversal capability](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Collections.md#traversal-capabilities).
+installed string entry can add this [traversal capability](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#iterables-and-zipped-traversal) in this reader.
 The parent key includes the builtin `Rune` argument. Aliases and re-exports
 keep that application alongside the two rendering parents and, when also
 selected, `Hashable`. This step admits only this applied builtin parent.
@@ -1733,8 +1734,20 @@ separately from the doclet on `Hashable`, checks the three builtin
 contributions and follows all eighteen methods. The library selects
 `(*)`, `(+)` and `(%)` privately for the four operations in `String.hash`.
 
-[Interfaces.cod](writers/Interfaces.cod) makes a separate project request.
-It selects the installed interfaces and the [output library](../../bundled/string/Output.cod)
+[Interfaces.cod](writers/Interfaces.cod) selects `Iterable` directly
+and through the interfaces entry. Under `Traversal` it combines the
+aggregate and direct routes. Each pair needs the same [builtin
+definition](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies).
+Withdrawing the interfaces re-export still invalidates that selection.
+A lookalike declaration there also fails the String parent check.
+
+This exercises the production two-root reader. Stable package identity,
+checking the required `.iter()` member and direct array iteration remain
+separate. Translating a native seed client of `cod/lang` still stops on
+the parameters of `@reuse`. An isolated `export type Iterable[T];`
+also stops at its type parameter list.
+
+The same client selects the installed interfaces and the [output library](../../bundled/string/Output.cod)
 under different spellings of the same builtins. The two public spellings
 `Key` and `Count` carry their combined type views. Only the installed
 interfaces entry can contribute `Hashable` to `String`, `UInt32` and

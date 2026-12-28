@@ -720,6 +720,7 @@ proc string_selections() -> void {
 export proc string_source() -> void {
     string_selections()
     const ref sources = make Sources { first = null }
+    own region language:SyntaxTree <- new_tree(32)
     own region operators:SyntaxTree <- new_tree(64)
     own region collection:SyntaxTree <- new_tree(64)
     own region builder:SyntaxTree <- new_tree(64)
@@ -727,6 +728,7 @@ export proc string_source() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
         supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, language.root)
         supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, collection.root)
         supplied(sources, "string/Builder.cod", BundledFile:SourceRole, builder.root)
         supplied(sources, "string/Output.cod", RenderingLibrary:SourceRole, output.root)
@@ -811,15 +813,16 @@ export proc format_bounds() -> void {
 
 export proc interfaces() -> void {
     const ref sources = make Sources { first = null }
+    own region language:SyntaxTree <- new_tree(32)
     own region operators:SyntaxTree <- new_tree(64)
     own region tree:SyntaxTree <- new_tree(32)
     try {
         supplied(sources, "cod/operators/__modu__.cod", OperatorCatalog:SourceRole, operators.root)
+        supplied(sources, "cod/lang/__modu__.cod", BundledFile:SourceRole, language.root)
         supplied(sources, "containers/interfaces/__modu__.cod", CollectionLibrary:SourceRole, tree.root)
     } catch (failure:const IOException) { assert false }
     module_doclet(tree.root, "\"\"\"Select collection interfaces, traversal and builtin key operations.\"\"\"")
     const ref declarations = make StringBuilder()
-    declarations.append("abstract Iterable type T\n")
     declarations.append("\"\"\"Key equality must be an equivalence relation. Equal keys must hash alike across\nowners. Both results must be stable for unchanged keys while indexed. Violating\nthese laws in a hash collection has undefined behavior.\"\"\"\nabstract Hashable\n")
     declarations.append("private conformance String<:Hashable\nprivate conformance UInt32<:Hashable\nprivate conformance UInt64<:Hashable\n")
     declarations.append("abstract map type K type V\nabstract set type K\nabstract series\nabstract sorted_map type K type V<:map[K,V]\nabstract sorted_set type K<:set[K]\n")
@@ -1129,7 +1132,7 @@ export proc reuse_policy() -> void {
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 58:ByteLength, 0, "export import cod/lang Reuse proc @reuse as @offer\n")
     check_request(conflict.root, 90:ByteLength, 1, "export from ./Symbols.cod {..}\n")
-    check_declarations(original.root, "abstract Reuse\n")
+    check_declarations(original.root, "abstract Reuse\nabstract Iterable type T\n")
     compiler_routines(original.root, 1, 0, 1,
         "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\n")
     compiler_routines(other.root, 1, 0, 1,

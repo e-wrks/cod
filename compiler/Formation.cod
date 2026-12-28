@@ -3057,7 +3057,7 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         };
         ref family:const Binding in N -> {
             if (family.nominal_form != (AbstractFamily:NominalForm) || family.package != (Bundled:Package) ||
-                !named(family.filename, 0:ByteOffset, family.filename.size, "containers/interfaces/__modu__.cod") ||
+                !named(family.filename, 0:ByteOffset, family.filename.size, "cod/lang/__modu__.cod") ||
                 !named(family.original, 0:ByteOffset, family.original.size, "Iterable")) {
                 type_denial("installed Iterable", family, source, parent.first, parent.past, run, issue)
                 return
