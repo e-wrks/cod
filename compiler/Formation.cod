@@ -237,7 +237,8 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 }
 
 # Explicit calls to the free bracket operators need an ordinary
-# binding. Neither an indexing method nor a fixity supplies it.
+# family binding. Neither an indexing method nor a fixity supplies it.
+# Grouping needs the name here. Overload resolution checks inputs later.
 export func selected_operator(scope:const Bindings in N, source:const SourceBytes in I, word:const ByteSpan in N)
     -> bool ∀[const owner N, const owner I] {
     ptr found:const Binding in N = lookup(scope, source, word.first, word.past)

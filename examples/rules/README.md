@@ -166,7 +166,9 @@ It checks the same-owner action constructor initializers in written
 order and carries the prepared operands in the typed operations.
 The three bind and choice call bodies use their defining world's operations.
 Each has one native body for its scalar presentations.
-An invocation uses its selected target's delivery slot. A delivered
+At invocation the emitted `switch (action.tag)` uses the target already
+bound to the action. It performs no [overload resolution](../../design/CoDIR.md#what-does-the-call-still-need).
+Each invocation has its own delivery slot. A delivered
 false or zero still completes its [parser choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#parser-choice-and-sequencing).
 
 [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#scalar-result-reception)
@@ -190,7 +192,8 @@ layouts of words and enum tags.
 
 The same result type can appear on a stored action and on a formal.
 Even an unused helper can call that formal. Its generated call needs
-a dispatcher for the result type. Only actual presentations add targets
+a typed entry point for the result even when no matching action is
+presented. Only actual presentations add targets
 or instantiate generic receivers. No helper can supply a missing cap
 by naming the result.
 
@@ -203,19 +206,20 @@ the order written in its body.
 
 The mapper must be a named monomorphic plain functor. Its defining link
 determines both the intermediate type and the result. Two maps can return
-bool while one receives a span and the other receives bool. Dispatch
-therefore uses the stored mapper link within the selected method. Sharing
+bool while one receives a span and the other receives bool. Inside the
+same receiver method, the second switch reads the stored mapper tag to
+enter the matching specialization. The method identity stays fixed. Sharing
 this code leaves each source's full cap on the resulting action.
 A polymorphic or configured mapper would need a fresh review of that key.
 
 For `$` and `\`, the seed supports binding a Boolean, a
 [UInt64](../actions/README.md) or a numeric brand on UInt64 to a named
 procedure rule.
-It selects the value overload and checks the two
-initializers against that factory's receiver. Each binding has fresh
-storage even when it reuses a stateless target. Before dispatch, all
-presentations of a receiver method must agree where to read the stored
-target tag. The selected target then determines the saved value's type
+Method selection fixes the value overload at compile time. The seed
+checks the two initializers against that factory's receiver. Each binding has fresh
+storage even when it reuses a stateless target. All presentations of a
+receiver method must agree where to read the stored target tag.
+At invocation that target determines the saved value's type
 and position. Revisit that key for larger layouts or a target with
 multiple signatures. Nonempty remaining parameter lists, reference or
 action arguments and configured binding targets are outside this slice.

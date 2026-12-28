@@ -393,7 +393,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         let owner := controller storage
         s!"Action v{i} = \{.tag = {target.index}};\n" ++
         failure pending s!"!rule_receiver({owner}, {target.index}, &v{i}.receiver)" site "allocation failed"
-      | .selectAction i receiver target =>
+      | .packAction i receiver target =>
         s!"Action v{i} = \{{operand receiver.operand}, {target.index}};\n(void)v{i};\n"
       | .runAction i action input =>
         let x := (input.map scalar).getD "0"
@@ -872,14 +872,14 @@ private def specialize (entry : ActionEntry) : Specialization :=
   | .variable binder, some product => some ⟨binder, product⟩
   | _, _ => none
 
-private def dispatcher (product : Option Link) : String :=
+private def actionPrototype (product : Option Link) : String :=
   let (name, output) := match product with
     | none => ("run_action", "uint64_t")
     | some id => (s!"run_p{id.index}", s!"product{id.index}")
   s!"static inline Departure {name}(Bindings *active, Action action, uint64_t input, {output} *out)"
 
--- Select by the common target tag. Each case has its own typed loads,
--- calls and departure routing, established at the original selection.
+-- Inside this method, the stored target tag identifies the mapper or
+-- bound procedure. Its specialization fixes the typed loads and calls.
 private def receiverCases (calls : List ReceiverCall) (product : Option Link) : String :=
   let bodies := calls.filter fun m => productOf none m.result == product
   let methods := bodies.map fun m => (m.method, m.targetOffset)
@@ -893,9 +893,9 @@ private def receiverCases (calls : List ReceiverCall) (product : Option Link) : 
       s!"switch (read64(action.receiver, {offset})) \{\n" ++
       indent (String.join cases ++ "default: return (Departure){.failed = true};\n") ++ "}\n")))
 
--- The dispatcher's result lives through completion of the selected body
--- and its intervening drains. An abnormal exit never updates the caller.
-private def dispatchActions (actions : ActionDispatch) (product : Option Link) : String :=
+-- Invoke the bound action by tag. Keep its result through the body's
+-- drains. An abnormal exit never updates the caller.
+private def emitActionEntry (actions : ActionEntries) (product : Option Link) : String :=
   let cases := actions.targets.filterMap fun (target, shape) =>
     if shape.product != product then none else
     let spec := specialize shape
@@ -904,7 +904,7 @@ private def dispatchActions (actions : ActionDispatch) (product : Option Link) :
     some (s!"    case {target.index}: \{\n        {concrete spec shape.result} result = \{0};\n" ++
       s!"        Departure d = call{target.index}{suffix spec}(active{receiver}{input}, &result);\n" ++
       "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n")
-  dispatcher product ++ " {\n" ++
+  actionPrototype product ++ " {\n" ++
   "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
   String.join cases ++ receiverCases actions.receivers product ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
 
@@ -914,8 +914,8 @@ def program (p : Program) : String :=
   let targets := p.actions.targets
   let products := (targets.filterMap (·.2.product)).eraseDups
   -- A generic call gets its result type at presentation. A concrete
-  -- invocation also needs a dispatcher when there are no targets.
-  let dispatch := (products ++ p.actions.invoked).eraseDups
+  -- invocation also needs an entry point when there are no targets.
+  let entryProducts := (products ++ p.actions.invoked).eraseDups
   let extra := p.definitions.flatMap fun fn =>
     targets.filterMap fun (target, shape) =>
       if target != fn.signature.link then none else
@@ -929,8 +929,8 @@ def program (p : Program) : String :=
   String.join (p.handlers.filterMap fun (id, plan) => plan.map (handlerCode id)) ++
   String.join (extra.map fun (spec, fn) => header spec fn.signature ++ ";\n") ++
   (if p.actions.receivers.isEmpty then "" else
-    String.join ((none :: dispatch.map some).map fun result => dispatcher result ++ ";\n")) ++
-  dispatchActions p.actions none ++ String.join (dispatch.map fun id => dispatchActions p.actions (some id)) ++
+    String.join ((none :: entryProducts.map some).map fun result => actionPrototype result ++ ";\n")) ++
+  emitActionEntry p.actions none ++ String.join (entryProducts.map fun id => emitActionEntry p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
   "static Departure start(void) {\n    Frame frame = {0};\n    Bindings actor = {0};\n    Bindings *const active = &actor;\n    (void)active;\n" ++ indent (steps none p.entry) ++
