@@ -18,6 +18,7 @@ using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved }
 using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, owner_boundary, function_type, ArgumentSite, type_arguments, forward_name }
+using "./grammar/targets" { TypeSite, named_type, plain_type_use }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -225,103 +226,6 @@ func another(close:const String in T, source:const SourceBytes in I, run:ParseSe
     return !spells(source, token, close)
 }
 
-enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
-
-proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
-    val formal <- site == (FormalType:TypeSite)
-    val nested <- formal || site == (ArmType:TypeSite)
-    val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
-    ptr qualifier:const ByteSpan in N = null
-    val view_contract <- site == (ViewAnnotation:TypeSite)
-    if (!view_contract && spells(source, token, "const") && target_follows(form, source, token)) {
-        const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
-        qualifier = mark
-        advance(source, run, token)
-    }
-    val maybe_func <- spells(source, token, "func")
-    val symbolic <- spells(source, token, "(")
-    # A colon commits to a written name. A missing name has an empty
-    # span at the list delimiter or binding marker.
-    val head <- make ByteSpan { first <- token.first; past <- token.first }
-    if (view_contract) {
-        if (spells(source, token, ":=")) {
-            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "view contract")
-            run.register_diagnostic(issue)
-        } else { head <- name(source, run, issue, token) }
-    } else {
-        if (formal && formal_delimiter(source, token)) {
-            issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "parameter type")
-            run.register_diagnostic(issue)
-        } else {
-            if (site == (LocalAnnotation:TypeSite) && spells(source, token, "=")) {
-                issue.expected_failure(source, token.first, token.byte_length, Label:Expectation, "binding type")
-                run.register_diagnostic(issue)
-            } else { head <- family_name(OrdinaryName:NameSite, source, run, issue, token) }
-        }
-    }
-    if (symbolic) { require("[", source, run, issue, token) }
-    const ref current = make TypeUse in N {
-        operator_name <- symbolic; symbolic_owner <- false
-        type_name <- make ByteSpan { first <- head.first; past <- head.past }
-        past <- head.past; readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null
-    }
-    # A bare view contract can name a result parameter. An application
-    # names a nominal view. Its argument roles depend on the declaration.
-    if (view_contract && !spells(source, token, "[")) return current
-    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
-    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
-        site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
-    if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(source, head.first, head.past, run, issue) }
-    if (maybe_func && spells(source, token, "(")) {
-        val position <- ResultType:ClauseSite
-        if (formal) { position <- FunctionParameter:ClauseSite }
-        if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
-        view r := current_reader(source, run, issue, token)
-        const ref fn = function_type(r, position) where [N -> N]
-        current.function = fn
-        current.past <- fn.output.past
-        if (plain) { check_type_name(source, fn.output.first, fn.output.past, run, issue) }
-        case fn.exits of {
-            null -> {};
-            ref ceiling:const ContractSet in N -> {
-                current.past <- ceiling.first.past
-                case ceiling.second of {
-                    null -> {};
-                    ref second:const ByteSpan in N -> { current.past <- second.past }
-                }
-            }
-        }
-        if (!spells(source, token, "in")) return current
-    }
-    if (spells(source, token, "[")) {
-        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
-        view r := current_reader(source, run, issue, token)
-        const ref extent = saved(type_arguments(r, list, args)) where [N -> N]
-        current.brackets = extent
-        current.arguments = args.first
-        current.past <- extent.past
-    }
-    if (view_contract || site == (ShortReceiver:TypeSite) || !spells(source, token, "in")) return current
-    val end <- token.past
-    advance(source, run, token)
-    current.symbolic_owner <- borrowed && token.kind == (SymbolName:TokenKind)
-    val gap <- site == (CapBorrow:TypeSite) && (member_delimiter(source, token) || owner_clause_start(source, token))
-    val role <- if (current.symbolic_owner) { symbol_name(source, run, issue, token) }
-        else {
-            if (gap || (formal && formal_delimiter(source, token))) { missing_name("identifier", source, run, issue, token) }
-            else { name(source, run, issue, token) }
-        }
-    const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
-    current.owner_name = owner_name
-    # A direct member can end here. Keep its written end before
-    # the trivia leading to the delimiter or owner clause.
-    current.past <- if (gap) { end } else { role.past }
-    return current
-}
-
 data Parameters { ptr first:Parameter, ptr last:Parameter }
 
 # A result contract is scoped to its signature. An argument contract
@@ -520,7 +424,7 @@ proc signature_input(view r:Reader[I,P,L])
     }
     val borrowed <- r.at("ref") && followed_by_name(r.source, r.token)
     if (borrowed) { item.mode = saved(r.take()) where [N -> N] }
-    item.target = named_type(PossibleContract:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
+    item.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
     if (!borrowed && r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
     return item
 }
@@ -738,12 +642,12 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     }
     if (!missing && !here_input) {
         expect(":", source, run, issue, token)
+        view r := current_reader(source, run, issue, token)
         if (action_input) {
-            view r := current_reader(source, run, issue, token)
             const ref signature = action_contract(r, ActionFormal:ClauseSite) where [N -> N]
             contract = signature
         } else {
-            const ref named = named_type(FormalType:TypeSite, source, run, issue, token) where [N -> N]
+            const ref named = named_type(r, FormalType:TypeSite) where [N -> N]
             ty = named
             if (spells(source, token, "...")) {
                 const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -1232,13 +1136,6 @@ proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     draft.last_field = field
 }
 
-func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
-    return make TypeUse in N {
-        operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
-        brackets = null; arguments = null; readonly = null; owner_name = null; function = null
-    }
-}
-
 proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
@@ -1272,7 +1169,8 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             draft.result_mode = mode
             advance(source, run, token)
         }
-        const ref ty = named_type(PossibleContract:TypeSite, source, run, issue, token) where [N -> N]
+        view r := current_reader(source, run, issue, token)
+        const ref ty = named_type(r, PossibleContract:TypeSite) where [N -> N]
         draft.result_type = ty
         return make ByteSpan { first <- first; past <- ty.past }
     }
@@ -2931,7 +2829,8 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         binding = span
         if (!pointer) {
             expect(":", source, run, issue, token)
-            const ref named = named_type(ArmType:TypeSite, source, run, issue, token) where [N -> N]
+            view r := current_reader(source, run, issue, token)
+            const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
             ty = named
         }
     }
@@ -3254,7 +3153,8 @@ proc catch_clause(draft:Draft in N, source:const SourceBytes in I, run:ParseSess
     expect("(", source, run, issue, token)
     val binding <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
-    const ref ty = named_type(PlainType:TypeSite, source, run, issue, token) where [N -> N]
+    view r := current_reader(source, run, issue, token)
+    const ref ty = named_type(r, PlainType:TypeSite) where [N -> N]
     case ty.owner_name of {
         null -> {};
         ref role:const ByteSpan in N -> {
@@ -3466,7 +3366,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             expect(":", source, run, issue, token)
             val site <- if (owned) { PlainType:TypeSite } else { LocalAnnotation:TypeSite }
             if (view_binding) { site <- ViewAnnotation:TypeSite }
-            const ref named = named_type(site, source, run, issue, token) where [N -> N]
+            view r := current_reader(source, run, issue, token)
+            const ref named = named_type(r, site) where [N -> N]
             ty = named
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
@@ -4621,7 +4522,7 @@ proc cap_target(view r:Reader[I,P,L], borrowed:bool)
         return blank
     }
     val site <- if (borrowed) { CapBorrow:TypeSite } else { PlainType:TypeSite }
-    const ref ty = named_type(site, r.source, r.run, r.issue, r.token) where [N -> N]
+    const ref ty = named_type(r, site) where [N -> N]
     return ty
 }
 
@@ -5450,16 +5351,16 @@ proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:Pars
 proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    view r := current_reader(source, run, issue, token)
     if (form != (ByFunction:SymbolForm)) {
         expect(":", source, run, issue, token)
         val borrowed <- form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm)
         val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
         if (form == (ByType:SymbolForm)) { site <- SymbolType:TypeSite }
-        const ref ty = named_type(site, source, run, issue, token) where [N -> N]
+        const ref ty = named_type(r, site) where [N -> N]
         return ty
     }
     const ref target = plain_type_use(leading) where [N -> N]
-    view r := current_reader(source, run, issue, token)
     const ref fn = function_type(r, SymbolResult:ClauseSite) where [N -> N]
     check_type_name(source, fn.output.first, fn.output.past, run, issue)
     target.function = fn
@@ -5667,7 +5568,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
     ptr receiver_type:const TypeUse in N = null
     val short <- dotted || (!native && !family && short_receiver(r.source, r.token))
     if (short) {
-        const ref target = named_type(ShortReceiver:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
+        const ref target = named_type(r, ShortReceiver:TypeSite) where [N -> N]
         receiver_type = target
         expect(".", r.source, r.run, r.issue, r.token)
     }
@@ -5676,7 +5577,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         scan(r.source, r.token.past, r.source.size, next)
         if (identifier(r.source, next)) {
             r.advance()
-            const ref target = named_type(PlainType:TypeSite, r.source, r.run, r.issue, r.token) where [N -> N]
+            const ref target = named_type(r, PlainType:TypeSite) where [N -> N]
             receiver_type = target
             expect(")", r.source, r.run, r.issue, r.token)
             expect(".", r.source, r.run, r.issue, r.token)

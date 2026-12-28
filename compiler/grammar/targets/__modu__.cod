@@ -1,0 +1,7 @@
+"""Read named types and build plain targets for signatures, bindings and symbols."""
+default {}
+
+using "./Targets.cod" { TypeSite, named_type, plain_type_use }
+export TypeSite
+export named_type
+export plain_type_use

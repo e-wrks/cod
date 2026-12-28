@@ -905,7 +905,9 @@ fresh result of `current_reader`. The action formal, field and operation
 result already have a current token, so they call `current_reader`
 directly. This preserves the token and pcl outcome on entry. Nested
 inputs and results borrow the same reader. The production pair remains
-in [Parser](../compiler/Parser.cod) with the named type reader.
+in [Parser](../compiler/Parser.cod). An action input passes its reader
+to [named_type](../compiler/grammar/targets/Targets.cod) through the
+[targets entry](../compiler/grammar/targets/__modu__.cod).
 [Summaries](../compiler/grammar/types/Summaries.cod) now reads the
 throwing and origin terms and the function type through the
 [types entry](../compiler/grammar/types/__modu__.cod).
