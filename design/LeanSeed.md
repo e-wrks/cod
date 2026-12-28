@@ -85,6 +85,26 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Deliver a file request once
+
+[Discovery.deliver](../compiler/Discovery.cod) consumes the recorded
+outcome. Only `Available` sends entries to formation. `FailedProvider`
+already contributes to the dependency path and returns without a second
+finding. A cycle, missing file or unanswered presence probe needs its
+own diagnosis. Adding an outcome must prompt the author to handle it here.
+
+CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+evaluates the subject once. Statement and expression cases resolve short
+names against that enum's own member table. The statement switch uses
+the prepared scalar and the existing arm and exit handling. A guarded
+head requires a final wildcard in this subset.
+
+[Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#typed-enum-domains)
+counts canonical values for coverage. The seed accepts one to 256
+distinct labels with consecutive implicit UInt8 codes from zero. Only
+in that subset does covering each index cover each value. Explicit
+codes and member aliases remain outside it.
+
 ### Identify a registered diagnosis
 
 After restoring its session, the [bundle visitor](../examples/bundles/README.md#distinguish-two-identical-registrations)

@@ -352,21 +352,22 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
         ref answer:Resolution in D -> {
             assert answer.route.site.first == first && answer.route.site.past == request.path.past
             pending.current = answer.next
-            case answer.entries of {
-                null -> {};
-                ref entries:const Bindings in D -> {
-                    found(entries, answer.parent)
+            val width <- byte_distance(first, request.path.past)
+            case answer.route.outcome of {
+                Available -> {
+                    case answer.entries of {
+                        null -> { assert false };
+                        ref entries:const Bindings in D -> { found(entries, answer.parent) }
+                    }
                     return
                 }
-            }
-            if (answer.route.outcome == (FailedProvider:RequestOutcome)) return;
-            val width <- byte_distance(first, request.path.past)
-            if (answer.route.outcome == (Cycle:RequestOutcome)) {
-                issue.custom_failure(first, "cyclic module selection is not yet supported")
-                issue.unexpected_at(source, first, width)
-            } else {
-                if (answer.route.outcome == (MissingFile:RequestOutcome)) { issue.expected_failure(source, first, width, Label:Expectation, "module path") }
-                else { issue.expected_failure(source, first, width, Label:Expectation, "usable module") }
+                FailedProvider -> { return }
+                Cycle -> {
+                    issue.custom_failure(first, "cyclic module selection is not yet supported")
+                    issue.unexpected_at(source, first, width)
+                }
+                MissingFile -> { issue.expected_failure(source, first, width, Label:Expectation, "module path") }
+                PresenceOnly -> { issue.expected_failure(source, first, width, Label:Expectation, "usable module") }
             }
             run.register_diagnostic(issue)
         }
