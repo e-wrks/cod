@@ -410,9 +410,12 @@ END
 sed -n '/^func is_custom(/,/^}/p' bundled/pcl/WorkingDiagnostics.cod > "$work/types/WholeArms.cod"
 cat >> "$work/types/WholeArms.cod" <<'END'
 proc check() -> T { return case x of { null | ready && ok -> a; _ | test -> !b } }
+func update(ref active:bool in O, of:bool) -> UInt64 ∀[const owner O] {
+    return case active <- of of { true -> 1; false -> 0 }
+}
 proc later() -> T { val x <- 1; return 42 }
 END
-sed 's/_ -> true }/_ -> }/; s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
+sed 's/_ -> true }/_ -> }/; s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)
 infix right 1500 (⊕)
