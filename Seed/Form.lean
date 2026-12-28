@@ -336,11 +336,17 @@ private def arrayElement (types : Bindings) (element : Token) : Except String Ar
       return .record shape
     | _ => throw (element.error "expected a numeric brand, enum or record element")
 
+private def distinguishedByHere (left right : List Formal) : Bool :=
+  (left.zip right).any fun (a, b) =>
+    a.expectsHere.any fun x => b.expectsHere.any (· != x)
+
 private def addMethod (site : Token) (name : String) (sig : Signature)
     (methods : List (String × Signature)) : Except String (List (String × Signature)) := do
   for (key, prior) in methods do
     if key != name then continue
     if prior.link == sig.link then return methods
+    if let (.lexical .. :: xs, .lexical .. :: ys) := (prior.params, sig.params) then
+      if xs.length == ys.length && distinguishedByHere xs ys then continue
     if let some a := prior.pieceType then
       if let some b := sig.pieceType then
         if !a.sameType b then continue
@@ -1163,8 +1169,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           if publicHead && !visible then publish := fn.name :: publish
           for head in prior do
             if head.params.length != sig.params.length then continue
-            if (head.params.zip sig.params).any (fun (a, b) =>
-                a.expectsHere.any fun x => b.expectsHere.any (· != x)) then continue
+            if distinguishedByHere head.params sig.params then continue
             if let some a := head.unaryInput then
               if let some b := sig.unaryInput then
                 unless a.sameType b do continue

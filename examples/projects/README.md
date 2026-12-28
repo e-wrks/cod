@@ -133,9 +133,18 @@ nested callbacks borrow that outer record to exercise the
 through [Reader.commas](../../compiler/grammar/reader/Reader.cod). The trailing body visits
 `T`, an insertion at [2,2) and the complete operator `->+` at [3,6).
 The final comma, comment and CRLF leave `->` at [15,17). The call
-returns true. A second call supplies an inline body that must never run
-at this initial close. It ignores the Boolean answer and leaves the
-same token to the caller.
+returns true. A second call supplies a close observer in place of the
+string. It observes the initial arrow once, skips the element body,
+ignores the Boolean answer and leaves the same token to the caller.
+
+The seed compares the two written input lists after identifying the
+lexical receiver. The second position distinguishes a String loan
+from a synchronous body. The receiver still belongs to the selected
+signature. Both methods remain in the family for checking incoming
+bindings. A publication prefix marks the family through either
+spelling of the reader. See CoD v0.8.8
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#incoming-bindings-and-checked-departures).
 
 The first element uses `r.expect("T")` as a statement. This consumes
 the token and discards its span. On the final arrow the caller binds
@@ -232,7 +241,9 @@ defining type as `Cursor`, so the client can call those methods.
 See CoD v0.8.8 [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#lexical-record-results).
 Both missing-item methods use the private
 `missing_site` and `start` to register a finding and leave the token
-in place. The list method uses the private `refresh` after a comma.
+in place. The string method supplies `self.at(close)` as the observer
+to the other `commas` method. Only that method supplies the comma
+and the private `refresh` to pcl.
 The forwarding module
 itself has no local `Reader` binding from `export from`.
 

@@ -201,14 +201,14 @@ private def hereActual (env : Env) : Actual → Bool
   | .expression (.atom t) => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
   | _ => false
 
-private def candidates (env : Env) (heads : List Signature) (args : List Actual) :
-    List Signature := Id.run do
+private def candidates (env : Env) (heads : List Signature) (args : List Actual)
+    (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
   let arity := args.length
-  let choices := heads.filter (·.params.length == arity)
+  let choices := heads.filter fun h => (inputs h).length == arity
   unless choices matches _ :: _ :: _ do return choices
   -- Only competing heads need positional access. Keep the original
   -- signatures for checking the actual types, owners and callback bodies.
-  let mut rows := choices.map fun h => (h, h.params.toArray)
+  let mut rows := choices.map fun h => (h, (inputs h).toArray)
   for arg in args, i in [:arity] do
     let expects := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.expectsHere
     unless rows.any (fun r => expects r == some true) &&
@@ -1083,8 +1083,14 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
 private def selectMember (view : View X) (env : Env) (name : Token) (methods : Members)
     (args : List Actual) : Build Signature := do
   let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
-  if heads.isEmpty then throw (name.error "no selected method")
-  if let [sig] := heads then return { sig with family := [sig.link] }
+  let first :: rest := heads | throw (name.error "no selected method")
+  if rest.isEmpty then return { first with family := [first.link] }
+  if first.params matches .lexical .. :: _ then
+    -- Compare the written actuals only. Keep the receiver in the
+    -- selected signature and every visible sibling in the family.
+    let [sig] := candidates env heads args (fun h => h.params.drop 1)
+      | throw (name.error "no matching view method inputs")
+    return { sig with family := heads.map (·.link) }
   let [.expression arg] := args | throw (name.error "expected one method input")
   let ty ← pieceLayout view env arg
   let some sig := heads.find? (fun sig => match sig.params with

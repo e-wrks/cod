@@ -67,6 +67,7 @@ export proc check_reader(width:UInt64) -> void {
     const ref word = new_lexeme() where [here -> L]
     view r := reader(source, parsing.session, parsing.issue, word)
     val count <- 0:UInt64
+    val probes <- 0:UInt64
     during(source, lines, parsing.session, parsing.issue) {{
         item() {{
             const ref spans = begin_list(r)
@@ -90,7 +91,11 @@ export proc check_reader(width:UInt64) -> void {
             spans.current = r.retain()
             assert spans.first.first == 0:ByteOffset && spans.first.past == 1:ByteOffset
             assert spans.current.first == 15:ByteOffset && spans.current.past == 17:ByteOffset
-            r.commas(() => {{ assert false }}, "->", AllowEmpty:FirstItem)
+            r.commas(() => {{ assert false }}, () => {{
+                probes <- probes + 1
+                return r.at("->")
+            }}, AllowEmpty:FirstItem)
+            assert probes == 1
             val arrow <- r.at("->")
             assert arrow && r.run.state.offset == 15:ByteOffset
             assert r.token.first == 15:ByteOffset && r.token.past == 17:ByteOffset
