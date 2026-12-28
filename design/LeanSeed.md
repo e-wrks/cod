@@ -531,6 +531,21 @@ taking [a byte offset](../bundled/pcl/Parsing.cod) still needs that
 brand. The shared expression reader also checks UTF-8 offsets and
 predicate inputs, which keep their existing checks.
 
+### Call an action as a statement
+
+In [Requests.cod](../examples/rules/Requests.cod), the two calls on
+`rules.head` must reach the stored parser. Looking only for a method
+would lose the first call before the parser saw any input.
+
+Use the same field lookup as in a value expression. Only a miss permits
+method selection. Once the field supplies an action, a wrong argument,
+absent binding or departure cannot select a different operation.
+An action bound directly to a local name uses the same invocation
+whether the caller writes `:void` or simply ignores the result.
+Both forms preserve effects and cleanup under CoD v0.9.0
+[Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+An explicit return checks the operand against its own destination.
+
 ### Reach one installation through several cap names
 
 [Restoration](../examples/projects/writers/Restoration.cod) selects

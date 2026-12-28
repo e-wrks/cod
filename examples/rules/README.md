@@ -54,12 +54,12 @@ parse delivers false and [7,8). On `usingX` the keyword boundary fails
 at byte 5 and the choice restores byte zero. Neither failure delivers
 a result.
 
-`validate` uses the same prepared action as a recognizer. On the first
-line, `request():void` consumes `using "a"` and discards the whole result.
-The caller reads the newline at byte 9. On the second line,
-`using ""` rejects at byte 17 and skips the next assertion. This checks
-[normal completion in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
-and the [explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
+`validate` borrows the record and calls its stored action directly.
+On the first line, `rules.head():void` consumes `using "a"` and discards
+the whole result. The caller reads the newline at byte 9. On the second
+line, `rules.head()` rejects `using ""` at byte 17 and skips the next
+assertion. See [calling an action as a statement](../../design/LeanSeed.md#call-an-action-as-a-statement)
+and CoD v0.9.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 These checks run silently before the printed quota results.
 
 ## Keep the spans of two names
