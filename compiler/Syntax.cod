@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -121,6 +121,8 @@ export data CaseArm {
     # With a binding, head spans the mode. A written colon keeps its
     # annotation even when the target is missing.
     ptr binding:const ByteSpan, ptr annotation:const ArmAnnotation, arrow:ByteSpan, ptr receipt:const Receipt,
+    # A direct ThrowingFallback spans throw. Its semicolon stays on
+    # the arm and can also prefix the next head.
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression,
     ptr terminator:const ByteSpan, ptr next:CaseArm,
 }

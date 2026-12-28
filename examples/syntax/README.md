@@ -254,6 +254,21 @@ specifies this distinction. A bracket operation retains its head and
 contents until [name resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#type-literals)
 can distinguish indexing, a static array literal and type application.
 
+## Distinguish an explicit throwing fallback
+
+In [`exit_status`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/TypedEnums.md#L71-L77)
+the two named alternatives return codes. Reaching `_ -> throw;`
+requests a fresh `UnexpectedCaseError`. The [client](__main__.cod)
+uses inferred numerals in place of the example's retired type suffixes.
+See [CoD v0.11.0 Numeric literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#postfix-type-annotations).
+
+The [visitor](Infix.cod) prints `<throw>` for the direct fallback leaf
+and reads its semicolon from the arm. A written bar with no test
+still allows this form. A predicate, a call named `throw` or a bare
+name before the closing brace leaves the ordinary expression in place.
+The braced `{ throw; }` has a different obligation to propagate the
+current exception. See [Explicit throwing fallback](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L816-L828).
+
 ## Current scope
 
 The examples here use a sequence of `func` and `proc` bodies with named
