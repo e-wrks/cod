@@ -8,9 +8,14 @@ the Symbol boundary and literal matching under one installed input.
 
 ## Select a source
 
-The [public entry](__modu__.cod) exports **86 names**, including
+The [public entry](__modu__.cod) exports **87 names**, including
 `ByteOffset` and `ByteLength` from the [bytes entry](../bytes/__modu__.cod).
-The second column lists the other names by child. The same name can appear on several rows
+Select `render_position` through `pcl` alone. The namespace publishes this
+operation from [Diagnostics.cod](Diagnostics.cod) for a caller that already
+has a `SourcePosition`. A direct selection from that child still offers
+`render_diagnostic`. Neither path publishes `append_decimal`.
+
+The second column lists the shared names by child. The same name can appear on several rows
 through re-export. The third column adds 41 names available directly
 from children, two operator spellings and 20 methods listed where they
 are declared. Methods travel with the selected type. For example,
