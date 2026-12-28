@@ -434,6 +434,8 @@ private def procedureSymbol (view : View X) (name : Token) : Build ProcedureSymb
   if (← get).caller != .procedure then throw (name.error "symbol use requires a procedure")
   let .procedure symbol ← ofExcept (resolve view name)
     | throw (name.error "expected a procedure symbol")
+  unless symbol.contract matches .niladicWord do
+    throw (name.error "seed cannot activate or invoke an open procedure contract")
   return symbol
 
 private def requireFamily (env : Env) (name : Token) (symbol : ProcedureSymbol) : Build Signature := do

@@ -520,14 +520,27 @@ inductive ActionFactory where
     operand types. The desired result never participates in selection. -/
 abbrev BrandMethods := List ((Link × Link) × Signature)
 
-/-- The declaration can precede any implementation. This seed path
-    admits a single niladic method with the declared word result. -/
+inductive ProcedureContract where
+  | niladicWord
+  /-- Two writable loans in the same bound owner, the second of a bound
+      type. Void result, no declared checked departure. -/
+  | openPair (pool : Link) (poolLabel itemLabel : String)
+
+structure ProcedureFamily where
+  link : Link
+  method : Option Signature := none
+
 structure ProcedureSymbol extends SymbolRef where
+  contract : ProcedureContract
+  /-- A selected family can be empty. Identity alone gives no family. -/
+  family : Option ProcedureFamily
   /-- In the nonextending subset every possible installation uses this
       inventory. Its requirements survive an identity-only selection,
       which cannot supply a lexical signature. -/
-  incoming : List Link
-  method : Option Signature := none
+  incoming : List Link := []
+
+def ProcedureSymbol.method (symbol : ProcedureSymbol) : Option Signature :=
+  symbol.family.bind (·.method)
 
 inductive Fact where
   | catalog (family : Operator) (methods : BrandMethods)

@@ -340,7 +340,7 @@ inductive Item where
   | lexical (name : Token) (roles : List Token) (components : List ViewField)
   | bitsSymbol (symbol ty : Token)
   | refSymbol (symbol : Token) (target : ReferenceContract)
-  | procSymbol (symbol result : Token)
+  | procSymbol (symbol : Token) (params : List (Token × ParamType)) (result : Token) (binders : List Binder)
   | symbolMark (symbol : Token) (kind : SymbolKind)
   | conformance (name parent : Token)
   | contract (name : Token) (parameter : Option Token)
