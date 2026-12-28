@@ -322,13 +322,13 @@ proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     val then_first <- token.first
     advance(source, run, token)
-    const ref yes = expression(draft, source, run, issue, token, Free:Edge)
+    const ref yes = expression(draft, source, run, issue, token, SingleExpression:Edge)
     val then_past <- token.past
     expect("}", source, run, issue, token)
     expect("else", source, run, issue, token)
     val else_first <- token.first
     expect("{", source, run, issue, token)
-    const ref no = expression(draft, source, run, issue, token, Free:Edge)
+    const ref no = expression(draft, source, run, issue, token, SingleExpression:Edge)
     val past <- token.past
     expect("}", source, run, issue, token)
     const ref arms = make Alternatives in N {
@@ -418,9 +418,9 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
 # In a value block even a bare index can supply the final expression.
 func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # A control test also requires one expression before its closing ).
-    # An indexed statement cannot begin inside the test.
-    if (expression_list(edge) || edge == (ControlTest:Edge)) return true
+    # An argument, test, case subject or result here is a single expression.
+    # There is no place for an independent indexed statement.
+    if (expression_list(edge) || edge == (ControlTest:Edge) || edge == (SingleExpression:Edge)) return true
     # A named case starts the next statement. The index cannot
     # continue as a transfer destination or end the block here.
     if (edge == (Destination:Edge) ||
@@ -978,7 +978,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     if (kind == (Construction:ExpressionKind)) {
         expect("{", source, run, issue, token)
         if (!spells(source, token, "}") && !named_write(source, token)) {
-            const ref value = expression(draft, source, run, issue, token, Free:Edge)
+            const ref value = expression(draft, source, run, issue, token, SingleExpression:Edge)
             args.append_value(value)
             if (spells(source, token, ",")) { advance(source, run, token) }
         } else {
@@ -1158,7 +1158,7 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
     }
     if (case_head(source, token)) {
         advance(source, run, token)
-        const ref subject = expression(draft, source, run, issue, token, Free:Edge)
+        const ref subject = expression(draft, source, run, issue, token, SingleExpression:Edge)
         const ref list = make Arms in N { site <- TailStatement:StatementSite; first = null; last = null }
         past <- read_arms(list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
@@ -1825,7 +1825,7 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
         expect("in", source, run, issue, token)
     }
     # A bracket or a pending operator can leave the current ) for control.
-    # Keep the ordinary Free decisions for calls and transfers.
+    # A positional clause belongs to the call inside this test.
     const ref condition = expression(draft, source, run, issue, token, ControlTest:Edge)
     expect(")", source, run, issue, token)
     const ref body = control_body(context, kind, draft, source, run, issue, token)
@@ -1971,7 +1971,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
-    const ref subject = expression(draft, source, run, issue, token, Free:Edge)
+    const ref subject = expression(draft, source, run, issue, token, SingleExpression:Edge)
     const ref list = make Arms in N { site <- GroupItem:StatementSite; first = null; last = null }
     val past <- read_arms(list, draft, source, run, issue, token)
     const ref current = make Statement in N {
