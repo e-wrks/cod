@@ -375,8 +375,11 @@ private def readField (view : View X) (base : Loan) (name : Token)
   | .action shape => throw (actionMismatch view name expected shape)
   | _ => throw (name.error "expected a bits field")
 
-private def capSlot (view : View X) (cap name : Token) : Build CapSlot := do
+private def symbolSlot (view : View X) (qualifier : Option Token) (name : Token) : Build SymbolSlot := do
   if (← get).caller != .procedure then throw (name.error "symbol use requires a procedure")
+  let some cap := qualifier | do
+    let .variable slot ← ofExcept (resolve view name) | throw (name.error "expected a free variable symbol")
+    return slot
   let .cap _ members ← ofExcept (resolve view cap) | throw (cap.error "expected a cap")
   let (first, slot) :: rest := members.filter (·.1 == name.text)
     | throw (name.error "no accessible cap member")
@@ -387,16 +390,16 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
-private def activePayload (view : View X) (cap sym : Token) : Build Loan := do
-  let slot ← capSlot view cap sym
+private def activePayload (view : View X) (cap : Option Token) (sym : Token) : Build Loan := do
+  let slot ← symbolSlot view cap sym
   let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
   requireSymbol sym slot.toSymbolRef
   let id ← fresh fun i => .readBits i slot.link
   return ⟨.record shape, .payload id, true, .temporary id⟩
 
-private def activeComponent (view : View X) (cap sym label : Token) :
-    Build (CapSlot × ViewTarget String × Nat × Owner) := do
-  let slot ← capSlot view cap sym
+private def activeComponent (view : View X) (cap : Option Token) (sym label : Token) :
+    Build (SymbolSlot × ViewTarget String × Nat × Owner) := do
+  let slot ← symbolSlot view cap sym
   let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
   let some ((_, .fixed part), index) := shape.components.zipIdx.find? (fun ((name, _), _) => name == label.text)
     | throw (label.error "unknown view component")
@@ -2062,7 +2065,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.alias p)
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
-      let slot ← capSlot view cap sym
+      let slot ← symbolSlot view cap sym
       let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
       -- The executing frame owns this private destination even in a full
       -- callback. Only publication changes the supply seen by helpers.
@@ -2092,7 +2095,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .installRecord cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
-      let slot ← capSlot view cap sym
+      let slot ← symbolSlot view (some cap) sym
       let .lexical shape grants := slot.contract | throw (sym.error "expected a view symbol")
       let (record, roles) ← borrowView env source shape true []
       for role in grants do
@@ -2107,12 +2110,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .installExit cap sym v =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       unless result matches some (.bits .boolean) do throw (sym.error "seed requires a Boolean supplier")
-      let slot ← capSlot view cap sym
+      let slot ← symbolSlot view (some cap) sym
       unless slot.contract matches .exit do throw (sym.error "expected a bottom here symbol")
       emit (.installExit slot.link (v.text == "true"))
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .exit cap sym =>
-      let slot ← capSlot view cap sym
+      let slot ← symbolSlot view (some cap) sym
       unless slot.contract matches .exit do throw (sym.error "expected a bottom here symbol")
       requireSymbol sym slot.toSymbolRef
       emit (.exit slot.link)

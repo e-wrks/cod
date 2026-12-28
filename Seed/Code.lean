@@ -444,13 +444,13 @@ structure TypeView where
   methods : Members := []
   contracts : List Link := []
 
-inductive CapValue where
+inductive SymbolValue where
   | bits (shape : RecordShape)
   | lexical (shape : LexicalRecord) (grants : List String)
   | exit
 
-structure CapSlot extends SymbolRef where
-  contract : CapValue
+structure SymbolSlot extends SymbolRef where
+  contract : SymbolValue
 
 structure Writer extends SymbolRef where
   contract : Link
@@ -528,8 +528,9 @@ inductive Fact where
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)
   | schema (shape : RecordShape) (defaults : List (Option Link))
-  | cap (contract : Capability) (members : List (String × CapSlot))
+  | cap (contract : Capability) (members : List (String × SymbolSlot))
   | lexical (roles : List String) (record : LexicalRecord) (methods : Members)
+  | variable (slot : SymbolSlot)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
@@ -930,7 +931,7 @@ structure ActionDispatch where
 
 structure Program where
   actions : ActionDispatch
-  slots : List CapSlot
+  slots : List SymbolSlot
   writers : List Writer
   records : List LexicalRecord
   products : List (Link × List ProductField)

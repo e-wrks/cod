@@ -58,7 +58,7 @@ structure CallClause where
 mutual
 inductive Expr where
   | nullAt (site owner : Token)
-  | active (cap member : Token)
+  | active (cap : Option Token) (member : Token)
   | atom (token : Token)
   | spread (token : Token)
   | rune (literal : Token) (value : Char)
@@ -119,7 +119,7 @@ inductive SumField where
 
 inductive Command where
   | alias (name : Token) (target : Expr)
-  | installBits (cap member : Token) (source : BitsSource)
+  | installBits (cap : Option Token) (member : Token) (source : BitsSource)
   | installRecord (cap member source : Token)
   | installExit (cap member value : Token)
   | exit (cap member : Token)
@@ -317,6 +317,7 @@ inductive Item where
       (receiver : Token) (operands : List Token) (owner : Token)
   | cap (name : Token) (parent : Option Token) (members : List (Token × Bool × CapContract))
   | lexical (name : Token) (roles : List Token) (components : List ViewField)
+  | bitsSymbol (symbol ty : Token)
   | writer (symbol ty : Token)
   | conformance (name parent : Token)
   | contract (name : Token)

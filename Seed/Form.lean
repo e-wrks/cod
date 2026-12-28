@@ -650,6 +650,13 @@ private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (f
   let sig := Signature.mk .function link inputs [] none [] [link] [] false none none
   return ⟨header.map (·.1.text), sig⟩
 
+private def bitsSymbol (types : Bindings) (ty : Token) : Except String SymbolValue := do
+  let .record shape ← layout types ty | throw (ty.error "expected a bits product")
+  unless shape.arguments.isEmpty && !shape.ownerParameterized &&
+      shape.fields.all (·.kind matches .bits ..) do
+    throw (ty.error "seed needs a bits product with scalar fields")
+  return .bits shape
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
   let mut types := selected.visible
@@ -664,6 +671,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut storedSums := []
   let mut builders := []
   let mut conformances := []
+  let mut variables := []
   let mut writers := []
   let mut views := []
   let mut templates : List SourceTemplate := []
@@ -740,6 +748,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .lexical name roles fields =>
         if d.published then publish := name :: publish
         views := (name, roles, fields) :: views
+        continue
+      | .bitsSymbol name ty =>
+        if d.published then publish := name :: publish
+        variables := (name, ty) :: variables
         continue
       | .writer name ty =>
         if d.published then publish := name :: publish
@@ -991,13 +1003,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | _ => localSlots
     for (sym, publicName, decl) in head.members, symbol in head.direct.ceiling do
       let contract ← match decl with
-        | .bits ty => do
-          let .record shape ← ofExcept (layout types ty) | throw (ty.error "expected a bits product")
-          unless shape.arguments.isEmpty && !shape.ownerParameterized &&
-              shape.fields.all (·.kind matches .bits ..) do
-            throw (ty.error "seed needs a bits product with scalar fields")
-          pure (CapValue.bits shape)
-        | .exit => pure CapValue.exit
+        | .bits ty => ofExcept (bitsSymbol types ty)
+        | .exit => pure SymbolValue.exit
         | .lexical ty roles owners => do
           ofExcept (unique (owners.map Prod.fst))
           let shape ← ofExcept (applyView types (owners.map Prod.fst) ty roles)
@@ -1011,7 +1018,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
                 throw (role.error "allocating view owner needs a writable target")
               grants := role.text :: grants
           pure (.lexical shape grants)
-      let slot := CapSlot.mk symbol contract
+      let slot := SymbolSlot.mk symbol contract
       all := (sym.text, slot) :: all
       if publicName then visible := (sym.text, slot) :: visible
     types := (name.text, .cap cap all) :: types
@@ -1234,6 +1241,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (name, parent) in conformances do
     ofExcept (checkConformance bindings name parent)
 
+  for (symbol, ty) in variables do
+    if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
+    let slot := SymbolSlot.mk ⟨← fresh next, symbol.text⟩ (← ofExcept (bitsSymbol types ty))
+    bindings := (symbol.text, .variable slot) :: bindings
   for (symbol, ty) in writers do
     if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
     let some (.type (.contract id) members) := bindings.lookup ty.text
@@ -1280,6 +1291,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .schema a _, .schema b _ => a.link == b.link
   | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x _, .lexical _ y _ => x.link == y.link
+  | .variable x, .variable y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .owned f, .owned g => f.link == g.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
@@ -1363,11 +1375,11 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .family _ do
-          throw (item.binding.error "seed renames only caps, ordinary routine families, enums, plain products and lexical records")
+        unless fact matches .family _ | .variable _ | .writer _ do
+          throw (item.binding.error "seed renames only variable symbols, caps, ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .cap .. | .family _ | .viewHead _) do
-          throw (t.error "seed forwards only caps, ordinary routines, view operation heads, enums, plain products and lexical records")
+        unless named || (fact matches .variable _ | .writer _ | .cap .. | .family _ | .viewHead _) do
+          throw (t.error "seed forwards only variable symbols, caps, ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
@@ -1398,7 +1410,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     Build σ Program := do
   let next ← ST.mkRef 0
   let mut writers : List Writer := []
-  let mut slots : List CapSlot := []
+  let mut slots : List SymbolSlot := []
   let mut records : List LexicalRecord := []
   let mut products := []
   let mut sums := []
@@ -1412,9 +1424,12 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     for (_, fact) in localBodies.bindings do
       if let .lexical _ shape _ := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
-      if let .cap _ members := fact then
-        for (_, slot) in members do
-          unless slots.any (·.link == slot.link) do slots := slot :: slots
+      let selectedSlots := match fact with
+        | .cap _ members => members.map Prod.snd
+        | .variable slot => [slot]
+        | _ => []
+      for slot in selectedSlots do
+        unless slots.any (·.link == slot.link) do slots := slot :: slots
       if let .writer writer := fact then
         unless writers.any (·.link == writer.link) do writers := writer :: writers
     sums := sums ++ shapes
@@ -1431,7 +1446,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
-  let symbols := writers.map Writer.toSymbolRef ++ slots.map CapSlot.toSymbolRef
+  let symbols := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
   let actions ← ofExcept (checkSupply definitions symbols demands)
   return ⟨actions, slots, writers, records, products, sums, definitions, entry⟩
 
