@@ -219,7 +219,7 @@ The example and the parser share the type and factory defined in
 [Reader.cod](../../compiler/grammar/reader/Reader.cod). The defining
 file moved from the example to the compiler. It marks the methods
 `at`, `accept`, `retain`, `missing`, `missing_token`, `advance`, `take`, `expect`,
-`name`, `symbol_name`, `commas` and `squares`. Only its
+`name`, `symbol_name`, `commas`, `round` and `squares`. Only its
 [enclosing entry](../../compiler/grammar/reader/__modu__.cod)
 selects the private type and both factories directly. The
 [grammar entry](../../compiler/grammar/__modu__.cod) forwards all three
@@ -4230,6 +4230,15 @@ before a real payload does not imply an omission. See CoD v0.8.6
 and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#delimiters-and-literals).
 
 ## Keep a list's close before trivia
+
+[Reader.round](../../compiler/grammar/reader/Reader.cod) accepts an empty
+list and returns the span from the opening through the closing parenthesis.
+In `make Box[T](x,)` one reader visits the type arguments and then
+the positional inputs. An option like `width -> ptr_bits` on a region
+belongs to the element reader. A type named `region` can still take
+ordinary inputs. Handle acquisition requires exactly `()` and keeps
+`empty_parentheses`. In a call, the element reader keeps a gap until
+the suffix decides which rule should report it.
 
 The [grammar](../../compiler/Parser.cod) shares
 [Reader.squares](../../compiler/grammar/reader/Reader.cod) across binder

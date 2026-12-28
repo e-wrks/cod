@@ -432,7 +432,8 @@ proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue
 proc parameter_list(inputs:Parameters in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    return round_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    return r.round() {{
         parameter(inputs, source, run, issue, token):void
     }}
 }
@@ -493,7 +494,7 @@ proc parameter(list:Parameters in N, source:const SourceBytes in I, run:ParseSes
     issue:Diagnostic in P, token:Lexeme in L) -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
     formal_position(list, source, run, issue, token)
     # Only an item starting at a comma is wholly missing. Leave it
-    # to round_list, after checking any preceding final pack.
+    # to Reader.round, after checking any preceding final pack.
     val missing <- token.kind == (Delimiter:TokenKind) && spells(source, token, ",")
     val unnamed <- spells(source, token, ":")
     ptr demand:const ArgumentDemand in N = null
@@ -629,7 +630,8 @@ proc exit_inputs(head:SymbolHead in N, inputs:Parameters in N, source:const Sour
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     val decided <- false
-    return round_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    return r.round() {{
         decided <- exit_input(decided, head, inputs, source, run, issue, token)
     }}
 }
@@ -992,17 +994,6 @@ proc empty_parentheses(source:const SourceBytes in I, run:ParseSession in P,
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     val first <- token.first
     expect("(", source, run, issue, token)
-    val past <- token.past
-    expect(")", source, run, issue, token)
-    return make ByteSpan { first <- first; past <- past }
-}
-
-proc round_list(here element() -> void, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    val first <- token.first
-    expect("(", source, run, issue, token)
-    comma_list(element, AllowEmpty:FirstItem, ")":Rune, source, run, token)
     val past <- token.past
     expect(")", source, run, issue, token)
     return make ByteSpan { first <- first; past <- past }
@@ -1533,7 +1524,8 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     defer { if (gaps) { report_gaps(args, source, run, issue) } }
     if (spells(source, token, "(")) {
         val trailing <- false
-        val extent <- round_list(source, run, issue, token) {{
+        view r := current_reader(source, run, issue, token)
+        val extent <- r.round() {{
             if (call_argument(args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- spells(source, token, ",")
         }}
@@ -1674,7 +1666,7 @@ func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
 enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput, ExceptionInput }
 
 # A constructor cannot turn into a callback header after the close.
-# Report its gaps immediately, leaving each comma to round_list.
+# Report its gaps immediately, leaving each comma to Reader.round.
 proc constructor_value(site:ConstructorSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1705,22 +1697,22 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     if (acquire) { require("(", source, run, issue, token) }
     val past <- ty.past
     ptr types:const Argument in N = null
-    if (spells(source, token, "[")) {
-        view r := current_reader(source, run, issue, token)
+    view r := current_reader(source, run, issue, token)
+    if (r.at("[")) {
         val span <- type_arguments(r, NestedArgument:ArgumentSite, args)
         types = args.first
         args.first = null
         args.last = null
         past <- span.past
     }
-    val positional <- spells(source, token, "(")
+    val positional <- r.at("(")
     val kind <- Construction:ExpressionKind
     ptr options:const RegionOptions in N = null
     if (positional) {
         val option_list <- false
         val ordinary <- false
         val extent <- if (acquire) { empty_parentheses(source, run, issue, token) } else {
-            round_list(source, run, issue, token) {{
+            r.round() {{
                 # A leading gap cannot decide between region options and ordinary inputs.
                 val site <- if (region_head && !ordinary) { RegionInput:ConstructorSite } else { OrdinaryInput:ConstructorSite }
                 const ref value = constructor_value(site, draft, source, run, issue, token)
@@ -1876,7 +1868,8 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const CallbackLiteral in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref names = make CallbackParameters in N { first = null; last = null }
-    val extent <- round_list(source, run, issue, token) {{
+    view r := current_reader(source, run, issue, token)
+    val extent <- r.round() {{
         callback_parameter(names, draft, source, run, issue, token)
     }}
     val start <- token.first
@@ -2369,7 +2362,8 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
         val past <- token.past
         if (spells(source, token, "(")) {
             form <- PositionalException:ExpressionKind
-            val extent <- round_list(source, run, issue, token) {{
+            view r := current_reader(source, run, issue, token)
+            val extent <- r.round() {{
                 const ref value = constructor_value(ExceptionInput:ConstructorSite, draft, source, run, issue, token)
                 args.append_value(value)
             }}
@@ -5534,7 +5528,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
             r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "parameter list")
             r.run.register_diagnostic(r.issue)
         } else {
-            extent <- round_list(r.source, r.run, r.issue, r.token) {{
+            extent <- r.round() {{
                 const ref input = parameter(inputs, r.source, r.run, r.issue, r.token)
                 if (r.at("{")) {
                     formal_default(input, draft, r.source, r.run, r.issue, r.token)

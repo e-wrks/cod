@@ -132,8 +132,8 @@ as well as the actual rule. Split the decision by what remains possible.
 * In `cap C { proc @score(x:T) }` the member is committed.
   The same applies to `here @reject(site:UInt64) -> ⊥`.
   Read the inputs into the retained signature once. Keep parentheses
-  with `round_list`, progress and separator consumption with
-  [pcl's proposed `separated`](../bundled/pcl/README.md#read-a-separated-list),
+  with [`Reader.round`](../compiler/grammar/reader/Reader.cod), progress and separator consumption with
+  [pcl's `separated`](../bundled/pcl/README.md#read-a-separated-list),
   and the zero-width position in `(,)` with the input rule.
   [CoD v0.8.8 comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
   also admit `()` and `(x:T,)` here, each without a missing item.
@@ -146,7 +146,7 @@ outside the supported subset needs its own diagnostic. `ref:T` is a
 valid label and `x:ref` has a type-name finding.
 
 Compare the ordinary `method_inputs` path with a restriction on the
-retained syntax against a dedicated plain item under `round_list`.
+retained syntax against a dedicated plain item under `Reader.round`.
 The latter duplicates part of the parameter grammar and can misreport
 `ref x:T` as a missing colon. Checking only at formation lets an outline
 reader miss the limitation. Prefer a local syntax check that preserves

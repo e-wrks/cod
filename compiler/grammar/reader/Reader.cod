@@ -115,3 +115,11 @@ export proc Reader[I,P,L].squares(here element() -> void, policy:FirstItem)
     val past <- self.expect("]").past
     return make ByteSpan { first <- first; past <- past }
 }
+
+export proc Reader[I,P,L].round(here element() -> void)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    val first <- self.expect("(").first
+    self.commas(element, ")", AllowEmpty:FirstItem)
+    val past <- self.expect(")").past
+    return make ByteSpan { first <- first; past <- past }
+}
