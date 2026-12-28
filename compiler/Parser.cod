@@ -2614,7 +2614,11 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (product && !missing && mode != (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
-        if (binding && spells(source, token, "const") && target_follows(NestedTypes:NameRun, source, token)) {
+        # An inline product field has no trailing owner or binder clause.
+        # Its type name can be a contextual word such as in or throws.
+        if (spells(source, token, "const") && (
+            (binding && target_follows(NestedTypes:NameRun, source, token)) ||
+            (!binding && list.form == (Product:TypeForm) && followed_by_name(source, token)))) {
             entry.readonly <- true
             advance(source, run, token)
         }

@@ -63,6 +63,14 @@ For example, `const ref target:Node` has a fixed binding and a writable
 target. See CoD v0.8.5 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
 and [binding and access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
 
+The `Flags` outline checks both positions of `const` on a plain field
+and with explicit `val`. The retained type span begins at `bool` in all
+eight forms. A leading `const` sets `fixed`, one after the colon sets
+`readonly`, and either can occur without the other. The last two
+fields use `val` and `const` as names. This checks spelling and extent.
+See CoD v0.8.9 [type names](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Source.md#type-names)
+and [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields).
+
 The [parser](../../compiler/Parser.cod) collects once per request.
 [Check.entry_outcomes](Check.cod) compares empty input and a stray
 `)` with the same inputs after a seven-byte comment and CRLF.

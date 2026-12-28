@@ -7,6 +7,9 @@ behave @print(repaired:UInt64)
 
 entry_outcomes()
 
+outline_of("data Flags { a:bool, b:const bool, val c:bool, val d:const bool, const e:bool, const f:const bool, const val g:bool, const val h:const bool, val:bool, const:bool }",
+    "private data Flags a:bool b:const bool val c:bool val d:const bool const e:bool const f:const bool const val g:bool const val h:const bool val:bool const:bool\n")
+
 outline_of("using \"pcl\" { ByteSpan as Span, SourceBytes }\nexport import \"./Op.cod\" (+) as (⊕)\nexport data Node { const ref at:const Span, const ref target:Node, ptr next:Node, ptr origin:const SourceBytes }",
     "using pcl ByteSpan as Span SourceBytes\nexport import ./Op.cod (+) as ⊕\ndata Node const ref at:const Span const ref target:Node ptr next:Node ptr origin:const SourceBytes\n")
 outline_of("using \"./RuneDecode.cod\" { RuneRead { AtEnd, InvalidUtf8, Decoded }, read_rune }",

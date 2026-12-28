@@ -123,6 +123,12 @@ production owns both delimiters, its draft and any missing node.
   an empty span at `in`, a missing owner at the enclosing delimiter.
   Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
+* The [product field outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+  preserves `const` before the field independently of `const` before
+  its named type. Both plain and `val` positions admit the latter.
+  The type span excludes the qualifier. A reference or pointer still
+  uses the target probe that accounts for a following owner.
+  See CoD v0.8.9 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields).
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
   `receipt` carries the positional or labeled style from the first
   written receiver. A missing item at a comma has an empty extent and
