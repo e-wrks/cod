@@ -19,7 +19,7 @@ check_reader(64)
 in_roots("fallback", "Direct.cod", "libraries", true, "")
 in_roots("fallback", "Conflict.cod", "libraries", false,
     "Conflict.cod:2:28: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  conflicting type StringBuilder from project/bundled/string/Builder.cod StringBuilder and bundled/string/Builder.cod StringBuilder\n")
-split_provider("Use.cod:1:8: error\n  using \\\"pcl/Parsing.cod\\\" Parsing as Local\n  conflicting providers of pcl/Parsing.cod: project/pcl/Parsing.cod and bundled/pcl/Parsing.cod\nUse.cod:3:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+split_provider("Use.cod:1:8: error\n  using \\\"pcl/Parsing.cod\\\" Parsing as Local\n  conflicting providers of pcl/Parsing.cod: project/pcl/Parsing.cod and bundled/pcl/Parsing.cod\nUse.cod:3:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\nUse.cod:5:8: error\n  export Parsing\n  unexpected \"Parsing\"\n  expected label \"bound export name\"\n")
 in_roots("local", "First.cod", "libraries", false,
     "First.cod:1:8: error\n  using \\\"string/Builder.cod\\\" Local\n  conflicting providers of string/Builder.cod: project/string/Builder.cod and bundled/string/Builder.cod\n")
 in_roots("local", "Reverse.cod", "libraries", false,
@@ -750,7 +750,7 @@ in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
 
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
-requests.append("discover here request_file(ref query:const FileRequest in N)->void here invalid()->void here dependency_failed()->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N -> void owner D owner N const owner I\n")
+requests.append("discover here request_file(ref query:const FileRequest in N)->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N -> ptr const FileRoute in D owner D owner N const owner I\n")
 requests.append("deliver here found(ref entries:const Bindings in D,parent:bool)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
 const ref discovery_text = make String(requests)
 fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)

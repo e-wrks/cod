@@ -1540,8 +1540,10 @@ can stop after collection. The draft stays private to the parser.
 
 This [dependency cut](../design/Parsing.md#separate-the-compiler-modules)
 leaves the recursive grammar together. To change which file supplies a
-request, follow `discover` in [Discovery](Discovery.cod). Only an absent
-project candidate permits a logical request to try the bundled root.
+request, follow `discover` in [Discovery](Discovery.cod). A confirmed
+project candidate can conflict with the distribution. Only a failed
+child adds a dependency path. Either outcome can explain an absent
+explicit selection under its written receiving name.
 The project driver supplies reads and presence checks. Discovery owns
 the acquisition records. Each collecting read has its own sequence of
 answers, including failures. At formation, `deliver` checks the path

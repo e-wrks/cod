@@ -1,4 +1,4 @@
-"""Classify requests and match written names blocked by a failed provider."""
+"""Classify requests and match written names blocked by a provider conflict or failure."""
 default {}
 
 using "cod/operators" (==)

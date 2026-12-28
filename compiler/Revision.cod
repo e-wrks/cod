@@ -8,7 +8,7 @@ using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_line
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
-using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, Resolutions, discover, deliver, report_dependency, record_source }
+using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
 using "./Spelling.cod" text_bytes
@@ -129,11 +129,22 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     const ref file = text_bytes(path) where [N -> W]
     ptr failed:const FailedRequest in N = null
     ptr cursor:Chain in N = collect((request) => {
-        discover(request_file, () => { note_local() }, () => {
-            note_dependency_failure()
-            const ref loss = make FailedRequest in N { request = request; prior = failed }
-            failed = loss
-        }, pending, sources, file, role, source, request)
+        case discover(request_file, pending, sources, file, role, source, request) of {
+            null -> {};
+            ref route:const FileRoute in D -> {
+                case route.outcome of {
+                    Available -> {}
+                    FailedProvider -> { note_dependency_failure() }
+                    _ -> { note_local() }
+                }
+                # A conflict also withholds the written names, but has
+                # no failed child and contributes no dependency path.
+                if (route.outcome == (FailedProvider:RequestOutcome) ||
+                    route.outcome == (ConflictingProviders:RequestOutcome)) {
+                    failed = make FailedRequest in N { request = request; prior = failed }
+                }
+            }
+        }
     }, unit, source, lines, run, issue)
     const ref scope = form((dest, request) => {
         deliver((entries, parent) => {
