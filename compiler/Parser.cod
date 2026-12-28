@@ -418,10 +418,11 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
 # In a value block even a bare index can supply the final expression.
 func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # The caller requires one expression. In particular a guard or
-    # named return still needs its own arrow after the clause.
+    # Each site requires one expression. A direct arm can be followed
+    # by another head, but an indexed statement cannot start here.
     if (expression_list(edge) || edge == (ControlTest:Edge) ||
-        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge)) return true
+        edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge) ||
+        edge == (StatementArm:Edge) || edge == (BracedItem:Edge) || edge == (DefaultExpression:Edge)) return true
     # A named case starts the next statement. The index cannot
     # continue as a transfer destination or end the block here.
     if (edge == (Destination:Edge) ||
@@ -1935,8 +1936,8 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
             value = gap
         } else {
-            # A statement arm leaves its separator here. Its expression
-            # keeps the ordinary Free rules for clauses and operands.
+            # Both arms can take a call clause. Only the direct result
+            # can leave an operand gap at the separator.
             val edge <- if (result) { BracedItem:Edge } else { StatementArm:Edge }
             value = expression(draft, source, run, issue, token, edge)
         }
