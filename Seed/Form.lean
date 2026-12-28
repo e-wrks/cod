@@ -691,6 +691,26 @@ private def procedureResult (types : Bindings) (result : Token) : Except String 
     | throw (result.error "seed expects a UInt64 procedure symbol result")
   return .bits .word
 
+private def procedureContract (types : Bindings) (params : List (Token × ParamType))
+    (result : Token) (binders : List Binder) : Except String ProcedureContract := do
+  if params.isEmpty && binders.isEmpty then
+    discard <| procedureResult types result
+    return .niladicWord
+  let [(a, .borrow pool first true [] false), (b, .borrow item second true [] false)] := params
+    | throw (result.error "seed expects two borrowed procedure inputs")
+  unique [a, b]
+  unless result.text == "void" do throw (result.error "expected a void result")
+  let (parameter, owner) ← match binders with
+    | [.parameter t, .owner o true] | [.owner o true, .parameter t] => pure (t, o)
+    | _ => throw (result.error "expected a type parameter and an allocating owner")
+  unique [parameter, owner]
+  for role in [first, second] do
+    unless role.text == owner.text do throw (role.error "expected the declared owner")
+  unless item.text == parameter.text do throw (item.error "expected the bound item type")
+  if pool.text == parameter.text then throw (pool.error "expected a declared pool contract")
+  let .contract head ← layout types pool | throw (pool.error "expected an abstract pool contract")
+  return .openPair head a.text b.text
+
 private def checkSymbolKind (name : Token) (kind : SymbolKind) (fact : Fact) : Except String Unit :=
   match kind, fact with
   | .procedure, .procedure _ | .procedure, .hostPrint _ | .variable, .variable _ | .variable, .writer _ => pure ()
@@ -799,9 +819,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then publish := name :: publish
         references := (name, target) :: references
         continue
-      | .procSymbol name result =>
+      | .procSymbol name params result binders =>
         if d.published then publish := name :: publish
-        procedures := (name, result) :: procedures
+        procedures := (name, params, result, binders) :: procedures
         continue
       | .symbolMark name kind =>
         symbolMarks := (name, kind) :: symbolMarks
@@ -1086,12 +1106,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut bindings := types
   let mut definitions := []
   let mut localSymbols := []
-  for (name, result) in procedures do
+  for (name, params, result, binders) in procedures do
     if (bindings.lookup name.text).isSome then throw (name.error "duplicate symbol")
-    discard <| ofExcept (procedureResult types result)
+    let contract ← ofExcept (procedureContract types params result binders)
     let link ← fresh next
+    let family : ProcedureFamily := { link := ← fresh next }
     localSymbols := link :: localSymbols
-    bindings := (name.text, .procedure ⟨⟨link, name.text⟩, [], none⟩) :: bindings
+    bindings := (name.text, .procedure { link, name := name.text, contract, family := some family }) :: bindings
   for (head, actual, borrowed, fn) in viewBodies do
     let some (.viewHead family) := bindings.lookup head.text | throw (head.error "expected a view operation head")
     unless selected.imports.contains head.text || viewHeads.any (fun h => h.1.text == head.text) do
@@ -1239,12 +1260,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | throw (fn.name.error "expected a declared procedure symbol")
       unless localSymbols.contains symbol.link do
         throw (fn.name.error "seed cannot extend a selected procedure symbol")
-      if symbol.method.isSome then throw (fn.name.error "duplicate symbolic method")
+      let some family := symbol.family | throw (fn.name.error "expected a procedure family")
+      unless symbol.contract matches .niladicWord do
+        throw (fn.name.error "seed cannot implement an open procedure contract")
+      if family.method.isSome then throw (fn.name.error "duplicate symbolic method")
       unless fn.kind == .procedure && params.isEmpty && fn.binders.isEmpty && !sig.throwsIO &&
           rule.isNone && !fn.native && single.isSome do
         throw (fn.name.error "incompatible symbolic procedure method")
       if publicHead then publish := fn.name :: publish
-      let fact := Fact.procedure { symbol with incoming := [sig.link], method := some sig }
+      let fact := Fact.procedure { symbol with
+        incoming := [sig.link], family := some { family with method := some sig } }
       bindings := (fn.name.text, fact) :: bindings.filter (·.1 != fn.name.text)
     else if rule.isSome then
       let key := fn.name.text
@@ -1414,9 +1439,10 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
     -- Combine only the receiving world's selections. An identity-only
     -- spelling can arrive before or after the method under another name.
     let prior := visible.findSome? fun (_, f) => match f with
-      | .procedure p => if p.link == symbol.link then p.method else none
+      | .procedure p => if p.link == symbol.link then p.family else none
       | _ => none
-    let family := Fact.procedure { symbol with method := prior <|> symbol.method }
+    -- Only the defining module contributes a body in this subset.
+    let family := Fact.procedure { symbol with family := prior <|> symbol.family }
     return rows.map fun (key, f) => match f with
       | .procedure p => (key, if p.link == symbol.link then family else f)
       | _ => (key, f)
@@ -1469,7 +1495,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
           pure fact
       if let some kind := item.kind then ofExcept (checkSymbolKind t kind fact)
       let fact := match fact, item.kind with
-        | .procedure symbol, none => Fact.procedure { symbol with method := none }
+        | .procedure symbol, none => Fact.procedure { symbol with family := none }
         | _, _ => fact
       let named := match fact with
         | .lexical .. | .unaryContract .. => true
@@ -1533,8 +1559,8 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
       if let .procedure symbol := fact then
-        unless procedures.any (fun (s : SymbolRef) => s.link == symbol.link) do
-          procedures := symbol.toSymbolRef :: procedures
+        unless procedures.any (fun (s : ProcedureSymbol) => s.link == symbol.link) do
+          procedures := symbol :: procedures
       if let .lexical _ shape _ := fact then
         unless records.any (·.link == shape.link) do records := shape :: records
       let selectedSlots := match fact with
@@ -1564,9 +1590,11 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
     | .procedure symbol => some symbol
     | _ => none
   let (actions, plans, startup) ← ofExcept
-    (checkSupply definitions output variables procedures slots selected demands)
+    (checkSupply definitions output variables (procedures.map (·.toSymbolRef)) slots selected demands)
   let entry := (startup.map Step.activate).toArray ++ entry
-  let handlers := procedures.map fun s => (s.link, plans.lookup s.link)
+  let handlers := procedures.filterMap fun s => match s.contract with
+    | .niladicWord => some (s.link, plans.lookup s.link)
+    | .openPair .. => none
   return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry⟩
 
 def translate (libraries : Array Library) (uses : List Use) (marks : List Token)

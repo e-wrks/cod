@@ -1577,10 +1577,10 @@ private def referenceContract : Parser ReferenceContract := do
   return ⟨ty, !readonly, allocates⟩
 
 private def procedureSymbol (sym : Token) : Parser Item := do
-  expect "("
-  expect ")"
+  let params ← commaList "(" ")" parameter
   expect "->"
-  return .procSymbol sym (← typeName)
+  let result ← typeName
+  return .procSymbol sym params result (← binders)
 
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get

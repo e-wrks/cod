@@ -759,11 +759,41 @@ used as a plain writer contract by omitting the argument. The seed
 recognizes several builtins by spelling, including `UInt64` in a
 formal. It refuses to introduce or receive a unary abstract head
 under these spellings, even through a forwarding alias. This is a
-seed restriction. The first
-native selection check isolates the declaration and both forwarding
-lines. The full catalog also needs the open `@reuse` contract. Checking
-applications, the required `.iter()` member and array traversal remains
-separate from selecting the head.
+seed restriction. Selecting the full catalog also requires the
+[open procedure declaration](#select-an-empty-procedure-family).
+The seed does not yet check applications, the required `.iter()`
+member or array traversal through that head.
+
+### Select an empty procedure family
+
+[Offer.cod](../examples/projects/writers/Offer.cod) republishes the
+empty `cod/lang` procedure family under `@offer`. A client can select
+that family as `@reuse` and also select the symbol identity directly.
+[OtherPolicy.cod](../examples/projects/writers/OtherPolicy.cod)
+uses the other declaration form to declare its own `@reuse`. Even
+identical input labels and types do not unify two declarations.
+See CoD v0.11.0 [Intrinsic storage reuse](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-storage-reuse)
+and [Symbol-named family](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#stable-uuid-derivation).
+
+[Formation](../Seed/Form.lean) resolves the first input to a declared
+abstract type. The second uses the bound item type. Both borrow
+writable targets in the same allocating owner. Keep the two labels
+and the actual abstract type link. The binder spellings can change.
+The admitted open contract returns void and has no declared checked
+departure. A different pool declaration confers no builtin authority.
+
+Give the symbol and its family separate build-local links. A
+`symbol from` selection carries the contract and the incoming
+requirements but no lexical family. Only combine views of the same
+symbol in the receiving world. An empty family contributes no
+startup handler. The open contract still belongs in the supply
+inventory. It cannot use the niladic word handler ABI even when
+there is no capture plan.
+
+This step covers declaration and selection. Calling, implementing
+or installing that open procedure, running a manager and checking
+storage reuse remain separate. [Policy.cod](../examples/projects/writers/Policy.cod)
+also calls an ordinary procedure at module initialization.
 
 ### Call a procedure symbol lexically
 
