@@ -546,6 +546,31 @@ Both forms preserve effects and cleanup under CoD v0.9.0
 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 An explicit return checks the operand against its own destination.
 
+### Complete a return through a call
+
+[Completions.cod](../examples/projects/writers/Completions.cod) returns
+`visit(stop)` from a grouping callback. A normal return must leave the
+supplier. A full callback instead returns `note():void` locally, and
+the relay must resume. The returner and relay each have deferred work.
+Finishing before the callee or taking the normal path after a departure
+would break the observed order.
+
+CoD v0.9.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+distinguishes an ignored result from an explicit departure. Use the
+ordinary statement call path for these operands. The selected signature
+must supply void or bottom on a bare return to void. An explicit
+`:void` also admits a value and leaves an already void call intact.
+Discarding a reference result still requires its owner. The call can
+fail or depart outward. Only normal completion reaches the same local
+or outward exit as a bare `return`.
+
+This covers immediate calls. The seed still excludes named results
+here, arbitrary discarded expressions and deferred registration in
+a Boolean-returning callee. A Boolean or reference callback used as a
+statement still needs explicit discard. The statement reader also
+does not retain an explicit discard on a dotted call separately from
+an ordinary statement.
+
 ### Reach one installation through several cap names
 
 [Restoration](../examples/projects/writers/Restoration.cod) selects

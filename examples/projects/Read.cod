@@ -20,6 +20,7 @@ using "./Returns.cod" control_sites
 using "./writers/Progress.cod" read_parent
 using "./writers/Restoration.cod" restoration
 using "./writers/Level.cod" check_level
+using "./writers/Completions.cod" check_exits
 using "./writers/Flags.cod" check_flags
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
@@ -2121,6 +2122,7 @@ proc progress() -> void {
     read_parent()
     restoration()
     check_level()
+    check_exits()
     check_flags()
 }
 
