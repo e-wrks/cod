@@ -4389,14 +4389,20 @@ lists, type arguments and call clauses. Each caller borrows the current
 receives that borrow and passes it on at each nested application.
 
 ```cod
-return r.squares(RequireFirst:FirstItem) {{
+return r.squares() {{
     name_argument(r, site, args)
 }}
 ```
 
-The rule reads both brackets. It passes the first-item policy and `"]"`
-to `Reader.commas`. Binders, type arguments and call clauses require a
-first item. Value brackets accept an empty list both at the start of
+The rule owns both brackets. It passes `"]"` and `RequireFirst` to
+`Reader.commas`. Once a caller enters this rule, the element reader
+sees even an immediate close. The earlier decision about whether a
+`where` starts a clause stays with the call reader.
+For example, `Box[]` in a type requires an argument.
+The element reader places its missing argument at `]` and leaves that
+token for `squares`.
+
+Value brackets accept an empty list both at the start of
 a literal and after a head. Their reader checks for an immediate `]`
 and otherwise requires an element. It supplies the other `commas`
 method with a test for `]` or `}` after a separator. [pcl's separated rule](../../bundled/pcl/Parsing.cod)

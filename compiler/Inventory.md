@@ -187,8 +187,8 @@ production owns both delimiters, its draft and any missing node.
 * [`Reader.squares`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
   reads both brackets and returns their span through the written `]`.
   The binder, type argument and call clause readers each borrow the
-  current token at `[` and require a first item.
-  The element rule decides how to handle a gap.
+  current token at `[`. The shared rule requires a first item, even at
+  an immediate close. The element rule decides how to handle a gap.
   The [binder reader](grammar/binders/Binders.cod) receives the site
   from the declaration. It uses that same reader for [knowhow names](grammar/binders/knowhow/Names.cod)
   and [applied bounds](grammar/types/Applications.cod). A pack in an

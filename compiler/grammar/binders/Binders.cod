@@ -6,7 +6,6 @@ default {}
 using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { ByteSpan, Expectation }
-using "pcl/Parsing.cod" FirstItem
 using "./../../Grouping.cod" Arguments
 using "./../../TokenReader.cod" { require, reject }
 using "./../../Syntax.cod" { Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema }
@@ -253,7 +252,7 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
 proc binder_list(view r:Reader[I,P,L], site:BinderSite)
     -> ref Binders in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref list = make Binders in N { first = null; last = null; past <- r.token.past }
-    val extent <- r.squares(RequireFirst:FirstItem) {{
+    val extent <- r.squares() {{
         binder(r, site, list)
     }}
     list.past <- extent.past

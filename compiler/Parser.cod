@@ -472,7 +472,7 @@ proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const 
     advance(source, run, token)
     const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
     view r := current_reader(source, run, issue, token)
-    val brackets <- r.squares(RequireFirst:FirstItem) {{
+    val brackets <- r.squares() {{
         clause_actual(clause, source, run, issue, token)
     }}
     if (spells(source, token, "where") && claim_clause(edge, draft, source, token)) {
