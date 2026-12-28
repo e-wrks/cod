@@ -2,6 +2,7 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength }
+using "cod/lang" UUID
 using "cod/operators" { (==), (+), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
@@ -1132,9 +1133,15 @@ export proc reuse_policy() -> void {
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 58:ByteLength, 0, "export import cod/lang Reuse proc @reuse as @offer\n")
     check_request(conflict.root, 90:ByteLength, 1, "export from ./Symbols.cod {..}\n")
-    check_declarations(original.root, "abstract Reuse\nabstract Iterable type T\n")
-    compiler_routines(original.root, 1, 0, 1,
-        "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\n")
+    case original.root.revision of {
+        null -> { assert false };
+        ref catalog:const Revision in original -> {
+            case catalog.syntax.selections of { null -> {}; _ -> { assert false } }
+        }
+    }
+    check_declarations(original.root, "abstract Reuse\nabstract Iterable type T\ndata UUID high:UInt64 low:UInt64\n")
+    compiler_routines(original.root, 2, 0, 1,
+        "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\nexport UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
     compiler_routines(other.root, 1, 0, 1,
         "symbol @reuse:proc pool:Reuse in O item:T in O -> void T owner O\n;\n")
 }
@@ -3157,6 +3164,11 @@ export proc ordering_source() -> void {
 }
 
 export proc constructor_source() -> void {
+    const ref named_id = make UUID(7 -> low, 3 -> high)
+    const ref positional = make UUID(3, 7)
+    assert named_id.high == 3 && named_id.low == 7
+    assert positional.high == 3 && positional.low == 7
+
     own region tree:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
     try {
@@ -3164,14 +3176,13 @@ export proc constructor_source() -> void {
         observe("clients", "RequestId.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
     check_declarations(tree.root,
-        "data UUID high:UInt64 low:UInt64\nprivate conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata InvalidUUIDException<:Exception byte_offset:UInt64\ndefault UUID\ndefault InvalidUUIDException\ndefault parse_uuid\ndefault uuid4\ndefault Eq { (==) }\n")
+        "private conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata InvalidUUIDException<:Exception byte_offset:UInt64\ndefault UUID\ndefault InvalidUUIDException\ndefault parse_uuid\ndefault uuid4\ndefault Eq { (==) }\n")
     const ref expected = make StringBuilder()
     expected.append("export Eq UUID\nexport func == a:const UUID in L b:const UUID in R -> bool const owner L const owner R\n{\nreturn ((a.high==b.high)&&(a.low==b.low))\n}\n")
-    expected.append("UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
     expected.append("const (UUID).hash -> UInt64\nemit_digit\nconst (UUID).emitStr -> void\nfail at:UInt64 -> ⊥ throws InvalidUUIDException\ndigit\n")
     expected.append("parse_uuid text:const String in S -> val UUID throws InvalidUUIDException const owner S\nword\nuuid4 -> val UUID throws IOException\n")
     const ref routines = make String(expected)
-    compiler_routines(tree.root, 9, 0, 0, routines)
+    compiler_routines(tree.root, 8, 0, 0, routines)
     compiler_routines(client.root, 2, 1, 2,
         "check_request_id -> bool throws IOException\nsame_id -> bool\n{\nreturn (make UUID(7->low,3->high)==make UUID(3,7))\n}\n")
 }

@@ -3,3 +3,12 @@ export type Reuse;
 export proc symbol @reuse(pool:Reuse in O, item:T in O) -> void ∀[T, owner O];
 
 export type Iterable[T];
+
+export data UUID { high:UInt64, low:UInt64 }
+
+export func UUID(high:UInt64, low:UInt64) of {
+    (hi:UInt64, lo:UInt64) => {
+        high <- hi
+        low <- lo
+    }
+}
