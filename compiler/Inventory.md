@@ -280,7 +280,9 @@ production owns both delimiters, its draft and any missing node.
   At a statement boundary `g() where []` supplies no actual for a
   [call clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
   The possible indexed statement now reaches the missing-transfer check
-  at `where`. With `= h` or `<- h` it retains the call without a clause
+  at `where`. Its [diagnostic](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+  allows for both positional and labeled clauses. With `= h` or `<- h`
+  it retains the call without a clause
   and a separate transfer to `where[]`. Selection of an applicable
   [indexed operation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal)
   remains open.
@@ -1766,7 +1768,7 @@ closing gaps in `g(x + }`. The unstarted `m[}` still stops.
 * In `return g(x) where [T;`, the clause probe lacks a complete positional
   list or a labelled arrow. The reader reports “labeled call clause or
   indexed transfer” at `where` and a missing `]` at the semicolon, then
-  stops. That wording omits supported positional clauses. A separator
+  stops. The current wording drops “labeled” and the stop remains. A separator
   before `where` starts an independent index and preserves later findings.
 * `m[}` and `g(x + }` still need an expression. An unfinished type
   application in `func f(x:Box[Box[T]) -> T {return 0}` and an empty

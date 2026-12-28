@@ -5329,6 +5329,15 @@ An ordinary `forall(42) where [UInt64]` also keeps its callee.
 
 ### Recover a name after the call clause is certain
 
+In [UnclosedClause.cod](types/UnclosedClause.cod), the reader sees
+`return g() where [T;` without a complete positional list or an arrow.
+It tries an indexed destination and finds no transfer. The first
+finding expects a “call clause or indexed transfer” at `where`. The
+second expects `]` at the semicolon. Adding just the bracket gives
+`return g() where [T];`, a positional clause under CoD v0.8.8
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+The damaged form can still stop collection before a later routine.
+
 In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
 `g() where [X -> , , Y]` settles the role of the brackets. The first
 comma has a missing label at its start. X keeps its arrow and an empty
