@@ -244,7 +244,12 @@ alias needs a single symbolic spelling, so neither `(+.)` nor `(.+)` works.
 `Digits` supplies integer operands, ranks and enum codes. A fraction or
 exponent gives a `Decimal` operand, including any exponent sign.
 [Grouping](Grouping.cod) attaches an adjacent leading sign only after
-resolving precedence. [The seed](../Seed/Read.lean) recognizes the dot
+resolving precedence. For a signed annotated numeral, `leaf` builds
+the readonly numeric child from the sign through the numeral. The
+annotation keeps its own label and argument list. Grammar callers
+supply a kind and span to the same operation for a default request
+or an empty syntax site. They still decide when to report a gap.
+[The seed](../Seed/Read.lean) recognizes the dot
 boundaries in its trusted subset and refuses decimal fractions and
 exponents at the numeral. See the [grouping examples](../examples/syntax/README.md#group-after-reading-the-declarations).
 

@@ -21,7 +21,7 @@ using "./grammar/types" { ClauseSite, contract_set, owner_boundary, saved, funct
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, append_operator, set_operand, last_operand, append_postfix }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -1359,15 +1359,6 @@ func forwarding(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, next, "...")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, ")") || spells(source, next, ",")
-}
-
-func leaf(kind:ExpressionKind, first:ByteOffset, past:ByteOffset) -> ref const Expression in N ∀[owner N] {
-    const ref node = make Expression in N {
-        kind <- kind; first <- first; past <- past
-        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-    }
-    return node
 }
 
 func missing_node(kind:ExpressionKind, at:ByteOffset) -> ref const Expression in N ∀[owner N] {

@@ -4813,7 +4813,7 @@ The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
 selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [observer](Results.cod) compares the four and nineteen routine names
+The [observer](Results.cod) compares the four and twenty routine names
 in source order. In `Arguments.append` it checks both insertion paths
 and the common tail update. A prepared argument already contains its
 mode, ellipsis or written label and marker. Linking it needs only
