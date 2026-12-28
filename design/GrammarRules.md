@@ -112,24 +112,27 @@ proc write(text:String) -> UInt64 {
 }
 ```
 
-The enclosing cap rule reads the name and any parents. A short head
-owns its semicolon. For the braced form it calls `members` and links
-the declaration into the unit only on return. `cap_member` makes a
-single unlinked syntax node. Its location starts after any description,
+[Caps.cod](../compiler/grammar/Caps.cod) reads the name and any parents.
+It includes a short head's semicolon in its extent and leaves consumption
+to the declaration loop. A braced head requires the closing brace.
+Only after `cap_declaration` returns does [Parser](../compiler/Parser.cod)
+attach the doclet, link the cap into the unit and count it.
+`cap_member` makes a single unlinked syntax node. Its location starts
+after any description,
 at `export` when present. `using` introduces neither a declaration nor
 a new publication mark.
 
-In [Parser](../compiler/Parser.cod) the private rule operation is
+The private list operation in `Caps.cod` is
 `append_cap_member(decl, cap_member(r) where [N -> N])`. The grammar
 maintains both ends of the list until the cap is ready to link.
 The `decl.append` spelling below illustrates the operation. Defining
-an OO method in Parser would require an [import of Cap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
+an OO method in `Caps.cod` would require an [import of Cap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 Defining a public method on [Cap](../compiler/Syntax.cod) itself would
 expose list construction to syntax clients.
 
 [Named dotted calls](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#named-dotted-calls)
 also allow a free family. In the absence of an applicable OO member,
-a private `append` in Parser could supply the second tier. An applicable
+a private `append` in `Caps.cod` could supply the second tier. An applicable
 one there would precede a public free `append` in the defining module
 of Cap. The language calls for a default warning when a dotted call
 can reach a free family. The explicit rule name keeps this operation

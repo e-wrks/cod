@@ -664,6 +664,15 @@ returns both the grant and the quoted identifier's byte span. Other input
 shapes, explicit singleton construction and general placement inference
 remain open.
 
+After recognizing a [cap declaration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders),
+[Parser](Parser.cod) calls `cap_declaration` through the
+[grammar entry](grammar/__modu__.cod). [Caps.cod](grammar/Caps.cod)
+builds the parents and members without access to the unit or its tail.
+A short declaration ends at the semicolon that the outer loop consumes.
+An incomplete body cannot return a declaration to link. A closed body
+can retain gaps and their findings. Parser attaches the doclet and
+publishes the returned node once.
+
 [TextParser](../examples/projects/README.md#combine-parsing-and-tracing)
 extends two caps. The reader retains `extends` and every parent name
 in order. A [missing parent](../examples/projects/writers/CapParents.cod)

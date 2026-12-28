@@ -1,4 +1,6 @@
-"""Offer a single current token, saved spans, type names and lists to grammar rules."""
+"""Supply the current reader and a complete cap declaration to the unit reader."""
 default {}
 
 export from "./reader" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark }
+using "./Caps.cod" cap_declaration
+export cap_declaration
