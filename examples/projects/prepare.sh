@@ -269,6 +269,8 @@ func gaps() -> T { return m[[,],i,,j,] }
 func cut() -> T { return m[[,],i,,j, }
 func outer() -> T { return [[x]}
 func both() -> T { return m[[x}
+func index() -> T { return m[g(x,]}
+func tied() -> T { return g([x,}
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'

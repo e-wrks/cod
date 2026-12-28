@@ -282,20 +282,26 @@ proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const Source
     args.append_value(value)
 }
 
+# The opener is current. Only a written close admits an empty
+# list. After a separator the enclosing delimiter also ends the list.
+proc value_list(here element() -> void, view r:Reader[I,P,L],
+    close:const String in S, here outside() -> bool)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    val first <- r.take().first
+    if (!r.at(close)) {
+        r.commas(element, () => {{ return r.at(close) || outside() }}, RequireFirst:FirstItem)
+    }
+    val end <- if (outside()) { r.missing_token(close) } else { r.expect(close) }
+    return make ByteSpan { first <- first; past <- end.past }
+}
+
 proc value_brackets(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
-    val first <- r.expect("[").first
-    # Only a written close admits an empty list. After a separator
-    # the enclosing brace can also end the elements.
-    if (!r.at("]")) {
-        r.commas(() => {{ return r.at("]") || r.at("}") }}, RequireFirst:FirstItem) {{
-            bracket_argument(args, draft, source, run, issue, token)
-        }}
-    }
-    val close <- if (r.at("}")) { r.missing_token("]") } else { r.expect("]") }
-    return make ByteSpan { first <- first; past <- close.past }
+    return value_list(r, "]", () => {{ return r.at("}") }}) {{
+        bracket_argument(args, draft, source, run, issue, token)
+    }}
 }
 
 proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
@@ -673,9 +679,11 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "(")) {
         val trailing <- false
         view r := current_reader(source, run, issue, token)
-        val extent <- r.round() {{
+        val extent <- value_list(r, ")", () => {{
+            return r.at("}") || (chain.edge == (BracketItem:Edge) && r.at("]"))
+        }}) {{
             if (call_argument(args, draft, source, run, issue, token)) { gaps <- true }
-            trailing <- spells(source, token, ",")
+            trailing <- r.at(",")
         }}
         val past <- extent.past
         # A bare header would have joined the preceding call. Report the

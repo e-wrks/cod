@@ -96,8 +96,8 @@ consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
 production owns both delimiters, its draft and any missing node.
 
 * [`Reader.round`](../examples/projects/README.md#keep-a-lists-close-before-trivia) allows an empty list and returns the span from `(` through
-  `)`, excluding following trivia. It reads call arguments, callback
-  parameters, positional exception arguments and positional or labeled
+  `)`, excluding following trivia. It reads callback parameters,
+  positional exception arguments and positional or labeled
   constructor inputs. The [signatures entry](grammar/signatures/__modu__.cod)
   assembles the list draft and four readers from [Parameters.cod](grammar/signatures/Parameters.cod).
   Ordinary named routines read `parameter` and any
@@ -178,7 +178,11 @@ production owns both delimiters, its draft and any missing node.
   `incomplete_argument` reports the gap on departure.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
-  and a missing delimiter. With `f(x,,y) => {}` the same comma gets just
+  and a missing delimiter. At the current `}`, or `]` directly enclosing
+  the call in a bracket element, `value_list` can instead insert a missing
+  `)` after a completed argument or separator. The enclosing rule still
+  owns the current token. At EOF the same missing close stops the read.
+  With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
   before control returns to the enclosing list.
   Inside a [callback header](../examples/projects/README.md#locate-the-bindings-in-callback-headers)
@@ -213,8 +217,9 @@ production owns both delimiters, its draft and any missing node.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
-* For value brackets, `value_brackets` supplies `bracket_argument` to
-  `Reader.commas` with a closing observation after each separator.
+* For value brackets, `value_brackets` supplies `bracket_argument` and
+  the outside observation to the same `value_list`. That rule takes
+  the current opener, uses `Reader.commas` and owns the close.
   It allows a zero-item suffix. In `String[]` the grouped expression
   retains the head as its child and ends after `]` with no argument.
   At a leading or repeated comma the element reader registers an
