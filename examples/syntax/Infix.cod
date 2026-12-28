@@ -454,6 +454,11 @@ export func call_kind(kind:ExpressionKind) -> bool {
     return kind == (Call:ExpressionKind) || kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)
 }
 
+func call_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owner T] {
+    val close <- byte_at(text, at)
+    return close == 125 || close == 93 || close == 59
+}
+
 func show_label(out:StringBuilder in D, text:const String in T, value:const Expression in N, arg:const Argument in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val request <- arg.value.kind == (DefaultRequest:ExpressionKind)
@@ -470,7 +475,7 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
                     assert arrow.past <= name.first && name.past <= value.past
                     if (name.past == value.past) {
                         assert call_kind(value.kind)
-                        assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 93
+                        assert call_boundary(text, value.past)
                     }
                     if (request) {
                         assert call_kind(value.kind) && arg.value.first == arrow.first
@@ -544,7 +549,8 @@ func show_brackets(out:StringBuilder in D, text:const String in T, value:const E
     if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 93) {
         out.append("]")
     } else {
-        assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 41
+        val close <- byte_at(text, value.past)
+        assert close == 125 || close == 41 || close == 59
         out.append("<missing ]>")
     }
 }
@@ -557,7 +563,7 @@ func call_closed(value:const Expression in N, text:const String in T, last:ByteO
     case value.literal of { null -> {}; _ -> { return true } }
     assert last <= value.past
     if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 41) return true
-    assert byte_at(text, value.past) == 125 || byte_at(text, value.past) == 93
+    assert call_boundary(text, value.past)
     return false
 }
 

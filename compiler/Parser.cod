@@ -282,6 +282,15 @@ proc bracket_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:c
     args.append_value(value)
 }
 
+# A brace ends either list. A semicolon needs a statement position.
+# Even a nonfinal statement can leave it for the enclosing block.
+func list_boundary(view r:Reader[I,P,L], edge:Edge)
+    -> bool ∀[const owner I, const owner P, const owner L] {
+    if (!r.at(";")) return r.at("}")
+    return admits_tail(edge) || edge == (Destination:Edge) || edge == (GroupDestination:Edge) ||
+        edge == (Invocation:Edge) || operand_boundary(edge, r.source, r.token)
+}
+
 # The opener is current. Only a written close admits an empty
 # list. After a separator the enclosing delimiter also ends the list.
 proc value_list(here element() -> void, view r:Reader[I,P,L],
@@ -303,7 +312,7 @@ proc value_brackets(edge:Edge, args:Arguments in N, draft:Draft in N, source:con
         BracketInRound:Edge
     } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
-        return r.at("}") || (item == (BracketInRound:Edge) && r.at(")"))
+        return list_boundary(r, edge) || (item == (BracketInRound:Edge) && r.at(")"))
     }}) {{
         bracket_argument(item, args, draft, source, run, issue, token)
     }}
@@ -701,7 +710,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
         val extent <- value_list(r, ")", () => {{
-            return r.at("}") || (input == (BracketArgument:Edge) && r.at("]"))
+            return list_boundary(r, chain.edge) || (input == (BracketArgument:Edge) && r.at("]"))
         }}) {{
             if (call_argument(input, args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- r.at(",")

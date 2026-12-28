@@ -4328,6 +4328,15 @@ the second argument no such boundary. In `g(}` and `g(x + }` a required
 expression still
 fails before the reader can insert a close.
 
+In `stopped`, the semicolon in `g(x,; return m[x;` ends the call
+statement after its trailing comma. The second semicolon ends the
+return. Each expression ends at the start of its own semicolon.
+The two missing closers have separate findings. The statement reader
+still consumes each separator. In `g(x; y)`, the reader tries `y` as a
+new statement. It cannot become a second argument.
+A caller default with `{{ return g(x; }}` has a return separator.
+A single expression default `{ g(x; }` has no such boundary.
+
 A closing brace after a local initializer marker, transfer or reference
 assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
@@ -4441,7 +4450,7 @@ no cut. Its returned `ByteSpan` ends just after the written `]`, even
 when the next token is several lines away. A binder needs only the end.
 A field retains the full span in the tree. A value bracket uses
 the expression reader. Its suffix joins the chain at the written end
-or at an insertion before `}` or an enclosing `)`.
+or at an insertion before `}`, an enclosing `)` or a statement semicolon.
 
 [NestedGaps.cod](types/NestedGaps.cod) puts a gap, a trailing comma
 and a comment at each depth. The [client](Read.cod) checks both comma
