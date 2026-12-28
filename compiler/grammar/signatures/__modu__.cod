@@ -1,8 +1,9 @@
 """Read formal lists and individual parameters for declarations and symbols."""
 default {}
 
-using "./Parameters.cod" { Parameters, parameter, parameter_list, exit_inputs }
+using "./Parameters.cod" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
 export Parameters
 export parameter
 export parameter_list
 export exit_inputs
+export method_inputs
