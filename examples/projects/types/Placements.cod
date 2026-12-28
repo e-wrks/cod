@@ -45,3 +45,8 @@ func guarded(x:T) -> { first:T, second:T } {
     val y <- case x of { B | valid() where [B] -> x; _ -> other }
     return { pair(y) where [T] -> first, next() where [N -> O] -> second }
 }
+
+func choose(x:T { first() where [T] }, y:T {{ return second() where [U]; }}) -> T {
+    case x of { A -> visit(x) where [T]; where -> {} }
+    return case x of { A -> next() where [T] forall | ok -> y; _ -> x }
+}

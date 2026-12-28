@@ -5290,6 +5290,19 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   the first arrow labels a clause actual and the second delivers
   the result. A missing label before `]` leaves the delivery arrow
   available. Removing the delivery arrow itself still fails.
+* In `choose`, the first default contains a single expression.
+  The second retains a caller's `return` and its semicolon inside
+  the two brace pairs. Both calls keep their positional clauses.
+  The direct statement arm ends before `;` and the next arm has
+  the name `where`. The direct result in the second case ends at
+  the bracket in `next() where [T]`. The following `forall | ok`
+  starts a guarded arm without a separator.
+
+Under CoD v0.8.8 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control),
+a bare name can start the next arm. A parenthesized head can still
+look like another invocation. In `A -> g() (where) -> h()` the reader
+takes `(where)` as arguments and stops at the arrow. The same happens
+after a call clause. A separator before `(where)` preserves the arm.
 * In `build() where [N] { val total:UInt64 <- count } := inspect()`,
   the brace cannot continue an indexed destination. The call ends at
   `]` and a separate statement receives `count`. Without `:=` the
