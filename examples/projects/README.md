@@ -4321,12 +4321,23 @@ Vocabulary. Both this entry and the installed Eq dependency select
 package, so the ordinary ordering library cannot reach it by a
 relative request or replace it with a project copy.
 
-A current diagnostic limit shows up if a project adds
+In the prepared `ordering-edit` project, the author adds a file at
 `ordering/Scalar.cod` containing `export data Ordering { value:UInt64 }`.
 With `using "ordering" Ordering`, both vocabulary files report the
-builtin conflict at 4:8. Missing defaults can still cascade from those
-refusals. A separate `val later <- ;`
-on the next line still reports its own missing initializer at 2:14.
+builtin conflict at 4:8. Four file-top findings show the dependency
+paths. The entry's path ends at `ordering/Vocabulary.cod`, which has
+its own conflict even though it also depends on the equality fallback.
+A separate `val later <- ;` still reports the missing initializer at
+2:14. Removing the project Scalar leaves just that initializer to fix.
+
+A failed selection alone cannot explain a missing default. The reader
+also needs the publication at the same receiving name and role, such as
+`export Ordering` in Vocabulary. In RuneOrder, the implementation's
+`default export knowhow Comparable[Rune]` and its operation's
+`default export func cmp` explain separate defaults. Dropping the
+operation's publication leaves a real error on `cmp`. These sites stay
+in the local read. A present public entry still gets its member checks.
+See CoD v0.11.0 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 The [equality fallback](../../bundled/cod/operators/Vocabulary.cod)
 and the reductions above need visible right heads. An explicit request

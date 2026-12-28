@@ -125,6 +125,10 @@ cp examples/projects/vector/*.cod "$work/vector/"
 # Read the equality vocabulary as project text, without catalog privileges.
 mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"
+# An application supplies a file at a reserved logical path.
+mkdir -p "$work/ordering-edit/ordering"
+echo 'export data Ordering { value:UInt64 }' > "$work/ordering-edit/ordering/Scalar.cod"
+printf '%s\n' 'using "ordering" Ordering' 'val later <- ;' > "$work/ordering-edit/Use.cod"
 mkdir -p "$work/relations/ordering"
 cp bundled/ordering/Vocabulary.cod bundled/ordering/RuneOrder.cod "$work/relations/ordering/"
 # A rejected import cannot explain the missing local left head.
