@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader }
-using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode }
+using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, owner_boundary, saved, function_type }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
@@ -225,90 +225,17 @@ func another(close:const String in T, source:const SourceBytes in I, run:ParseSe
     return !spells(source, token, close)
 }
 
-# Recognize only a complete symbolic head. make(x) and make(-x)
-# remain ordinary calls when x is a value.
-func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
-    -> bool ∀[const owner I, const owner L] {
-    const ref next = new_lexeme() where [here -> L]
-    return symbolic_suffix(source, token, constructor, next)
-}
-
-func symbolic_suffix(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool, next:Lexeme in T)
-    -> bool ∀[const owner I, const owner L, const owner T] {
-    if (!spells(source, token, "(")) return false
-    scan(source, token.past, source.size, next)
-    if (next.kind != (Symbolic:TokenKind)) return false
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, ")")) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "[") || (constructor && spells(source, next, "("))
-}
-
-func clause_word(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "throws") || spells(source, token, "throwing") || spells(source, token, "from")
-}
-
-func target_word(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!term_name(source, token)) return false
-    if (!clause_word(source, token)) return true
-    # A result contract named ref can precede "throws E". In "ref throws in S"
-    # or "ref throws throws E" the first throws names the target.
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!term_name(source, next)) return true
-    if (!spells(source, next, "in") && !clause_word(source, next)) return false
-    scan(source, next.past, source.size, next)
-    if (!term_name(source, next)) return false
-    # "val throwing in from F" has two clauses. A further clause
-    # in "ref throws in from throws E" makes from the owner instead.
-    if (spells(source, token, "from") || !spells(source, next, "from")) return true
-    scan(source, next.past, source.size, next)
-    if (!term_name(source, next)) return true
-    if (!clause_word(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return term_name(source, next)
-}
-
-# A bare result can refer to a view binder declared after the signature.
-# In particular forall[ introduces that list, never a type named forall.
-func target_follows(list:ArgumentSite, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, next, "forall")) {
-        # An owner following the brackets cannot follow declaration
-        # binders. Diagnose the bad family at forall and keep the owner.
-        const ref word = new_lexeme() where [here -> L]
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, "[")) return true
-        val form <- if (list == (NestedArgument:ArgumentSite)) { NestedTypes:NameRun } else { FlatTypes:NameRun }
-        if (!name_run(form, source, next.past, word, next) || !spells(source, next, "]")) return false
-        scan(source, next.past, source.size, next)
-        return spells(source, next, "in")
-    }
-    if (spells(source, next, "in")) {
-        # Keep the owner in a damaged "const in O". A target named in
-        # still works alone, with arguments, or before its own in O.
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, "in")) return !target_word(source, next)
-        scan(source, next.past, source.size, next)
-        return target_word(source, next)
-    }
-    return target_word(source, next) || symbolic_head(source, next, false)
-}
-
 enum TypeSite:UInt8 { PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, FormalType, PossibleContract, ViewAnnotation, LocalAnnotation }
 
 proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
-    val list <- if (formal || site == (ArmType:TypeSite)) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
+    val nested <- formal || site == (ArmType:TypeSite)
+    val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
-    if (!view_contract && spells(source, token, "const") && target_follows(list, source, token)) {
+    if (!view_contract && spells(source, token, "const") && target_follows(form, source, token)) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
         qualifier = mark
         advance(source, run, token)
@@ -370,6 +297,7 @@ proc named_type(site:TypeSite, source:const SourceBytes in I, run:ParseSession i
     }
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+        val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
         const ref extent = application(list, args, source, run, issue, token) where [N -> N]
         current.brackets = extent
         current.arguments = args.first
@@ -1349,7 +1277,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
                 draft.result_mode = mode
             }
         }
-        if (pointer || (mode_word && target_follows(FlatArgument:ArgumentSite, source, token))) {
+        if (pointer || (mode_word && target_follows(FlatTypes:NameRun, source, token))) {
             const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
             draft.result_mode = mode
             advance(source, run, token)
@@ -1838,7 +1766,7 @@ func access_head(edge:Edge, source:const SourceBytes in I, token:const Lexeme in
     if (!spells(source, token, "ref") && !spells(source, token, "ptr")) return false
     const ref target = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, target)
-    if (spells(source, target, "const") && target_follows(FlatArgument:ArgumentSite, source, target)) {
+    if (spells(source, target, "const") && target_follows(FlatTypes:NameRun, source, target)) {
         scan(source, target.past, source.size, target)
     }
     if (!identifier(source, target)) return false
@@ -1863,7 +1791,7 @@ proc access_site(colon:ByteSpan, source:const SourceBytes in I, run:ParseSession
         advance(source, run, token)
     }
     val mode <- name(source, run, issue, token)
-    if (spells(source, token, "const") && target_follows(FlatArgument:ArgumentSite, source, token)) {
+    if (spells(source, token, "const") && target_follows(FlatTypes:NameRun, source, token)) {
         const ref qualifier = make ByteSpan in N { first <- token.first; past <- token.past }
         readonly = qualifier
         advance(source, run, token)
@@ -4506,7 +4434,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (product && !missing && mode != (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
-        if (binding && spells(source, token, "const") && target_follows(NestedArgument:ArgumentSite, source, token)) {
+        if (binding && spells(source, token, "const") && target_follows(NestedTypes:NameRun, source, token)) {
             entry.readonly <- true
             advance(source, run, token)
         }
