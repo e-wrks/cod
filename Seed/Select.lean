@@ -90,7 +90,9 @@ private structure Context where
   destination : Destination := .unavailable
   inObserver : Bool := false
   scopeId : Option Nat := none
-  inheritedScope : Option Nat := none
+  -- Only controllers declared in this function are directly addressable.
+  -- A new observer starts with none, even when it shares a lexical owner.
+  localScopes : List Nat := []
   hasSlots : Bool := false
   supplier : Option Link := none
   observers : Array HereBody := #[]
@@ -140,6 +142,7 @@ private def nested (work : Build α) : Build (α × Array Step) := do
   modify fun s =>
     { s with
       steps := outer.steps, supplied := outer.supplied, scopeId := outer.scopeId
+      localScopes := outer.localScopes
       associations := outer.associations, depth := outer.depth, destination := outer.destination }
   return (result, steps)
 
@@ -150,7 +153,9 @@ private def scopedSteps (destination : Destination) (storage : Nat → ScopeStor
   let enclosing := (← get).hasSlots
   let owner ← nextId
   let block ← nested do
-    modify fun s => { s with scopeId := some owner, destination, hasSlots := false }
+    modify fun s =>
+      { s with scopeId := some owner, localScopes := owner :: s.localScopes
+               destination, hasSlots := false }
     work
     return if (← get).hasSlots then storage owner else .empty
   modify fun s => { s with hasSlots := enclosing }
@@ -682,7 +687,7 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
   let ctx ← get
   unless ctx.inObserver do return source
   if let .scope owner := role then
-    unless ctx.inheritedScope == some owner do return source
+    if ctx.localScopes.contains owner then return source
   if let some i := ctx.capturedRoles.findIdx? (·.shares role) then return .captured i
   modify fun s => { s with capturedRoles := s.capturedRoles.push role }
   return .captured ctx.capturedRoles.size
@@ -2585,7 +2590,6 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | _ => discard (commands view (scope ++ outer) body none)
   let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
-      inheritedScope := ctx.scopeId,
       ownerParameters := ctx.ownerParameters, allocators := ctx.allocators,
       supplier := some supplier, observers := ctx.observers,
       destination, throwsIO, inObserver := true })

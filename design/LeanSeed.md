@@ -122,6 +122,14 @@ through each observer's allocator captures. A capture index is local to
 that observer. Allocating in the innermost observer would still give 21
 but lose the row at the wrong exit.
 
+A full callback can also use an earlier slot through a nested grouping
+callback. In `take(empty(second))`, the nullable result needs the
+controller even when its offset is zero. The immediate supplier may own
+neither that controller nor the one in the next call on `inner`. Relay
+each through the supplier chain until the controller is declared in
+the executing function. Only a new declaration can give a local scope
+its own backing.
+
 [Emission](../Seed/Emit.lean) uses the invocation frame for a full callback.
 A nested block with scalar slots gets an independent controller.
 Restore its installations before releasing that controller on fallthrough,
