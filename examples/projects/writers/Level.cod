@@ -6,15 +6,20 @@ using "pcl" Parsing
 
 val symbol @level:UInt64;
 
-data Note { changed:bool }
+data Note { changed:bool, last:UInt64 }
 cap Check { val @note:Note }
 
 proc current() -> UInt64 { return @level }
 
-proc prepare(fail:bool) -> UInt64 {
-    assert current() == 10
+proc mark() -> UInt8 {
     assert !Check::@note.changed
     Check::@note.changed <- true
+    return 17:UInt8
+}
+
+proc prepare(fail:bool) -> UInt64 {
+    assert current() == 10
+    Check::@note.last <- mark()
     if (fail) { behave Parsing::@reject() }
     return 20
 }
@@ -37,7 +42,8 @@ export proc check_level() -> void {
     effect @level <- source
     source <- 99
     assert source == 99 && current() == 10
-    effect init Check::@note { changed <- false }
+    effect init Check::@note { changed <- false; last <- source }
+    assert Check::@note.last == 99
     {{
         effect @level <- @level
         effect @level <- 20
@@ -45,8 +51,9 @@ export proc check_level() -> void {
     }}
     assert current() == 10
     assert rejected(false)
-    assert current() == 10 && Check::@note.changed
+    assert current() == 10 && Check::@note.changed && Check::@note.last == 17
     Check::@note.changed <- false
+    Check::@note.last <- 0
     assert rejected(true)
-    assert current() == 10 && Check::@note.changed
+    assert current() == 10 && Check::@note.changed && Check::@note.last == 17
 }

@@ -480,6 +480,28 @@ cleanup as product installations. The separate `perform` and `behave`
 observations in [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol)
 still need handler capture and replay.
 
+### Transfer into a selected destination
+
+In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8
+local now holds 99. Initializing the UInt64 field `last` must accept
+it just as installing `@level` did. A later write takes 17 from a
+procedure that marks the same installation. Calling the procedure
+twice would encounter an already set flag.
+
+Use the destination type when preparing the value for
+[transfer](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Transfer.md#selecting-the-operation).
+This includes a field initializer, a later store through a declared
+place alias, a payload field of a sum and a fill value. Widen a byte
+or UInt32 to UInt64 once. The index that selected the element and
+the permissions on a loan remain independent. The seed does not
+implement the full numeric conversion table.
+
+For scalar and record arrays the seed evaluates the count and fill
+once in that order, even at zero length. Forcing array reservation
+to fail in the emitted code still observed both evaluations. This
+describes the current array path. A fixed-layout constructor secures
+its destination before evaluating its arguments.
+
 ### Reach one installation through several cap names
 
 [Restoration](../examples/projects/writers/Restoration.cod) selects
