@@ -93,7 +93,7 @@ private def cType : ValueType → String
   | .byte | .enumeration _ => "uint8_t"
   | .boolean => "bool"
   | .rune | .u32 => "uint32_t"
-  | .product link _ => s!"product{link.index}"
+  | .product link .. => s!"product{link.index}"
   | .sum link => s!"sum{link.index}"
 
 /-- Instantiate only the result variable of a selected receiver. A separate
@@ -111,7 +111,7 @@ private def suffix (s : Specialization) := match s with
 
 private def productOf (s : Specialization) (kind : ValueType) : Option Link :=
   match s, kind with
-  | _, .product link _ => some link
+  | _, .product link .. => some link
   | some ⟨binder, link⟩, .variable formal => if binder == formal then some link else none
   | _, _ => none
 
@@ -239,7 +239,7 @@ private def invoke (spec : Specialization) (pending : Exits) (id : Nat) (sig : S
   -- any nested calls and cleanup. Only the bits result outlives the block.
   let setup := match args with
     | [.valueSelf link fields source] =>
-      let v := scalar ⟨.product link fields, source⟩
+      let v := scalar source
       s!"const struct Receipt \{ unsigned char reserved; product{link.index} value; } receipt = \{.value = {v}};\n" ++
       checkProductSlot "offsetof(struct Receipt, value)" link fields
     | _ => ""
@@ -654,7 +654,7 @@ private def viewType (shape : LexicalRecord) : String :=
   -- product storage. Check this target's layout at the exposed slots.
   let checks := shape.components.zipIdx.map fun ((_, part), i) =>
     match part with
-    | .bits (.product id members) =>
+    | .bits (.product id members _) =>
       checkProductSlot s!"offsetof(view{shape.link.index}, f{i})" id members
     | _ => ""
   s!"typedef struct view{shape.link.index} \{ " ++ lead ++ String.join fields ++ s!"} view{shape.link.index};\n" ++ String.join checks

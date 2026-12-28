@@ -357,8 +357,13 @@ inputs, family and implementation stay the same.
 This path currently requires a selected plain product with a flat
 value representation of words, branded words or enum tags. It excludes
 owner parameters and additional member methods or conformances.
-Local and applied backings, conversions, product patterns, sum fields
-and further derived behavior remain separate steps. The seed's
+A prepared product value keeps its exact backing even if it arrived
+through a selected slot with no local name for its type. An explicit
+conversion checks that relationship, then projects the fields from the
+one evaluated value into a fresh value. No constructor runs. A direct
+conversion between sibling brands fails. See [the checking example](Checking.md#explain-a-mismatched-defining-id).
+Local and applied backings, product patterns, sum fields and further
+derived behavior remain separate steps. The seed's
 builtin spelling guard also applies to the new product brand and its
 aliases so a formal cannot silently acquire a scalar representation.
 The numeric path still accepts `UInt64` selected from

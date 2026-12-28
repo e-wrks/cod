@@ -33,6 +33,25 @@ In [the parser bind operation](../bundled/pcl/Rules.cod), rename the constructor
 
 A consistent permutation of independent private binders may work. Changing a repeated use, pack, mode, owner equation, result dependency or checked exit can break the contract. Preserve [public binder names and positions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#public-binder-names-on-an-action-result) for callers and inference. Keep source spellings for diagnostics.
 
+## Explain a mismatched defining ID
+
+[Issued.cod](../examples/projects/types/Issued.cod) passes a TypeId to
+`first_word`. Suppose its author selects `TypeId as DeclKey` and
+`SymbolId as NameKey` and passes the symbol directly. Report at the
+offending argument that the parameter expects DeclKey (TypeId) and
+received NameKey (SymbolId). Link each role to its canonical declaration
+in [Identities.cod](../compiler/Identities.cod) in the reached package
+and revision. Use those links to explain the mismatch. They confer no
+access or extension rights.
+
+The shared two-word layout cannot authorize a conversion. CoD v0.11.0
+[Nominal brands of bits products](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-brands-of-bits-products)
+allows an explicit conversion via the exact UUID backing when the author
+intends to change roles. It supplies a copy. It cannot retarget a loan
+or establish that the resulting key names a definition. The production
+checker still owes the located explanation. The seed's
+`incompatible value type` and `wrong target type` establish refusal only.
+
 ## Keep scalar domains intact
 
 A [declared result](ControlFlow.md#join-only-delivered-results) supplies context to every delivery. Preserve [numeric conversion rules](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Storage.md#numeric-conversions), exactness, units and nominal identity. The same bits in unrelated brands cannot justify a match.

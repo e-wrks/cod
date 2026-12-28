@@ -28,7 +28,7 @@ structure Measure where
 mutual
   inductive ValueType where
     | variable (parameter : Link)
-    | product (id : Link) (fields : List ProductField)
+    | product (id : Link) (fields : List ProductField) (backing : Option Target)
     | brand (id : Link)
     | enumeration (id : Link)
     | byte | word | boolean | rune | u32 | sum (id : Link)
@@ -145,7 +145,7 @@ def RecordShape.substitute (r : RecordShape) (bindings : List (Link × Link)) : 
 
 def RecordShape.valueType? (shape : RecordShape) : Option ValueType := do
   guard shape.arguments.isEmpty
-  return .product shape.link (← shape.product)
+  return .product shape.link (← shape.product) shape.backing
 
 /-- Project a completed value field by field, independent of C padding. -/
 def RecordShape.scalarStorage? (shape : RecordShape) :
@@ -781,7 +781,7 @@ inductive Argument where
   | pointer (source : Option StoredRef) (controller : Option Backing)
   /-- One readonly accessor invocation on an already received flat product.
       This temporary has no independently usable owner or loan. -/
-  | valueSelf (record : Link) (fields : List ProductField) (source : Operand)
+  | valueSelf (record : Link) (fields : List ProductField) (source : Value)
   | constrained (arg : ViewArgument)
   | lexical (source : ViewPlace)
   | handle (id : Nat)
