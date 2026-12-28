@@ -1916,6 +1916,20 @@ proc default_cursor() -> void {
         "cursor text:const String in O -> Scan[String,O] const owner O\n{\ntext -> source\n}\nconst (Scan[String,O]).copy -> Scan[String,O] const owner O\n{\nview it:Scan[String,O] := cursor(self.source)\nit.source -> source\n}\n")
 }
 
+proc formal_closes() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("FormalCloses.cod:1:39: error\n  func single(x:const Parcel[Box[UInt64]) -> UInt64 { return 7 }\n  unexpected \")\"\n  expected \"]\"\n")
+    messages.append("FormalCloses.cod:2:46: error\n  proc nested(here pick(x:Parcel[ptr Box[UInt64) -> UInt64, y:T) -> T { return y }\n  unexpected \")\"\n  expected \"]\"\n")
+    messages.append("FormalCloses.cod:2:46: error\n  proc nested(here pick(x:Parcel[ptr Box[UInt64) -> UInt64, y:T) -> T { return y }\n  unexpected \")\"\n  expected \"]\"\n")
+    messages.append("FormalCloses.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "FormalCloses.cod", "installed", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 3, 0, 3,
+        "single x:const Parcel[Box[UInt64]<missing ]> -> UInt64\n{\nreturn 7\n}\nnested here pick(x:Parcel[ptr Box[UInt64<missing ]><missing ]>)->UInt64 y:T -> T\n{\nreturn y\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc cursor_roles() -> void {
     installed_client("types", "ReceiverApplications.cod", 3, 0, 3,
         "const (Parcel[Box[UInt64]]).read -> UInt64\n{\nreturn self.item.value\n}\n(const Parcel[Box[UInt64]] in O).peek -> UInt64 const owner O\n{\nreturn self.item.value\n}\nsame x:const Parcel[Box[UInt64]] in O -> ref const Parcel[Box[UInt64]] in O const owner O\n{\nreturn x\n}\n")
@@ -2778,6 +2792,7 @@ export proc missing_signature_parts() -> void {
     contribution_doclet()
     default_cursor()
     cursor_roles()
+    formal_closes()
     receiver_arguments()
     nested_arguments()
     const ref all = make StringBuilder()

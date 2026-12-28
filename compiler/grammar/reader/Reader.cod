@@ -155,6 +155,16 @@ export proc Reader[I,P,L].commas(here element() -> void,
     return separated(element, at_close, () => {{ self.refresh() }}, ",":Rune, first)
 }
 
+# Start after the opener. The caller handles an optional empty list.
+# A written close wins. Only after an element or separator can an
+# enclosing token stand at the insertion site.
+export proc Reader[I,P,L].through_close(here element() -> void, close:const String in S,
+    here outside() -> bool) -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    self.commas(element, () => {{ return self.at(close) || outside() }}, RequireFirst:FirstItem)
+    if (!self.at(close) && outside()) return self.missing_token(close)
+    return self.expect(close)
+}
+
 # RequireFirst leaves a missing first position to the element, even at ].
 # Save the written end before advancing over trivia.
 export proc Reader[I,P,L].squares(here element() -> void)
@@ -165,8 +175,7 @@ export proc Reader[I,P,L].squares(here element() -> void)
 export proc Reader[I,P,L].squares(here element() -> void, here outside() -> bool)
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     val first <- self.expect("[").first
-    self.commas(element, () => {{ return self.at("]") || outside() }}, RequireFirst:FirstItem)
-    val end <- if (!self.at("]") && outside()) { self.missing_token("]") } else { self.expect("]") }
+    val end <- self.through_close(element, "]", outside)
     return make ByteSpan { first <- first; past <- end.past }
 }
 

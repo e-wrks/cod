@@ -284,16 +284,18 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
     }
 }
 
-export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
-    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+func type_items(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset) -> ByteOffset ∀[owner D, const owner S, const owner N] {
     ptr args:const Argument in N = first
     out.append("[")
+    val last <- first.value.first
     val more <- true
     while (more) {
         case args of {
             null -> { more <- false };
             ref item:const Argument in N -> {
-                assert item.value.past <= past
+                last <- item.value.past
+                assert last <= past
                 case item.ellipsis of { null -> {}; _ -> { assert false } }
                 case item.mode of {
                     null -> {};
@@ -317,14 +319,26 @@ export func show_types(out:StringBuilder in D, text:const String in S, first:con
                                 append_written(out, text, head.first, head.past)
                             }
                         }
-                        assert byte_at(text, item.value.past - 1:ByteLength) == 93
-                        show_types(out, text, inner, item.value.past - 1:ByteLength)
+                        show_types(out, text, inner, item.value.past)
                     }
                 }
                 args = item.next
-                case args of { null -> { out.append("]") }; _ -> { out.append(",") } }
+                case args of { null -> {}; _ -> { out.append(",") } }
             }
         }
+    }
+    return last
+}
+
+# An inner application may have consumed the only written ].
+export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+    val last <- type_items(out, text, first, past)
+    if (last < past && byte_at(text, past - 1:ByteLength) == 93) {
+        out.append("]")
+    } else {
+        assert byte_at(text, past) == 41
+        out.append("<missing ]>")
     }
 }
 
@@ -699,7 +713,11 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         }
         case value.type_arguments of {
             null -> {};
-            ref first:const Argument in N -> { show_types(out, text, first, value.past) }
+            ref first:const Argument in N -> {
+                # A construction retains the whole expression end.
+                type_items(out, text, first, value.past):void
+                out.append("]")
+            }
         }
         case value.options of {
             null -> {};

@@ -1,0 +1,3 @@
+func single(x:const Parcel[Box[UInt64]) -> UInt64 { return 7 }
+proc nested(here pick(x:Parcel[ptr Box[UInt64) -> UInt64, y:T) -> T { return y }
+proc later() -> T { val x <- ; return 42 }
