@@ -3590,6 +3590,13 @@ explains why the exception cannot be exported, extended or used to
 declare the method. Repair just the spelling to `EmptyComponent`. Only
 11:19 remains.
 
+In the other edit, leave both mistakes in place and write
+`DiagnosticRenderabl` as the parent. The separate selection from
+`string` still provides `DiagnosticRenderable`. The reader can report
+the typo at 7:39 between the two earlier findings. It checks the parent
+independently and adds a conformance only when both names resolve
+and the product has the required extension grant.
+
 The [receiving world](../../design/CoDIR.md#commit-the-selected-group-together)
 retains this evidence for the imported plain product at its receiving
 spelling. It cannot confer an extension right. In particular, a real

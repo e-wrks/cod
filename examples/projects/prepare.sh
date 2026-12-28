@@ -98,6 +98,7 @@ cp bundled/os/path/PathComponents.cod "$work/adapter/"
 sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
      s/val reason <- self.reason;/val reason <- ;/' \
     bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"
+sed 's/<: DiagnosticRenderable;/<: DiagnosticRenderabl;/' "$work/adapter/diagnostics/Damaged.cod" > "$work/adapter/diagnostics/Parent.cod"
 sed 's/EmptyComponen /EmptyComponent /' "$work/adapter/diagnostics/Damaged.cod" > "$work/adapter/diagnostics/Repaired.cod"
 
 mkdir -p "$work/vector"
