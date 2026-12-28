@@ -43,12 +43,16 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     return false
 }
 
-# The opening parenthesis in operand position is already consumed.
+export enum NameSite:UInt8 { OrdinaryName, FreeFamily, MemberFamily }
+
+# The opening parenthesis is already consumed. Only the free family
+# admits transfer here. It still has no user-defined fixity.
 # Leave a prefix such as ! to ordinary grouping and its operand check.
-export func operator_call(source:const SourceBytes in I, token:const Lexeme in L)
+export func operator_call(site:NameSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val bracket <- spells(source, token, "[")
-    if (!bracket && (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token))) return false
+    val transfer <- site == (FreeFamily:NameSite) && spells(source, token, "<-")
+    if (!bracket && !transfer && (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token))) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (bracket) {
@@ -76,8 +80,9 @@ export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, 
 
 # Read the operand between the parentheses. Bracket spellings apply
 # to indexed methods as well as free families and explicit calls.
-export proc call_spelling(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+export proc call_spelling(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) return take(source, run, token)
     # The inner span is also the family key. Permit trivia around
     # it, but diagnose a gap within the spelling until keys can differ.
     if (spells(source, token, "[")) {
@@ -99,20 +104,12 @@ export proc call_spelling(source:const SourceBytes in I, run:ParseSession in P, 
     return operator_span(source, run, issue, token)
 }
 
-export enum NameSite:UInt8 { OrdinaryName, FreeFamily }
-
 export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     if (!spells(source, token, "(")) return name(source, run, issue, token)
     advance(source, run, token)
-    # Transfer has a selectable free family but no user-defined fixity.
-    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
-        val transfer <- take(source, run, token)
-        expect(")", source, run, issue, token)
-        return transfer
-    }
-    val spelling <- if (site == (FreeFamily:NameSite)) { call_spelling(source, run, issue, token) }
-        else { operator_span(source, run, issue, token) }
+    val spelling <- if (site == (OrdinaryName:NameSite)) { operator_span(source, run, issue, token) }
+        else { call_spelling(site, source, run, issue, token) }
     expect(")", source, run, issue, token)
     return spelling
 }

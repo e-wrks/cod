@@ -4,7 +4,7 @@ default {}
 using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../../Families.cod" operator_call
+using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, SelectionKind }
 using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, declaration_after_as }
@@ -106,14 +106,9 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
             scan(source, next.past, source.size, next)
             if (spells(source, next, "(")) {
                 scan(source, next.past, source.size, next)
-                # A free transfer declaration has a family name even
-                # though <- is fixed in expressions.
-                if (!spells(source, next, "<-")) return operator_call(source, next);
-                scan(source, next.past, source.size, next)
-                if (!spells(source, next, ")")) return false
-            } else {
-                if (!identifier(source, next)) return false
+                return operator_call(FreeFamily:NameSite, source, next)
             }
+            if (!identifier(source, next)) return false
             scan(source, next.past, source.size, next)
             return spells(source, next, "(")
         }
@@ -321,7 +316,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         # A first formal can begin with [arg ...]. A bracket family
         # needs its complete spelling, close and parameter opening.
-        if (spells(source, next, "[")) return operator_call(source, next)
+        if (spells(source, next, "[")) return operator_call(FreeFamily:NameSite, source, next)
         # An explicit symbolic receiver starts with a second opening.
         # Require the application bracket after the operator's close.
         if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind) || symbolic_head(source, next, false)

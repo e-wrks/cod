@@ -4,7 +4,7 @@ default {}
 using "pcl" SourceBytes
 using "./../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Families.cod" operator_call
+using "./../../Families.cod" { NameSite, operator_call }
 using "cod/operators" (==)
 using "bytes" ByteOffset
 
@@ -48,7 +48,7 @@ func name_form(source:const SourceBytes in I, token:const Lexeme in L)
         if (next.kind == (SymbolName:TokenKind)) return SymbolUse:NameForm
         if (spells(source, next, "(")) {
             scan(source, next.past, source.size, next)
-            if (operator_call(source, next)) return CallHead:NameForm
+            if (operator_call(MemberFamily:NameSite, source, next)) return CallHead:NameForm
             return Neither:NameForm
         }
         if (action_head(source, next) == (PlainAction:ActionHead)) return LocalAction:NameForm
