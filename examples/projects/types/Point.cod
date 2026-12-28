@@ -5,6 +5,13 @@ func update(out:Point in D, input:const Point in S) -> ref const Point in D
     return out <- input
 }
 
+view Updated[owner D] { const ref target:const Point in D }
+
+func capture(out:Point in D, input:const Point in S) -> Updated[D]
+    ∀[owner D, const owner S] {
+    return { out <- input -> target }
+}
+
 func store(out:Point in D, input:const Point in S) -> ref const Point in D
     ∀[owner D, const owner S] {
     out <- input

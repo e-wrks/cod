@@ -107,6 +107,7 @@ sed '
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
 sed 's/return out <- input/return out <- ;/
+     s/out <- input -> target/out <- -> target/
      /    out <- input/a\
     val later <- ;
 ' "$work/types/Point.cod" > "$work/types/MissingPoint.cod"

@@ -1866,8 +1866,11 @@ still requires checking the operands and any derivation.
 keeps `out <- input` as one expression under `return`, including when
 the source is missing. The same payload position admits a transfer in
 a value initializer. A statement destination still ends before the
-written marker. A named return item with an unparenthesized transfer
-before its delivery arrow remains outside this coverage.
+written marker. A [named result](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#lexical-record-results)
+can receive that expression before its delivery arrow. A
+[case guard](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+uses the same expression boundary. If the transfer lacks a source,
+the missing operand leaves the arrow for the enclosing rule.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
