@@ -594,25 +594,37 @@ test ! -s "$work/rejected.c"
 printf "%s\n" "$revisions:5:50: use a statement boundary between field writes, found ','" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 
-# A completed relative read still needs a warning at a later logical selection.
+# A relative read cannot settle a later choice between two providers.
 client=examples/revisions/Compare.cod
 mkdir -p "$work/bundled/examples/revisions"
 touch "$work/bundled/$client"
 sed '2a\
 using "examples/revisions/Compare.cod" { compare_revisions }
 ' "$revisions" > "$work/$revisions"
-printf '%s\n' "$revisions:3:7: warning: $work/$client shadows $work/bundled/$client" > "$work/warning"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf '%s\n' "$revisions:3:7: conflicting providers of $client: project/$client and bundled/$client" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+rm "$work/bundled/$client"
 printf '1\n5\n2\n8\n2\n4\n2\n13\n2\n1\n2\n9\n' > "$work/expected"
-run_case shadow "$revisions" 2> "$work/shadow.err"
-diff -u "$work/warning" "$work/shadow.err"
+run_case converged "$revisions"
 sed '3a\
 using "./Missing.cod" { missing }
 ' "$work/$revisions" > "$work/missing"
 mv "$work/missing" "$work/$revisions"
 expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
-head -n 1 "$work/actual" | diff -u "$work/warning" -
 grep -Fq 'Missing.cod' "$work/actual"
+
+# An ordinary file cannot take over the equality fallback's Ordering.
+mkdir -p "$work/ordering"
+printf '%s\n' 'export data Ordering { value:UInt64 }' > "$work/ordering/Scalar.cod"
+printf '%s\n' 'using "ordering/Scalar.cod" Ordering' > "$work/$revisions"
+expect_status 1 "$seed" "$work" "$revisions" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf '%s\n' "$revisions:1:7: project/ordering/Scalar.cod conflicts with builtin ordering/Scalar.cod" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+rm "$work/ordering/Scalar.cod"
 
 # Remove only the edited revision's LF. Both lookups in the original must survive.
 sed 's/UInt8\[10, 231/UInt8[32, 231/' "$revisions" > "$work/$revisions"

@@ -24,11 +24,9 @@ private structure Plan where
   fixities : Array Fixities := #[]
   completed : List (Source × Nat) := []
   libraries : Array Form.Library := #[]
-  shadows : Array (Source × String) := #[]
 
 private abbrev Load := Read.Load Plan
 
--- A later read error must preserve warnings from earlier selections.
 private def input (work : IO α) : Load α := do
   ofExcept ((← work.toBaseIO).mapError toString)
 
@@ -47,6 +45,15 @@ private def present (file : System.FilePath) : IO Bool := do
     if let .noFileOrDirectory .. := e then return false
     throw e
 
+private def operatorEntry := "cod/operators/__modu__.cod"
+
+-- Reserve individual builtin modules, including the definition of Eq.
+-- A project may provide unrelated files in the same namespaces.
+private def builtinModule (file : String) : Bool :=
+  file == operatorEntry || file == "cod/operators/Vocabulary.cod" ||
+  file == "cod/lang/__modu__.cod" || file == "ordering/Scalar.cod" ||
+  file == "os/__modu__.cod" || file == "runtime/__modu__.cod"
+
 private def resolve (root : System.FilePath) (caller : Source) (path : Token) : Load Source := do
   let relative := path.text.startsWith "./"
   let (baseDir, name) ← if relative then do
@@ -59,23 +66,28 @@ private def resolve (root : System.FilePath) (caller : Source) (path : Token) : 
   let logical := if name.endsWith ".cod" then name else name ++ "/__modu__.cod"
   unless sourceName logical && (logical.splitOn "/").getLast? != some "__main__.cod" do
     throw (path.error "expected a library file or namespace")
-  if relative then
-    return ⟨caller.root, String.intercalate "/" (baseDir ++ [logical])⟩
-  let project : Source := ⟨root, logical⟩
-  let bundled : Source := ⟨root / "bundled", logical⟩
-  if ← input (present bundled.file) then
-    unless ← input (present project.file) do return bundled
-    unless (← get).shadows.any (·.1 == project) do
-      let msg := s!"{path.site.describe}: warning: {project.file} shadows {bundled.file}"
-      modify fun s => { s with shadows := s.shadows.push (project, msg) }
+  let file := String.intercalate "/" (baseDir ++ [logical])
+  let project : Source := ⟨root, file⟩
+  let distributed : Source := ⟨root / "bundled", file⟩
+  -- A relative selection stays in its source root. It cannot settle a
+  -- later ordinary request, even if this read has already completed.
+  if relative && caller.root != root then
+    if builtinModule caller.logical != builtinModule file then
+      throw s!"{path.site.describe}: relative request crosses the builtin package boundary: {file}"
+    return distributed
+  if builtinModule file then
+    if ← input (present project.file) then
+      throw s!"{path.site.describe}: project/{file} conflicts with builtin {file}"
+    unless relative do return distributed
+  if relative then return project
+  if ← input (present distributed.file) then
+    if ← input (present project.file) then
+      throw s!"{path.site.describe}: conflicting providers of {file}: project/{file} and bundled/{file}"
+    return distributed
   return project
 
-private def operators (root : System.FilePath) : Load Vocabulary := do
+private def operators (root : System.FilePath) (src : Source) : Load Vocabulary := do
   if let some ops := (← get).catalog then return ops
-  let logical := "cod/operators/__modu__.cod"
-  if ← input (present (root / logical)) then
-    throw "seed cannot use a project replacement for cod/operators"
-  let src : Source := ⟨root / "bundled", logical⟩
   let ops ← ofExcept (Read.catalog (src.displayName root) (← bytes src))
   modify fun s => { s with catalog := some ops }
   return ops
@@ -121,15 +133,6 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
   let mut heads := []
   let mut uses := []
   for s in selections do
-    if s.path.text == "cod/operators" then
-      let catalog ← operators root
-      for item in s.names do
-        let name := item.name
-        let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
-        let some family := op.family | throw (name.error "expected a catalog family")
-        uses := Form.Use.catalog item family s.mode :: uses
-        ops := (name.text, op) :: ops
-      continue
     if s.path.text == "std:io" then
       uses := Form.Use.output s.names :: uses
       continue
@@ -140,6 +143,15 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
       uses := Form.Use.textStorage s.names :: uses
       continue
     let src ← resolve root caller s.path
+    if src.root != root && src.logical == operatorEntry then
+      let catalog ← operators root src
+      for item in s.names do
+        let name := item.name
+        let some op := catalog.lookup name.text | throw (name.error "no defining fixity")
+        let some family := op.family | throw (name.error "expected a catalog family")
+        uses := Form.Use.catalog item family s.mode :: uses
+        ops := (name.text, op) :: ops
+      continue
     if active.contains src then throw (s.path.error "seed does not yet support declaration cycles")
     let step ← match (← get).completed.lookup src with
       | some i => pure i
@@ -175,20 +187,15 @@ private def translate (root : System.FilePath) (entry : String) : Load Program :
   let (uses, marks, commands) ← Read.entry (src.displayName root) (← bytes src) (dependencies root src [])
   ofExcept (Form.translate (← get).libraries uses marks commands)
 
-private def prepare (args : List String) : IO (Array String × Except String Program) := do
+private def prepare (args : List String) : IO (Except String Program) := do
   let [root, entry] := args
-    | return (#[], .error "usage: cod-lean ROOT path/to/__main__.cod")
-  let (result, plan) ← (translate root entry).run.run {}
-  return (plan.shadows.map Prod.snd, result)
+    | return .error "usage: cod-lean ROOT path/to/__main__.cod"
+  return (← (translate root entry).run.run {}).1
 
 def main (args : List String) : IO UInt32 := do
-  let (warnings, result) ← prepare args
+  let result ← prepare args
   -- Delivery may fail after a prefix has reached the stream. Never report it again.
   try
-    if !warnings.isEmpty then
-      let err ← IO.getStderr
-      for warning in warnings do err.putStrLn warning
-      err.flush
     match result with
     | .ok program =>
       let out ← IO.getStdout
