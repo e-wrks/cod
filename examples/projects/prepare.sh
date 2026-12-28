@@ -278,6 +278,18 @@ using "./OtherReader.cod" bad as other
 using "./Private.cod" bad as again
 END
 # Isolate the policy read and the two paths to its symbol.
+# Ask which level the caller installed, beside the original read.
+{
+    sed -n '/^val symbol @level:/p; /^proc current()/p' examples/projects/writers/Replay.cod
+    cat <<'END'
+proc at_start() -> bool {
+    return case @level of { 10 -> true; _ -> false }
+}
+proc next_level() -> void {
+    case @level of { (10:UInt64) | at_start() -> { @level <- 20 }; _ -> {} }
+}
+END
+} > "$work/writers/ReplayLevel.cod"
 path_source=bundled/os/path/__modu__.cod
 {
     sed -n '/^using "std:os-storage"/p; /^export enum RootParentMode:/,/^effect @fs_root_parent/p' "$path_source"

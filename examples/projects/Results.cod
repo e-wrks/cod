@@ -1497,8 +1497,6 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
             null -> { more <- false };
             ref arm:const CaseArm in N -> {
                 show_arm_prefix(out, text, arm, past)
-                assert past <= arm.head.first && arm.head.past <= arm.arrow.first
-                append_written(out, text, arm.head.first, arm.head.past)
                 case arm.binding of {
                     null -> { case arm.target of { null -> {}; _ -> { assert false } } };
                     ref name:const ByteSpan in N -> {
@@ -2259,7 +2257,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 }
             }
             assert symbol.first < symbol.keyword.first && symbol.keyword.past <= symbol.name.first
-            if (!symbol.published) { assert symbol.form == (ByView:SymbolForm) }
+            if (!symbol.published) { assert symbol.form == (ByView:SymbolForm) || symbol.form == (ByValue:SymbolForm) }
             val leading <- symbol.form == (ByFunction:SymbolForm)
             case symbol.mode of {
                 null -> { assert symbol.form == (ByType:SymbolForm) };

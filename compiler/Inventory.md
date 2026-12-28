@@ -1922,7 +1922,14 @@ outside this recognition. The isolated `case @transfer.lookup(child) of`
 in the v0.11.0 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md)
 exposes that limit. The complete example also needs the catalog's
 `@transfer` and the `init dst:Link in D` formal before reaching the case.
-Integer literal arms remain outside the name-based arm reader.
+
+In a [case pattern](../examples/projects/README.md#match-the-installed-level),
+digits and an adjacent minus have one head span. The digits, a written
+colon and the numeric type name have their own ranges. The head can
+be parenthesized and guarded. Type context, brand requirements and
+range checks belong to later checking. If an unterminated direct arm
+result precedes `-1 ->`, the reader can consume the minus as subtraction
+and stop at the arrow. A semicolon or braced result separates the arms.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
