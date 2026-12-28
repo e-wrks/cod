@@ -186,8 +186,10 @@ production owns both delimiters, its draft and any missing node.
   list. A fresh callback body starts with its own boundaries.
   At a statement semicolon `list_boundary` permits insertion for both
   calls and value brackets. It uses the current statement or payload
-  position, including nonfinal statements and caller defaults. A nested
-  list inside an argument and a callee default lack this evidence.
+  position, including nonfinal statements and caller defaults.
+  `StatementArm` also leaves a semicolon for `read_arm` while retaining
+  the operand and clause decisions of `Free`. A nested list inside an
+  argument and a callee default lack this evidence.
   At EOF the same missing close stops the read.
   With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block

@@ -1516,7 +1516,18 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                 append_written(out, text, arm.arrow.first, arm.arrow.past)
                 out.append("\n")
                 case arm.body of {
-                    null -> { assert false };
+                    null -> {
+                        case arm.value of {
+                            null -> { assert false };
+                            ref value:const Expression in N -> {
+                                assert arm.arrow.past <= value.first && value.past < item.past
+                                assert byte_at(text, value.past) == 59
+                                show(out, text, value)
+                                out.append("\n")
+                                past <- value.past
+                            }
+                        }
+                    };
                     ref block:const Block in N -> {
                         assert arm.arrow.past <= block.first && block.past <= item.past
                         case arm.value of { null -> {}; _ -> { assert false } }

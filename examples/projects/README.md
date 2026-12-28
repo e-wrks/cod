@@ -4337,6 +4337,12 @@ new statement. It cannot become a second argument.
 A caller default with `{{ return g(x; }}` has a return separator.
 A single expression default `{ g(x; }` has no such boundary.
 
+The two direct statement arms in `arms` have the same missing
+closers before semicolons. Each arm stores the expression itself.
+The [visitor](Results.cod) checks that its extent ends at the
+separator, then checks the next head and the final block containing
+`h()`. The case subject and the guard have their own delimiters.
+
 A closing brace after a local initializer marker, transfer or reference
 assignment stays with its enclosing block. The missing value retains
 its role and empty span before the brace. The [syntax caller](../syntax/README.md#preserve-argument-order-and-explicit-grouping)
