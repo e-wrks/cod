@@ -14,7 +14,7 @@ using "compiler/grammar" { with_progress, reported_here, dependency_failed }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TransferPolicy, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation, CustomMessage, UnexpectedKind }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -934,6 +934,7 @@ export func retained_declarations(doc:const Document in N, expected:const String
                     declarations(out, rev.source, decl)
                 }
             }
+            policies(out, rev.source, rev.syntax.policies)
             ptr groups:const DefaultGroup in N = rev.syntax.defaults
             val more <- true
             while (more) {
@@ -948,6 +949,46 @@ export func retained_declarations(doc:const Document in N, expected:const String
         }
     }
     compare(out, expected)
+}
+
+func policies(out:StringBuilder in D, source:const SourceBytes in N, ptr cursor:const TransferPolicy in N)
+    -> void ∀[owner D, const owner N] {
+    val past <- 0:ByteOffset
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref policy:const TransferPolicy in N -> {
+                assert past <= policy.keyword.first && policy.keyword.past < policy.product.first
+                assert policy.product.past <= policy.opening.first
+                append(out, source, policy.keyword.first, policy.keyword.past)
+                out.append(" ")
+                append(out, source, policy.product.first, policy.product.past)
+                append(out, source, policy.opening.first, policy.opening.past)
+                past <- policy.opening.past
+                ptr field:const TransferField in N = policy.fields
+                val reading <- true
+                while (reading) {
+                    case field of {
+                        null -> { reading <- false };
+                        ref item:const TransferField in N -> {
+                            assert past <= item.name.first && item.name.past <= policy.closing.first
+                            if (item.name.first == item.name.past) { out.append("?") }
+                            else { append(out, source, item.name.first, item.name.past) }
+                            past <- item.name.past
+                            field = item.next
+                            case field of { null -> {}; _ -> { out.append(",") } }
+                        }
+                    }
+                }
+                if (policy.closing.first == policy.closing.past) { out.append("?") }
+                else { append(out, source, policy.closing.first, policy.closing.past) }
+                past <- policy.closing.past
+                out.append("\n")
+                cursor = policy.next
+            }
+        }
+    }
 }
 
 func defaults(out:StringBuilder in D, source:const SourceBytes in N, group:const DefaultGroup in N)
