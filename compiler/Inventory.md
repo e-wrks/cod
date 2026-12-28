@@ -1026,10 +1026,13 @@ recognizes an exact result arrow after an ordinary routine name or its
 empty list. For a grouped constructor it looks for `of { (` after an
 empty or flat `name:type` list on `func`. It leaves `one as func`
 available before a call, including one with annotated arguments.
-It shares the module statement's bracket probe. `func([])` can call
-a contextual name with one empty array, while `func ([])(` opens
-a bracket declaration and `export ([])` alone marks a family. See
-[CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+See [CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+
+The same check shares the module statement's bracket probe.
+`func([])` can call a contextual name with one empty array, while
+`func ([])(` opens a bracket declaration and `export ([])` alone marks a
+family. See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 ## Change a spelling or a grant
 
