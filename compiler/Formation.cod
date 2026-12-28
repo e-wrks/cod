@@ -181,7 +181,8 @@ data LocalOperation {
 data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
 # Only diagnostic checks visit these candidates. They give no grant,
 # operator or publication to the receiving world.
-data Refused { const ref candidates:const Bindings, ptr prior:const Refused }
+data Contested { const ref spelling:const SourceBytes, ptr next:const Contested }
+data Refused { const ref candidates:const Bindings, ptr conflicts:const Contested, ptr prior:const Refused }
 export data Bindings {
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
     ptr rejected:const Refused,
@@ -1226,7 +1227,7 @@ data Visibility { const ref head:Binding, const ref slot:Binding, ptr next:Visib
 data Contribution { const ref item:Binding, const ref parent:Parent, ptr next:Contribution }
 data Admission {
     const ref admitted:Bindings, const ref rows:Bindings, ptr grants:Grant, ptr visible:Visibility,
-    ptr exposures:Exposure, ptr first:Contribution, ptr last:Contribution,
+    ptr exposures:Exposure, ptr first:Contribution, ptr last:Contribution, ptr conflicts:const Contested,
 }
 
 func request_exposure(group:Admission in W, name:NestedName in W) -> void ∀[owner W] {
@@ -1363,6 +1364,12 @@ func forward(scope:Admission in W, source:const SourceBytes in I, site:ByteSpan,
     return offered
 }
 
+# Two names can compete within one group. Neither is evidence for
+# identifying a later use by that spelling.
+func contested(scope:Admission in W, spelling:const SourceBytes in W) -> void ∀[owner W] {
+    scope.conflicts = make Contested in W { spelling = spelling; next = scope.conflicts }
+}
+
 func select_name(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     site:ByteSpan, spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset,
     item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
@@ -1383,8 +1390,13 @@ func select_name(scope:Admission in W, source:const SourceBytes in I, request:co
             return existing
         }
     }
-    return merge(scope.rows, source, site.first, site.past, spelling, start, stop,
+    ptr proposed:Binding in W = merge(scope.rows, source, site.first, site.past, spelling, start, stop,
         request.published, request.extend, item, run, issue)
+    case proposed of {
+        null -> { contested(scope, copy(scope.rows, spelling, start, stop)) };
+        _ -> {}
+    }
+    return proposed
 }
 
 func select_member(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
@@ -1754,11 +1766,11 @@ export func select_group(entries:const Bindings in D, scope:Bindings in N, sourc
     rows.operators.first = scope.operators.first
     const ref group = make Admission in N {
         admitted = scope; rows = rows; grants = null; visible = null
-        exposures = null; first = null; last = null
+        exposures = null; first = null; last = null; conflicts = null
     }
     receive_group(entries, group, source, request, from_parent, run, issue)
     if (before != run.state.registered) {
-        scope.rejected = make Refused in N { candidates = rows; prior = scope.rejected }
+        scope.rejected = make Refused in N { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
         return
     }
     if (publication_only(request)) {
@@ -3667,6 +3679,55 @@ func mark_group(scope:Bindings in N, mark:const ExportName in N, first:const Sel
     }
 }
 
+func competing(ptr cursor:const Contested in N, source:const SourceBytes in I, name:ByteSpan)
+    -> bool ∀[const owner N, const owner I] {
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref clash:const Contested in N -> {
+                if (matches(clash.spelling, source, name.first, name.past)) return true
+                cursor = clash.next
+            }
+        }
+    }
+    return false
+}
+
+# Only explain a missing spelling. A refused group cannot supply any
+# candidate to checking, even if that candidate has the expected kind.
+func withheld(scope:const Bindings in N, source:const SourceBytes in I, name:ByteSpan)
+    -> ptr const Binding in N ∀[const owner N, const owner I] {
+    ptr cursor:const Refused in N = scope.rejected
+    ptr candidate:const Binding in N = null
+    ptr found:const Binding in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref group:const Refused in N -> {
+                if (competing(group.conflicts, source, name)) return null in N
+                candidate = lookup(group.candidates, source, name.first, name.past)
+                case candidate of {
+                    null -> {};
+                    ref item:const Binding in N -> {
+                        case found of {
+                            null -> { found = item };
+                            ref prior:const Binding in N -> {
+                                # The same cap can arrive with different public members.
+                                if (item.kind == (Capability:Head) || !same_head(prior, item)) return null in N
+                                if (item.extend) { found = item }
+                            }
+                        }
+                    }
+                }
+                cursor = group.prior
+            }
+        }
+    }
+    return found
+}
+
 func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- mark.name.first
@@ -3674,13 +3735,27 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
     ptr item:Binding in N = local_entry(scope, source, first, past)
     case item of {
         null -> {
-            item = fresh_family(scope, source, first, past, run, issue,
-                !blocked_name(failed, mark.kind, mark.name, source), "bound export name")
+            val before <- run.state.registered
+            item = fresh_family(scope, source, first, past, run, issue, false, "bound export name")
+            if (before != run.state.registered) return;
         };
         _ -> {}
     }
     case item of {
-        null -> {};
+        null -> {
+            ptr candidate:const Binding in N = withheld(scope, source, mark.name)
+            case candidate of {
+                null -> {
+                    if (!blocked_name(failed, mark.kind, mark.name, source)) {
+                        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "bound export name")
+                        run.register_diagnostic(issue)
+                    }
+                };
+                ref refused:const Binding in N -> {
+                    symbol_kind(refused, mark.kind, true, source, first, past, run, issue):void
+                }
+            }
+        };
         ref entry:Binding in N -> {
             if (symbol_kind(entry, mark.kind, true, source, first, past, run, issue)) { entry.published <- true }
         }
@@ -4695,7 +4770,10 @@ func bind_symbol(scope:Admission in W, key:const DefinitionKey in W, member:cons
                 existing.extend <- existing.extend || request.extend
                 existing.published <- existing.published || request.published
             }
-            else { conflict(existing, symbol, source, site.first, site.past, run, issue) }
+            else {
+                contested(scope, name)
+                conflict(existing, symbol, source, site.first, site.past, run, issue)
+            }
         }
     }
 }
@@ -5133,6 +5211,23 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                 }
             } else { type_denial("cap name", head, source, first, past, run, issue) }
             return
+        }
+    }
+    if (use.kind == (SymbolAccess:QualificationKind)) {
+        ptr candidate:const Binding in N = withheld(scope, source, use.qualifier)
+        case candidate of {
+            null -> {};
+            ref refused:const Binding in N -> {
+                if (refused.kind == (Capability:Head)) {
+                    # A hidden member has its own diagnostic. Even a public
+                    # member cannot turn this candidate into a bound cap.
+                    qualify_member((key, member) => {
+                        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
+                        run.register_diagnostic(issue)
+                    }, refused, file, package, use, source, run, issue)
+                    return
+                }
+            }
         }
     }
     if (call) {
@@ -5584,31 +5679,6 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     return false
 }
 
-# In Rules.cod a rejected import of { Monad, Alternativ } accounts
-# for a missing Monad, but supplies no evidence for Alternative.
-func withheld_head(scope:const Bindings in N, source:const SourceBytes in I, name:ByteSpan)
-    -> bool ∀[const owner N, const owner I] {
-    ptr cursor:const Refused in N = scope.rejected
-    ptr candidate:const Binding in N = null
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref group:const Refused in N -> {
-                candidate = lookup(group.candidates, source, name.first, name.past)
-                case candidate of {
-                    null -> {};
-                    ref item:const Binding in N -> {
-                        if (item.kind == (Constraint:Head) && item.extend) return true
-                    }
-                }
-                cursor = group.prior
-            }
-        }
-    }
-    return false
-}
-
 func implement(scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
     file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
@@ -5616,7 +5686,17 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
     val granted <- false
     val allowed <- false
     case target of {
-        null -> { if (withheld_head(scope, source, decl.name)) return };
+        null -> {
+            # A rejected import of { Monad, Alternativ } explains the
+            # absence of Monad, but gives no evidence for Alternative.
+            ptr candidate:const Binding in N = withheld(scope, source, decl.name)
+            case candidate of {
+                null -> {};
+                ref refused:const Binding in N -> {
+                    if (refused.kind == (Constraint:Head) && refused.extend) return
+                }
+            }
+        };
         ref head:Binding in N -> {
             granted <- head.kind == (Constraint:Head) && head.extend
             if (granted) {
