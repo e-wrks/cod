@@ -1289,6 +1289,16 @@ Explicit feedback and other handoff forms remain open.
 
 [The string renderers](../examples/projects/README.md#read-the-string-renderers) exercise simple named bounds on routine type parameters and ordinary free families in default groups. The private `std:text-storage` selections `result_in_scope` and `prepare_display_operands` are bootstrap linkage only. The installed path entry retains the bare policy declaration, installation and both matches in `subpath`. The [path join](../examples/projects/README.md#publish-the-selected-path-operator) receives the extended `(/)` family at its defining rank. A symbolic routine alone with no selection or local fixity supplies no infix. Its two OS lookup failure families are also bootstrap linkage. Checking the bounds, selecting implementations and running the collectors remain open.
 
+[Reader.cod](grammar/reader/Reader.cod) defines `leading_doclet`.
+The declaration, member, variant, cap member and knowhow operation
+readers decide whether to call it and where to attach the result.
+A triple-quoted expression remains text. The doclet reader saves
+the extent in the syntax owner before advancing. In an allocation
+failure trial, a deferred caller saw the original token and offset.
+Taking the token before saving it exposed the next word in that
+cleanup. `Reader.retain` uses the same private operation to save the
+current span in the session owner without advancing.
+
 A [knowhow doclet](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets)
 attaches after the head closes. The reader recognizes a cap parameter
 or a bodyless first operation as evidence of a requirement. It still

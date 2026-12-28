@@ -15,7 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader, current_reader, saved, type_name }
+using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -3612,16 +3612,6 @@ proc enum_code(source:const SourceBytes in I, run:ParseSession in P, issue:Diagn
         alias <- alias
     }
     return code
-}
-
-# The calling rule decides where a doclet may attach.
-# A triple-quoted token in an expression remains runtime text.
-func leading_doclet(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
-    -> ptr const ByteSpan in N ∀[const owner I, const owner P, const owner L, owner N] {
-    if (token.kind != (TripleQuoted:TokenKind)) return null in N
-    const ref doc = make ByteSpan in N { first <- token.first; past <- token.past }
-    advance(source, run, token)
-    return doc
 }
 
 proc field_owner(entry:Member in N, source:const SourceBytes in I, run:ParseSession in P,
