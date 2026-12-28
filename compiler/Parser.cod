@@ -18,7 +18,7 @@ using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved, type_name }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
-using "./grammar/targets" { TypeSite, named_type, plain_type_use }
+using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
@@ -250,10 +250,6 @@ func check_result_name(names:const ContractNames in N, source:const SourceBytes 
 }
 
 enum NameUse:UInt8 { TargetType, ArgumentName, PackName, ResultName }
-
-func bare_type(ty:const TypeUse in N) -> bool ∀[const owner N] {
-    case ty.readonly of { null -> { return ty.past == ty.type_name.past }; _ -> { return false } }
-}
 
 func check_signature_type(names:const ContractNames in N, ty:const TypeUse in N, use:NameUse,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)

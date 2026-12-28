@@ -3142,7 +3142,7 @@ file. The types entry loses both selections and all seven names. The
 reader entry supplies `saved` to both files and the grammar entry.
 [Targets](../../compiler/grammar/targets/Targets.cod) loses TokenReader,
 Families, heads, reader and types. Its entry loses the selection and
-all three names.
+all four names.
 [Action](../../compiler/grammar/signatures/actions/Action.cod) loses
 TokenReader, reader, heads, types and targets. Its entry cannot select
 or publish `action_contract`. [Parameters](../../compiler/grammar/signatures/Parameters.cod)
