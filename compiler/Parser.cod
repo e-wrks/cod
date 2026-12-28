@@ -2065,16 +2065,6 @@ proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source
 
 data Arms { site:StatementSite, ptr first:CaseArm, ptr last:CaseArm }
 
-proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
-    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (!spells(source, token, "->")) {
-        return expression(draft, source, run, issue, token, BeforeArrow:Edge)
-    }
-    const ref gap = missing_expression(MissingGuard:ExpressionKind, "case guard", source, run, issue, token) where [N -> N]
-    return gap
-}
-
 # Only an adjacent minus belongs to an integer pattern. This position
 # has no prefix operator or expression to group.
 proc integer_head(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
@@ -2170,14 +2160,12 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     ptr guard:const CaseGuard in N = null
     if (spells(source, token, "|")) {
-        val start <- token.first
-        val end <- token.past
-        advance(source, run, token)
-        const ref test = guard_expression(draft, source, run, issue, token)
-        const ref condition = make CaseGuard in N {
-            bar <- make ByteSpan { first <- start; past <- end }; test = test
+        val bar <- take(source, run, token)
+        ptr test:const Expression in N = null
+        if (!spells(source, token, "->")) {
+            test = expression(draft, source, run, issue, token, BeforeArrow:Edge)
         }
-        guard = condition
+        guard = make CaseGuard in N { bar <- bar; test = test }
     }
     val first <- token.first
     val past <- token.past

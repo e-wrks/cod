@@ -2,7 +2,7 @@ using "bytes" ByteOffset
 using "./Reading.cod" check_reader
 using "./writers/Replay.cod" proc @initial_level
 using "./writers/Policy.cod" proc @reuse
-using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, split_provider, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, split_provider, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, word_guards, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -667,16 +667,20 @@ rest.append(" ->\n{\ncall diagnostic.unexpected_failure(source,past,byte_distanc
 rest.append("call session.move_cursor(past)\nsession.outcome<-if((count==0:ByteLength)){EmptySuccess:ParseOutcome}else{ConsumedSuccess:ParseOutcome}\nreturn true\n}\n")
 rest.append("match_keyword\nbyte_run_end\ntake_byte_run\ntake_byte_run\nline_comment_end\nline_trivia_end\nskip_line_trivia\ntake_line_trivia\ntake_bounded_bytes\nskip_line\nrecover_line\n")
 rest.append("with_line_recovery here parser()->void ref source:const SourceBytes in S ref lines:const SourceLines in S ref session:ParseSession in P ref issue:Diagnostic in P -> void const owner S owner P\n")
+const ref bare_word = make StringBuilder()
+bare_word.append(word)
+bare_word.append(rest)
 const ref damaged_word = make StringBuilder()
 damaged_word.append(word)
-damaged_word.append("<missing>")
+damaged_word.append("(following(value)&&<operand>)")
 damaged_word.append(rest)
 word.append("following(value)")
 word.append(rest)
 const ref word_text = make String(word)
 const ref damaged_word_text = make String(damaged_word)
 source_routines("pcl/ByteInput.cod", 18, 5, 6, word_text)
-missing_guard(damaged_word_text)
+const ref bare_word_text = make String(bare_word)
+word_guards(bare_word_text, damaged_word_text)
 default_arguments()
 keyword_operands()
 control_source("Suffix.cod", 615:ByteOffset, "suffix trailing{{489-607 trailing{525-595\n")

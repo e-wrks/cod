@@ -5629,15 +5629,19 @@ In `match_word`, the `Decoded` arm receives `value` and renames `past`
 to `end`. Its receipt ends at the closing brace. The guard has a single
 `|` and the expression `following(value)`, followed by the arm's own
 `->`. The ordinary expression reader keeps `||` as one operator. See
-CoD v0.8.5 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#case-heads-and-control).
+CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and [Case expressions and branch-local variables](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-expressions-and-branch-local-variables).
 
-[Preparation](prepare.sh) also removes just the guard expression and
-its following space. The [damaged read](Read.cod) fails at the arrow
-on line 76, byte column 54. The retained guard contains a zero-width
-missing expression there. The arrow, guarded body, unguarded fallback,
-cursor update and later routines remain available for inspection.
+[Preparation](prepare.sh) removes just the predicate in `BareBar.cod`.
+The [reader](Read.cod) accepts the edit. The arm keeps the bar, has
+no predicate and still enters the same body for a matching pattern.
+The fallback has no bar. A second edit in `UnfinishedGuard.cod` leaves
+`following(value) && ->`. The right operand is missing at the arrow,
+76:74. The next routine has an independent missing operand at 100:25.
+Both findings survive in order, along with the original arm body,
+fallback, cursor update and later routines.
 
-## Distinguish guard, operand and result gaps
+## Distinguish bare bars from incomplete guards and results
 
 [Preparation](prepare.sh) takes the original `is_custom` routine from
 [WorkingDiagnostics.cod](../../bundled/pcl/WorkingDiagnostics.cod) and
@@ -5648,8 +5652,8 @@ arms survive. Removing `true` from the last arm as well leaves a
 missing result at the closing brace, at 2:42.
 In the next case, `null | ready && -> ;` has a missing operand at
 the arrow and a missing result at the semicolon. The arm
-`_ | -> ! }` has a missing guard at its arrow and a missing operand
-at the brace. All six missing nodes have zero width.
+`_ | -> ! }` has a bare bar and a missing operand at the brace.
+All five missing nodes have zero width.
 
 In `update`, `case active <- of of { ... }` copies the parameter
 named `of` and tests the new value. Delete just the first `of`.
