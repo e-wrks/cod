@@ -141,7 +141,7 @@ second column keep their helpers private.
 | `grammar/signatures/actions` | [Action.cod](../compiler/grammar/signatures/actions/Action.cod) reads nested action inputs and results together, using targets and types | `action_contract` takes the enclosing `ClauseSite` from types |
 | `grammar/signatures/names` | [Names.cod](../compiler/grammar/signatures/names/Names.cod) checks delayed spellings against the actual binders, using the targets entry | Checks for method inputs, action fields, knowhow operations and routine signatures |
 | `grammar/signatures` | [Parameters.cod](../compiler/grammar/signatures/Parameters.cod) reads formals, nested callbacks and type-oriented exits | `Parameters`, `parameter`, `parameter_list`, `exit_inputs` and `method_inputs` |
-| `grammar` | `Caps.cod` and `Selections.cod` each complete their own items | Cap and request readers, with just the additional signature operations required by the dispatcher |
+| `grammar` | [Caps.cod](../compiler/grammar/Caps.cod) completes a detached declaration. Request assembly still lives in Parser | `cap_declaration` and the shared reader operations |
 | `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
 | `formation` | Resolve names, form requirements and combine contributions in dependency order | Narrow world operations as the representation permits |
 
@@ -174,9 +174,10 @@ has its own `ActionSite` to exercise private enum selection. Its
 exercises the same two routes with a stored edge. The
 [signatures entry](../compiler/grammar/signatures/__modu__.cod) selects
 `Parameters` and its four readers from one child. [Parser](../compiler/Parser.cod)
-makes the draft at five declaration sites. The sixth construction, for
-a nested callback, stays beside the two links to `Parameter` and their
-append operation. An ordinary routine needs the current input back to
+makes the draft at four declaration sites. [Caps](../compiler/grammar/Caps.cod)
+makes it for a callable member. The sixth construction, for a nested
+callback, stays beside the two links to `Parameter` and their append
+operation. An ordinary routine needs the current input back to
 attach its own default. For a list with no binder clause, `method_inputs` calls the
 [names entry](../compiler/grammar/signatures/names/__modu__.cod) as
 soon as it has the closing parenthesis. Parser still owns the following

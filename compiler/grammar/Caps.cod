@@ -1,0 +1,261 @@
+"""Read a committed cap and its members. Return the detached declaration
+after the closing brace or with the short form's semicolon still current.
+"""
+default {}
+
+using "bytes" { ByteLength, ByteOffset }
+using "cod/operators" (==)
+using "pcl" { ByteSpan, Expectation, Diagnostic, ParseSession }
+using "pcl/Parsing.cod" FirstItem
+using "./../Lexer.cod" TokenKind
+using "./../TokenReader.cod" require
+using "./../Spelling.cod" check_type_name
+using "./../Syntax.cod" {
+    Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember,
+    ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput,
+    TypeUse, QualificationKind,
+}
+using "./../formation" unsupported_cap_input
+using "./reader" { Reader, leading_doclet, default_mark }
+using "./heads" { member_delimiter, quantifier }
+using "./types" { ClauseSite, function_type }
+using "./targets" { TypeSite, named_type, plain_type_use }
+using "./signatures" { Parameters, method_inputs }
+using "./qualifications" { QualificationSite, qualified_name }
+using "./binders" { BinderSite, binder_list }
+
+func append_cap_member(decl:Cap in N, member:CapMember in N) -> void ∀[const owner N] {
+    case decl.last of {
+        null -> { decl.members = member };
+        ref prior:CapMember in N -> { prior.next = member }
+    }
+    decl.last = member
+}
+
+proc cap_target(view r:Reader[I,P,L], borrowed:bool)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (member_delimiter(r.source, r.token)) {
+        val hole <- if (borrowed) { r.missing("borrowed type") }
+            else { r.missing("view type") }
+        const ref blank = plain_type_use(hole) where [N -> N]
+        return blank
+    }
+    val site <- if (borrowed) { CapBorrow:TypeSite } else { PlainType:TypeSite }
+    const ref ty = named_type(r, site) where [N -> N]
+    return ty
+}
+
+func each_parameter(here visit(ref input:const Parameter in N) -> void, inputs:const Parameters in N)
+    -> void ∀[const owner N] {
+    ptr cursor:const Parameter in N = inputs.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref input:const Parameter in N -> {
+                visit(input)
+                cursor = input.next
+            }
+        }
+    }
+}
+
+# Only a written declaration has a kind. Keep the original here
+# expectation when no other keyword matches.
+enum MemberKind:UInt8 { Value, View, Reference, Pointer, Function, Procedure, Exit }
+
+proc member_keyword(view r:Reader[I,P,L])
+    -> MemberKind ∀[const owner I, owner P, const owner L] {
+    if (r.at("val")) return Value:MemberKind
+    if (r.at("view")) return View:MemberKind
+    if (r.at("ref")) return Reference:MemberKind
+    if (r.at("ptr")) return Pointer:MemberKind
+    if (r.at("func")) return Function:MemberKind
+    if (r.at("proc")) return Procedure:MemberKind
+    require("here", r.source, r.run, r.issue, r.token)
+    return Exit:MemberKind
+}
+
+# Collection must report the unsupported shape even for an outline.
+# The single-brace return stops this check at the first such input.
+func check_cap_inputs(view r:Reader[I,P,L], kind:MemberKind, parens:ByteSpan, inputs:const Parameters in N)
+    -> void ∀[const owner N, const owner I, owner P, const owner L] {
+    each_parameter(inputs) (input) => {
+        if (unsupported_cap_input(input)) {
+            if (kind == (Procedure:MemberKind)) {
+                r.issue.expected_failure(r.source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap procedure inputs")
+            } else {
+                r.issue.expected_failure(r.source, parens.first, 1:ByteLength, Label:Expectation, "plain named cap exit inputs")
+            }
+            r.run.register_diagnostic(r.issue)
+            return
+        }
+    }
+}
+
+func new_member(ptr doclet:const ByteSpan in N, first:ByteOffset, published:bool, label:ByteSpan)
+    -> ref CapMember in N ∀[owner N] {
+    return make CapMember in N {
+        doclet = doclet; first <- first; past <- label.past; published <- published
+        name <- label
+        free_inclusion <- false; inclusion = null; value = null; borrowed = null
+        view_type = null; owners = null; function = null; procedure = null; callback = null; next = null
+    }
+}
+
+proc cap_inclusion(view r:Reader[I,P,L])
+    -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    val start <- r.take()
+    if (r.token.kind == (SymbolName:TokenKind)) {
+        const ref free = new_member(null, start.first, false, r.take()) where [N -> N]
+        free.free_inclusion <- true
+        return free
+    }
+    const ref use = qualified_name(r, CapInclusion:QualificationSite, SymbolAccess:QualificationKind) where [N -> N]
+    const ref member = new_member(null, start.first, false, use.suffix) where [N -> N]
+    member.inclusion = use
+    if (use.suffix.first == use.suffix.past) { member.past <- use.separator.past }
+    return member
+}
+
+proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref inputs = make Parameters in N { first = null; last = null }
+    val extent <- method_inputs(r, inputs)
+    check_cap_inputs(r, kind, extent, inputs)
+    if (kind == (Procedure:MemberKind)) {
+        const ref signature = make ProcedureMember in N {
+            keyword <- keyword; parentheses <- extent; inputs = inputs.first; result = null
+        }
+        member.procedure = signature
+        member.past <- extent.past
+        if (r.at("->")) {
+            val arrow <- r.take()
+            val ty <- if (member_delimiter(r.source, r.token)) { r.missing("result type") }
+                else { r.type_name() }
+            const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
+            signature.result = result
+            member.past <- if (ty.first == ty.past) { arrow.past } else { ty.past }
+        }
+        return
+    }
+    val arrow <- r.expect("->")
+    val result <- if (member_delimiter(r.source, r.token)) { r.missing_token("⊥") }
+        else { r.expect("⊥") }
+    const ref callback = make HereInput in N {
+        keyword <- keyword; parentheses <- extent; inputs = inputs.first
+        arrow <- arrow; result <- result; reference = null
+    }
+    member.callback = callback
+    member.past <- if (result.first == result.past) { arrow.past } else { result.past }
+}
+
+proc function_member(view r:Reader[I,P,L], member:CapMember in N, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref fn = function_type(r, BracedResult:ClauseSite) where [N -> N]
+    const ref value = make FunctionMember in N { keyword <- keyword; signature = fn }
+    member.function = value
+    if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
+    else {
+        check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue)
+        member.past <- fn.output.past
+    }
+}
+
+proc target_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    member.past <- r.expect(":").past
+    if (kind == (Value:MemberKind)) {
+        val ty <- if (member_delimiter(r.source, r.token)) { r.missing("value type") }
+            else { r.type_name() }
+        const ref value = make ValueMember in N { keyword <- keyword; type_name <- ty }
+        member.value = value
+        if (ty.first != ty.past) { member.past <- ty.past }
+        return
+    }
+    val borrowed <- kind != (View:MemberKind)
+    const ref ty = cap_target(r, borrowed) where [N -> N]
+    if (borrowed) {
+        const ref borrow = make BorrowMember in N {
+            keyword <- keyword; nullable <- kind == (Pointer:MemberKind); target = ty
+        }
+        member.borrowed = borrow
+    } else { member.view_type = ty }
+    if (ty.type_name.first == ty.type_name.past) { return }
+    member.past <- ty.past
+    if (quantifier(r.source, r.token)) {
+        r.advance()
+        val site <- if (borrowed) { SymbolOwners:BinderSite } else { OwnerList:BinderSite }
+        const ref roles = binder_list(r, site) where [N -> N]
+        member.owners = roles.first
+        member.past <- roles.past
+    }
+}
+
+proc cap_member(view r:Reader[I,P,L])
+    -> ref CapMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.at("using")) { return cap_inclusion(r) where [N -> N] }
+    ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+    val first <- r.token.first
+    if (member_delimiter(r.source, r.token)) {
+        return new_member(doclet, first, false, r.missing("cap member")) where [N -> N]
+    }
+    val published <- r.accept("export")
+    val kind <- member_keyword(r)
+    val keyword <- r.take()
+    val callable <- kind == (Procedure:MemberKind) || kind == (Exit:MemberKind)
+    val unnamed <- if (callable || kind == (Function:MemberKind)) { r.at("(") } else { r.at(":") }
+    val label <- if (unnamed) { r.missing("symbol name") } else { r.symbol_name() }
+    const ref member = new_member(doclet, first, published, label) where [N -> N]
+    if (callable) {
+        callable_member(r, member, kind, keyword)
+        return member
+    }
+    if (kind == (Function:MemberKind)) { function_member(r, member, keyword) }
+    else { target_member(r, member, kind, keyword) }
+    return member
+}
+
+proc cap_parent(view r:Reader[I,P,L], parent:SuperCap in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    val written <- if (r.at(",")) {
+        r.missing("super-cap")
+    } else { r.name() }
+    const ref item = make CapParent in N { name <- written; next = null }
+    case parent.last of {
+        null -> { parent.first = item };
+        ref prior:CapParent in N -> { prior.next = item }
+    }
+    parent.last = item
+}
+
+proc cap_declaration(view r:Reader[I,P,L], first:ByteOffset, published:bool, default_past:ByteOffset)
+    -> ref Cap in N ∀[owner N, const owner I, owner P, const owner L] {
+    r.advance()
+    val label <- r.name()
+    ptr mark:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
+    const ref decl = make Cap in N {
+        doclet = null; default_export = mark
+        first <- first; past <- label.past; published <- published
+        name <- label
+        short <- r.at(";"); parent = null; members = null; last = null; next = null
+    }
+    if (decl.short) {
+        decl.past <- r.token.past
+    } else {
+        if (r.at("extends")) {
+            val keyword <- r.take()
+            const ref parent = make SuperCap in N { keyword <- keyword; first = null; last = null }
+            r.commas("{", RequireFirst:FirstItem) {{
+                cap_parent(r, parent)
+            }}
+            decl.parent = parent
+        }
+        r.expect("{")
+        r.commas("}", AllowEmpty:FirstItem) {{
+            append_cap_member(decl, cap_member(r) where [N -> N])
+        }}
+        decl.past <- r.expect("}").past
+    }
+    return decl
+}

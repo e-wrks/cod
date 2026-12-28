@@ -1648,7 +1648,7 @@ The [formation entry](../../compiler/formation/__modu__.cod) selects
 `unsupported_cap_input`, `complete_inputs` and `plain_signature` through [contracts](../../compiler/formation/contracts/__modu__.cod).
 Only that inner entry selects the private definitions from
 [Inputs.cod](../../compiler/formation/contracts/Inputs.cod).
-Parser checks the shape of each written cap input during collection.
+[Caps](../../compiler/grammar/Caps.cod) checks the shape of each written cap input during collection.
 Formation also needs to know whether any position is empty. For a
 free symbol it checks the written result and clauses too. Both use the original syntax and
 spelling while the declaring revision is live. Neither needs the
@@ -3108,8 +3108,7 @@ inputs. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lan
 These files and Parser all select the [installed pcl entry](../../bundled/pcl/__modu__.cod).
 None of the three project roots supplies a local pcl file.
 
-Parser also selects [formation](../../compiler/formation/__modu__.cod),
-[grammar](../../compiler/grammar/__modu__.cod),
+Parser also selects [grammar](../../compiler/grammar/__modu__.cod),
 [contextual probes](../../compiler/grammar/heads/__modu__.cod),
 [type readers](../../compiler/grammar/types/__modu__.cod),
 [named targets](../../compiler/grammar/targets/__modu__.cod),
@@ -3119,6 +3118,9 @@ Parser also selects [formation](../../compiler/formation/__modu__.cod),
 [qualified names](../../compiler/grammar/qualifications/__modu__.cod),
 [binders](../../compiler/grammar/binders/__modu__.cod) and
 [knowhow names](../../compiler/grammar/binders/knowhow/__modu__.cod).
+[Caps](../../compiler/grammar/Caps.cod) selects the written input
+predicate through [formation](../../compiler/formation/__modu__.cod).
+Only its parent assembles the private cap reader.
 
 [Read.reader_source](Read.cod) retains three revisions of each of
 Parser and TokenReader. In the original pair only TokenReader selects
@@ -3168,6 +3170,9 @@ loses TokenReader and the reader entry. Its interface loses the selection
 and all three names. [Binders](../../compiler/grammar/binders/Binders.cod)
 loses TokenReader and the reader, heads, types and knowhow entries.
 Its entry loses the selection and all four names.
+Caps loses TokenReader and the reader, heads, types, targets, signatures,
+qualifications and binders entries. The grammar entry loses its reader
+forwarding and cannot select or publish `cap_declaration`.
 Only the failed requests in Parser itself count
 toward that revision's findings. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
