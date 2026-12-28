@@ -3,17 +3,20 @@ default {}
 
 using "bytes" ByteOffset
 using "std:exceptions" IOException
-using "cod/operators" (==)
+using "cod/operators" { (==), (-) }
 using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic }
+using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic,
+    ParseSession, SourcePosition, locate_source_position, render_position }
+using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
 using "./Revision.cod" { Document, Revision, ReachedText, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" { source_lines, SourceLines }
 using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
 using "./Formation.cod" { DeniedAccess, file_package, report_path }
-using "./Spelling.cod" { text_bytes, same }
+using "./formation" { append_filename, append }
+using "./Spelling.cod" { text_bytes, same, matches }
 
 func append_path(text:StringBuilder in M, name:const SourceBytes in K)
     -> void ∀[owner M, const owner K] {
@@ -47,13 +50,9 @@ proc request(query:const FileRequest in K, root:const String in R, bundled:const
     val role <- ProjectFile:SourceRole
     if (query.demand == (ReadBundled:Demand)) { role <- installed_role(path) }
     own region child:SyntaxTree <- new_tree(32)
-    val ready <- load(root, bundled, path, role, child.root, sources, reached, messages)
-    case child.root.revision of {
-        null -> {};
-        ref rev:const Revision in child -> {
-            keep_dependency(reached, path, role, rev.source, rev.lines, rev.denied)
-        }
-    }
+    val ready <- load((rev) => {
+        keep_dependency(reached, path, role, rev.source, rev.lines, rev.denied)
+    }, root, bundled, path, role, child.root, sources, reached, messages)
 }
 
 func same_path(path:const String in T, expected:const String in C)
@@ -98,7 +97,7 @@ func shadows(rev:const Revision in N, path:const String in T, role:SourceRole, m
     }
 }
 
-proc analyze(source:const SourceBytes in N, dest:Document in N,
+proc analyze(here keep(ref revision:const Revision in N) -> void, source:const SourceBytes in N, dest:Document in N,
     path:const String in T, role:SourceRole, root:const String in R, bundled:const String in B,
     sources:Sources in D, reached:Reached in S, messages:StringBuilder in M)
     -> bool throws IOException ∀[owner N, const owner T, const owner R, const owner B, owner D, owner S, owner M] {
@@ -108,15 +107,17 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
         dest, source, lines, run.session, run.issue, sources, path, role)
     val rendered <- false
     val installed <- role != (ProjectFile:SourceRole)
-    reports.visit() (error) => {
-        report_path(messages, path, installed)
-        messages.append(":")
-        rendered <- render_diagnostic(messages, error, source, lines)
-        assert rendered
-    }
     case dest.revision of {
         null -> { assert false };
         ref revision:const Revision in N -> {
+            keep(revision)
+            reports.visit() (error) => {
+                report_path(messages, path, installed)
+                messages.append(":")
+                rendered <- render_diagnostic(messages, error, source, lines)
+                assert rendered
+                link_declaration(reached, run.session, error, messages)
+            }
             shadows(revision, path, role, messages)
             return parsed_cleanly(revision)
         }
@@ -124,7 +125,7 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
     return false
 }
 
-proc load(root:const String in R, bundled:const String in B, path:const String in T,
+proc load(here keep(ref revision:const Revision in N) -> void, root:const String in R, bundled:const String in B, path:const String in T,
     role:SourceRole, dest:Document in N, sources:Sources in D, reached:Reached in S, messages:StringBuilder in M)
     -> bool throws IOException ∀[const owner R, const owner B, const owner T, owner N, owner D, owner S, owner M] {
     val demand <- if (role == (ProjectFile:SourceRole)) { ReadProject:Demand } else { ReadBundled:Demand }
@@ -139,7 +140,7 @@ proc load(root:const String in R, bundled:const String in B, path:const String i
         };
         ref source:const SourceBytes in N -> {
             note_source(sources, path, demand, true)
-            return analyze(source, dest, path, role,
+            return analyze(keep, source, dest, path, role,
                 root, bundled, sources, reached, messages)
         }
     }
@@ -152,16 +153,16 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M] {
     const ref sources = make Sources { first = null }
     const ref reached = make Reached in N { first = null }
-    val clean <- load(root, bundled, entry, ProjectFile:SourceRole, dest, sources, reached, messages)
+    val clean <- load((rev) => {
+        keep_text(reached, entry, ProjectFile:SourceRole, rev.source, rev.lines, rev.denied)
+        dest.texts = reached.first
+    }, root, bundled, entry, ProjectFile:SourceRole, dest, sources, reached, messages)
     case dest.revision of {
         null -> {
             report_path(messages, entry, false)
             messages.append(": missing entry\n")
         };
-        ref rev:const Revision in N -> {
-            keep_text(reached, entry, ProjectFile:SourceRole, rev.source, rev.lines, rev.denied)
-            dest.texts = reached.first
-        }
+        _ -> {}
     }
     return clean
 }
@@ -202,6 +203,7 @@ func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRo
             };
             ref access:const DeniedAccess in N -> {
                 sites = make DeniedAccess in S {
+                    registration <- access.registration
                     site <- access.site; declaration <- access.declaration; package <- access.package
                     path = copy_bytes(access.path) where [S -> S]
                     head = copy_bytes(access.head) where [S -> S]
@@ -229,4 +231,81 @@ func declared_in(ptr first:const ReachedText in S, access:const DeniedAccess in 
         }
     }
     return null in S
+}
+
+# The run still holds the history selected by read_module. A terminal
+# issue or another registration can have the very same source range.
+func reported(session:const ParseSession in P, error:const Diagnostic in P, access:const DeniedAccess in S)
+    -> bool ∀[const owner P, const owner S] {
+    if (access.site.first != error.offset) return false
+    ptr cursor:const RegisteredDiagnostic in P = session.history
+    val at <- session.state.registered
+    while (true) {
+        case cursor of {
+            null -> { return false };
+            ref entry:const RegisteredDiagnostic in P -> {
+                if (at == access.registration:UInt64) {
+                    case entry.issue of {
+                        null -> { return false };
+                        ref saved:const Diagnostic in P -> { return saved is error }
+                    }
+                }
+                at <- at - 1
+                cursor = entry.previous
+            }
+        }
+    }
+    return false
+}
+
+func write_location(messages:StringBuilder in M, text:const ReachedText in S, first:ByteOffset)
+    -> void ∀[owner M, const owner S] {
+    append_filename(messages, text.path, file_package(text.role))
+    messages.append(":")
+    const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
+    locate_source_position(text.source, text.lines, first, position)
+    render_position(messages, position)
+}
+
+func write_declaration(reached:const Reached in S, access:const DeniedAccess in S,
+    messages:StringBuilder in M) -> void ∀[const owner S, owner M] {
+    ptr found:const ReachedText in S = declared_in(reached.first, access)
+    case found of {
+        null -> { assert false };
+        ref provider:const ReachedText in S -> {
+            val name <- access.declaration
+            messages.append("  ")
+            if (!matches(access.head, provider.source, name.first, name.past)) {
+                append(messages, access.head)
+                messages.append("::")
+            }
+            val written <- try_append_utf8_span(messages, provider.source, name.first, name.past)
+            assert written
+            messages.append(" defined at ")
+            write_location(messages, provider, name.first)
+            messages.append(".\n")
+        }
+    }
+}
+
+func link_declaration(reached:const Reached in S, session:const ParseSession in P,
+    error:const Diagnostic in P, messages:StringBuilder in M)
+    -> void ∀[const owner S, const owner P, owner M] {
+    ptr cursor:const DeniedAccess in S = null
+    case reached.first of {
+        null -> { assert false };
+        ref client:const ReachedText in S -> { cursor = client.denied }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref access:const DeniedAccess in S -> {
+                if (reported(session, error, access)) {
+                    write_declaration(reached, access, messages)
+                    return
+                }
+                cursor = access.prior
+            }
+        }
+    }
 }

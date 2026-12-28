@@ -3016,7 +3016,12 @@ as a procedure. The report at line 2, byte column 13 identifies
 `here () -> ⊥` from `bundled/pcl/Parsing.cod Parsing::@reject`.
 Removing the member list leaves the mark without a bound export name.
 [Private.cod](writers/Private.cod) cannot select `@active` through
-`Grammar` or read `P :: @active`. Both findings name the defining cap.
+`Grammar` or read `P :: @active`. Both findings give the canonical location
+`Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.`
+[PrivateInput.cod](writers/PrivateInput.cod) points to the free
+`@ctx` at Counting.cod:13:13. [PrivateSequence.cod](writers/PrivateSequence.cod)
+uses `Monitor::@sequence`, but the declaration belongs to
+`Service::@sequence` at Monitor.cod:8:9.
 After the run, [private_sites](Read.cod) checks both written names
 against their own revision. Each denial records the name span of
 `Parsing::@active` in [Parsing.cod](../../bundled/pcl/Parsing.cod).
@@ -3024,8 +3029,8 @@ The failed selection still leaves `P` unbound. A second read prepends
 a UTF-8 comment and CRLF to the bundled declaration. After reading a
 repaired client using `@reject`, the two earlier documents locate
 `@active` at 33:10 and 34:10 in their respective texts.
-See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
-and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
+See CoD v0.10.0 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-cap-members)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#bottom-returning-here-symbols).
 
 [RenameReject.cod](writers/RenameReject.cod) selects the same member
 as `@stop` through both paths. Qualification still uses `P::@reject`.

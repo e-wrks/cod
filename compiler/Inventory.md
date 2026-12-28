@@ -1157,7 +1157,10 @@ and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec
 The receiving [revision](Revision.cod) retains this evidence on failure.
 In [project reads](Project.cod), `declared_in` finds the provider text by
 package and resolved path among the [reached texts](Project.cod).
-Reciprocal error reporting remains a separate step.
+The requesting diagnostic links to that declaration in its own text.
+A separate error at the declaration with links back to its requesters
+remains open. This covers denials in selection and qualification.
+A publication default check is a separate operation.
 
 In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)
 the `QualifiedName` ends just after the closing parenthesis of `(>>=)`.
